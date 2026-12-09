@@ -1,0 +1,732 @@
+import * as PIXI from 'pixi.js';
+import { Game } from '../Game';
+import type { GameContext } from '../ecs/Systems';
+import { renderSystem } from '../ecs/systems/RenderSystem';
+import { Transform, Masks, ComponentMask } from '../ecs/Components';
+
+export class RenderManager {
+    public pixiApp: PIXI.Application;
+    public worldContainer: PIXI.Container;
+    
+    public entityGraphics: PIXI.Graphics[] = [];
+    public mapGraphics: PIXI.Graphics;
+    public blightGraphics: PIXI.Graphics;
+    public selectionGraphics: PIXI.Graphics;
+    
+    public fowRenderTexture: PIXI.RenderTexture;
+    public fowContainer: PIXI.Container;
+    public fowVisionGraphics: PIXI.Graphics;
+    public exploredGraphics: PIXI.Graphics;
+    public unexploredContainer: PIXI.Container;
+    public fowGreyBg: PIXI.Graphics;
+    public unexploredBg: PIXI.Graphics;
+    public worldFowSprite!: PIXI.Sprite;
+    /** WC3-style ghost outline canvas — persists last-seen enemy building positions in grey fog */
+    public ghostMemoryGraphics: PIXI.Graphics = new PIXI.Graphics();
+    /** Whether allied-player vision is merged into this player's FOW (multiplayer toggle) */
+    public allyVisionEnabled: boolean = true;
+
+    public radialMenu!: PIXI.Container;
+    public entityLayer: PIXI.Container;
+    public mapContainer: PIXI.Container;
+    public mapSpriteContainer: PIXI.Container;
+    public particleGraphics: PIXI.Graphics;
+    public uiText: PIXI.Text;
+    
+    public nightIcon!: PIXI.Sprite;
+    private tooltipContainer!: PIXI.Container;
+    private tooltipText!: PIXI.Text;
+    
+    public mapNeedsRedraw: boolean = true;
+    
+    public minimapContainer!: PIXI.Container;
+    public minimapBg!: PIXI.Graphics;
+    public minimapGraphics!: PIXI.Graphics;
+    public minimapFowSprite!: PIXI.Sprite;
+    public cameraRect!: PIXI.Graphics;
+    public minimapUpdateTimer: number = 0;
+    public cameraShake: number = 0;
+    
+    public weatherParticleGraphics!: PIXI.Graphics;
+    public lightningFlashGraphics!: PIXI.Graphics;
+    public maelstromGraphics: PIXI.Graphics = new PIXI.Graphics();
+    private maelstromRotation: number = 0;
+    private weatherParticles: { x: number; y: number; vx: number; vy: number; len: number; alpha: number; wobble: number }[] = [];
+
+    public loadedTextures: { [key: string]: PIXI.Texture } = {};
+    public damageTexts: { text: PIXI.Text, life: number, maxLife: number }[] = [];
+    public textPool: PIXI.Text[] = [];
+    public speechBubbles: { container: PIXI.Container, life: number, maxLife: number, entityId: number, baseX: number, baseY: number }[] = [];
+
+    public game: Game;
+    public canvas: HTMLCanvasElement;
+
+    constructor(game: Game, canvas: HTMLCanvasElement) {
+        this.game = game;
+        this.canvas = canvas;
+        this.pixiApp = new PIXI.Application();
+        this.worldContainer = new PIXI.Container();
+        
+        // FOW
+        const mapW = game.cols * 20;
+        const mapH = game.rows * 20;
+        this.fowRenderTexture = PIXI.RenderTexture.create({ width: mapW, height: mapH });
+        
+        this.fowContainer = new PIXI.Container();
+        
+        this.fowGreyBg = new PIXI.Graphics();
+        this.fowGreyBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 0.5 });
+        this.fowContainer.addChild(this.fowGreyBg);
+        
+        this.unexploredBg = new PIXI.Graphics();
+        this.unexploredBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 1.0 });
+        this.exploredGraphics = new PIXI.Graphics();
+        this.exploredGraphics.blendMode = 'erase';
+        
+        this.unexploredContainer = new PIXI.Container();
+        const filter = new PIXI.AlphaFilter();
+        this.unexploredContainer.filters = [filter];
+        this.unexploredContainer.addChild(this.unexploredBg, this.exploredGraphics);
+        this.fowContainer.addChild(this.unexploredContainer);
+
+        this.fowVisionGraphics = new PIXI.Graphics();
+        this.fowVisionGraphics.blendMode = 'erase';
+        this.fowContainer.filters = [new PIXI.AlphaFilter(), new PIXI.BlurFilter({ strength: 32 })];
+        this.fowContainer.addChild(this.fowVisionGraphics);
+        
+        this.mapContainer = new PIXI.Container();
+        this.mapGraphics = new PIXI.Graphics();
+        this.mapSpriteContainer = new PIXI.Container();
+        this.mapContainer.addChild(this.mapGraphics);
+        this.mapContainer.addChild(this.mapSpriteContainer);
+
+        this.selectionGraphics = new PIXI.Graphics();
+        this.entityLayer = new PIXI.Container();
+        this.particleGraphics = new PIXI.Graphics();
+        
+        // INSTANCIACIÓN EN CONSTRUCTOR PARA PREVENIR ERRORES DE LECTURA DE UNDEFINED EN GAME.TS
+        this.blightGraphics = new PIXI.Graphics();
+        this.blightGraphics.blendMode = 'multiply';
+        this.blightGraphics.alpha = 0.5;
+
+        this.weatherParticleGraphics = new PIXI.Graphics();
+        this.lightningFlashGraphics = new PIXI.Graphics();
+
+        this.uiText = new PIXI.Text({ text: 'Resources: 0', style: { fill: 0xffffff, fontSize: 20, fontWeight: 'bold' } });
+        this.uiText.x = 20;
+        this.uiText.y = 20;
+    }
+
+    public async init() {
+        await this.pixiApp.init({ canvas: this.canvas, resizeTo: window, backgroundColor: 0x222222 });
+        
+        const textureList = [
+            '/assets/fighter.jpg', '/assets/archer.jpg', '/assets/healer.jpg', '/assets/worker.jpg',
+            '/assets/base.jpg', '/assets/tower.jpg', '/assets/mine.jpg', '/assets/gold.jpg',
+            '/assets/barracks.jpg', '/assets/cavalry.jpg', '/assets/tree.jpg', '/assets/stone.jpg',
+            '/assets/castle.jpg', '/assets/wall.jpg', '/assets/skeleton.jpg', '/assets/skeleton_archer.jpg',
+            '/assets/zombie.jpg', '/assets/giant_zombie.jpg', '/assets/necromancer.jpg',
+            '/assets/gryphon.jpg', '/assets/bone_dragon.jpg', '/assets/pikeman.jpg',
+            '/assets/catapult.jpg', '/assets/battering_ram.jpg', '/assets/blacksmith.jpg',
+            '/assets/cannon_tower.jpg', '/assets/magic_tower.jpg', '/assets/food.jpg',
+            '/assets/mage.jpg', '/assets/siege_workshop.jpg', '/assets/lumber_mill.jpg',
+            '/assets/gold_mine.jpg', '/assets/moon.png'
+        ];
+
+        const assets: Record<string, PIXI.Texture> = {};
+        for (const url of textureList) {
+            try {
+                assets[url] = await PIXI.Assets.load(url);
+            } catch (err) {
+                console.warn(`Failed to load texture ${url}, using fallback`, err);
+                assets[url] = PIXI.Texture.WHITE;
+            }
+        }
+        
+        this.loadedTextures = {
+            fighter: assets['/assets/fighter.jpg'], archer: assets['/assets/archer.jpg'], healer: assets['/assets/healer.jpg'],
+            worker: assets['/assets/worker.jpg'], base: assets['/assets/base.jpg'], tower: assets['/assets/tower.jpg'],
+            barracks: assets['/assets/barracks.jpg'], mine: assets['/assets/mine.jpg'], gold: assets['/assets/gold.jpg'],
+            cavalry: assets['/assets/cavalry.jpg'], tree: assets['/assets/tree.jpg'], stone: assets['/assets/stone.jpg'],
+            castle: assets['/assets/castle.jpg'], wall: assets['/assets/wall.jpg'], skeleton: assets['/assets/skeleton.jpg'],
+            skeleton_archer: assets['/assets/skeleton_archer.jpg'], zombie: assets['/assets/zombie.jpg'],
+            giant_zombie: assets['/assets/giant_zombie.jpg'], necromancer: assets['/assets/necromancer.jpg'],
+            gryphon: assets['/assets/gryphon.jpg'], bone_dragon: assets['/assets/bone_dragon.jpg'],
+            pikeman: assets['/assets/pikeman.jpg'], catapult: assets['/assets/catapult.jpg'],
+            battering_ram: assets['/assets/battering_ram.jpg'], blacksmith: assets['/assets/blacksmith.jpg'],
+            cannon_tower: assets['/assets/cannon_tower.jpg'], magic_tower: assets['/assets/magic_tower.jpg'],
+            mage: assets['/assets/mage.jpg'], siege_workshop: assets['/assets/siege_workshop.jpg'],
+            lumber_mill: assets['/assets/lumber_mill.jpg'], gold_mine: assets['/assets/gold_mine.jpg']
+        };
+
+        this.pixiApp.stage.addChild(this.worldContainer);
+        
+        // CENTRALIZADO AÑADIDO DE CAPAS EN RENDER MANAGER, ELIMINADO DE GAME.TS
+        this.worldContainer.addChild(this.blightGraphics);
+        this.worldContainer.addChild(this.mapContainer);
+        this.worldContainer.addChild(this.maelstromGraphics);
+        this.worldContainer.addChild(this.entityLayer);
+        this.worldContainer.addChild(this.particleGraphics);
+        this.worldContainer.addChild(this.ghostMemoryGraphics); // WC3 ghost memory layer (under FOW)
+        this.worldFowSprite = new PIXI.Sprite(this.fowRenderTexture);
+        this.worldContainer.addChild(this.worldFowSprite);
+        this.worldContainer.addChild(this.selectionGraphics);
+
+        
+        this.createRadialMenu();
+        this.pixiApp.stage.addChild(this.uiText);
+        
+        this.nightIcon = new PIXI.Sprite(assets['/assets/moon.png'] || PIXI.Texture.WHITE);
+        this.nightIcon.alpha = 0; 
+        this.nightIcon.interactive = true;
+        this.nightIcon.eventMode = 'static';
+        this.pixiApp.stage.addChild(this.nightIcon);
+        this.createTooltip();
+        
+        this.nightIcon.on('pointerover', (e) => {
+            const pos = e.data.global;
+            this.showTooltip('Night phase: Undead gain +20 % damage and receive –20 % incoming damage. Humans/Orcs lose up to 40 % vision.', pos);
+        });
+        this.nightIcon.on('pointerout', () => this.hideTooltip());
+        this.setupMinimap();
+        
+        this.pixiApp.stage.addChild(this.weatherParticleGraphics);
+        this.pixiApp.stage.addChild(this.lightningFlashGraphics);
+
+        // Pre-allocate 140 zero-GC weather particles
+        const sw = window.innerWidth;
+        const sh = window.innerHeight;
+        for (let p = 0; p < 140; p++) {
+            this.weatherParticles.push({
+                x: Math.random() * sw,
+                y: Math.random() * sh,
+                vx: 0,
+                vy: 0,
+                len: Math.random() * 12 + 10,
+                alpha: Math.random() * 0.5 + 0.3,
+                wobble: Math.random() * Math.PI * 2
+            });
+        }
+
+        window.addEventListener('resize', () => {
+            this.resizeMinimap();
+        });
+    }
+
+    private createTooltip() {
+        this.tooltipContainer = new PIXI.Container();
+        this.tooltipContainer.visible = false;
+        this.tooltipContainer.zIndex = 1000;
+        
+        const bg = new PIXI.Graphics();
+        bg.rect(0, 0, 260, 60);
+        bg.fill({ color: 0x000000, alpha: 0.8 });
+        bg.stroke({ color: 0x5d4037, width: 2 });
+        this.tooltipContainer.addChild(bg);
+        
+        this.tooltipText = new PIXI.Text({
+            text: '',
+            style: {
+                fontFamily: 'Courier New',
+                fontSize: 12,
+                fill: 0xf1e5c5,
+                wordWrap: true,
+                wordWrapWidth: 240,
+            }
+        });
+        this.tooltipText.position.set(10, 10);
+        this.tooltipContainer.addChild(this.tooltipText);
+        
+        this.pixiApp.stage.addChild(this.tooltipContainer);
+    }
+
+    public showTooltip(text: string, pos?: { x: number, y: number }) {
+        if (!this.tooltipContainer) return;
+        this.tooltipText.text = text;
+        if (pos) {
+            this.tooltipContainer.position.set(pos.x, pos.y);
+        }
+        this.tooltipContainer.visible = true;
+    }
+
+    public hideTooltip() {
+        if (!this.tooltipContainer) return;
+        this.tooltipContainer.visible = false;
+    }
+
+    public setupMinimap() {
+        this.minimapContainer = new PIXI.Container();
+        this.minimapGraphics = new PIXI.Graphics();
+        this.cameraRect = new PIXI.Graphics();
+        
+        this.minimapBg = new PIXI.Graphics();
+        const mapW = this.game.cols * 20;
+        const mapH = this.game.rows * 20;
+        this.minimapBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 0.8 });
+        for (const t of this.game.mapManager.treeNodes) this.minimapBg.rect(t.x - 10, t.y - 10, 20, 20).fill({ color: 0x228b22 });
+        for (const g of this.game.mapManager.resourceNodes) this.minimapBg.rect(g.x - 10, g.y - 10, 20, 20).fill({ color: 0xffd700 });
+        for (const s of this.game.mapManager.stoneNodes) this.minimapBg.rect(s.x - 10, s.y - 10, 20, 20).fill({ color: 0xa9a9a9 });
+        
+        this.minimapContainer.addChild(this.minimapBg);
+        this.minimapContainer.addChild(this.minimapGraphics);
+        this.minimapFowSprite = new PIXI.Sprite(this.fowRenderTexture);
+        this.minimapContainer.addChild(this.minimapFowSprite);
+        this.minimapContainer.addChild(this.cameraRect);
+
+        this.minimapContainer.eventMode = 'static';
+        this.minimapContainer.cursor = 'pointer';
+        
+        this.minimapContainer.on('pointerdown', (e) => {
+            const localPos = e.getLocalPosition(this.minimapContainer);
+            this.game.camera.x = -localPos.x * this.game.camera.scale + window.innerWidth / 2;
+            this.game.camera.y = -localPos.y * this.game.camera.scale + window.innerHeight / 2;
+            this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
+            this.mapNeedsRedraw = true;
+            e.stopPropagation();
+        });
+        
+        this.minimapContainer.on('pointermove', (e) => {
+            if (e.buttons === 1) { 
+                const localPos = e.getLocalPosition(this.minimapContainer);
+                this.game.camera.x = -localPos.x * this.game.camera.scale + window.innerWidth / 2;
+                this.game.camera.y = -localPos.y * this.game.camera.scale + window.innerHeight / 2;
+                this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
+                this.mapNeedsRedraw = true;
+            }
+        });
+
+        this.pixiApp.stage.addChild(this.minimapContainer);
+        this.resizeMinimap();
+    }
+    
+    public resizeMinimap() {
+        if (!this.minimapContainer) return;
+        const size = 200;
+        const mapW = this.game.cols * 20;
+        const mapH = this.game.rows * 20;
+        this.minimapContainer.scale.set(size / mapW, size / mapH);
+        this.minimapContainer.position.set(0, window.innerHeight - size);
+
+        if (this.minimapBg) {
+            this.minimapBg.clear();
+            this.minimapBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 0.8 });
+            for (const t of this.game.mapManager.treeNodes) this.minimapBg.rect(t.x - 10, t.y - 10, 20, 20).fill({ color: 0x228b22 });
+            for (const g of this.game.mapManager.resourceNodes) this.minimapBg.rect(g.x - 10, g.y - 10, 20, 20).fill({ color: 0xffd700 });
+            for (const s of this.game.mapManager.stoneNodes) this.minimapBg.rect(s.x - 10, s.y - 10, 20, 20).fill({ color: 0xa9a9a9 });
+        }
+        if (this.minimapFowSprite && this.fowRenderTexture) {
+            this.minimapFowSprite.texture = this.fowRenderTexture;
+        }
+    }
+
+    public resizeMap(cols: number, rows: number) {
+        const mapW = cols * 20;
+        const mapH = rows * 20;
+        
+        if (this.fowRenderTexture) {
+            this.fowRenderTexture.destroy(true);
+        }
+        this.fowRenderTexture = PIXI.RenderTexture.create({ width: mapW, height: mapH });
+        if (this.worldFowSprite) {
+            this.worldFowSprite.texture = this.fowRenderTexture;
+        }
+        
+        this.fowGreyBg.clear();
+        this.fowGreyBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 0.5 });
+        
+        this.unexploredBg.clear();
+        this.unexploredBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 1.0 });
+        
+        this.exploredGraphics.clear();
+        this.fowVisionGraphics.clear();
+        
+        if (this.game.dayNightGraphics) {
+            this.game.dayNightGraphics.clear();
+            this.game.dayNightGraphics.rect(0, 0, mapW, mapH).fill({ color: 0x000033, alpha: 1.0 });
+        }
+        
+        this.resizeMinimap();
+    }
+
+    public createRadialMenu() {
+        this.radialMenu = new PIXI.Container();
+        this.radialMenu.visible = false;
+        this.worldContainer.addChild(this.radialMenu);
+
+        const btnFighter = new PIXI.Graphics();
+        btnFighter.circle(-40, 20, 20).fill({ color: 0x3b82f6 });
+        const txtFighter = new PIXI.Text({ text: 'F', style: { fill: 0xffffff, fontSize: 16 } });
+        txtFighter.anchor.set(0.5); txtFighter.position.set(-40, 20);
+        
+        const btnArcher = new PIXI.Graphics();
+        btnArcher.circle(40, 20, 20).fill({ color: 0x1e3a8a });
+        const txtArcher = new PIXI.Text({ text: 'A', style: { fill: 0xffffff, fontSize: 16 } });
+        txtArcher.anchor.set(0.5); txtArcher.position.set(40, 20);
+
+        const btnHealer = new PIXI.Graphics();
+        btnHealer.circle(0, -40, 20).fill({ color: 0x22c55e });
+        const txtHealer = new PIXI.Text({ text: 'H', style: { fill: 0xffffff, fontSize: 16 } });
+        txtHealer.anchor.set(0.5); txtHealer.position.set(0, -40);
+
+        const btnWorker = new PIXI.Graphics();
+        btnWorker.circle(0, 50, 20).fill({ color: 0xeab308 });
+        const txtWorker = new PIXI.Text({ text: 'W', style: { fill: 0xffffff, fontSize: 16 } });
+        txtWorker.anchor.set(0.5); txtWorker.position.set(0, 50);
+
+        this.radialMenu.addChild(btnFighter, txtFighter, btnArcher, txtArcher, btnHealer, txtHealer, btnWorker, txtWorker);
+    }
+
+    public spawnDamageText(x: number, y: number, amount: number | string, isPlayerTakingDamage: boolean = false, forceColor?: number) {
+        let displayText = '';
+        let defaultColor = isPlayerTakingDamage ? 0xff0000 : 0xffff00;
+
+        if (typeof amount === 'string') {
+            displayText = amount;
+            if (forceColor !== undefined) defaultColor = forceColor;
+        } else {
+            if (amount === 0 && forceColor === undefined) return;
+            if (forceColor !== undefined) {
+                defaultColor = forceColor;
+                if (forceColor === 0x4ade80 || forceColor === 0x22c55e || forceColor === 0x00ff00) {
+                    displayText = `+${amount}`;
+                } else if (forceColor === 0xffd700 || forceColor === 0xf59e0b) {
+                    displayText = `+${amount}`;
+                } else {
+                    displayText = `-${amount}`;
+                }
+            } else {
+                displayText = `-${amount}`;
+            }
+        }
+
+        const color = forceColor !== undefined ? forceColor : defaultColor;
+        const fontSize = typeof amount === 'string' && amount.length > 5 ? 13 : 15;
+        
+        let text = this.textPool.pop();
+        if (!text) {
+            text = new PIXI.Text({
+                text: displayText,
+                style: { fill: color, fontSize, stroke: { color: 0x000000, width: 3 }, fontWeight: 'bold' }
+            });
+            text.anchor.set(0.5);
+            this.worldContainer.addChild(text);
+        } else {
+            text.text = displayText;
+            text.style.fill = color;
+            text.style.fontSize = fontSize;
+            text.visible = true;
+            text.alpha = 1.0;
+        }
+
+        text.x = x + (Math.random() - 0.5) * 15;
+        text.y = y - 10 + (Math.random() - 0.5) * 10;
+        
+        this.damageTexts.push({ text, life: 1.1, maxLife: 1.1 });
+    }
+
+    public spawnSpeechBubble(x: number, y: number, message: string, strokeColor: number = 0xfbbf24, entityId: number = -1) {
+        const container = new PIXI.Container();
+        const text = new PIXI.Text({
+            text: message,
+            style: {
+                fill: 0xffffff,
+                fontSize: 11,
+                fontWeight: 'bold',
+                wordWrap: true,
+                wordWrapWidth: 160,
+                align: 'center'
+            }
+        });
+        text.anchor.set(0.5);
+
+        const padX = 14;
+        const padY = 8;
+        const bubbleW = text.width + padX;
+        const bubbleH = text.height + padY;
+        const bubbleOffsetY = -24;
+
+        const bg = new PIXI.Graphics();
+        // Bubble body
+        bg.roundRect(-bubbleW / 2, bubbleOffsetY - bubbleH, bubbleW, bubbleH, 6)
+          .fill({ color: 0x0f172a, alpha: 0.92 })
+          .stroke({ width: 1.5, color: strokeColor });
+
+        // Bubble pointer tail
+        bg.poly([
+            { x: -5, y: bubbleOffsetY },
+            { x: 0, y: bubbleOffsetY + 6 },
+            { x: 5, y: bubbleOffsetY }
+        ]).fill({ color: 0x0f172a }).stroke({ width: 1.5, color: strokeColor });
+
+        text.position.set(0, bubbleOffsetY - bubbleH / 2);
+
+        container.addChild(bg);
+        container.addChild(text);
+        container.position.set(x, y);
+
+        this.worldContainer.addChild(container);
+        this.speechBubbles.push({
+            container,
+            life: 2.8,
+            maxLife: 2.8,
+            entityId,
+            baseX: x,
+            baseY: y
+        });
+    }
+
+    public update(dt: number, alpha: number) {
+        this.minimapUpdateTimer += dt;
+        let updateMinimap = false;
+        if (this.minimapUpdateTimer >= 0.2) {
+            this.minimapUpdateTimer = 0;
+            updateMinimap = true;
+            
+            this.cameraRect.clear();
+            const viewLeft = -this.game.camera.x / this.game.camera.scale;
+            const viewTop = -this.game.camera.y / this.game.camera.scale;
+            const viewW = window.innerWidth / this.game.camera.scale;
+            const viewH = window.innerHeight / this.game.camera.scale;
+            this.cameraRect.rect(viewLeft, viewTop, viewW, viewH).stroke({ width: 20, color: 0xffffff });
+        }
+
+        const gameCtx: GameContext = {
+            dt: 0,
+            playerFaction: this.game.playerFaction,
+            aiFaction: this.game.aiFaction,
+            fowEnabled: this.game.fowEnabled,
+            darkness: this.game.darkness,
+            playerSquadFlowFields: this.game.pathfindingManager.playerSquadFlowFields,
+            enemyFlowField: this.game.pathfindingManager.enemyFlowField,
+            enemyFlankFlowField: this.game.pathfindingManager.enemyFlankFlowField,
+            resourceFlowField: this.game.pathfindingManager.resourceFlowField,
+            treeFlowField: this.game.pathfindingManager.treeFlowField,
+            stoneFlowField: this.game.pathfindingManager.stoneFlowField,
+            baseFlowField: this.game.pathfindingManager.baseFlowField,
+            enemyBaseFlowField: this.game.pathfindingManager.enemyBaseFlowField,
+            grid: this.game.grid,
+            playerBase: this.game.mapManager.playerBase,
+            enemyBase: this.game.mapManager.enemyBase,
+            resourceNodes: this.game.mapManager.resourceNodes,
+            treeNodes: this.game.mapManager.treeNodes,
+            stoneNodes: this.game.mapManager.stoneNodes,
+            addResource: (amount: number, type: number) => { if (type === 0) this.game.resources += amount; else if (type === 1) this.game.wood += amount; else this.game.stone += amount; },
+            addResourceAI: (amount: number, type: number) => { if (type === 0) this.game.aiResources += amount; else if (type === 1) this.game.aiWood += amount; else this.game.aiStone += amount; },
+            selectionBox: this.game.selectionBox,
+            spawnProjectile: this.game.combatManager.spawnProjectile,
+            spawnParticle: this.game.combatManager.spawnParticle,
+            spawnDamageText: this.spawnDamageText.bind(this),
+            toggleObstacle: this.game.pathfindingManager.toggleObstacle,
+            onGameOver: this.game.onGameOver,
+            destroyEntity: (id: number) => { 
+                this.game.ecs.destroyEntity(id); 
+                if (this.entityGraphics[id]) this.entityGraphics[id].visible = false; 
+            }, 
+            spawnSkeleton: (faction: number, x: number, y: number) => { this.game.combatManager.spawnSkeleton(faction, x, y); }, 
+            spawnCorpse: (x: number, y: number) => { this.game.combatManager.spawnCorpse(x, y); },
+            spawnSylvanUnit: () => {},
+            hasBuilding: (typeId: number, faction: number) => this.game.hasBuilding(typeId, faction),
+            upgradeMelee: this.game.upgradeMelee, upgradeRanged: this.game.upgradeRanged, aiUpgradeMelee: this.game.aiDirector.aiUpgradeMelee, aiUpgradeRanged: this.game.aiDirector.aiUpgradeRanged, upgradeOrcCleave: this.game.upgradeOrcCleave, upgradeOrcEnsnare: this.game.upgradeOrcEnsnare, upgradeHumanDefend: this.game.upgradeHumanDefend, upgradeHumanLongbows: this.game.upgradeHumanLongbows,
+            alpha,
+            camera: this.game.camera,
+            
+            fowVisionGraphics: this.fowVisionGraphics,
+            exploredGraphics: this.exploredGraphics,
+            fowContainer: this.fowContainer,
+            fowRenderTexture: this.fowRenderTexture,
+            worldFowSprite: this.worldFowSprite,
+            ghostMemoryGraphics: this.ghostMemoryGraphics,
+            allyVisionEnabled: this.allyVisionEnabled,
+            
+            pixiApp: this.pixiApp,
+            worldContainer: this.worldContainer,
+            entityLayer: this.entityLayer,
+            entityGraphics: this.entityGraphics,
+            mapGraphics: this.mapGraphics,
+            mapSpriteContainer: this.mapSpriteContainer,
+            blightGraphics: this.blightGraphics,
+            blightMap: this.game.mapManager.blightMap,
+            blightNeedsRedraw: false,
+            selectionGraphics: this.selectionGraphics,
+            minimapGraphics: this.minimapGraphics,
+            particleGraphics: this.particleGraphics,
+            minimapNeedsUpdate: updateMinimap,
+            uiText: this.uiText,
+            mapNeedsRedraw: this.mapNeedsRedraw,
+            textures: this.loadedTextures,
+            audio: this.game.audio,
+            cameraShake: (val: number) => { this.cameraShake = val; },
+            wallDragStart: this.game.inputManager.wallDragStart,
+            wallDragCurrent: this.game.inputManager.wallDragCurrent,
+            commanderManager: this.game.commanderManager,
+            moraleManager: this.game.moraleManager,
+            tacticalCoverManager: this.game.tacticalCoverManager,
+            radarManager: this.game.radarManager,
+            castleManager: this.game.castleManager,
+            powerManager: this.game.powerManager
+        };
+
+        this.uiText.text = `Gold: ${this.game.resources} | Wood: ${this.game.wood} | Stone: ${this.game.stone} | Wave: ${this.game.aiDirector.currentWave} | Next in: ${Math.ceil(this.game.aiDirector.waveTimer)}s`;
+        (gameCtx as any).resources = this.game.resources;
+        
+        if (this.cameraShake > 0) {
+            const shakeX = (Math.random() - 0.5) * this.cameraShake;
+            const shakeY = (Math.random() - 0.5) * this.cameraShake;
+            this.worldContainer.position.set(this.game.camera.x + shakeX, this.game.camera.y + shakeY);
+            this.cameraShake *= 0.9;
+            if (this.cameraShake < 0.5) this.cameraShake = 0;
+        } else {
+            this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
+        }
+        
+        this.worldContainer.scale.set(this.game.camera.scale);
+        renderSystem(gameCtx);
+        this.mapNeedsRedraw = gameCtx.mapNeedsRedraw;
+
+        // Ambient Dynamic Weather Overlays & Lightning Flash
+        this.updateWeatherVFX(dt);
+
+        // Maelstrom Whirlpool Vortex Rendering
+        this.updateMaelstromVFX(dt);
+
+        // Damage floating texts (Zero-GC Recycled Text Pool)
+        for (let i = this.damageTexts.length - 1; i >= 0; i--) {
+            const dtObj = this.damageTexts[i];
+            dtObj.life -= dt;
+            if (dtObj.life <= 0) {
+                dtObj.text.visible = false;
+                this.textPool.push(dtObj.text);
+                this.damageTexts.splice(i, 1);
+            } else {
+                dtObj.text.y -= 20 * dt; 
+                dtObj.text.alpha = dtObj.life / dtObj.maxLife; 
+            }
+        }
+
+        // Floating Speech Bubbles
+        for (let i = this.speechBubbles.length - 1; i >= 0; i--) {
+            const bubble = this.speechBubbles[i];
+            bubble.life -= dt;
+            if (bubble.life <= 0) {
+                this.worldContainer.removeChild(bubble.container);
+                bubble.container.destroy({ children: true });
+                this.speechBubbles.splice(i, 1);
+            } else {
+                if (bubble.entityId !== -1 && (Masks[bubble.entityId] & ComponentMask.Transform) !== 0) {
+                    bubble.container.x = Transform.x[bubble.entityId];
+                    bubble.container.y = Transform.y[bubble.entityId] - (1 - bubble.life / bubble.maxLife) * 12;
+                } else {
+                    bubble.container.y -= 8 * dt;
+                }
+                if (bubble.life < 0.6) {
+                    bubble.container.alpha = bubble.life / 0.6;
+                } else {
+                    bubble.container.alpha = 1.0;
+                }
+            }
+        }
+    }
+
+    private updateWeatherVFX(dt: number) {
+        if (!this.game.weatherManager) return;
+        const curWeather = this.game.weatherManager.currentWeather;
+        const flashAlpha = this.game.weatherManager.lightningFlashAlpha;
+        const sw = window.innerWidth;
+        const sh = window.innerHeight;
+
+        // 1. Full-screen lightning flash
+        this.lightningFlashGraphics.clear();
+        if (flashAlpha > 0.01) {
+            this.lightningFlashGraphics.rect(0, 0, sw, sh).fill({ color: 0xe0f2fe, alpha: Math.min(0.8, flashAlpha) });
+        }
+
+        // 2. Weather particles
+        this.weatherParticleGraphics.clear();
+        if (curWeather === 'Clear') return; // clear sky
+
+        for (const p of this.weatherParticles) {
+            p.wobble += dt * 3.0;
+
+            if (curWeather === 'Rain') {
+                p.vx = -120;
+                p.vy = 750;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                if (p.y > sh) { p.y = -20; p.x = Math.random() * (sw + 200); }
+                if (p.x < -50) { p.x = sw + 50; }
+                this.weatherParticleGraphics
+                    .moveTo(p.x, p.y)
+                    .lineTo(p.x + p.vx * 0.02, p.y + p.len)
+                    .stroke({ color: 0x38bdf8, width: 1.5, alpha: p.alpha });
+            } else if (curWeather === 'Thunderstorm') {
+                p.vx = -220;
+                p.vy = 1000;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                if (p.y > sh) { p.y = -30; p.x = Math.random() * (sw + 300); }
+                if (p.x < -100) { p.x = sw + 100; }
+                this.weatherParticleGraphics
+                    .moveTo(p.x, p.y)
+                    .lineTo(p.x + p.vx * 0.025, p.y + p.len * 1.4)
+                    .stroke({ color: (p.wobble % 2 > 1) ? 0x93c5fd : 0x60a5fa, width: 2, alpha: p.alpha * 1.2 });
+            } else if (curWeather === 'Blizzard') {
+                p.vx = -160 + Math.sin(p.wobble) * 60;
+                p.vy = 220;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                if (p.y > sh) { p.y = -15; p.x = Math.random() * (sw + 200); }
+                if (p.x < -50) { p.x = sw + 50; }
+                const flakeRadius = (p.len > 15) ? 2.5 : 1.8;
+                this.weatherParticleGraphics
+                    .circle(p.x, p.y, flakeRadius)
+                    .fill({ color: 0xffffff, alpha: p.alpha * 1.1 });
+            } else if (curWeather === 'Sandstorm') {
+                p.vx = 900;
+                p.vy = 80 + Math.sin(p.wobble) * 40;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                if (p.x > sw + 50) { p.x = -50; p.y = Math.random() * sh; }
+                if (p.y > sh) { p.y = 0; }
+                this.weatherParticleGraphics
+                    .moveTo(p.x, p.y)
+                    .lineTo(p.x - p.len * 1.5, p.y - p.vy * 0.015)
+                    .stroke({ color: 0xd97706, width: 1.5, alpha: p.alpha * 0.85 });
+            }
+        }
+    }
+
+    private updateMaelstromVFX(dt: number) {
+        if (!this.game.navalManager || !this.game.navalManager.maelstroms || this.game.navalManager.maelstroms.length === 0) {
+            this.maelstromGraphics.clear();
+            return;
+        }
+
+        this.maelstromRotation += dt * 2.8;
+        this.maelstromGraphics.clear();
+
+        for (const m of this.game.navalManager.maelstroms) {
+            const r = m.radius;
+            // Dark abyssal vortex core
+            this.maelstromGraphics.circle(m.x, m.y, r * 0.28).fill({ color: 0x082f49, alpha: 0.88 });
+
+            // 3 dynamic swirling vortex spiral arms
+            for (let arm = 0; arm < 3; arm++) {
+                const baseAngle = this.maelstromRotation + (arm * Math.PI * 2) / 3;
+                for (let step = 1; step <= 14; step++) {
+                    const progress = step / 14;
+                    const rad = progress * r;
+                    const angle = baseAngle + progress * Math.PI * 2.2;
+                    const px = m.x + Math.cos(angle) * rad;
+                    const py = m.y + Math.sin(angle) * rad;
+                    const armAlpha = 0.35 + (1 - progress) * 0.55;
+                    const col = progress < 0.35 ? 0x0284c7 : (progress < 0.7 ? 0x38bdf8 : 0xe0f2fe);
+                    const dotR = 2.5 + (1 - progress) * 3.5;
+                    this.maelstromGraphics.circle(px, py, dotR).fill({ color: col, alpha: armAlpha });
+                }
+            }
+
+            // Outer foam perimeter ring
+            this.maelstromGraphics.ellipse(m.x, m.y, r, r * 0.92).stroke({ width: 2.5, color: 0x7dd3fc, alpha: 0.55 });
+        }
+    }
+}

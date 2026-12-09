@@ -1,0 +1,1202 @@
+import { ECS } from './ecs/ECS';
+import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
+import { workerSystem } from './ecs/systems/WorkerSystem';
+import { combatSystem } from './ecs/systems/CombatSystem';
+import { movementSystem } from './ecs/systems/MovementSystem';
+import type { GameContext } from './ecs/Systems';
+import { GameConfig } from './config/GameConfig';
+import { ComponentMask, Transform, Combat, Faction, UnitType, Selected, Masks, MAX_ENTITIES, HeroCooldowns, UnitStance, ConstructionProgress, HeroProgression, TowerDefenseState } from './ecs/Components';
+import { SpatialHashGrid } from './ecs/SpatialHashGrid';
+import { AudioManager } from './audio/AudioManager';
+import { VoiceManager } from './audio/VoiceManager';
+import { HeroManager } from './managers/HeroManager';
+import { CreepManager } from './world/CreepManager';
+import { CommanderManager } from './commander/CommanderManager';
+import { DynasticManager } from './dynastic/DynasticManager';
+import { MoraleManager } from './morale/MoraleManager';
+import { TowerDefenseManager } from './td/TowerDefenseManager';
+import { SuperweaponManager } from './superweapons/SuperweaponManager';
+import { TacticalCoverManager } from './tactical/TacticalCoverManager';
+import { RadarManager } from './radar/RadarManager';
+import { CastleManager } from './castle/CastleManager';
+import { PowerManager } from './power/PowerManager';
+import * as PIXI from 'pixi.js';
+import { AIDirector } from './ai/AIDirector';
+import type { InteractionMode } from './core/Types';
+import { EffectManager } from './effects/EffectManager';
+
+import { Scenarios } from './config/Scenarios';
+import type { ScenarioConfig } from './config/Scenarios';
+import { RenderManager } from './managers/RenderManager';
+import { InputManager } from './managers/InputManager';
+import { CombatManager } from './managers/CombatManager';
+import { PathfindingManager } from './managers/PathfindingManager';
+import { MapManager } from './managers/MapManager';
+import type { CustomMapData } from './config/CustomScenarioTypes';
+import { CustomMapStorage } from './editor/CustomMapStorage';
+import { ReplayManager } from './replay/ReplayManager';
+import { LockstepController } from './network/LockstepController';
+import { InGameComms } from './network/InGameComms';
+import { ReplayViewer } from './replay/ReplayViewer';
+import { WeatherManager } from './weather/WeatherManager';
+import { EconomyManager } from './economy/EconomyManager';
+import { CelestialManager } from './celestial/CelestialManager';
+import { GlobalCelestialState } from './ecs/Components';
+import { NavalManager } from './managers/NavalManager';
+import { saveEntry } from './ui/LeaderboardManager';
+import { BoonManager } from './relics/BoonManager';
+
+export interface ProductionQueueItem {
+    id: string;
+    unitName: string;
+    faction: number;
+    trainTime: number;
+    progress: number;
+    costs: { gold: number, wood: number, stone: number, food: number };
+}
+
+export class Game {
+    public ecs: ECS;
+    public grid: SpatialHashGrid;
+    public boonManager: BoonManager = new BoonManager(this);
+    public weatherManager: WeatherManager = new WeatherManager(this);
+    public economyManager: EconomyManager = new EconomyManager(this);
+    public celestialManager: CelestialManager = new CelestialManager(this);
+    public commanderManager: CommanderManager = new CommanderManager(this);
+    public dynasticManager: DynasticManager = new DynasticManager(this);
+    public moraleManager: MoraleManager = new MoraleManager(this);
+    public tdManager: TowerDefenseManager = new TowerDefenseManager(this);
+    public superweaponManager: SuperweaponManager = new SuperweaponManager(this);
+    public tacticalCoverManager: TacticalCoverManager = new TacticalCoverManager(this);
+    public radarManager: RadarManager = new RadarManager(this);
+    public castleManager: CastleManager = new CastleManager(this);
+    public powerManager: PowerManager = new PowerManager(this);
+    public audio: AudioManager = new AudioManager(this);
+    public voice: VoiceManager = new VoiceManager(this);
+    public effectManager: EffectManager = new EffectManager(this);
+    public heroManager: HeroManager = new HeroManager(this);
+    public creepManager: CreepManager = new CreepManager(this);
+    public aiDirector!: AIDirector;
+    public isAIVsAI: boolean = false;
+    public playerAIDirector?: AIDirector;
+    public productionQueues: Map<number, ProductionQueueItem[]> = new Map();
+    public lastAttackAlertTime: number = -10;
+    public activeAlertLocation: { x: number, y: number } | null = null;
+    public alertTimer: number = 0;
+    public minimapPings: { x: number, y: number, life: number, maxLife: number }[] = [];
+    
+    private lastTime: number = 0;
+    private rafId: number = 0;
+    private timeSinceAiUpdate: number = 0;
+    private timeSinceBlightUpdate: number = 0;
+    public interactionMode: InteractionMode = 'Select';
+    public salvagedShipwreckCount: number = 0;
+    public activeMiracleObeliskId: number = -1;
+    public currentViewLayer: 0 | 1 = 0;
+    public aiDifficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium';
+    public playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Humans';
+    public aiFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Undead';
+    public spawnMode: 'Fighter' | 'Archer' | 'Healer' | 'Worker' | 'Cavalry' | 'Pikeman' | 'Catapult' | 'Gryphon' | 'BatteringRam' | 'Mage' | 'Paladin' | 'Farseer' | 'DeathKnight' | 'Lich' | 'ForestAvatar' | 'Brewmaster' | 'DarkRanger' | 'Battleship' | 'Frigate' | 'TransportShip' | 'AirTransport' | 'BoneGalleon' | 'WraithRaider' | 'OrcJuggernaut' | 'RaiderSkiff' | 'DragonTurtle' | 'GlaiveClipper' | 'Gargoyle' | 'FrostWyrm' | 'WyvernRider' | 'FlyingMachine' | 'HippogryphRider' | 'Chimera' | 'SiegeTower' | 'ScarletInquisitor' | 'ArcaneGolem' | 'IronJuggernaut' | 'VoidSoulEater' | 'PlagueAbomination' | 'DreadKnight' | 'DruidOfTheWild' | 'ShadowWarden' | 'SkyCitadel' | 'CarpetBomber' | 'FlakCannon' | 'Paratrooper' | 'TunnelBorer' | 'EarthShaker' | 'TransitTube' | 'ShadowInfiltrator' | 'MasterSaboteur' | 'ShadowGuild' | 'ScoutSkiff' | 'WarGalleon' | 'LandingGalleon' | 'BombardGalleass' | 'FactionFlagship' | 'TownHallTier2' | 'TownHallTier3' | 'Militia' | 'HeavyMortarTeam' | 'GatlingHMGTeam' | 'AntiArmorCannonTeam' | 'None' = 'None';
+    public playerDoctrine: string | null = null;
+    public aiDoctrine: string | null = null;
+    public fowEnabled: boolean = true;
+    public isPaused: boolean = false;
+    public gameSpeed: number = 1;
+    public killsBlue: number = 0;
+    public lossesBlue: number = 0;
+    public killsRed: number = 0;
+    public lossesRed: number = 0;
+    public resources: number = 250;
+    public food: number = 300;
+    public favor: number = 50;
+    public aiResources: number = 200;
+    public aiWood: number = 200;
+    public aiStone: number = 200;
+    public aiFood: number = 0;
+    public aiFavor: number = 50;
+    public wood: number = 100;
+    public stone: number = 50;
+    public upgradeMelee: number = 0;
+    public upgradeRanged: number = 0;
+    public upgradeArmor: number = 0;
+    public upgradeOrcCleave: boolean = false;
+    public upgradeOrcEnsnare: boolean = false;
+    public upgradeHumanDefend: boolean = false;
+    public upgradeHumanLongbows: boolean = false;
+    public upgradeGuardTower: boolean = false;
+    public upgradeImprovedHarvesting: boolean = false;
+    public upgradeReinforcedMasonry: boolean = false;
+    public upgradeSpikedBarricades: boolean = false;
+    public upgradeGunpowder: boolean = false;
+    public upgradeBurningArrows: boolean = false;
+    public upgradeNavalArmor: boolean = false;
+    public upgradeHeavyBroadsides: boolean = false;
+    public upgradeArrowSlits: boolean = false;
+    private accumulator: number = 0;
+    private fixedDelta: number = 1 / 60;
+    private canvas: HTMLCanvasElement;
+    public selectionBox = { active: false, startX: 0, startY: 0, endX: 0, endY: 0 };
+    public initialCameraX: number = 0;
+    public initialCameraY: number = 0;
+    public cols = 0;
+    public rows = 0;
+    public camera = { x: 0, y: 0, scale: 1 };
+    public isGameOver: boolean = false;
+    public isPlaying: boolean = false;
+    public currentScenario: ScenarioConfig | null = null;
+    public gameTime: number = 0;
+    public darkness: number = 0;
+    public renderManager: RenderManager;
+    public inputManager: InputManager;
+    public combatManager: CombatManager;
+    public navalManager: NavalManager;
+    public pathfindingManager: PathfindingManager;
+    public mapManager: MapManager;
+    public replayManager: ReplayManager;
+    public lockstepController: LockstepController;
+    public inGameComms: InGameComms;
+    public replayViewer: ReplayViewer;
+    public isMultiplayer: boolean = false;
+    public localPlayerIndex: number = 0;
+    public currentWave: number = 0;
+    public waveTimer: number = 20;
+    public cameraShake: number = 0;
+    public dayNightGraphics: PIXI.Graphics;
+    
+    get pixiApp() { return this.renderManager.pixiApp; }
+    get worldContainer() { return this.renderManager.worldContainer; }
+    get mapNeedsRedraw() { return this.renderManager.mapNeedsRedraw; }
+    set mapNeedsRedraw(val: boolean) { this.renderManager.mapNeedsRedraw = val; }
+
+    constructor(canvas: HTMLCanvasElement) {
+        this.canvas = canvas;
+        this.ecs = new ECS();
+        this.cols = Math.ceil(window.innerWidth / 20);
+        this.rows = Math.ceil(window.innerHeight / 20);
+        this.grid = new SpatialHashGrid(this.cols, this.rows, 20, MAX_ENTITIES);
+        this.renderManager = new RenderManager(this, this.canvas);
+        this.inputManager = new InputManager(this, this.canvas);
+        this.combatManager = new CombatManager(this);
+        this.navalManager = this.combatManager.navalManager;
+        this.pathfindingManager = new PathfindingManager(this, 140, 140);
+        this.mapManager = new MapManager(this);
+        this.replayManager = new ReplayManager();
+        this.lockstepController = new LockstepController(this, this.replayManager, {
+            onDesync: (report) => {
+                alert(`⚠️ Match Desync Alert (Turn ${report.turn}): Local state (${report.localChecksum}) differed from remote (${report.remoteChecksum}).`);
+            },
+            onLagStateChanged: (isLagging, _waitingFor) => {
+                this.inGameComms.setLagModalVisible(isLagging);
+            }
+        });
+        this.inGameComms = new InGameComms(this);
+        this.replayViewer = new ReplayViewer(this, {
+            onExitReplay: () => {
+                this.isPlaying = false;
+                const mainMenu = document.getElementById('main-menu');
+                if (mainMenu) mainMenu.classList.remove('hidden');
+            }
+        });
+        const mapW = this.cols * 20;
+        const mapH = this.rows * 20;
+        this.dayNightGraphics = new PIXI.Graphics();
+        this.dayNightGraphics.rect(0, 0, mapW, mapH).fill({ color: 0x000033, alpha: 1.0 });
+        this.dayNightGraphics.alpha = 0;
+        this.worldContainer.addChild(this.dayNightGraphics);
+    }
+
+    public async init() {
+        await this.renderManager.init();
+        this.aiDirector = new AIDirector(this);
+        this.start();
+    }
+
+    public getMajorityStance(): number {
+        let counts = [0, 0, 0];
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+                counts[UnitStance[i]]++;
+            }
+        }
+        if (counts[2] > counts[0] && counts[2] > counts[1]) return 2;
+        if (counts[1] > counts[0] && counts[1] > counts[2]) return 1;
+        return 0;
+    }
+
+    public setSelectionStance(stance: number) {
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+                UnitStance[i] = stance;
+            }
+        }
+    }
+
+    public hasBuilding(typeId: number, faction: number = 0): boolean {
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.UnitType) !== 0 && (Masks[i] & ComponentMask.Faction) !== 0 && Combat.hp[i] > 0) {
+                if (Faction[i] === faction) {
+                    const uT = UnitType[i];
+                    if (uT === typeId) return true;
+                    // Tier hierarchy: Tier 2 (76) and Tier 3 (78/10) satisfy Tier 1 Town Hall (5)
+                    if (typeId === 5 && (uT === 76 || uT === 78 || uT === 10)) return true;
+                    // Tier 3 satisfies Tier 2 (76)
+                    if (typeId === 76 && (uT === 78 || uT === 10)) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public getSelectionSummary(): number[] {
+        const types: number[] = [];
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+                types.push(UnitType[i]);
+            }
+        }
+        return types;
+    }
+
+    public getUpgradeCost(type: 'Melee' | 'Ranged' | 'Armor'): { gold: number, wood: number } {
+        if (type === 'Melee') {
+            return { gold: GameConfig.costs.upgrades.melee.gold * Math.pow(2, this.upgradeMelee), wood: GameConfig.costs.upgrades.melee.wood * Math.pow(2, this.upgradeMelee) };
+        } else if (type === 'Ranged') {
+            return { gold: GameConfig.costs.upgrades.ranged.gold * Math.pow(2, this.upgradeRanged), wood: GameConfig.costs.upgrades.ranged.wood * Math.pow(2, this.upgradeRanged) };
+        } else {
+            const level = this.upgradeArmor / 10;
+            return { gold: GameConfig.costs.upgrades.armor.gold * Math.pow(2, level), wood: GameConfig.costs.upgrades.armor.wood * Math.pow(2, level) };
+        }
+    }
+
+    public getSelectedHeroCooldowns() {
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if (Selected[i] === 1 && Faction[i] === 0) {
+                if (UnitType[i] === 15 || UnitType[i] === 21 || UnitType[i] === 28 || UnitType[i] === 34 || UnitType[i] === 36 || UnitType[i] === 37 || UnitType[i] === 40 || UnitType[i] === 53 || UnitType[i] === 54) {
+                    return {
+                        battleCry: HeroCooldowns.battleCry[i], meteor: HeroCooldowns.meteor[i], meteorSwarm: HeroCooldowns.meteorSwarm[i],
+                        reinforce: HeroCooldowns.reinforce[i], smite: HeroCooldowns.smite[i], heal: HeroCooldowns.heal[i],
+                        resurrection: HeroCooldowns.resurrection[i], fireball: HeroCooldowns.fireball[i], blizzard: HeroCooldowns.blizzard[i],
+                        massTeleport: HeroCooldowns.massTeleport[i], chainLightning: HeroCooldowns.chainLightning[i], feralSpirit: HeroCooldowns.feralSpirit[i],
+                        earthquake: HeroCooldowns.earthquake[i], animateDead: HeroCooldowns.animateDead[i], deathPact: HeroCooldowns.deathPact[i],
+                        deathCoil: HeroCooldowns.deathCoil[i], frostNova: HeroCooldowns.frostNova[i], frostArmor: HeroCooldowns.frostArmor[i],
+                        deathAndDecay: HeroCooldowns.deathAndDecay[i], darkRitual: HeroCooldowns.darkRitual[i], overgrowth: HeroCooldowns.overgrowth[i],
+                        entanglingRoots: HeroCooldowns.entanglingRoots[i], starfall: HeroCooldowns.starfall[i], breathOfFire: HeroCooldowns.breathOfFire[i],
+                        drunkenHaze: HeroCooldowns.drunkenHaze[i], stormEarthFire: HeroCooldowns.stormEarthFire[i], blackArrow: HeroCooldowns.blackArrow[i],
+                        silence: HeroCooldowns.silence[i], lifeDrain: HeroCooldowns.lifeDrain[i], charm: HeroCooldowns.charm[i]
+                    };
+                }
+            }
+        }
+        return { 
+            battleCry: 0, meteor: 0, meteorSwarm: 0, reinforce: 0, smite: 0, heal: 0, resurrection: 0, fireball: 0, blizzard: 0, massTeleport: 0, chainLightning: 0, feralSpirit: 0, earthquake: 0, animateDead: 0, deathPact: 0, frostNova: 0, frostArmor: 0, deathAndDecay: 0, darkRitual: 0, deathCoil: 0, overgrowth: 0, entanglingRoots: 0, starfall: 0,
+            breathOfFire: 0, drunkenHaze: 0, stormEarthFire: 0, blackArrow: 0, silence: 0, lifeDrain: 0, charm: 0
+        };
+    }
+
+    public currentCustomMap: CustomMapData | null = null;
+
+    public startGame(scenarioIdOrConfig: string | ScenarioConfig | CustomMapData) {
+        let scenario: any = null;
+        let customMap: CustomMapData | null = null;
+        if (typeof scenarioIdOrConfig === 'string') {
+            if (Scenarios[scenarioIdOrConfig]) {
+                scenario = Scenarios[scenarioIdOrConfig];
+            } else {
+                customMap = CustomMapStorage.getMap(scenarioIdOrConfig);
+                scenario = customMap;
+            }
+        } else {
+            scenario = scenarioIdOrConfig;
+            if ('tileGrid' in scenario) {
+                customMap = scenario as CustomMapData;
+            }
+        }
+        if (!scenario) return;
+        this.ecs.reset();
+        this.effectManager.reset();
+        this.currentScenario = scenario;
+        this.currentCustomMap = customMap;
+        this.cols = scenario.mapSize ? scenario.mapSize.cols : (scenario.cols || 100);
+        this.rows = scenario.mapSize ? scenario.mapSize.rows : (scenario.rows || 100);
+        this.grid = new SpatialHashGrid(this.cols, this.rows, 20, MAX_ENTITIES);
+        if (scenario.playerFaction) this.playerFaction = scenario.playerFaction;
+        if (scenario.aiFaction) this.aiFaction = scenario.aiFaction;
+        if (scenario.aiDifficulty) this.aiDifficulty = scenario.aiDifficulty;
+        if (scenario.playerStart) {
+            this.resources = scenario.playerStart.gold ?? 200;
+            this.wood = scenario.playerStart.wood ?? 200;
+            this.stone = scenario.playerStart.stone ?? 50;
+            this.food = scenario.playerStart.food ?? 200;
+        }
+        if (scenario.fowEnabled !== undefined) this.fowEnabled = scenario.fowEnabled;
+        this.killsBlue = 0;
+        this.lossesBlue = 0;
+        this.killsRed = 0;
+        this.lossesRed = 0;
+        this.aiDirector.resetForScenario();
+        if (scenario.aiVsAI) {
+            this.isAIVsAI = true;
+            this.pathfindingManager.initPlayerAIFlowFields();
+            this.playerAIDirector = new AIDirector(this, true);
+            this.playerAIDirector.resetForScenario();
+        } else {
+            this.isAIVsAI = false;
+            this.playerAIDirector = undefined;
+        }
+        if (!this.isMultiplayer) {
+            this.lockstepController.stopMultiplayer();
+            this.inGameComms.setLagModalVisible(false);
+        }
+        this.celestialManager.init();
+        this.mapManager.setupMap(customMap);
+        this.combatManager.spawnInitialEntities(customMap?.placedUnits, customMap?.placedBuildings);
+        this.creepManager.initCamps(customMap?.camps, customMap?.shops);
+        this.isPlaying = true;
+        this.gameTime = 0;
+        this.isGameOver = false;
+        this.replayManager.startRecording({
+            title: scenario.name || 'Match',
+            mapName: scenario.name || (customMap?.name || 'Custom Map'),
+            mapSize: { cols: this.cols, rows: this.rows },
+            isCustomMap: !!customMap,
+            customMapData: customMap || undefined,
+            randomSeed: Math.floor(Math.random() * 1000000) + 1,
+            players: [
+                { name: 'Player 1', faction: this.playerFaction as any, heroType: 21, heroName: 'Commander', color: '#3b82f6', isHost: true },
+                { name: this.isMultiplayer ? 'Player 2' : 'AI Opponent', faction: this.aiFaction as any, heroType: 34, heroName: 'Opponent', color: '#ef4444', isHost: false }
+            ]
+        });
+
+        if (this.currentScenario?.id === 'td_arena') {
+            this.tdManager.startTDGame(150, 150, 850, 850);
+        } else {
+            TowerDefenseState.isTDMode = false;
+        }
+
+        if ((window as any).zzfxX && (window as any).zzfxX.state === 'suspended') {
+            (window as any).zzfxX.resume();
+        }
+    }
+
+    public start() {
+        this.lastTime = performance.now();
+        this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    public stop() {
+        cancelAnimationFrame(this.rafId);
+    }
+
+    public consecrateDoctrine(faction: number, doctrineId: string): void {
+        if (faction === 0) {
+            this.playerDoctrine = doctrineId;
+            const docNames: Record<string, string> = {
+                'ScarletCrusade': '🔥 Scarlet Crusade (Righteous Zeal)',
+                'KirinTor': '⚡ Kirin Tor Magisters (Arcane Attunement)',
+                'IronHorde': '⚙️ Iron Horde (Heavy Plating & Steam-Tech)',
+                'Shadowmoon': '🌑 Shadowmoon (Soul Harvest & Necromancy)',
+                'CultOfTheDamned': '☣️ Cult of the Damned (Virulent Pestilence)',
+                'DreadlordCovenant': '🦇 Dreadlord Covenant (Vampiric Dominance)',
+                'DruidicConclave': '🌿 Druidic Conclave (Nature\'s Harmony)',
+                'ShadowWardens': '🗡️ Warden Shadow-Stalkers (Veil of Shadows)'
+            };
+            const dTitle = docNames[doctrineId] || doctrineId;
+            this.renderManager.spawnDamageText((-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale - 80, `📜 CONSECRATED: ${dTitle}`, false, 0xfbbf24);
+        } else {
+            this.aiDoctrine = doctrineId;
+        }
+        this.audio.playSpatial('heal', this.mapManager.playerBase.x, this.mapManager.playerBase.y, 0, 0);
+    }
+
+    public isWorldConquestBattle: boolean = false;
+    public worldConquestProvince: any = null;
+    public isWorldConquestDefending: boolean = false;
+    public worldCampaignManager: any = null;
+
+    public startWorldConquestBattle(campaignManager: any, province: any, isDefending: boolean) {
+        this.isWorldConquestBattle = true;
+        this.worldCampaignManager = campaignManager;
+        this.worldConquestProvince = province;
+        this.isWorldConquestDefending = isDefending;
+        
+        const docFort = campaignManager.unlockedDoctrines.has('fort_forward_outpost');
+        const startGoldBonus = (docFort ? 150 : 0);
+        const startWoodBonus = (docFort ? 150 : 0);
+
+        const battleMods = campaignManager.getBattleModifiers ? campaignManager.getBattleModifiers(province.id, isDefending) : {
+            bonusGold: 0, bonusWood: 0, bonusStone: 0, extraTowers: 0, extraGuardTowers: 0, extraUnits: [], townHallHpBonus: 0
+        };
+
+        const conquestScenario: ScenarioConfig = {
+            id: `conquest_${province.id}`,
+            campaign: 'Skirmish',
+            chapterNumber: campaignManager.turnNumber,
+            name: `${isDefending ? 'Defense of ' : 'Invasion of '}${province.name}`,
+            subtitle: `${province.biome} Biome | ${province.landmark?.name || 'Strategic Province'}`,
+            description: `Territory battle for ${province.name}.`,
+            storyBriefing: isDefending 
+                ? `Enemy legions have marched across the frontier into ${province.name}! Slay their commander and hold the province!`
+                : `Our armies have entered ${province.name}. Slay the defending hostile forces and conquer this territory for the ${campaignManager.playerFaction} Empire!`,
+            heroName: campaignManager.heroState.heroName,
+            heroType: campaignManager.heroState.heroType,
+            playerFaction: campaignManager.playerFaction,
+            aiFaction: campaignManager.aiFaction,
+            aiDifficulty: 'Medium',
+            mapSize: { cols: 120, rows: 120 },
+            playerStart: { 
+                gold: 250 + startGoldBonus + battleMods.bonusGold, 
+                wood: 200 + startWoodBonus + battleMods.bonusWood, 
+                stone: 100 + battleMods.bonusStone, 
+                food: 300 
+            },
+            objectives: [{ type: 'DestroyEnemy', description: isDefending ? `Defend ${province.name} & Destroy Invaders` : `Conquer ${province.name} & Destroy Enemy Citadel` }]
+        };
+
+        this.fowEnabled = true;
+        this.startGame(conquestScenario);
+        const px = this.mapManager.playerBase.x;
+        const py = this.mapManager.playerBase.y;
+        const hState = campaignManager.heroState;
+        let heroId = -1;
+        if (hState.heroType === 15) heroId = this.combatManager.spawnKing(0, px + 40, py + 40);
+        else if (hState.heroType === 21) heroId = this.combatManager.spawnPaladin(0, px + 40, py + 40);
+        else if (hState.heroType === 28) heroId = this.combatManager.spawnMage(0, px + 40, py + 40);
+        else if (hState.heroType === 34) heroId = this.combatManager.spawnFarseer(0, px + 40, py + 40);
+        else if (hState.heroType === 36) heroId = this.combatManager.spawnDeathKnight(0, px + 40, py + 40);
+        else if (hState.heroType === 37) heroId = this.combatManager.spawnLich(0, px + 40, py + 40);
+        else if (hState.heroType === 40) heroId = this.combatManager.spawnForestAvatar(0, px + 40, py + 40);
+        else heroId = this.combatManager.spawnPaladin(0, px + 40, py + 40);
+
+        if (heroId !== -1) {
+            for (let lvl = 1; lvl < hState.level; lvl++) this.heroManager.levelUp(heroId);
+            for (const itm of hState.inventory) if (itm) this.heroManager.addItem(heroId, itm);
+            if (campaignManager.unlockedDoctrines.has('arc_alchemical_supply')) {
+                this.heroManager.addItem(heroId, 'potion_mana');
+                this.heroManager.addItem(heroId, 'potion_health');
+            }
+        }
+
+        const docVetBonus = campaignManager.unlockedDoctrines.has('log_veteran_drill') ? 0.25 : 0;
+        for (let i = 0; i < campaignManager.veterans.length; i++) {
+            const vet = campaignManager.veterans[i];
+            const vx = px + (Math.random() - 0.5) * 80;
+            const vy = py + 60 + i * 20;
+            const vId = this.combatManager.spawnFighter(0, vx, vy);
+            if (vId !== -1) {
+                const bonusPct = (vet.rank * 0.15) + docVetBonus;
+                Combat.maxHp[vId] = Math.round(Combat.maxHp[vId] * (1 + bonusPct));
+                Combat.hp[vId] = Combat.maxHp[vId];
+                Combat.damage[vId] = Math.round(Combat.damage[vId] * (1 + bonusPct));
+            }
+        }
+
+        // Spawn extra provincial units from military infrastructure
+        if (battleMods.extraUnits && battleMods.extraUnits.length > 0) {
+            for (let idx = 0; idx < battleMods.extraUnits.length; idx++) {
+                const uInfo = battleMods.extraUnits[idx];
+                for (let count = 0; count < uInfo.count; count++) {
+                    const ux = px + (Math.random() - 0.5) * 100;
+                    const uy = py + 80 + idx * 24;
+                    let uId = -1;
+                    if (uInfo.unitType === 0) uId = this.combatManager.spawnFighter(0, ux, uy);
+                    else if (uInfo.unitType === 2) uId = this.combatManager.spawnArcher(0, ux, uy);
+                    else if (uInfo.unitType === 6) uId = this.combatManager.spawnHealer(0, ux, uy);
+                    else if (uInfo.unitType === 13) uId = this.combatManager.spawnCatapult(0, ux, uy);
+                    else uId = this.combatManager.spawnFighter(0, ux, uy);
+
+                    if (uId !== -1 && uInfo.rank > 1) {
+                        const rankPct = (uInfo.rank - 1) * 0.20;
+                        Combat.maxHp[uId] = Math.round(Combat.maxHp[uId] * (1 + rankPct));
+                        Combat.hp[uId] = Combat.maxHp[uId];
+                        Combat.damage[uId] = Math.round(Combat.damage[uId] * (1 + rankPct));
+                    }
+                }
+            }
+        }
+
+        // Spawn defensive towers from fortress walls & ballistas
+        if (docFort || battleMods.extraGuardTowers > 0) {
+            this.combatManager.spawnGuardTower(0, px + 80, py + 20);
+        }
+        if (battleMods.extraTowers > 0) {
+            this.combatManager.spawnGuardTower(0, px - 80, py + 20);
+            if (battleMods.extraTowers > 1) {
+                this.combatManager.spawnGuardTower(0, px + 20, py - 80);
+            }
+        }
+    }
+
+    public onGameOver = (losingFaction: number, losingEntityId?: number) => {
+        if (this.isGameOver) return;
+        this.isGameOver = true;
+        this.isPlaying = false;
+        if (losingEntityId !== undefined && Transform.x[losingEntityId] !== undefined) {
+            this.camera.x = -Transform.x[losingEntityId] * this.camera.scale + window.innerWidth / 2;
+            this.camera.y = -Transform.y[losingEntityId] * this.camera.scale + window.innerHeight / 2;
+        }
+        if (this.replayManager?.isRecording) {
+            const winner = losingFaction === 0 ? this.aiFaction : this.playerFaction;
+            this.replayManager.stopRecording(winner);
+        }
+        if (this.isWorldConquestBattle && this.worldCampaignManager && this.worldConquestProvince) {
+            const playerWon = losingFaction !== 0;
+            let heroUpdate: any = undefined;
+            for (let i = 0; i < MAX_ENTITIES; i++) {
+                if (Faction[i] === 0 && this.heroManager.isHero(i)) {
+                    const inv = this.heroManager.getInventory(i);
+                    heroUpdate = {
+                        level: HeroProgression.level[i], xp: HeroProgression.xp[i], maxXp: HeroProgression.maxXp[i],
+                        skillPoints: HeroProgression.skillPoints[i], skill1Rank: HeroProgression.skill1Rank[i],
+                        skill2Rank: HeroProgression.skill2Rank[i], skill3Rank: HeroProgression.skill3Rank[i],
+                        ultimateRank: HeroProgression.ultimateRank[i], inventory: inv.map(s => s ? s.itemId : null)
+                    };
+                    break;
+                }
+            }
+            this.worldCampaignManager.onBattleResolved(playerWon, this.worldConquestProvince.id, heroUpdate, this.killsBlue);
+            const conquestBtn = document.getElementById('return-conquest-btn');
+            if (conquestBtn) conquestBtn.style.display = 'block';
+            const returnMenuBtn = document.getElementById('return-menu-btn');
+            if (returnMenuBtn) returnMenuBtn.style.display = 'none';
+        } else {
+            const conquestBtn = document.getElementById('return-conquest-btn');
+            if (conquestBtn) conquestBtn.style.display = 'none';
+            const returnMenuBtn = document.getElementById('return-menu-btn');
+            if (returnMenuBtn) returnMenuBtn.style.display = 'block';
+        }
+        const gameOverScreen = document.getElementById('game-over-screen');
+        if (gameOverScreen) {
+            gameOverScreen.classList.remove('hidden');
+            const title = document.getElementById('game-over-title');
+            const subtitle = document.getElementById('game-over-subtitle');
+            if (losingFaction === 0) {
+                if (title) { title.innerText = 'DEFEAT'; title.style.color = '#ef4444'; }
+                if (subtitle) subtitle.innerText = 'Your forces were overwhelmed.';
+            } else {
+                if (title) { title.innerText = 'VICTORY'; title.style.color = '#3b82f6'; }
+                let stars = 1;
+                if (this.currentScenario?.id === 'siege_citadel') {
+                    if (this.gameTime < 600) stars++; // Under 10 minutes
+                    if (this.lossesBlue < 15) stars++; // Fewer than 15 casualties
+                } else {
+                    const bonusObj = this.currentScenario?.objectives.find(o => o.isOptional);
+                    if (bonusObj && bonusObj.type === 'ClearCreeps' && this.creepManager.camps.length > 0 && this.creepManager.camps.every(c => c.isCleared)) stars++;
+                    else if (this.gameTime < 480) stars++;
+                    if (this.lossesBlue < 8) stars++;
+                }
+                if (subtitle) {
+                    const starsDisplay = '⭐'.repeat(stars);
+                    const subText = this.currentScenario?.subtitle || 'Objective Completed';
+                    subtitle.innerHTML = `<div style="font-size: 1.5rem; color: #fbbf24; margin-bottom: 6px;">${starsDisplay}</div><div style="font-weight: bold; color: #93c5fd;">${subText}</div><div style="font-size: 0.9rem; color: #d1d5db; margin-top: 4px;">Time: ${Math.floor(this.gameTime/60)}m ${Math.floor(this.gameTime%60)}s | Kills: ${this.killsBlue} | Losses: ${this.lossesBlue}</div>`;
+                }
+                if (this.currentScenario?.id) {
+                    const savedProgress = localStorage.getItem('rts_completed_scenarios');
+                    const completed: string[] = savedProgress ? JSON.parse(savedProgress) : [];
+                    if (!completed.includes(this.currentScenario.id)) {
+                        completed.push(this.currentScenario.id);
+                        localStorage.setItem('rts_completed_scenarios', JSON.stringify(completed));
+                    }
+                    const savedStars = localStorage.getItem('rts_scenario_stars');
+                    const starRecord: Record<string, number> = savedStars ? JSON.parse(savedStars) : {};
+                    starRecord[this.currentScenario.id] = Math.max(starRecord[this.currentScenario.id] || 0, stars);
+                    localStorage.setItem('rts_scenario_stars', JSON.stringify(starRecord));
+                }
+            }
+            
+            // Record run stats into local leaderboard
+            try {
+                saveEntry({
+                    mode: this.currentScenario?.id || 'Sandbox',
+                    outcome: losingFaction === 0 ? 'Defeat' : 'Victory',
+                    waves: this.currentWave || 0,
+                    kills: this.killsBlue,
+                    unitsLost: this.lossesBlue,
+                    goldEarned: Math.max(this.resources, 0),
+                    timeSurvived: Math.floor(this.gameTime),
+                    timestamp: Date.now()
+                });
+            } catch (err) {
+                console.warn('Failed to record leaderboard entry:', err);
+            }
+        }
+    }
+
+    public onWaveCleared = (waveNum: number) => {
+        if (this.isGameOver) return;
+        this.renderManager.spawnDamageText((-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2 - 60) / this.camera.scale, `⚔️ WAVE ${waveNum} REPELLED!`, false, 0x22c55e);
+        this.audio.playSpatial('alert', -this.camera.x + window.innerWidth / 2, -this.camera.y + window.innerHeight / 2, -this.camera.x + window.innerWidth / 2, -this.camera.y + window.innerHeight / 2);
+        this.boonManager.openDraft();
+    };
+
+    private loop = (time: number) => {
+        const dt = (time - this.lastTime) / 1000;
+        this.lastTime = time;
+        if (this.replayViewer?.isPlaying) this.replayViewer.update(dt * 1000);
+        if (this.lockstepController?.isMultiplayerActive) {
+            const canAdvance = this.lockstepController.update(dt);
+            if (!canAdvance) {
+                this.rafId = requestAnimationFrame(this.loop);
+                return;
+            }
+        }
+        if (this.isPlaying && !this.isGameOver && !this.isPaused) {
+            this.audio.updateFrame(dt);
+            this.gameTime += dt * this.gameSpeed;
+            this.celestialManager.update(dt * this.gameSpeed);
+            this.darkness = GlobalCelestialState.ambientAlpha;
+            if (this.currentScenario?.startDarkness) this.darkness = Math.max(0.6, this.darkness);
+            this.dayNightGraphics.tint = GlobalCelestialState.ambientColor;
+            this.dayNightGraphics.alpha = this.darkness;
+            this.accumulator += dt * this.gameSpeed;
+            while (this.accumulator >= this.fixedDelta) {
+                this.updateLogic(this.fixedDelta);
+                this.accumulator -= this.fixedDelta;
+            }
+        }
+        const alpha = this.accumulator / this.fixedDelta;
+        this.renderManager.update(dt, alpha);
+        this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    public getPopulation(faction: number = 0): number {
+        let pop = 0;
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
+                const type = UnitType[i];
+                if (type !== 4 && type !== 5 && type !== 7 && type !== 9 && type !== 10 && type !== 11 && type !== 22 && type !== 23 && type !== 29 && type !== 30 && type !== 31 && type !== 32 && type !== 39) {
+                    pop++;
+                }
+            }
+        }
+        return pop;
+    }
+
+    public destroyEntity(id: number) {
+        if ((Masks[id] & ComponentMask.Faction) !== 0 && (Masks[id] & ComponentMask.UnitType) !== 0) {
+            const uType = UnitType[id];
+            const isCombatOrWorker = uType !== 3 && uType !== 14 && uType !== 38;
+            if (isCombatOrWorker) {
+                if (Faction[id] === 0) { this.lossesBlue++; this.killsRed++; }
+                else if (Faction[id] === 1) { this.lossesRed++; this.killsBlue++; }
+            }
+        }
+        const uType = UnitType[id];
+        const isHero = this.heroManager.isHero(id);
+        if (isHero) {
+            this.voice.onAlert('heroDown', Faction[id]);
+            this.heroManager.onHeroDied(id);
+        }
+        if ((Masks[id] & ComponentMask.Creep) !== 0) {
+            let nearestFaction = 0;
+            let minDistSq = Infinity;
+            const cx = Transform.x[id];
+            const cy = Transform.y[id];
+            for (let i = 0; i < MAX_ENTITIES; i++) {
+                if (i !== id && (Faction[i] === 0 || Faction[i] === 1) && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
+                    const dx = Transform.x[i] - cx;
+                    const dy = Transform.y[i] - cy;
+                    const d2 = dx * dx + dy * dy;
+                    if (d2 < minDistSq) { minDistSq = d2; nearestFaction = Faction[i]; }
+                }
+            }
+            this.creepManager.onCreepDeath(id, nearestFaction);
+        } else {
+            const killerFaction = Faction[id] === 0 ? 1 : 0;
+            if (uType === 108) {
+                this.economyManager.onCaravanDestroyed(id, killerFaction);
+            }
+            this.heroManager.distributeKillXp(id, killerFaction);
+        }
+        if (Faction[id] === 0) {
+            const costs = this.playerFaction === 'Orcs' ? GameConfig.costs.orc_units : GameConfig.costs.units;
+            let refundFood = 0;
+            if (uType === 0) refundFood = costs.fighter.food * 0.5;
+            else if (uType === 2) refundFood = costs.archer.food * 0.5;
+            else if (uType === 8) refundFood = costs.cavalry.food * 0.5;
+            else if (uType === 12) refundFood = costs.pikeman.food * 0.5;
+            else if (uType === 1) refundFood = costs.worker.food * 0.5;
+            else if (uType === 3) refundFood = costs.healer.food * 0.5;
+            else if (uType === 28) refundFood = costs.mage.food * 0.5;
+            else if (uType === 13) refundFood = costs.gryphon.food * 0.5;
+            if (refundFood > 0) this.food += refundFood;
+        }
+        this.ecs.destroyEntity(id);
+    }
+
+    public getFactionUnitBreakdown(faction: number): { counts: Record<number, number>, total: number } {
+        const counts: Record<number, number> = {};
+        let total = 0;
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.UnitType) !== 0 && (Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
+                const uType = UnitType[i];
+                const isBuilding = uType === 4 || uType === 5 || uType === 7 || uType === 9 || uType === 10 || uType === 11 || uType === 22 || uType === 23 || uType === 29 || uType === 30 || uType === 31 || uType === 32 || uType === 39;
+                if (!isBuilding && uType !== 3 && uType !== 14 && uType !== 38) {
+                    counts[uType] = (counts[uType] || 0) + 1;
+                    total++;
+                }
+            }
+        }
+        return { counts, total };
+    }
+
+    public selectOnlyTypeInCurrentSelection(typeId: number) {
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+                if (UnitType[i] !== typeId) Selected[i] = 0;
+            }
+        }
+    }
+
+    public cycleSubSelection(reverse: boolean = false): void {
+        const types: number[] = [];
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+                const t = UnitType[i];
+                if (!types.includes(t)) types.push(t);
+            }
+        }
+        if (types.length <= 1) return;
+
+        // Determine current primary (first active) or cycle to next
+        const currentType = types[0];
+        const curIdx = types.indexOf(currentType);
+        const nextIdx = reverse
+            ? (curIdx - 1 + types.length) % types.length
+            : (curIdx + 1) % types.length;
+        const targetType = types[nextIdx];
+
+        this.selectOnlyTypeInCurrentSelection(targetType);
+        this.audio.playUIClick();
+    }
+
+    public toggleViewLayer(): void {
+        this.currentViewLayer = this.currentViewLayer === 0 ? 1 : 0;
+        this.mapNeedsRedraw = true;
+        const msg = this.currentViewLayer === 1 ? '🕳️ UNDERDARK CAVERNS VIEW' : '🌍 SURFACE REALM VIEW';
+        const col = this.currentViewLayer === 1 ? 0xa855f7 : 0x38bdf8;
+        this.renderManager.spawnDamageText((-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale - 80, msg, false, col);
+        this.audio.playSpatial('alert', 0, 0, 0, 0);
+    }
+
+    public addFavor(amount: number): void { this.favor = Math.max(0, Math.min(500, this.favor + amount)); }
+    public addFavorAI(amount: number): void { this.aiFavor = Math.max(0, Math.min(500, this.aiFavor + amount)); }
+
+    public triggerAttackAlert(x: number, y: number) {
+        if (this.isAIVsAI || !this.isPlaying || this.isGameOver) return;
+        if (this.gameTime - this.lastAttackAlertTime < 5) return;
+        this.lastAttackAlertTime = this.gameTime;
+        this.activeAlertLocation = { x, y };
+        this.alertTimer = 3.5;
+        this.minimapPings.push({ x, y, life: 3.0, maxLife: 3.0 });
+        this.audio.playSpatial('alert', x, y, (-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale);
+        const facIdx = this.playerFaction === 'Orcs' ? 1 : (this.playerFaction === 'Undead' ? 2 : (this.playerFaction === 'NightElves' ? 3 : 0));
+        this.voice.onAlert('attack', facIdx);
+    }
+
+    public getBuildingQueue(buildingId: number): ProductionQueueItem[] {
+        if (!this.productionQueues.has(buildingId)) this.productionQueues.set(buildingId, []);
+        return this.productionQueues.get(buildingId)!;
+    }
+
+    public getUnitCost(unitName: string, faction: number): { gold: number, wood: number, stone: number, food: number, trainTime: number } {
+        const fac = faction === 0 ? this.playerFaction : this.aiFaction;
+        const uCosts = (fac === 'Orcs' ? GameConfig.costs.orc_units : (fac === 'Undead' ? GameConfig.costs.undead_units : (fac === 'NightElves' ? GameConfig.costs.nightelf_units : GameConfig.costs.units))) as any;
+        const mult = faction === 0 ? this.getCostMultiplier() : 1.0;
+        let costDef: { food?: number, gold?: number, wood?: number, stone?: number } = {};
+        const key = unitName.toLowerCase();
+        if (key === 'worker') costDef = uCosts.worker || GameConfig.costs.units.worker;
+        else if (key === 'fighter') costDef = uCosts.fighter || GameConfig.costs.units.fighter;
+        else if (key === 'archer') costDef = uCosts.archer || GameConfig.costs.units.archer;
+        else if (key === 'healer') costDef = uCosts.healer || GameConfig.costs.units.healer;
+        else if (key === 'cavalry') costDef = uCosts.cavalry || GameConfig.costs.units.cavalry;
+        else if (key === 'pikeman') costDef = uCosts.pikeman || GameConfig.costs.units.pikeman;
+        else if (key === 'catapult') costDef = uCosts.catapult || GameConfig.costs.units.catapult;
+        else if (key === 'batteringram' || key === 'battering_ram') costDef = uCosts.battering_ram || GameConfig.costs.units.battering_ram;
+        else if (key === 'gryphon') costDef = uCosts.gryphon || GameConfig.costs.units.gryphon;
+        else if (key === 'airtransport' || key === 'air_transport') costDef = uCosts.air_transport || GameConfig.costs.units.air_transport;
+        else if (key === 'battleship') costDef = uCosts.battleship || (fac === 'Undead' ? GameConfig.costs.undead_units.bone_galleon : (fac === 'Orcs' ? GameConfig.costs.orc_units.orc_juggernaut : (fac === 'NightElves' ? GameConfig.costs.nightelf_units.dragon_turtle : GameConfig.costs.units.battleship)));
+        else if (key === 'frigate') costDef = uCosts.frigate || (fac === 'Undead' ? GameConfig.costs.undead_units.wraith_raider : (fac === 'Orcs' ? GameConfig.costs.orc_units.raider_skiff : (fac === 'NightElves' ? GameConfig.costs.nightelf_units.glaive_clipper : GameConfig.costs.units.frigate)));
+        else if (key === 'transportship' || key === 'transport_ship') costDef = uCosts.transport_ship || GameConfig.costs.units.transport_ship;
+        else if (key === 'mage' || key === 'lich') costDef = uCosts.mage || GameConfig.costs.units.mage;
+        else if (key === 'paladin') costDef = uCosts.paladin || GameConfig.costs.units.paladin;
+        else if (key === 'farseer') costDef = uCosts.farseer || GameConfig.costs.orc_units.farseer;
+        else if (key === 'deathknight') costDef = uCosts.paladin || GameConfig.costs.undead_units.paladin;
+        else if (key === 'forestavatar') costDef = uCosts.paladin || GameConfig.costs.units.paladin;
+        else if (key === 'bonegalleon' || key === 'bone_galleon') costDef = GameConfig.costs.undead_units.bone_galleon;
+        else if (key === 'wraithraider' || key === 'wraith_raider') costDef = GameConfig.costs.undead_units.wraith_raider;
+        else if (key === 'orcjuggernaut' || key === 'orc_juggernaut') costDef = GameConfig.costs.orc_units.orc_juggernaut;
+        else if (key === 'raiderskiff' || key === 'raider_skiff') costDef = GameConfig.costs.orc_units.raider_skiff;
+        else if (key === 'dragonturtle' || key === 'dragon_turtle') costDef = GameConfig.costs.nightelf_units.dragon_turtle;
+        else if (key === 'glaiveclipper' || key === 'glaive_clipper') costDef = GameConfig.costs.nightelf_units.glaive_clipper;
+        else if (key === 'gargoyle') costDef = GameConfig.costs.undead_units.gargoyle;
+        else if (key === 'frostwyrm' || key === 'frost_wyrm') costDef = GameConfig.costs.undead_units.frost_wyrm;
+        else if (key === 'wyvernrider' || key === 'wyvern_rider') costDef = GameConfig.costs.orc_units.wyvern_rider;
+        else if (key === 'flyingmachine' || key === 'flying_machine') costDef = GameConfig.costs.units.flying_machine;
+        else if (key === 'hippogryphrider' || key === 'hippogryph_rider') costDef = GameConfig.costs.nightelf_units.hippogryph_rider;
+        else if (key === 'chimera') costDef = GameConfig.costs.nightelf_units.chimera;
+        else if (key === 'tunnelborer' || key === 'tunnel_borer') costDef = GameConfig.costs.units.tunnel_borer || { gold: 220, wood: 160, stone: 80 };
+        else if (key === 'earthshaker' || key === 'earth_shaker') costDef = GameConfig.costs.units.earth_shaker || { gold: 300, stone: 150 };
+        else if (key === 'shadowinfiltrator' || key === 'shadow_infiltrator') costDef = GameConfig.costs.units.shadow_infiltrator || { gold: 150, wood: 50 };
+        else if (key === 'mastersaboteur' || key === 'master_saboteur') costDef = GameConfig.costs.units.master_saboteur || { gold: 180, wood: 80, stone: 40 };
+        else if (key === 'scoutskiff' || key === 'scout_skiff') costDef = { gold: 100, wood: 100, stone: 0, food: 20 };
+        else if (key === 'wargalleon' || key === 'war_galleon') costDef = { gold: 240, wood: 240, stone: 60, food: 40 };
+        else if (key === 'landinggalleon' || key === 'landing_galleon') costDef = { gold: 120, wood: 160, stone: 20, food: 20 };
+        else if (key === 'bombardgalleass' || key === 'bombard_galleass') costDef = { gold: 280, wood: 200, stone: 100, food: 40 };
+        else if (key === 'factionflagship' || key === 'faction_flagship') costDef = { gold: 500, wood: 450, stone: 200, food: 80 };
+        else if (key === 'brewmaster') costDef = { food: 50, gold: 200, stone: 50 };
+        else if (key === 'darkranger' || key === 'dark_ranger') costDef = { food: 50, gold: 200, stone: 50 };
+        else if (key === 'townhalltier2' || key === 'tier2') costDef = GameConfig.costs.upgrades.tier2;
+        else if (key === 'townhalltier3' || key === 'tier3') costDef = GameConfig.costs.upgrades.tier3;
+        else if (key === 'militia') costDef = { food: 0, gold: 0, wood: 0, stone: 0 };
+        else if (key === 'heavymortarteam' || key === 'heavy_mortar_team') costDef = { gold: 180, wood: 80, stone: 0, food: 30 };
+        else if (key === 'gatlinghmgteam' || key === 'gatling_hmg_team') costDef = { gold: 200, wood: 100, stone: 0, food: 30 };
+        else if (key === 'antiarmorcannonteam' || key === 'anti_armor_cannon_team') costDef = { gold: 220, wood: 0, stone: 120, food: 40 };
+        const trainTimes = GameConfig.costs.trainTimes;
+        const keyMap: Record<string, keyof typeof trainTimes> = {
+            'batteringram': 'battering_ram', 'airtransport': 'air_transport', 'transportship': 'transport_ship', 'deathknight': 'deathKnight',
+            'forestavatar': 'forestAvatar', 'darkranger': 'darkRanger', 'bonegalleon': 'bone_galleon', 'wraithraider': 'wraith_raider',
+            'orcjuggernaut': 'orc_juggernaut', 'raiderskiff': 'raider_skiff', 'dragonturtle': 'dragon_turtle', 'glaiveclipper': 'glaive_clipper',
+            'frostwyrm': 'frost_wyrm', 'wyvernrider': 'wyvern_rider', 'flyingmachine': 'flying_machine', 'hippogryphrider': 'hippogryph_rider',
+            'tunnelborer': 'tunnel_borer', 'earthshaker': 'earth_shaker', 'shadowinfiltrator': 'shadow_infiltrator', 'mastersaboteur': 'master_saboteur',
+            'centauroutrider': 'centaur_outrider', 'goblinrocketeer': 'goblin_rocketeer', 'trolliceberserker': 'troll_ice_berserker',
+            'townhalltier2': 'tier2', 'townhalltier3': 'tier3'
+        };
+        const trainTimeKey = (keyMap[key] || key) as keyof typeof trainTimes;
+        const trainTime = trainTimes[trainTimeKey] || 5;
+        return {
+            gold: Math.ceil((costDef.gold || 0) * mult), wood: Math.ceil((costDef.wood || 0) * mult),
+            stone: Math.ceil((costDef.stone || 0) * mult), food: Math.ceil((costDef.food || 0) * mult), trainTime
+        };
+    }
+
+    public getTownHallTier(faction: number): number {
+        let maxTier = 1;
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
+                const u = UnitType[i];
+                if (u === 10 || u === 77 || u === 79 || u === 81) return 3;
+                if (u === 75 || u === 76 || u === 78 || u === 80) maxTier = Math.max(maxTier, 2);
+            }
+        }
+        return maxTier;
+    }
+
+    public queueUnit(buildingId: number, unitName: string, faction: number): boolean {
+        const queue = this.getBuildingQueue(buildingId);
+        if (queue.length >= 5) return false;
+        const cost = this.getUnitCost(unitName, faction);
+        if (faction === 0) {
+            if (this.resources < cost.gold || this.wood < cost.wood || this.stone < cost.stone || this.food < cost.food) return false;
+            this.resources -= cost.gold; this.wood -= cost.wood; this.stone -= cost.stone; this.food -= cost.food;
+        } else {
+            if (this.aiResources < cost.gold || this.aiWood < cost.wood || this.aiStone < cost.stone || this.aiFood < cost.food) return false;
+            this.aiResources -= cost.gold; this.aiWood -= cost.wood; this.aiStone -= cost.stone; this.aiFood -= cost.food;
+        }
+        queue.push({ id: Math.random().toString(36).substring(2, 9), unitName, faction, trainTime: cost.trainTime, progress: 0, costs: cost });
+        return true;
+    }
+
+    public cancelQueueItem(buildingId: number, itemIndex: number): boolean {
+        const queue = this.getBuildingQueue(buildingId);
+        if (itemIndex < 0 || itemIndex >= queue.length) return false;
+        const item = queue[itemIndex];
+        if (item.faction === 0) {
+            this.resources += item.costs.gold; this.wood += item.costs.wood; this.stone += item.costs.stone; this.food += item.costs.food;
+        } else {
+            this.aiResources += item.costs.gold; this.aiWood += item.costs.wood; this.aiStone += item.costs.stone; this.aiFood += item.costs.food;
+        }
+        queue.splice(itemIndex, 1);
+        return true;
+    }
+
+    public getCostMultiplier(): number {
+        const pop = this.getPopulation(0);
+        return 1 + (pop * 0.05);
+    }
+
+    private updateLogic(dt: number) {
+        if (this.spawnMode !== 'None') {
+            const unitName = this.spawnMode;
+            this.spawnMode = 'None';
+            let buildingId = -1;
+            const validBuildingTypes = [5, 7, 9, 10, 29, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 148];
+            for (let i = 0; i < MAX_ENTITIES; i++) {
+                if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
+                    if (validBuildingTypes.includes(UnitType[i])) { buildingId = i; break; }
+                }
+            }
+            if (buildingId === -1) {
+                for (let i = 0; i < MAX_ENTITIES; i++) {
+                    if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 0 && (Masks[i] & ComponentMask.Transform) !== 0) {
+                        if (validBuildingTypes.includes(UnitType[i])) { buildingId = i; break; }
+                    }
+                }
+            }
+            if (buildingId !== -1) this.queueUnit(buildingId, unitName, 0);
+        }
+
+        if (this.alertTimer > 0) {
+            this.alertTimer -= dt;
+            if (this.alertTimer <= 0) this.activeAlertLocation = null;
+        }
+        for (let i = this.minimapPings.length - 1; i >= 0; i--) {
+            const ping = this.minimapPings[i];
+            ping.life -= dt;
+            if (ping.life <= 0) this.minimapPings.splice(i, 1);
+        }
+
+        for (const [buildingId, queue] of this.productionQueues.entries()) {
+            if (Masks[buildingId] === 0 || Combat.hp[buildingId] <= 0) { this.productionQueues.delete(buildingId); continue; }
+            if (ConstructionProgress[buildingId] > 0) continue;
+            if (queue.length === 0) continue;
+            const current = queue[0];
+            const powerMult = this.powerManager.getProductionSpeedMultiplier(current.faction);
+            current.progress += dt * powerMult;
+            if (current.progress >= current.trainTime) {
+                const bx = Transform.x[buildingId];
+                const by = Transform.y[buildingId] + 40;
+                if (current.unitName === 'TownHallTier2' || current.unitName === 'TownHallTier3') {
+                    this.combatManager.upgradeTownHall(buildingId);
+                } else {
+                    this.combatManager.spawnUnitByName(current.unitName, current.faction, bx + (Math.random() - 0.5) * 30, by);
+                    this.combatManager.spawnParticle(bx, by, 0x00ff00, 3, 0.6, (Math.random()-0.5)*40, -50);
+                    this.audio.playSpatial('build', bx, by, (-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale);
+                }
+                queue.shift();
+            }
+        }
+
+        this.timeSinceAiUpdate += dt;
+        this.economyManager.update(dt);
+        this.commanderManager.update(dt);
+        this.dynasticManager.update(dt);
+        this.moraleManager.update(dt);
+        this.tdManager.update(dt);
+        this.superweaponManager.update(dt);
+        this.tacticalCoverManager.update(dt);
+        this.radarManager.update(dt);
+        this.castleManager.update(dt);
+        this.powerManager.update(dt);
+        
+        let playerBaseCount = 0;
+        let aiBaseCount = 0;
+        const townHallTypes = [5, 10, 75, 76, 77, 78, 79, 80, 81];
+        for (let i = 0; i < 4096; i++) {
+            if ((Masks[i] & ComponentMask.Faction) !== 0 && townHallTypes.includes(UnitType[i])) {
+                const tierVal = (UnitType[i] === 10 || UnitType[i] === 77 || UnitType[i] === 79 || UnitType[i] === 81) ? 2 : ((UnitType[i] === 75 || UnitType[i] === 76 || UnitType[i] === 78 || UnitType[i] === 80) ? 1.5 : 1);
+                if (Faction[i] === 0) playerBaseCount += tierVal;
+                else if (Faction[i] === 1) aiBaseCount += tierVal;
+            }
+        }
+        this.food += dt * 2 * playerBaseCount;
+        this.resources += dt * 2 * playerBaseCount;
+        this.aiFood += dt * 2 * aiBaseCount;
+        this.aiResources += dt * 2 * aiBaseCount;
+
+        this.timeSinceBlightUpdate += dt;
+        if (this.timeSinceBlightUpdate >= 1.0) {
+            this.timeSinceBlightUpdate = 0;
+            this.mapManager.blightMap.fill(0);
+            const isPlayerUndead = this.playerFaction === 'Undead';
+            const isAIUndead = this.aiFaction === 'Undead';
+            const isPlayerNE = this.playerFaction === 'NightElves';
+            const isAINE = this.aiFaction === 'NightElves';
+            for (let i = 0; i < MAX_ENTITIES; i++) {
+                if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0) {
+                    const isBuilding = UnitType[i] === 4 || UnitType[i] === 5 || UnitType[i] === 7 || UnitType[i] === 9 || UnitType[i] === 10 || UnitType[i] === 11 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 29 || UnitType[i] === 30 || UnitType[i] === 31 || UnitType[i] === 39;
+                    if (isBuilding) {
+                        const isUndead = (Faction[i] === 0 && isPlayerUndead) || (Faction[i] === 1 && isAIUndead);
+                        const isNE = (Faction[i] === 0 && isPlayerNE) || (Faction[i] === 1 && isAINE);
+                        if (isUndead || isNE) {
+                            const col = Math.floor(Transform.x[i] / 20);
+                            const row = Math.floor(Transform.y[i] / 20);
+                            for (let r = -12; r <= 12; r++) {
+                                for (let c = -12; c <= 12; c++) {
+                                    if (c*c + r*r <= 144) {
+                                        const nc = col + c;
+                                        const nr = row + r;
+                                        if (nc >= 0 && nc < this.cols && nr >= 0 && nr < this.rows) {
+                                            this.mapManager.blightMap[nr * this.cols + nc] = isUndead ? 1 : 2;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            this.mapNeedsRedraw = true;
+        }
+
+        this.aiDirector.update(dt);
+        if (this.isAIVsAI && this.playerAIDirector) this.playerAIDirector.update(dt);
+        this.effectManager.update(dt);
+
+        const gameCtx: GameContext = {
+            dt: dt,
+            playerFaction: this.playerFaction,
+            aiFaction: this.aiFaction,
+            fowEnabled: this.fowEnabled,
+            darkness: this.darkness,
+            playerSquadFlowFields: this.pathfindingManager.playerSquadFlowFields,
+            enemyFlowField: this.pathfindingManager.enemyFlowField,
+            enemyFlankFlowField: this.pathfindingManager.enemyFlankFlowField,
+            playerAIFlowField: this.pathfindingManager.playerAIFlowField,
+            playerAIFlankFlowField: this.pathfindingManager.playerAIFlankFlowField,
+            resourceFlowField: this.pathfindingManager.resourceFlowField,
+            treeFlowField: this.pathfindingManager.treeFlowField,
+            stoneFlowField: this.pathfindingManager.stoneFlowField,
+            baseFlowField: this.pathfindingManager.baseFlowField,
+            enemyBaseFlowField: this.pathfindingManager.enemyBaseFlowField,
+            grid: this.grid,
+            playerBase: this.mapManager.playerBase,
+            enemyBase: this.mapManager.enemyBase,
+            resourceNodes: this.mapManager.resourceNodes,
+            treeNodes: this.mapManager.treeNodes,
+            stoneNodes: this.mapManager.stoneNodes,
+            addResource: (amount: number, type: number) => { if (type === 0) this.resources += amount; else if (type === 1) this.wood += amount; else if (type === 2) this.stone += amount; else if (type === 3) this.food += amount; },
+            addResourceAI: (amount: number, type: number) => { if (type === 0) this.aiResources += amount; else if (type === 1) this.aiWood += amount; else if (type === 2) this.aiStone += amount; else if (type === 3) this.aiFood += amount; },
+            selectionBox: this.selectionBox,
+            spawnProjectile: this.combatManager.spawnProjectile,
+            spawnParticle: this.combatManager.spawnParticle,
+            spawnDamageText: (x, y, d, c, color?) => this.renderManager.spawnDamageText(x, y, d, c, color),
+            toggleObstacle: (c, r, s) => this.pathfindingManager.toggleObstacle(c, r, s),
+            onGameOver: this.onGameOver,
+            destroyEntity: (id: number) => { this.destroyEntity(id); }, 
+            spawnSkeleton: (faction: number, x: number, y: number) => { this.combatManager.spawnSkeleton(faction, x, y); }, 
+            spawnCorpse: (x: number, y: number) => { this.combatManager.spawnCorpse(x, y); },
+            spawnSylvanUnit: (type: number, faction: number, x: number, y: number) => { 
+                if (type === 41) this.combatManager.spawnHuntress(faction, x, y);
+                else if (type === 42) this.combatManager.spawnSylvanArcher(faction, x, y);
+                else if (type === 43) this.combatManager.spawnDryad(faction, x, y);
+                else if (type === 44) this.combatManager.spawnGlaiveThrower(faction, x, y);
+            },
+            hasBuilding: (typeId: number, faction: number) => this.hasBuilding(typeId, faction),  
+            onAttackAlert: (x: number, y: number) => this.triggerAttackAlert(x, y),
+            upgradeMelee: this.upgradeMelee, upgradeRanged: this.upgradeRanged, aiUpgradeMelee: this.aiDirector.aiUpgradeMelee, aiUpgradeRanged: this.aiDirector.aiUpgradeRanged, upgradeOrcCleave: this.upgradeOrcCleave, upgradeOrcEnsnare: this.upgradeOrcEnsnare, upgradeHumanDefend: this.upgradeHumanDefend, upgradeHumanLongbows: this.upgradeHumanLongbows,
+            upgradeGuardTower: this.upgradeGuardTower,
+            upgradeImprovedHarvesting: this.upgradeImprovedHarvesting,
+            upgradeReinforcedMasonry: this.upgradeReinforcedMasonry,
+            upgradeSpikedBarricades: this.upgradeSpikedBarricades,
+            upgradeGunpowder: this.upgradeGunpowder,
+            upgradeBurningArrows: this.upgradeBurningArrows,
+            upgradeNavalArmor: this.upgradeNavalArmor,
+            upgradeHeavyBroadsides: this.upgradeHeavyBroadsides,
+            upgradeArrowSlits: this.upgradeArrowSlits,
+            tileGrid: this.mapManager.grid,
+            alpha: 1.0,
+            camera: this.camera,
+            
+            fowVisionGraphics: this.renderManager.fowVisionGraphics,
+            exploredGraphics: this.renderManager.exploredGraphics,
+            fowContainer: this.renderManager.fowContainer,
+            fowRenderTexture: this.renderManager.fowRenderTexture,
+            ghostMemoryGraphics: this.renderManager.ghostMemoryGraphics,
+            allyVisionEnabled: this.renderManager.allyVisionEnabled,
+
+            
+            pixiApp: this.renderManager.pixiApp,
+            worldContainer: this.renderManager.worldContainer,
+            entityLayer: this.renderManager.entityLayer,
+            entityGraphics: this.renderManager.entityGraphics,
+            mapGraphics: this.renderManager.mapGraphics,
+            mapSpriteContainer: this.renderManager.mapSpriteContainer,
+            blightGraphics: this.renderManager.blightGraphics,
+            blightMap: this.mapManager.blightMap,
+            blightNeedsRedraw: this.timeSinceBlightUpdate === 0,
+            selectionGraphics: this.renderManager.selectionGraphics,
+            minimapGraphics: this.renderManager.minimapGraphics,
+            particleGraphics: this.renderManager.particleGraphics,
+            minimapNeedsUpdate: false,
+            uiText: this.renderManager.uiText,
+            mapNeedsRedraw: this.mapNeedsRedraw,
+            textures: this.renderManager.loadedTextures,
+            audio: this.audio,
+            effectManager: this.effectManager,
+            currentWeather: this.weatherManager.currentWeather,
+            lightningFlashAlpha: this.weatherManager.lightningFlashAlpha,
+            boonManager: this.boonManager
+        };
+
+        spatialGridSystem(gameCtx);
+        workerSystem(gameCtx);
+        combatSystem(gameCtx);
+        this.combatManager.updateTacticalMicroAndAutoCast(dt);
+        movementSystem(gameCtx);
+
+        this.heroManager.update(dt);
+        this.creepManager.update(dt);
+        this.weatherManager.update(dt);
+        this.navalManager.update(dt);
+        this.boonManager.update(dt);
+
+        this.audio.updateMusic(dt);
+
+        const scenario = this.currentScenario;
+        if (scenario && scenario.objectives.length > 0) {
+            let allMandatoryDone = true;
+            let anyMandatoryFailed = false;
+
+            for (const obj of scenario.objectives) {
+                if (obj.isOptional) continue;
+                if ((obj as any).isCompleted) continue;
+                if (obj.type === 'Gather') {
+                    const resAmount = obj.targetResource === 'gold' ? this.resources : obj.targetResource === 'wood' ? this.wood : obj.targetResource === 'stone' ? this.stone : this.food;
+                    if (resAmount < (obj.targetAmount || 0)) allMandatoryDone = false;
+                } else if (obj.type === 'Survive') {
+                    if (this.gameTime < (obj.targetTime || 0)) allMandatoryDone = false;
+                } else if (obj.type === 'ClearCreeps') {
+                    const allCampsCleared = this.creepManager.camps.length > 0 && this.creepManager.camps.every(c => c.isCleared);
+                    if (!allCampsCleared) allMandatoryDone = false;
+                } else if (obj.type === 'SlayBoss') {
+                    let bossAlive = false;
+                    const bossType = obj.targetUnitType || 37;
+                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                        if (UnitType[i] === bossType && Faction[i] === 1 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
+                            bossAlive = true;
+                            break;
+                        }
+                    }
+                    if (bossAlive) allMandatoryDone = false;
+                } else if (obj.type === 'Escort') {
+                    let kingAlive = false;
+                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                        if (UnitType[i] === 15 && Faction[i] === 0 && Combat.hp[i] > 0) { kingAlive = true; break; }
+                    }
+                    if (!kingAlive) {
+                        anyMandatoryFailed = true;
+                    } else {
+                        let enemyBasesLeft = 0;
+                        for (let i = 0; i < MAX_ENTITIES; i++) {
+                            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 5 || UnitType[i] === 4)) {
+                                enemyBasesLeft++;
+                            }
+                        }
+                        if (enemyBasesLeft > 0) allMandatoryDone = false;
+                    }
+                } else if (obj.type === 'DestroyEnemy') {
+                    let enemyBasesLeft = 0;
+                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                        if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 5 || UnitType[i] === 4)) {
+                            enemyBasesLeft++;
+                        }
+                    }
+                    if (enemyBasesLeft > 0) allMandatoryDone = false;
+                }
+            }
+            if (anyMandatoryFailed) this.onGameOver(0);
+            else if (allMandatoryDone) this.onGameOver(1);
+        }
+    }
+
+    public toggleGate = (id: number) => {
+        if (UnitType[id] === 32) {
+            const isOpen = UnitStance[id] === 1;
+            UnitStance[id] = isOpen ? 0 : 1; 
+            const col = Math.floor(Transform.x[id] / 20);
+            const row = Math.floor(Transform.y[id] / 20);
+            this.pathfindingManager.toggleObstacle(col, row, !isOpen);
+            this.mapNeedsRedraw = true;
+        }
+    }
+}

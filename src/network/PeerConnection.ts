@@ -1,0 +1,235 @@
+import { Peer } from 'peerjs';
+import type { DataConnection } from 'peerjs';
+import type { NetworkPacket } from './NetworkTypes';
+
+export interface PeerConnectionCallbacks {
+    onConnected?: (peerId: string, isHost: boolean) => void;
+    onDisconnected?: (reason?: string) => void;
+    onPacket?: (packet: NetworkPacket) => void;
+    onError?: (errorMsg: string) => void;
+    onPingUpdated?: (pingMs: number) => void;
+}
+
+export class PeerConnection {
+    public peer: Peer | null = null;
+    public connection: DataConnection | null = null;
+    public peerId: string = '';
+    public remotePeerId: string = '';
+    public isHost: boolean = false;
+    public isConnected: boolean = false;
+    public currentPingMs: number = 0;
+
+    private pingIntervalId: number = 0;
+    private callbacks: PeerConnectionCallbacks;
+
+    constructor(callbacks: PeerConnectionCallbacks = {}) {
+        this.callbacks = callbacks;
+    }
+
+    /**
+     * Host a new multiplayer room with a clean, short room ID prefix.
+     */
+    public hostRoom(customRoomCode?: string): Promise<string> {
+        return new Promise((resolve, reject) => {
+            this.disconnect();
+            this.isHost = true;
+
+            const code = customRoomCode || this.generateRoomCode();
+            const fullPeerId = `rts-proto-${code.toLowerCase()}`;
+
+            try {
+                this.peer = new Peer(fullPeerId, {
+                    debug: 1,
+                    config: {
+                        iceServers: [
+                            { urls: 'stun:stun.l.google.com:19302' },
+                            { urls: 'stun:global.stun.twilio.com:3478' }
+                        ]
+                    }
+                });
+
+                this.peer.on('open', (_id) => {
+                    this.peerId = code.toUpperCase();
+                    this.setupHostListeners();
+                    resolve(this.peerId);
+                });
+
+                this.peer.on('error', (err: any) => {
+                    console.error('[PeerConnection] Host error:', err);
+                    if (err.type === 'unavailable-id') {
+                        // Retry with unique code
+                        this.hostRoom().then(resolve).catch(reject);
+                        return;
+                    }
+                    if (this.callbacks.onError) this.callbacks.onError(err.message || 'Host connection error');
+                    reject(err);
+                });
+            } catch (e: any) {
+                reject(e);
+            }
+        });
+    }
+
+    /**
+     * Join an existing multiplayer room using its room code.
+     */
+    public joinRoom(roomCode: string): Promise<void> {
+        return new Promise((resolve, reject) => {
+            this.disconnect();
+            this.isHost = false;
+
+            const sanitizedCode = roomCode.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+            const targetHostPeerId = `rts-proto-${sanitizedCode}`;
+
+            try {
+                // Initialize client peer with random client ID
+                this.peer = new Peer({
+                    debug: 1,
+                    config: {
+                        iceServers: [
+                            { urls: 'stun:stun.l.google.com:19302' },
+                            { urls: 'stun:global.stun.twilio.com:3478' }
+                        ]
+                    }
+                });
+
+                this.peer.on('open', () => {
+                    const conn = this.peer!.connect(targetHostPeerId, {
+                        reliable: true
+                    });
+                    this.setupConnection(conn, () => {
+                        this.remotePeerId = roomCode.toUpperCase();
+                        resolve();
+                    });
+                });
+
+                this.peer.on('error', (err: any) => {
+                    console.error('[PeerConnection] Guest error:', err);
+                    const msg = err.type === 'peer-unavailable' 
+                        ? `Room "${roomCode}" was not found or the host disconnected.`
+                        : (err.message || 'Failed to connect to host');
+                    if (this.callbacks.onError) this.callbacks.onError(msg);
+                    reject(new Error(msg));
+                });
+            } catch (e: any) {
+                reject(e);
+            }
+        });
+    }
+
+    private setupHostListeners() {
+        if (!this.peer) return;
+
+        this.peer.on('connection', (conn) => {
+            console.log('[PeerConnection] Guest connected to host room:', conn.peer);
+            this.setupConnection(conn, () => {
+                this.remotePeerId = conn.peer;
+            });
+        });
+    }
+
+    private setupConnection(conn: DataConnection, onOpenCallback?: () => void) {
+        this.connection = conn;
+
+        conn.on('open', () => {
+            console.log('[PeerConnection] DataChannel opened with peer:', conn.peer);
+            this.isConnected = true;
+            this.startPingLoop();
+            if (onOpenCallback) onOpenCallback();
+            if (this.callbacks.onConnected) this.callbacks.onConnected(conn.peer, this.isHost);
+        });
+
+        conn.on('data', (data: any) => {
+            try {
+                const packet = data as NetworkPacket;
+                this.handleInternalPacket(packet);
+                if (this.callbacks.onPacket) {
+                    this.callbacks.onPacket(packet);
+                }
+            } catch (err) {
+                console.error('[PeerConnection] Failed to parse incoming packet:', err);
+            }
+        });
+
+        conn.on('close', () => {
+            console.warn('[PeerConnection] Connection closed.');
+            this.handleDisconnection('Connection closed by remote peer');
+        });
+
+        conn.on('error', (err) => {
+            console.error('[PeerConnection] Connection error:', err);
+            this.handleDisconnection(err.message || 'Connection error');
+        });
+    }
+
+    private handleInternalPacket(packet: NetworkPacket) {
+        if (packet.type === 'PING') {
+            this.sendPacket({ type: 'PONG', origTimestamp: packet.timestamp, ping: this.currentPingMs });
+        } else if (packet.type === 'PONG') {
+            const rtt = Date.now() - packet.origTimestamp;
+            this.currentPingMs = Math.max(1, Math.round(rtt / 2));
+            if (this.callbacks.onPingUpdated) {
+                this.callbacks.onPingUpdated(this.currentPingMs);
+            }
+        }
+    }
+
+    public sendPacket(packet: NetworkPacket): boolean {
+        if (!this.connection || !this.isConnected) {
+            return false;
+        }
+        try {
+            this.connection.send(packet);
+            return true;
+        } catch (err) {
+            console.error('[PeerConnection] Error sending packet:', err);
+            return false;
+        }
+    }
+
+    private startPingLoop() {
+        this.stopPingLoop();
+        this.pingIntervalId = window.setInterval(() => {
+            if (this.isConnected) {
+                this.sendPacket({ type: 'PING', timestamp: Date.now() });
+            }
+        }, 2000);
+    }
+
+    private stopPingLoop() {
+        if (this.pingIntervalId) {
+            clearInterval(this.pingIntervalId);
+            this.pingIntervalId = 0;
+        }
+    }
+
+    private handleDisconnection(reason: string) {
+        this.isConnected = false;
+        this.stopPingLoop();
+        if (this.callbacks.onDisconnected) {
+            this.callbacks.onDisconnected(reason);
+        }
+    }
+
+    public disconnect() {
+        this.stopPingLoop();
+        this.isConnected = false;
+        if (this.connection) {
+            try { this.connection.close(); } catch (_) {}
+            this.connection = null;
+        }
+        if (this.peer) {
+            try { this.peer.destroy(); } catch (_) {}
+            this.peer = null;
+        }
+    }
+
+    private generateRoomCode(): string {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 4; i++) {
+            code += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return code;
+    }
+}

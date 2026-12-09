@@ -1,0 +1,381 @@
+﻿import { Masks, ComponentMask, Selected, Faction, Transform, UnitType, Combat } from '../ecs/Components';
+import { BuildInteractionModeHandler } from './BuildInteractionModeHandler';
+import { CameraInputHandler } from './CameraInputHandler';
+import { ControlGroupHandler } from './ControlGroupHandler';
+import { BuildingPlacementHandler, type StructureBuildType } from './BuildingPlacementHandler';
+import { OrderCommandHandler } from './OrderCommandHandler';
+import { SelectionHandler } from './SelectionHandler';
+import { MAX_ENTITIES } from '../ecs/Components';
+import type { Game } from '../Game';
+
+export class InputManager {
+    public game: Game;
+    public canvas: HTMLCanvasElement;
+
+    public keys: { [key: string]: boolean } = {};
+    public controlGroups: number[][] = Array.from({ length: 10 }, () => []);
+    
+    public initialPinchDist: number = 0;
+    public initialScale: number = 1;
+    public isPanning: boolean = false;
+
+    public pointerDownX: number = 0;
+    public pointerDownY: number = 0;
+    public isDragging: boolean = false;
+    public activePointers: Map<number, { x: number, y: number }> = new Map();
+    public lastPointerUpTime: number = 0;
+    public nextSquadId: number = 0;
+    public wallDragStart: { x: number, y: number } | null = null;
+    public wallDragCurrent: { x: number, y: number } | null = null;
+    public selectionHandler: SelectionHandler;
+    public orderCommandHandler: OrderCommandHandler;
+    public buildingPlacementHandler: BuildingPlacementHandler;
+    public controlGroupHandler: ControlGroupHandler;
+    public cameraInputHandler: CameraInputHandler;
+    public buildInteractionModeHandler: BuildInteractionModeHandler;
+
+    constructor(game: Game, canvas: HTMLCanvasElement) {
+        this.game = game;
+        this.canvas = canvas;
+        this.selectionHandler = new SelectionHandler(game);
+        this.orderCommandHandler = new OrderCommandHandler(game);
+        this.buildingPlacementHandler = new BuildingPlacementHandler(game);
+        this.controlGroupHandler = new ControlGroupHandler(game);
+        this.cameraInputHandler = new CameraInputHandler(game, canvas);
+        this.buildInteractionModeHandler = new BuildInteractionModeHandler(game, (x, y, t) => this.buildStructureAt(x, y, t));
+        this.controlGroups = this.controlGroupHandler.controlGroups;
+        this.setupKeyboard();
+        this.setupInput();
+    }
+
+    get isShiftDown() {
+        return this.keys['ShiftLeft'] || this.keys['ShiftRight'];
+    }
+
+    private setupKeyboard() {
+        window.addEventListener('keydown', (e) => {
+            if (this.game.isGameOver) return;
+            this.keys[e.code] = true;
+            if (this.game.isAIVsAI) return; // Spectator mode: ignore gameplay keys
+            
+            if (e.key === 'g' || e.key === 'G') { this.game.spawnMode = 'Gryphon'; return; }
+            if (e.key === 'r' || e.key === 'R') { this.game.spawnMode = 'BatteringRam'; return; }
+            if (e.key === 'u' || e.key === 'U') {
+                for (let i = 0; i < MAX_ENTITIES; i++) {
+                    if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
+                        this.game.combatManager.ungarrisonAll(i);
+                    }
+                }
+                return;
+            }
+            if (e.key === 'F1') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 1); return; }
+            if (e.key === 'F2') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 2); return; }
+            if (e.key === 'F3') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 3); return; }
+            if (e.key === 'F4') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 4); return; }
+
+            if (e.key === 'v' || e.key === 'V') { this.game.moraleManager?.triggerRallyHorn(0); return; }
+            if (e.key === 'b' || e.key === 'B') { this.game.moraleManager?.triggerFearRoar(0); return; }
+            if (e.key === 'h' || e.key === 'H') { this.game.moraleManager?.triggerHoldLine(0); return; }
+
+            if (e.key >= '0' && e.key <= '9') {
+                const groupIdx = parseInt(e.key);
+                if (e.ctrlKey) {
+                    this.controlGroups[groupIdx] = [];
+                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+                            this.controlGroups[groupIdx].push(i);
+                        }
+                    }
+                } else {
+                    this.selectControlGroup(groupIdx);
+                }
+            }
+        });
+        
+        window.addEventListener('keyup', (e) => {
+            this.keys[e.code] = false;
+        });
+    }
+
+    public selectControlGroup(groupIdx: number): void {
+        this.controlGroupHandler.selectControlGroup(groupIdx, this.isShiftDown);
+    }
+
+    private setupInput() {
+        this.canvas.addEventListener('pointerdown', (e) => {
+            if (this.game.isGameOver) return;
+            if (e.clientX < 200 && e.clientY > window.innerHeight - 200) return;
+            this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+            // In AI-vs-AI mode, allow panning/zooming but block all gameplay clicks
+            if (this.game.isAIVsAI) {
+                if (this.activePointers.size === 2) {
+                    const pts = Array.from(this.activePointers.values());
+                    const dx = pts[0].x - pts[1].x;
+                    const dy = pts[0].y - pts[1].y;
+                    this.initialPinchDist = Math.sqrt(dx*dx + dy*dy);
+                    this.initialScale = this.game.camera.scale;
+                    return;
+                }
+                this.isPanning = true;
+                this.pointerDownX = e.clientX;
+                this.pointerDownY = e.clientY;
+                this.game.initialCameraX = this.game.camera.x;
+                this.game.initialCameraY = this.game.camera.y;
+                return;
+            }
+
+            if (this.activePointers.size === 2) {
+                const pts = Array.from(this.activePointers.values());
+                const dx = pts[0].x - pts[1].x;
+                const dy = pts[0].y - pts[1].y;
+                this.initialPinchDist = Math.sqrt(dx*dx + dy*dy);
+                this.initialScale = this.game.camera.scale;
+                this.isPanning = false;
+                this.game.selectionBox.active = false;
+                return;
+            }
+
+            const wx = (e.clientX - this.game.camera.x) / this.game.camera.scale;
+            const wy = (e.clientY - this.game.camera.y) / this.game.camera.scale;
+
+            if (this.game.commanderManager && this.game.commanderManager.activeTargetingSlot) {
+                if (e.button === 2) {
+                    this.game.commanderManager.cancelTargeting();
+                    return;
+                }
+                const slot = this.game.commanderManager.activeTargetingSlot.slot;
+                const success = this.game.commanderManager.executePower(0, slot, wx, wy);
+                if (success) return;
+            }
+
+            if (e.button === 2) {
+                // Re-crew Abandoned Weapon Kit on right-click
+                const nearbyKits = this.game.grid.query(wx, wy, 24);
+                for (const kitId of nearbyKits) {
+                    if (UnitType[kitId] === 233) {
+                        for (let sId = 0; sId < MAX_ENTITIES; sId++) {
+                            if ((Masks[sId] & ComponentMask.Selected) !== 0 && Selected[sId] === 1 && Faction[sId] === 0 && Combat.hp[sId] > 0) {
+                                if (UnitType[sId] === 0 || UnitType[sId] === 1 || UnitType[sId] === 2 || UnitType[sId] === 6) {
+                                    this.game.tacticalCoverManager.reCrewWeaponKit(sId, kitId);
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (e.altKey && this.game.inGameComms) {
+                this.game.inGameComms.triggerTacticalPing(wx, wy, e.shiftKey ? 'defend' : 'attack');
+                return;
+            }
+
+            if (this.game.renderManager && this.game.renderManager.radialMenu && this.game.renderManager.radialMenu.visible) {
+                const radialMenu = this.game.renderManager.radialMenu;
+                const distF = Math.hypot(wx - (radialMenu.x - 40), wy - (radialMenu.y + 20));
+                if (distF <= 20) {
+                    this.game.spawnMode = 'Fighter';
+                    radialMenu.visible = false;
+                    return;
+                }
+                const distA = Math.hypot(wx - (radialMenu.x + 40), wy - (radialMenu.y + 20));
+                if (distA <= 20) {
+                    this.game.spawnMode = 'Archer';
+                    radialMenu.visible = false;
+                    return;
+                }
+                const distH = Math.hypot(wx - radialMenu.x, wy - (radialMenu.y - 40));
+                if (distH <= 20) {
+                    this.game.spawnMode = 'Healer';
+                    radialMenu.visible = false;
+                    return;
+                }
+                const distW = Math.hypot(wx - radialMenu.x, wy - (radialMenu.y + 50));
+                if (distW <= 20) {
+                    this.game.spawnMode = 'Worker';
+                    radialMenu.visible = false;
+                    return;
+                }
+                radialMenu.visible = false;
+            }
+
+            if (this.game.superweaponManager && this.game.superweaponManager.activeTargetingFaction !== -1) {
+                this.game.superweaponManager.executeStrike(this.game.superweaponManager.activeTargetingFaction, wx, wy);
+                return;
+            }
+
+            if (this.game.interactionMode === 'BuildWall') {
+                this.wallDragStart = { x: wx, y: wy };
+                this.wallDragCurrent = { x: wx, y: wy };
+                return;
+            }
+            if (this.buildInteractionModeHandler.handleInteractionMode(this.game.interactionMode, wx, wy)) {
+                return;
+            }
+
+            this.pointerDownX = e.clientX;
+            this.pointerDownY = e.clientY;
+            this.isDragging = false;
+            
+            if (this.game.interactionMode === 'Select') {
+                this.game.selectionBox = { active: true, startX: wx, startY: wy, endX: wx, endY: wy };
+            } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'Patrol') {
+                this.isPanning = true;
+                this.game.initialCameraX = this.game.camera.x;
+                this.game.initialCameraY = this.game.camera.y;
+            }
+        });
+
+        this.canvas.addEventListener('pointermove', (e) => {
+            if (this.activePointers.has(e.pointerId)) {
+                this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            }
+
+            if (this.activePointers.size === 2) {
+                const pts = Array.from(this.activePointers.values());
+                const dx = pts[0].x - pts[1].x;
+                const dy = pts[0].y - pts[1].y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                
+                let scale = this.initialScale * (dist / this.initialPinchDist);
+                scale = Math.max(0.08, Math.min(scale, 3.5));
+                
+                this.game.camera.scale = scale;
+                this.game.renderManager.worldContainer.scale.set(this.game.camera.scale);
+                this.game.mapNeedsRedraw = true;
+                return;
+            }
+
+            const wx = (e.clientX - this.game.camera.x) / this.game.camera.scale;
+            const wy = (e.clientY - this.game.camera.y) / this.game.camera.scale;
+            (window as any).__lastWorldMouse = { x: wx, y: wy };
+
+            if (this.wallDragStart) {
+                this.wallDragCurrent = { x: wx, y: wy };
+                return;
+            }
+
+            if (this.game.selectionBox.active) {
+                this.game.selectionBox.endX = wx;
+                this.game.selectionBox.endY = wy;
+                this.isDragging = true;
+            } else if (this.isPanning) {
+                const dx = e.clientX - this.pointerDownX;
+                const dy = e.clientY - this.pointerDownY;
+                if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+                    this.isDragging = true;
+                }
+                this.game.camera.x = this.game.initialCameraX + dx;
+                this.game.camera.y = this.game.initialCameraY + dy;
+                this.game.renderManager.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
+            }
+        });
+
+        this.canvas.addEventListener('pointerup', (e) => {
+            if (!this.activePointers.has(e.pointerId)) return;
+            this.activePointers.delete(e.pointerId);
+
+            if (this.activePointers.size === 0) {
+                this.isPanning = false;
+            }
+
+            // Block selection/command input in AI-vs-AI (spectator) mode
+            if (this.game.isAIVsAI) {
+                this.isDragging = false;
+                return;
+            }
+
+            const wx = (e.clientX - this.game.camera.x) / this.game.camera.scale;
+            const wy = (e.clientY - this.game.camera.y) / this.game.camera.scale;
+
+            if (this.wallDragStart) {
+                const start = this.wallDragStart;
+                this.wallDragStart = null;
+                this.wallDragCurrent = null;
+                this.game.combatManager.buildWallDragLine(start.x, start.y, wx, wy, 0);
+                this.game.interactionMode = 'Select';
+                return;
+            }
+
+            if (this.game.selectionBox.active) {
+                this.game.selectionBox.active = false;
+                if (this.isDragging) {
+                    this.selectUnitsInBox();
+                } else {
+                    const now = performance.now();
+                    const isDoubleClick = (now - this.lastPointerUpTime) < 300;
+                    this.lastPointerUpTime = now;
+
+                    if (isDoubleClick) {
+                        this.selectUnitsByTypeOnScreen(wx, wy);
+                    } else {
+                        if (!this.isShiftDown) {
+                            this.clearSelection();
+                        }
+                        let clickedUnit = -1;
+                        let minD = 30 * 30;
+                        for (let i = 0; i < MAX_ENTITIES; i++) {
+                            if ((Masks[i] & ComponentMask.Selected) !== 0 && (Masks[i] & ComponentMask.Transform) !== 0 && Faction[i] === 0) {
+                                const dx = Transform.x[i] - wx;
+                                const dy = Transform.y[i] - wy;
+                                const d = dx * dx + dy * dy;
+                                if (d < minD) {
+                                    minD = d;
+                                    clickedUnit = i;
+                                }
+                            }
+                        }
+                        if (clickedUnit !== -1) {
+                            Selected[clickedUnit] = 1;
+                            this.game.voice.onUnitSelected(clickedUnit);
+                            this.game.audio.playUnitSelectSound(Faction[clickedUnit], Transform.x[clickedUnit], Transform.y[clickedUnit], this.game.camera.x, this.game.camera.y);
+                        }
+                    }
+                }
+            } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'Patrol') {
+                if (!this.isDragging) {
+                    this.issueMoveCommand(wx, wy);
+                }
+            }
+            
+            this.isDragging = false;
+        });
+
+        this.canvas.addEventListener('pointercancel', (e) => {
+            this.activePointers.delete(e.pointerId);
+            this.game.selectionBox.active = false;
+            this.isPanning = false;
+        });
+
+        // Wheel zoom handled by CameraInputHandler
+    }
+
+    public buildStructureAt(x: number, y: number, type: StructureBuildType): void {
+        this.buildingPlacementHandler.buildStructureAt(x, y, type);
+    }
+
+    public clearSelection(): void {
+        this.selectionHandler.clearSelection();
+    }
+
+    public selectUnitsInBox(): void {
+        this.selectionHandler.selectUnitsInBox(this.isShiftDown);
+    }
+
+    public selectUnitsByTypeOnScreen(x: number, y: number): void {
+        this.selectionHandler.selectUnitsByTypeOnScreen(x, y, this.isShiftDown);
+    }
+
+    public issuePatrolCommand(x: number, y: number): void {
+        this.orderCommandHandler.issuePatrolCommand(x, y);
+    }
+
+    public issueMoveCommand(x: number, y: number): void {
+        this.orderCommandHandler.issueMoveCommand(x, y);
+    }
+
+    public issuePossessCommand(x: number, y: number): void {
+        this.orderCommandHandler.issuePossessCommand(x, y);
+    }
+}

@@ -1,0 +1,959 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Iron &amp; Aether: Dynasties</title>
+  </head>
+  <body>
+    <!-- Main Menu Overlay -->
+    <div id="main-menu" class="overlay">
+      <div class="menu-content main-menu-modal">
+        <!-- Main Menu Top Bar & Branding -->
+        <div class="main-menu-header">
+          <div class="main-title-block">
+            <div class="menu-tagline-badge">
+              <i data-lucide="swords"></i>
+              <span>REAL-TIME STRATEGY ENGINE</span>
+            </div>
+            <h1 class="game-title">IRON &amp; AETHER: DYNASTIES</h1>
+            <p class="subtitle">Command legendary factions across realms of steel and mana, conquer territories, or craft custom battlegrounds.</p>
+          </div>
+
+          <!-- Feature Action Cards -->
+          <div class="main-menu-nav-grid">
+            <button id="open-world-conquest-btn" class="main-nav-card nav-conquest" title="Conquer the continent of Lordaeron province by province">
+              <div class="nav-icon-wrap"><i data-lucide="crown"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">World Conquest</span>
+                <span class="nav-subtitle">Province Campaign</span>
+              </div>
+            </button>
+            <button id="open-multiplayer-btn" class="main-nav-card nav-multiplayer" title="Host or join P2P multiplayer lockstep matches">
+              <div class="nav-icon-wrap"><i data-lucide="swords"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Multiplayer</span>
+                <span class="nav-subtitle">P2P Lockstep PvP</span>
+              </div>
+            </button>
+            <button id="open-replays-btn" class="main-nav-card nav-replays" title="Watch and analyze recorded match replays">
+              <div class="nav-icon-wrap"><i data-lucide="play"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Replay Theater</span>
+                <span class="nav-subtitle">Match Spectator</span>
+              </div>
+            </button>
+            <button id="open-map-editor-btn" class="main-nav-card nav-editor" title="Create and play custom scenarios">
+              <div class="nav-icon-wrap"><i data-lucide="hammer"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Map Editor</span>
+                <span class="nav-subtitle">Craft Scenarios</span>
+              </div>
+            </button>
+            <button id="open-siege-btn" class="main-nav-card nav-siege" title="Launch Siege of the Dread Citadel scenario">
+              <div class="nav-icon-wrap"><i data-lucide="skull"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Siege Citadel</span>
+                <span class="nav-subtitle">Assault Scenario</span>
+              </div>
+            </button>
+            <button id="open-archipelago-btn" class="main-nav-card nav-archipelago" title="Launch Archipelago of Sirens: Naval Invasion scenario">
+              <div class="nav-icon-wrap"><i data-lucide="anchor"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Archipelago</span>
+                <span class="nav-subtitle">Naval Invasion</span>
+              </div>
+            </button>
+            <button id="open-leaderboard-btn" class="main-nav-card nav-leaderboard" title="View your top local run scores">
+              <div class="nav-icon-wrap"><i data-lucide="trophy"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Leaderboard</span>
+                <span class="nav-subtitle">Top Runs (Local)</span>
+              </div>
+            </button>
+          </div>
+        </div>
+        
+        <!-- Faction Campaign Selection Tabs -->
+        <div id="campaign-tabs" class="campaign-tab-container">
+          <button class="camp-tab active" data-campaign="Humans"><i data-lucide="shield"></i> <span>Alliance</span></button>
+          <button class="camp-tab" data-campaign="Undead"><i data-lucide="skull"></i> <span>Scourge</span></button>
+          <button class="camp-tab" data-campaign="Orcs"><i data-lucide="swords"></i> <span>Horde</span></button>
+          <button class="camp-tab" data-campaign="NightElves"><i data-lucide="moon"></i> <span>Sentinels</span></button>
+          <button class="camp-tab camp-tab-ocean" data-campaign="HighSeas"><i data-lucide="anchor"></i> <span>High Seas</span></button>
+          <button class="camp-tab camp-tab-skirmish" data-campaign="Skirmish"><i data-lucide="flame"></i> <span>Skirmish</span></button>
+          <button class="camp-tab camp-tab-custom" data-campaign="Custom"><i data-lucide="map"></i> <span>Custom Maps</span></button>
+        </div>
+
+        <!-- Campaign Utility Bar -->
+        <div class="campaign-status-bar">
+          <div class="fow-switch-container">
+            <span class="fow-label"><i data-lucide="eye"></i> Fog of War:</span>
+            <button id="fow-toggle-btn" class="fow-badge-btn active">Enabled</button>
+          </div>
+          <div class="campaign-progress-indicator" id="campaign-progress-summary">
+            <i data-lucide="trophy"></i>
+            <span>Campaign Progress: 0 / 20 Completed</span>
+          </div>
+        </div>
+
+        <!-- Scenarios Grid -->
+        <div id="scenarios-container" class="scenario-grid">
+          <!-- Scenario chapter cards dynamically injected here -->
+        </div>
+      </div>
+    </div>
+
+    <!-- World Conquest Screen Container -->
+    <div id="world-conquest-screen" class="hidden"></div>
+
+    <!-- Mission Briefing Modal -->
+    <div id="mission-briefing-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 650px; width: 90%; text-align: left; padding: 25px 30px;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid rgba(251, 191, 36, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
+          <div>
+            <span id="briefing-chapter-badge" style="background: #fbbf24; color: #000; font-size: 0.75rem; font-weight: bold; padding: 2px 8px; border-radius: 3px; text-transform: uppercase;">Chapter 1</span>
+            <h2 id="briefing-title" style="margin: 6px 0 2px 0; font-size: 1.8rem; color: #f3f4f6;">The Defense of Strahnbrad</h2>
+            <div id="briefing-subtitle" style="font-size: 0.95rem; color: #9ca3af; font-style: italic;">Chapter One: First Blood</div>
+          </div>
+          <div style="text-align: right;">
+            <span id="briefing-difficulty-badge" style="background: #10b981; color: #fff; font-size: 0.75rem; font-weight: bold; padding: 3px 8px; border-radius: 3px;">Normal</span>
+          </div>
+        </div>
+
+        <!-- Story Lore / Dialogue -->
+        <div style="background: rgba(0,0,0,0.5); border-left: 3px solid #fbbf24; padding: 12px 16px; border-radius: 0 6px 6px 0; margin-bottom: 18px; font-size: 0.95rem; line-height: 1.5; color: #e5e7eb;">
+          <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+            <i data-lucide="crown" style="color: #fbbf24; width: 18px; height: 18px;"></i>
+            <strong id="briefing-hero-label" style="color: #fbbf24;">Commander Briefing:</strong>
+          </div>
+          <p id="briefing-story" style="margin: 0;">Story description...</p>
+        </div>
+
+        <!-- Mission Objectives -->
+        <div style="margin-bottom: 18px;">
+          <h4 style="margin: 0 0 8px 0; color: #93c5fd; display: flex; align-items: center; gap: 6px;">
+            <i data-lucide="target" style="width: 16px; height: 16px;"></i> Mission Objectives
+          </h4>
+          <div id="briefing-objectives-list" style="display: flex; flex-direction: column; gap: 6px;">
+            <!-- Objectives injected here -->
+          </div>
+        </div>
+
+        <!-- Map Intel & Starting Logistics -->
+        <div style="display: flex; gap: 15px; margin-bottom: 22px; background: rgba(0,0,0,0.3); padding: 10px 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); font-size: 0.85rem; color: #9ca3af;">
+          <div><strong>Faction:</strong> <span id="briefing-player-faction" style="color:#fff;">Humans</span></div>
+          <div><strong>Opponent:</strong> <span id="briefing-enemy-faction" style="color:#fff;">Undead</span></div>
+          <div><strong>Starting Gold:</strong> <span id="briefing-start-gold" style="color:#fbbf24;">200</span></div>
+          <div><strong>Starting Wood:</strong> <span id="briefing-start-wood" style="color:#34d399;">200</span></div>
+        </div>
+
+        <!-- Actions -->
+        <div style="display: flex; justify-content: flex-end; gap: 12px;">
+          <button id="briefing-back-btn" class="secondary-btn" style="padding: 8px 20px;">Back</button>
+          <button id="briefing-start-btn" class="primary-btn" style="padding: 8px 28px; font-weight: bold; background: #2563eb;">Launch Mission</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- In-Game Mission Objectives Modal -->
+    <div id="objectives-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 500px; width: 90%; text-align: left; padding: 25px 30px;">
+        <h2 id="objmodal-title" style="margin: 0 0 4px 0; color: #fbbf24; font-size: 1.6rem;">Mission Objectives</h2>
+        <div id="objmodal-subtitle" style="font-size: 0.9rem; color: #9ca3af; margin-bottom: 16px;">Current Campaign Mission</div>
+
+        <div id="objmodal-list" style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px;">
+          <!-- Live Objectives with progress bars -->
+        </div>
+
+        <button id="objmodal-close-btn" class="primary-btn" style="width: 100%;">Resume Battle</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="game-over-screen" class="overlay hidden">
+      <div class="menu-content" style="max-width: 480px; width: 90%; padding: 30px;">
+        <h1 id="game-over-title" class="game-title text-red" style="font-size: 2.8rem; margin-bottom: 4px;">DEFEAT</h1>
+        <div id="game-over-subtitle" class="subtitle" style="margin-bottom: 20px;">Your base was destroyed.</div>
+        <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 15px;">
+          <button id="next-chapter-btn" class="primary-btn" style="background: #10b981; display: none;">Next Chapter</button>
+          <button id="return-conquest-btn" class="primary-btn" style="background: #d97706; display: none;">Return to World Conquest</button>
+          <button id="restart-game-btn" class="primary-btn">Restart Mission</button>
+          <button id="return-menu-btn" class="secondary-btn">Campaign Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Menu Overlay -->
+    <div id="pause-menu" class="overlay hidden">
+      <div class="menu-content">
+        <h1 class="game-title">PAUSED</h1>
+        <div style="display: flex; flex-direction: column; gap: 15px; margin-top: 20px;">
+          <button id="resume-btn" class="primary-btn">Resume</button>
+          <button id="pause-settings-btn" class="primary-btn">Settings</button>
+          <button id="restart-level-btn" class="primary-btn">Restart Level</button>
+          <button id="quit-menu-btn" class="primary-btn">Quit to Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="overlay hidden">
+        <div class="menu-content" style="min-width: 350px;">
+            <h1 class="game-title" style="font-size: 2.5rem;">SETTINGS</h1>
+            <div style="display: flex; flex-direction: column; gap: 20px; margin-top: 20px; text-align: left;">
+                <div class="settings-row">
+                    <label>Master Volume</label>
+                    <input type="range" id="master-volume" min="0" max="100" value="100" class="settings-slider" />
+                    <span id="master-volume-val">100%</span>
+                </div>
+                <div class="settings-row">
+                    <label>Music Volume</label>
+                    <input type="range" id="music-volume" min="0" max="100" value="100" class="settings-slider" />
+                    <span id="music-volume-val">100%</span>
+                </div>
+                <div class="settings-row">
+                    <label>SFX Volume</label>
+                    <input type="range" id="sfx-volume" min="0" max="100" value="100" class="settings-slider" />
+                    <span id="sfx-volume-val">100%</span>
+                </div>
+                <div class="settings-row">
+                    <label>Voice Volume</label>
+                    <input type="range" id="voice-volume" min="0" max="100" value="100" class="settings-slider" />
+                    <span id="voice-volume-val">100%</span>
+                </div>
+                <div class="settings-row">
+                    <label>Voice Lines</label>
+                    <button id="voice-toggle" class="secondary-btn" style="width: 100px;">Enabled</button>
+                </div>
+                <div class="settings-row">
+                    <label>Fullscreen</label>
+                    <button id="fullscreen-toggle" class="secondary-btn" style="width: 100px;">Off</button>
+                </div>
+                <div class="settings-row">
+                    <label>Show FPS</label>
+                    <button id="fps-toggle" class="secondary-btn" style="width: 100px;">Off</button>
+                </div>
+            </div>
+            <div style="margin-top: 25px;">
+                <button id="settings-close-btn" class="primary-btn">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Major Diplomacy & Treaties Modal -->
+    <div id="diplomacy-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 680px; width: 90%; text-align: left; padding: 25px 30px; border: 2px solid #f59e0b; box-shadow: 0 0 25px rgba(245, 158, 11, 0.3); max-height: 85vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(245, 158, 11, 0.4); padding-bottom: 10px; margin-bottom: 15px;">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <i data-lucide="crown" style="color: #f59e0b; width: 24px; height: 24px;"></i>
+            <h2 style="margin: 0; font-size: 1.6rem; color: #f8fafc;">Diplomacy & Treaties</h2>
+          </div>
+          <button id="diplomacy-modal-close-btn" class="secondary-btn" style="padding: 4px 12px; font-size: 0.85rem;">✕ Close</button>
+        </div>
+
+        <div id="diplomacy-content-body">
+          <!-- Dynamically populated via renderDiplomacyUI() -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Grand Merchant Exchange & Stock Market Modal -->
+    <div id="exchange-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 840px; width: 92%; text-align: left; padding: 25px 30px; border: 2px solid #38bdf8; box-shadow: 0 0 30px rgba(56, 189, 248, 0.35); max-height: 88vh; overflow-y: auto; background: rgba(15, 23, 42, 0.95);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(56, 189, 248, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <i data-lucide="trending-up" style="color: #38bdf8; width: 28px; height: 28px;"></i>
+            <div>
+              <h2 style="margin: 0; font-size: 1.6rem; color: #f8fafc;">Grand Merchant Exchange & Stock Market</h2>
+              <span style="font-size: 0.8rem; color: #94a3b8;">Real-Time Commodity Trading • 60s Speculative Futures • Automated Caravan Routes</span>
+            </div>
+          </div>
+          <button id="exchange-modal-close-btn" class="secondary-btn" style="padding: 6px 14px; font-size: 0.9rem;">✕ Close</button>
+        </div>
+
+        <div id="exchange-content-body">
+          <!-- Dynamically populated via renderExchangeUI() -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Hero RPG Character Sheet & Talent Tree Modal -->
+    <div id="hero-character-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 880px; width: 94%; text-align: left; padding: 25px 30px; border: 2px solid #fbbf24; box-shadow: 0 0 30px rgba(251, 191, 36, 0.35); max-height: 90vh; overflow-y: auto; background: rgba(15, 23, 42, 0.96);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(251, 191, 36, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <i data-lucide="crown" style="color: #fbbf24; width: 32px; height: 32px;"></i>
+            <div>
+              <h2 id="hero-sheet-title" style="margin: 0; font-size: 1.65rem; color: #f8fafc;">Hero RPG Character Sheet</h2>
+              <span id="hero-sheet-subtitle" style="font-size: 0.85rem; color: #fbbf24; font-weight: bold;">3-Branch Skill Trees • 3-Socket Relic Forge • Mythic Demigod Ascension</span>
+            </div>
+          </div>
+          <button id="hero-character-modal-close-btn" class="secondary-btn" style="padding: 6px 14px; font-size: 0.9rem;">✕ Close</button>
+        </div>
+
+        <div id="hero-character-content-body">
+          <!-- Dynamically populated via renderHeroSheetUI() -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Dynamic Weather Forecast & Climate Almanac Modal -->
+    <div id="weather-forecast-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 820px; width: 94%; text-align: left; padding: 25px 30px; border: 2px solid #38bdf8; box-shadow: 0 0 30px rgba(56, 189, 248, 0.35); max-height: 90vh; overflow-y: auto; background: rgba(15, 23, 42, 0.96);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(56, 189, 248, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <i data-lucide="cloud-sun" style="color: #38bdf8; width: 32px; height: 32px;"></i>
+            <div>
+              <h2 style="margin: 0; font-size: 1.65rem; color: #f8fafc;">Battlefield Climate Almanac & Forecast</h2>
+              <span style="font-size: 0.85rem; color: #38bdf8; font-weight: bold;">Dynamic Meteorological Fronts • Elemental Modifiers • Terrain State Physics</span>
+            </div>
+          </div>
+          <button id="weather-forecast-modal-close-btn" class="secondary-btn" style="padding: 6px 14px; font-size: 0.9rem;">✕ Close</button>
+        </div>
+
+        <div id="weather-forecast-content-body">
+          <!-- Dynamically populated via renderWeatherForecastUI() -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Commander Selection & Mastery Loadout Modal -->
+    <div id="commander-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 900px; width: 95%; text-align: left; padding: 25px 30px; border: 2px solid #38bdf8; box-shadow: 0 0 30px rgba(56, 189, 248, 0.35); max-height: 90vh; overflow-y: auto; background: rgba(15, 23, 42, 0.96);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(56, 189, 248, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <i data-lucide="shield-alert" style="color: #38bdf8; width: 32px; height: 32px;"></i>
+            <div>
+              <h2 style="margin: 0; font-size: 1.65rem; color: #f8fafc;">StarCraft II-Style Commander Loadout</h2>
+              <span style="font-size: 0.85rem; color: #38bdf8; font-weight: bold;">Asymmetrical Archetypes • Global Calldowns • Level 1-15 Masteries</span>
+            </div>
+          </div>
+          <button id="commander-modal-close-btn" class="secondary-btn" style="padding: 6px 14px; font-size: 0.9rem;">✕ Close</button>
+        </div>
+
+        <div id="commander-content-body">
+          <!-- Dynamically populated via renderCommanderModalUI() -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Age of Empires IV-Style Dynastic Age-Up & Landmark Modal -->
+    <div id="age-up-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 860px; width: 95%; text-align: left; padding: 25px 30px; border: 2px solid #fbbf24; box-shadow: 0 0 30px rgba(251, 191, 36, 0.35); max-height: 90vh; overflow-y: auto; background: rgba(15, 23, 42, 0.96);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(251, 191, 36, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <i data-lucide="crown" style="color: #fbbf24; width: 32px; height: 32px;"></i>
+            <div>
+              <h2 id="age-up-modal-title" style="margin: 0; font-size: 1.65rem; color: #f8fafc;">Advance to Next Dynastic Age</h2>
+              <span id="age-up-modal-subtitle" style="font-size: 0.85rem; color: #fbbf24; font-weight: bold;">Choose 1 Asymmetrical Landmark to construct on the map</span>
+            </div>
+          </div>
+          <button id="age-up-modal-close-btn" class="secondary-btn" style="padding: 6px 14px; font-size: 0.9rem;">✕ Close</button>
+        </div>
+
+        <div id="age-up-content-body">
+          <!-- Dynamically populated via renderAgeUpModalUI() -->
+        </div>
+      </div>
+    </div>
+
+    <!-- In-Game UI Overlay -->
+    <div id="game-ui" class="hidden">
+      <!-- Global Victory Countdown Banner -->
+      <div id="victory-countdown-banner" class="hidden" style="position: absolute; top: 12px; right: 20px; background: rgba(15, 23, 42, 0.95); border: 2px solid #f59e0b; border-radius: 8px; padding: 8px 16px; display: flex; align-items: center; gap: 10px; box-shadow: 0 0 20px rgba(245, 158, 11, 0.4); z-index: 120;">
+        <i data-lucide="clock" style="color: #f59e0b; width: 22px; height: 22px;"></i>
+        <div>
+          <div id="victory-countdown-title" style="font-size: 0.8rem; font-weight: bold; color: #f59e0b;">🏛️ MONUMENTAL WONDER DEFENSE</div>
+          <div id="victory-countdown-timer" style="font-size: 1.1rem; font-weight: bold; color: #f8fafc; font-family: monospace;">09:59</div>
+        </div>
+      </div>
+
+      <!-- Command & Conquer-Style Superweapon Charge Widget -->
+      <div id="superweapon-topbar-widget" class="hidden" style="position: absolute; top: 68px; right: 20px; background: rgba(15, 23, 42, 0.95); border: 2px solid #ef4444; border-radius: 8px; padding: 8px 14px; display: flex; align-items: center; gap: 12px; box-shadow: 0 0 20px rgba(239, 68, 68, 0.35); z-index: 120;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <i data-lucide="zap" style="color: #ef4444; width: 24px; height: 24px;"></i>
+          <div>
+            <div id="superweapon-hud-title" style="font-size: 0.8rem; font-weight: bold; color: #ef4444;">☢️ ORBITAL ION CANNON</div>
+            <div id="superweapon-hud-timer" style="font-size: 0.95rem; font-weight: bold; color: #f8fafc; font-family: monospace;">04:59</div>
+          </div>
+        </div>
+        <button id="superweapon-launch-btn" class="secondary-btn" style="padding: 4px 12px; font-size: 0.8rem; background: #991b1b; border-color: #ef4444; color: #fff; cursor: pointer; font-weight: bold;">
+          🚀 LAUNCH
+        </button>
+      </div>
+
+      <!-- Command & Conquer-Style Right-Margin Vertical Power Gauge -->
+      <div id="cnc-power-gauge-wrap" style="position: absolute; top: 130px; right: 16px; width: 34px; height: 190px; background: rgba(15, 23, 42, 0.94); border: 2px solid #334155; border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.85); z-index: 110; display: flex; flex-direction: column; align-items: center; padding: 6px 3px; cursor: pointer;" title="C&C Base Power Grid (Click to cycle Generators)">
+        <div id="cnc-power-top-icon" style="font-size: 0.9rem; color: #facc15; font-weight: bold; margin-bottom: 3px;">⚡</div>
+        <!-- Vertical Bar Meter Track -->
+        <div id="cnc-power-meter-track" style="position: relative; width: 14px; height: 130px; background: #090d16; border: 1.5px solid #1e293b; border-radius: 4px; overflow: hidden; display: flex; flex-direction: column-reverse;">
+          <!-- Colored Energy Level Fill -->
+          <div id="cnc-power-fill-bar" style="width: 100%; height: 100%; background: #22c55e; transition: height 0.25s ease, background 0.25s ease;"></div>
+          <!-- Power Demand / Consumption Indicator Marker Needle -->
+          <div id="cnc-power-needle" style="position: absolute; left: -2px; width: 18px; height: 3px; background: #ffffff; box-shadow: 0 0 6px #ffffff; bottom: 0%; transition: bottom 0.25s ease; border-radius: 1px; z-index: 5;"></div>
+        </div>
+        <!-- Numeric MW Summary -->
+        <div id="cnc-power-mini-text" style="font-size: 0.62rem; font-weight: bold; color: #38bdf8; font-family: monospace; margin-top: 4px; text-align: center;">15M</div>
+      </div>
+
+      <!-- Custom Arcade Maze Tower Defense Top-Bar Banner -->
+      <div id="td-arcade-topbar" class="hidden" style="position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 16px; background: rgba(15, 23, 42, 0.95); border: 2px solid #ec4899; border-radius: 8px; padding: 6px 16px; box-shadow: 0 0 25px rgba(236, 72, 153, 0.35); z-index: 115;">
+        <div style="display: flex; align-items: center; gap: 6px; font-weight: bold; color: #38bdf8;">
+          <i data-lucide="shield-alert" style="width: 20px; height: 20px; color: #38bdf8;"></i>
+          <span>WAVE <span id="td-wave-num" style="color: #f8fafc; font-size: 1.1rem;">1/30</span></span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; font-weight: bold; color: #ef4444;">
+          <i data-lucide="heart" style="width: 20px; height: 20px; color: #ef4444;"></i>
+          <span><span id="td-lives-num" style="color: #f8fafc; font-size: 1.1rem;">20/20</span> LIVES</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #cbd5e1;">
+          <span>Next: <strong id="td-next-type" style="color: #fbbf24;">Goblin Scouts</strong> (<span id="td-timer-num" style="color: #38bdf8; font-family: monospace;">25s</span>)</span>
+        </div>
+        <button id="td-send-early-btn" class="secondary-btn" style="padding: 4px 10px; font-size: 0.8rem; background: #047857; border-color: #10b981; color: #fff; display: flex; align-items: center; gap: 4px;">
+          <i data-lucide="fast-forward" style="width: 14px; height: 14px;"></i> ⏩ Send Early (+Gold)
+        </button>
+      </div>
+
+      <!-- StarCraft II-Style Commander Top-Bar Banner -->
+      <div id="commander-topbar" style="position: absolute; top: 48px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: rgba(15, 23, 42, 0.92); border: 2px solid #334155; border-radius: 8px; padding: 6px 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.6); z-index: 100;">
+        <!-- Left: Commander Portrait & Level (Clickable to open loadout modal) -->
+        <div id="commander-portrait-badge" style="display: flex; align-items: center; gap: 8px; cursor: pointer;" title="Click to Open Commander Loadout & Masteries">
+          <img id="commander-avatar-img" src="/assets/fighter.jpg" style="width: 38px; height: 38px; border-radius: 6px; border: 1.5px solid #38bdf8; object-fit: cover;" />
+          <div>
+            <div id="commander-hud-name" style="font-size: 0.85rem; font-weight: bold; color: #f8fafc; white-space: nowrap;">Grand Marshal Ironforge</div>
+            <div id="commander-hud-level" style="font-size: 0.75rem; color: #38bdf8;">Lv 5 Commander</div>
+          </div>
+        </div>
+
+        <!-- Middle: Energy Bar -->
+        <div style="width: 130px; text-align: center;">
+          <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #38bdf8; font-weight: bold; margin-bottom: 2px;">
+            <span>⚡ ENERGY</span>
+            <span id="commander-energy-text">60 / 200</span>
+          </div>
+          <div style="width: 100%; height: 8px; background: #1e293b; border-radius: 4px; overflow: hidden; border: 1px solid #475569;">
+            <div id="commander-energy-bar" style="width: 30%; height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); transition: width 0.2s;"></div>
+          </div>
+        </div>
+
+        <!-- Right: 4 Calldown Power Buttons (F1-F4) -->
+        <div id="commander-powers-container" style="display: flex; gap: 6px;">
+          <!-- Dynamically populated via updateCommanderTopBar() -->
+        </div>
+      </div>
+      <!-- Tooltip -->
+      <div id="tooltip">
+        <h3 id="tooltip-title">Unit Name</h3>
+        <p id="tooltip-desc">Description of the unit.</p>
+        <div id="tooltip-cost" class="cost-row"></div>
+      </div>
+      
+      <!-- Combat Alert Banner -->
+      <div id="combat-alert-banner" class="hidden">
+        <i data-lucide="swords" style="width: 20px; height: 20px; color: #ef4444;"></i>
+        <span id="combat-alert-text">Under Attack! (Click to jump)</span>
+      </div>
+
+      <!-- Top Bar -->
+      <div id="top-bar" class="retro-border">
+        <!-- Player top bar elements -->
+        <div id="player-top-bar" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <div class="top-bar-left">
+            <div class="resource-item" title="Gold">
+              <i data-lucide="coins"></i>
+              <span id="resource-count">150</span>
+            </div>
+            <div class="resource-item" title="Wood">
+              <i data-lucide="trees"></i>
+              <span id="wood-count">0</span>
+            </div>
+            <div class="resource-item" title="Stone">
+              <i data-lucide="mountain"></i>
+              <span id="stone-count">0</span>
+            </div>
+            <div class="resource-item" title="Food">
+              <i data-lucide="wheat"></i>
+              <span id="food-count">200</span>
+            </div>
+            <div class="resource-item" title="Population">
+              <i data-lucide="users"></i>
+              <span id="population-count">0/50</span>
+            </div>
+            <div class="resource-item" title="Divine Favor (Generate via Temple Prayer & Combat Glory)" style="color: #fbbf24; border-color: rgba(251, 191, 36, 0.4);">
+              <i data-lucide="sparkles" style="color: #fbbf24;"></i>
+              <span id="favor-count" style="color: #fbbf24; font-weight: bold;">50/500</span>
+            </div>
+            <div id="doctrine-badge" style="cursor: pointer; display: none; align-items: center; background: linear-gradient(135deg, rgba(220,38,38,0.3), rgba(0,0,0,0.7)); padding: 5px 12px; border-radius: 4px; border: 1px solid #fbbf24;" title="Active Faction Tech Doctrine & Passives">
+              <i id="doctrine-badge-icon" data-lucide="shield" style="color: #fbbf24; width: 16px; height: 16px; margin-right: 6px;"></i>
+              <span id="doctrine-badge-text" style="font-weight: bold; color: #fbbf24; font-size: 0.85rem;">Doctrine</span>
+            </div>
+            <!-- Dynastic Age Crest Badge & Advance Age Button -->
+            <div id="dynastic-age-badge" style="cursor: pointer; display: flex; align-items: center; gap: 6px; background: linear-gradient(135deg, rgba(15,23,42,0.9), rgba(30,41,59,0.9)); padding: 4px 10px; border-radius: 6px; border: 1.5px solid #fbbf24; box-shadow: 0 0 10px rgba(251, 191, 36, 0.25);" title="Current Dynastic Age & Landmark Advancement (Click to Open Age-Up Modal)">
+              <i data-lucide="crown" style="color: #fbbf24; width: 16px; height: 16px;"></i>
+              <span id="dynastic-age-text" style="font-weight: bold; color: #fbbf24; font-size: 0.85rem;">Age I</span>
+              <button id="dynastic-age-up-btn" class="secondary-btn" style="padding: 2px 8px; font-size: 0.75rem; background: #0284c7; border-color: #38bdf8; color: #fff; margin-left: 4px;">⬆️ Age Up</button>
+            </div>
+            <!-- Stronghold Castle Life Scribe Popularity Badge -->
+            <div id="castle-life-badge" style="cursor: pointer; display: flex; align-items: center; gap: 6px; background: linear-gradient(135deg, rgba(30,27,75,0.9), rgba(15,23,42,0.9)); padding: 4px 10px; border-radius: 6px; border: 1.5px solid #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.25);" title="Castle Popularity & Granary Rations (Click to Open Castle Dashboard)">
+              <span id="castle-pop-icon" style="font-size: 1.1rem;">😊</span>
+              <span id="castle-pop-text" style="font-weight: bold; color: #4ade80; font-size: 0.85rem;">75% Pop</span>
+            </div>
+            <!-- Dynamic Procedural Music Intensity Pill -->
+            <div id="music-intensity-pill" style="cursor: pointer; display: flex; align-items: center; gap: 6px; background: linear-gradient(135deg, rgba(15,23,42,0.9), rgba(30,27,75,0.9)); padding: 4px 10px; border-radius: 6px; border: 1.5px solid #38bdf8; box-shadow: 0 0 10px rgba(56, 189, 248, 0.25);" title="Dynamic Soundtrack: Click to Mute / Unmute">
+              <span id="music-pill-icon" style="font-size: 1.05rem;">🎵</span>
+              <span id="music-pill-text" style="font-weight: bold; color: #38bdf8; font-size: 0.85rem;">Calm</span>
+              <div id="music-pill-bars" style="display: flex; gap: 2px; align-items: flex-end; height: 12px; margin-left: 2px;">
+                <span style="width: 2px; height: 6px; background: #38bdf8; border-radius: 1px;"></span>
+                <span style="width: 2px; height: 11px; background: #38bdf8; border-radius: 1px;"></span>
+                <span style="width: 2px; height: 8px; background: #38bdf8; border-radius: 1px;"></span>
+              </div>
+            </div>
+            <!-- Command & Conquer Base Power Grid Top-Bar Pill -->
+            <div id="power-grid-pill" style="cursor: pointer; display: flex; align-items: center; gap: 6px; background: linear-gradient(135deg, rgba(15,23,42,0.95), rgba(30,41,59,0.95)); padding: 4px 10px; border-radius: 6px; border: 1.5px solid #22c55e; box-shadow: 0 0 10px rgba(34, 197, 94, 0.25);" title="Base Power Grid: Production vs. Consumption (Click to cycle Generators)">
+              <span id="power-grid-icon" style="font-size: 1.1rem; color: #22c55e;">⚡</span>
+              <span id="power-grid-text" style="font-weight: bold; color: #4ade80; font-size: 0.85rem; font-family: monospace;">15 / 0 MW</span>
+              <span id="power-grid-status-tag" style="font-size: 0.7rem; font-weight: bold; padding: 1px 5px; border-radius: 3px; background: rgba(34, 197, 94, 0.2); color: #4ade80; text-transform: uppercase;">OK</span>
+            </div>
+          </div>
+          <div class="top-bar-center">
+            <div class="objective-info" style="display: flex; align-items: center; background: rgba(0,0,0,0.6); padding: 5px 15px; border-radius: 4px; border: 1px solid #555;">
+              <i data-lucide="target" style="width: 16px; height: 16px; margin-right: 8px;"></i>
+              <span id="objective-display" style="font-weight: bold;">Objective: Destroy Enemy Base</span>
+            </div>
+            <div id="fallen-hero-alert" class="hidden" style="cursor: pointer; display: flex; align-items: center; background: rgba(220, 38, 38, 0.85); padding: 5px 12px; border-radius: 4px; margin-left: 10px; border: 1px solid #ef4444;" title="Click to select Hero Altar">
+              <i data-lucide="skull" style="width: 16px; height: 16px; margin-right: 6px; color: #fff;"></i>
+              <span id="fallen-hero-text" style="font-weight: bold; color: #fff; font-size: 0.85rem;">Hero Fallen (Altar)</span>
+            </div>
+            <div id="celestial-chronometer" class="day-night-indicator" style="cursor: pointer; display: flex; align-items: center; background: linear-gradient(135deg, rgba(15,23,42,0.8), rgba(0,0,0,0.85)); padding: 5px 12px; border-radius: 4px; margin-left: 10px; border: 1px solid #64748b;" title="Celestial Chronometer & Day/Night Cycle (Click to Trigger Eclipse Ritual)">
+              <i id="day-icon" data-lucide="sun" style="color: #f59e0b; width: 18px; height: 18px;"></i>
+              <i id="night-icon" data-lucide="moon" style="display: none; color: #c084fc; width: 18px; height: 18px;"></i>
+              <i id="eclipse-icon" data-lucide="sparkles" style="display: none; color: #ef4444; width: 18px; height: 18px;"></i>
+              <span id="day-night-text" style="margin-left: 8px; font-weight: bold; font-size: 0.85rem; color: #f8fafc;">Day 1</span>
+              <div style="width: 50px; height: 6px; background: #334155; border-radius: 3px; margin-left: 8px; overflow: hidden; border: 1px solid #475569;">
+                 <div id="day-night-progress" style="width: 50%; height: 100%; background: #f59e0b;"></div>
+              </div>
+            </div>
+            <!-- Dynamic 4-Season Indicator Pill -->
+            <div id="season-indicator" style="cursor: pointer; display: flex; align-items: center; background: rgba(0,0,0,0.65); padding: 5px 10px; border-radius: 4px; margin-left: 8px; border: 1px solid #4ade80;" title="Dynamic Season: Spring (+20% Lumber & Flora Growth)">
+              <span id="season-icon" style="font-size: 1rem; margin-right: 4px;">🌸</span>
+              <span id="season-name" style="font-weight: bold; color: #4ade80; font-size: 0.85rem; margin-right: 5px;">Spring</span>
+              <span id="season-timer" style="font-size: 0.75rem; color: #9ca3af; font-family: monospace;">180s</span>
+            </div>
+            <!-- Dynamic Weather Forecast Pill -->
+            <div id="weather-indicator" style="cursor: pointer; display: flex; align-items: center; background: rgba(0,0,0,0.6); padding: 5px 10px; border-radius: 4px; margin-left: 8px; border: 1px solid #555;" title="Click or hover for Weather Forecast & Elemental Modifiers">
+              <i id="weather-icon" data-lucide="sun" style="color: #fbbf24; width: 15px; height: 15px; margin-right: 5px;"></i>
+              <span id="weather-name" style="font-weight: bold; color: #fbbf24; font-size: 0.85rem; margin-right: 5px;">Clear</span>
+              <span id="weather-timer" style="font-size: 0.75rem; color: #9ca3af; font-family: monospace;">60s</span>
+            </div>
+            <div class="speed-controls" style="display: flex; align-items: center; background: rgba(0,0,0,0.6); padding: 5px 10px; border-radius: 4px; margin-left: 10px; border: 1px solid #555; gap: 5px;">
+                <button id="pause-btn" class="icon-btn" title="Pause (Space)" style="padding: 4px 6px;">
+                    <i data-lucide="pause"></i>
+                </button>
+                <button id="speed-btn" class="icon-btn" title="Game Speed (+/-)" style="padding: 4px 8px; min-width: 45px; text-align: center; font-weight: bold; font-size: 0.9rem;">
+                    ▶ 1x
+                </button>
+            </div>
+          </div>
+          <div class="top-bar-right" style="display: flex; align-items: center; gap: 6px;">
+            <div id="active-boons-tray" style="display: flex; align-items: center; gap: 4px; margin-right: 8px;" title="Active Roguelike Relics & Boons"></div>
+            <button id="commander-toggle-btn" class="icon-btn" title="StarCraft II-Style Commander Powers & Masteries" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #a855f7; display: flex; align-items: center; gap: 5px; border-color: #7c3aed;">
+                <i data-lucide="shield-alert" style="width: 15px; height: 15px;"></i> <span>Commander</span>
+            </button>
+            <button id="exchange-toggle-btn" class="icon-btn" title="Grand Merchant Exchange & Stock Market" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #38bdf8; display: flex; align-items: center; gap: 5px; border-color: #0284c7;">
+                <i data-lucide="trending-up" style="width: 15px; height: 15px;"></i> <span>Exchange</span>
+            </button>
+            <button id="diplomacy-toggle-btn" class="icon-btn" title="Diplomacy, Treaties & City-States (Hotkey D)" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #f59e0b; display: flex; align-items: center; gap: 5px; border-color: #d97706;">
+                <i data-lucide="crown" style="width: 15px; height: 15px;"></i> <span>Diplomacy</span>
+            </button>
+            <button id="layer-toggle-btn" class="icon-btn" title="Toggle Surface / Underdark Caverns View (Tab / U)" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #38bdf8; display: flex; align-items: center; gap: 5px; border-color: #0284c7;">
+                <span id="layer-toggle-text">🌍 Surface</span>
+            </button>
+            <button id="settings-btn" class="icon-btn" title="Settings">
+                <i data-lucide="settings"></i>
+            </button>
+            <button id="menu-btn" class="icon-btn" title="Menu">
+              <i data-lucide="menu"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Spectator Top Bar (AI vs AI Mode) -->
+        <div id="spectator-top-bar" class="hidden" style="display: flex; justify-content: space-between; align-items: center; width: 100%;">
+          <div class="spectator-faction-badge blue-faction">
+            <i data-lucide="shield" style="color: #60a5fa;"></i>
+            <span id="spectator-blue-name" style="font-weight: bold; font-size: 1.1rem; color: #93c5fd;">BLUE: Humans</span>
+          </div>
+          <div class="top-bar-center">
+            <div class="spectator-timer" style="display: flex; align-items: center; background: rgba(0,0,0,0.6); padding: 5px 15px; border-radius: 4px; border: 1px solid #555;">
+              <i data-lucide="clock" style="width: 16px; height: 16px; margin-right: 8px; color: #fbbf24;"></i>
+              <span id="spectator-time-display" style="font-weight: bold; font-size: 1.1rem;">00:00</span>
+            </div>
+            <div class="day-night-indicator" style="display: flex; align-items: center; background: rgba(0,0,0,0.6); padding: 5px 15px; border-radius: 4px; margin-left: 10px; border: 1px solid #555;">
+              <i id="spectator-day-icon" data-lucide="sun"></i>
+              <i id="spectator-night-icon" data-lucide="moon" style="display: none;"></i>
+              <span id="spectator-day-night-text" style="margin-left: 8px; font-weight: bold;">Day</span>
+              <div style="width: 60px; height: 6px; background: #333; border-radius: 3px; margin-left: 10px; overflow: hidden; border: 1px solid #555;">
+                 <div id="spectator-day-night-progress" style="width: 50%; height: 100%; background: #f59e0b;"></div>
+              </div>
+            </div>
+            <div class="speed-controls" style="display: flex; align-items: center; background: rgba(0,0,0,0.6); padding: 5px 10px; border-radius: 4px; margin-left: 10px; border: 1px solid #555; gap: 5px;">
+                <button id="spectator-pause-btn" class="icon-btn" title="Pause (Space)" style="padding: 4px 6px;">
+                    <i data-lucide="pause"></i>
+                </button>
+                <button id="spectator-speed-btn" class="icon-btn" title="Game Speed (+/-)" style="padding: 4px 8px; min-width: 45px; text-align: center; font-weight: bold; font-size: 0.9rem;">
+                    ▶ 1x
+                </button>
+            </div>
+          </div>
+          <div class="top-bar-right" style="display: flex; align-items: center; gap: 15px;">
+            <div class="spectator-faction-badge red-faction">
+              <span id="spectator-red-name" style="font-weight: bold; font-size: 1.1rem; color: #fca5a5;">RED: Undead</span>
+              <i data-lucide="skull" style="color: #f87171;"></i>
+            </div>
+            <button id="spectator-settings-btn" class="icon-btn" title="Settings">
+                <i data-lucide="settings"></i>
+            </button>
+            <button id="spectator-menu-btn" class="icon-btn" title="Menu">
+              <i data-lucide="menu"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Control Groups Bar -->
+      <div id="control-groups-bar">
+        <button class="cg-badge" data-group="1" title="Group 1 (1)"><span class="cg-num">1</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="2" title="Group 2 (2)"><span class="cg-num">2</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="3" title="Group 3 (3)"><span class="cg-num">3</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="4" title="Group 4 (4)"><span class="cg-num">4</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="5" title="Group 5 (5)"><span class="cg-num">5</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="6" title="Group 6 (6)"><span class="cg-num">6</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="7" title="Group 7 (7)"><span class="cg-num">7</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="8" title="Group 8 (8)"><span class="cg-num">8</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="9" title="Group 9 (9)"><span class="cg-num">9</span><span class="cg-count"></span></button>
+      </div>
+
+      <!-- Bottom Panel -->
+      <div id="bottom-panel" class="retro-border">
+        <div id="minimap-placeholder"></div>
+        
+        <!-- Player Bottom View -->
+        <div id="player-bottom-content" style="display: flex; flex-grow: 1; height: 100%; align-items: center; justify-content: space-between;">
+          <div id="selection-info" style="display: flex; align-items: center; gap: 12px; flex-shrink: 0; min-width: 250px;">
+            <img id="selection-portrait" style="width: 64px; height: 64px; border: 2px solid #8d6e63; border-radius: 8px; display: none; object-fit: cover;" />
+            <div>
+              <div id="selection-name">Nothing Selected</div>
+              <div id="selection-details">Select units or buildings to view actions</div>
+              <div id="selection-tray" class="hidden"></div>
+            </div>
+          </div>
+          
+          <!-- Production Queue -->
+          <div id="production-queue-container" class="hidden">
+            <div class="pq-header">
+              <span class="pq-title">Training Queue</span>
+              <span id="pq-timer" class="pq-timer">0.0s</span>
+            </div>
+            <div class="pq-progress-bar-bg">
+              <div id="pq-progress-bar" class="pq-progress-bar"></div>
+            </div>
+            <div id="pq-slots" class="pq-slots"></div>
+          </div>
+
+          <!-- Hero RPG & Inventory Panel -->
+    <!-- Recipe Book & Item Synthesis Modal -->
+    <div id="recipe-book-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 650px; width: 90%; text-align: left; padding: 25px 30px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(251, 191, 36, 0.4); padding-bottom: 10px; margin-bottom: 15px;">
+          <div>
+            <h2 style="margin: 0; font-size: 1.8rem; color: #fbbf24; display: flex; align-items: center; gap: 8px;">
+              <i data-lucide="book-open" style="width: 24px; height: 24px;"></i> Artifact Synthesis & Recipes
+            </h2>
+            <div style="font-size: 0.85rem; color: #9ca3af; margin-top: 2px;">Collect components in Hero Inventory to auto-fuse Legendary Artifacts!</div>
+          </div>
+          <button id="recipe-modal-close-btn" class="icon-btn" style="padding: 4px 8px; font-weight: bold;">✕</button>
+        </div>
+
+        <div id="recipe-book-list" style="display: flex; flex-direction: column; gap: 12px; max-height: 420px; overflow-y: auto; padding-right: 6px;">
+          <!-- Injected dynamically via JS -->
+        </div>
+
+        <div style="display: flex; justify-content: flex-end; margin-top: 15px;">
+          <button id="recipe-modal-done-btn" class="primary-btn" style="padding: 8px 24px;">Close</button>
+        </div>
+      </div>
+    </div>
+
+          <div id="hero-inventory-panel" class="hidden">
+            <div class="hero-rpg-header">
+              <div class="hero-level-badge" id="hero-level-badge">Lv 1</div>
+              <div class="hero-xp-container">
+                <div class="hero-xp-bar-bg">
+                  <div id="hero-xp-bar" class="hero-xp-bar"></div>
+                </div>
+                <div id="hero-xp-text" class="hero-xp-text">0 / 200 XP</div>
+              </div>
+              <button id="recipe-book-btn" class="secondary-btn" title="Recipe Book (B)" style="padding: 2px 8px; font-size: 0.75rem; border-color: #fbbf24; color: #fbbf24; display: flex; align-items: center; gap: 4px;">
+                <i data-lucide="book-open" style="width: 14px; height: 14px;"></i> Recipes
+              </button>
+            </div>
+            <div id="hero-inventory-slots" class="hero-inventory-slots"></div>
+          </div>
+
+          <!-- Total War-Style Tactical Formations & Officer Morale HUD -->
+          <div id="tactical-formations-hud" style="display: flex; flex-direction: column; gap: 4px; background: rgba(15, 23, 42, 0.85); border: 1.5px solid #475569; border-radius: 6px; padding: 6px 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.7rem; color: #94a3b8; font-weight: bold;">
+              <span>TACTICAL FORMATIONS</span>
+              <span id="active-formation-name" style="color: #38bdf8;">Standard</span>
+            </div>
+            <!-- 5 Formations -->
+            <div id="formation-buttons-row" style="display: flex; gap: 4px;">
+              <button class="formation-btn active" data-form="0" title="Standard Line (Default balance)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #38bdf8; border-radius: 4px; color: #f8fafc; cursor: pointer;">Line</button>
+              <button class="formation-btn" data-form="1" title="Wedge Formation (+35% Charge Speed & +40% Impact)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Wedge</button>
+              <button class="formation-btn" data-form="2" title="Shield Wall (+50% Missile Def & +30% Armor)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Shield</button>
+              <button class="formation-btn" data-form="3" title="Phalanx (+100% Anti-Cavalry Pikes)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Phalanx</button>
+              <button class="formation-btn" data-form="4" title="Loose Skirmish (+60% AoE Spell/Catapult Reduction)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Skirmish</button>
+              <button class="formation-btn" data-form="5" title="Square Box (360° Flank Immunity)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Square</button>
+            </div>
+            <!-- 3 Officer Morale Abilities -->
+            <div style="display: flex; gap: 4px; margin-top: 2px;">
+              <button id="rally-horn-btn" class="morale-act-btn" title="Rallying War Horn (V): Restores +35 Morale & stops routing (30s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #065f46; border: 1px solid #10b981; border-radius: 4px; color: #fff; cursor: pointer;">[V] 🎺 Rally</button>
+              <button id="fear-roar-btn" class="morale-act-btn" title="Terrifying War Roar (B): Deals -30 Morale Shock to enemies (45s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #831843; border: 1px solid #f43f5e; border-radius: 4px; color: #fff; cursor: pointer;">[B] 😱 Roar</button>
+              <button id="hold-line-btn" class="morale-act-btn" title="Hold the Line! (H): Unbreakable Morale for 8s (40s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #78350f; border: 1px solid #f59e0b; border-radius: 4px; color: #fff; cursor: pointer;">[H] 🛡️ Hold</button>
+            </div>
+          </div>
+
+          <div id="command-card">
+            <!-- Populated dynamically via JS -->
+          </div>
+        </div>
+
+        <!-- Spectator Dashboard View -->
+        <div id="spectator-dashboard" class="hidden">
+          <!-- Blue Faction Column -->
+          <div class="spectator-card blue-side">
+            <div class="spectator-card-header">
+              <div class="spectator-faction-title" id="spec-blue-title">Blue (Humans)</div>
+              <div class="spectator-wave-badge" id="spec-blue-wave">Wave 1</div>
+              <div class="spectator-supply-badge" id="spec-blue-supply">Supply: 0/50</div>
+            </div>
+            <div class="spectator-res-row">
+              <span class="spec-res"><i data-lucide="coins"></i> <span id="spec-blue-gold">0</span></span>
+              <span class="spec-res"><i data-lucide="trees"></i> <span id="spec-blue-wood">0</span></span>
+              <span class="spec-res"><i data-lucide="mountain"></i> <span id="spec-blue-stone">0</span></span>
+              <span class="spec-res"><i data-lucide="wheat"></i> <span id="spec-blue-food">0</span></span>
+            </div>
+            <div class="spectator-kd-row">
+              <span class="spec-kills" id="spec-blue-kills">⚔️ Kills: 0</span>
+              <span class="spec-losses" id="spec-blue-losses">💀 Losses: 0</span>
+            </div>
+            <div class="spec-army-section">
+              <div class="spec-army-bar-container" id="spec-blue-army-bar"></div>
+              <div class="spec-army-pills" id="spec-blue-pills"></div>
+            </div>
+          </div>
+
+          <!-- VS Divider -->
+          <div class="spectator-vs-divider">
+            <span class="vs-text">VS</span>
+          </div>
+
+          <!-- Red Faction Column -->
+          <div class="spectator-card red-side">
+            <div class="spectator-card-header">
+              <div class="spectator-faction-title" id="spec-red-title">Red (Undead)</div>
+              <div class="spectator-wave-badge" id="spec-red-wave">Wave 1</div>
+              <div class="spectator-supply-badge" id="spec-red-supply">Supply: 0/50</div>
+            </div>
+            <div class="spectator-res-row">
+              <span class="spec-res"><i data-lucide="coins"></i> <span id="spec-red-gold">0</span></span>
+              <span class="spec-res"><i data-lucide="trees"></i> <span id="spec-red-wood">0</span></span>
+              <span class="spec-res"><i data-lucide="mountain"></i> <span id="spec-red-stone">0</span></span>
+              <span class="spec-res"><i data-lucide="wheat"></i> <span id="spec-red-food">0</span></span>
+            </div>
+            <div class="spectator-kd-row">
+              <span class="spec-kills" id="spec-red-kills">⚔️ Kills: 0</span>
+              <span class="spec-losses" id="spec-red-losses">💀 Losses: 0</span>
+            </div>
+            <div class="spec-army-section">
+              <div class="spec-army-bar-container" id="spec-red-army-bar"></div>
+              <div class="spec-army-pills" id="spec-red-pills"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Faction Tech Doctrine Consecration Modal -->
+    <div id="doctrine-modal" class="modal-overlay hidden">
+      <div style="background: linear-gradient(135deg, #1e1b4b, #0f172a); border: 2px solid #fbbf24; border-radius: 12px; max-width: 850px; width: 90%; padding: 24px; box-shadow: 0 0 30px rgba(251, 191, 36, 0.35); color: #fff;">
+        <div style="text-align: center; margin-bottom: 20px;">
+          <h2 id="doc-modal-title" style="margin: 0 0 6px 0; color: #fbbf24; font-size: 1.6rem; display: flex; align-items: center; justify-content: center; gap: 10px;">
+            <i data-lucide="crown"></i> CONSECRATE FACTION TECH DOCTRINE
+          </h2>
+          <p id="doc-modal-subtitle" style="margin: 0; color: #94a3b8; font-size: 0.95rem;">Town Hall Tier 2 Unlocked! Choose your strategic sub-branch specialization to unlock exclusive elite units & permanent global passives.</p>
+        </div>
+
+        <div id="doc-cards-container" style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+          <!-- Dynamically populated doctrine cards -->
+        </div>
+
+        <div style="text-align: center;">
+          <button id="close-doctrine-modal-btn" class="secondary-btn" style="padding: 8px 24px; font-size: 0.9rem;">Decide Later</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stronghold Castle Life & Taxation Dashboard Modal -->
+    <div id="castle-life-modal" class="overlay hidden">
+      <div class="menu-content" style="max-width: 780px; width: 92%; text-align: left; padding: 25px 30px; border: 2px solid #22c55e; box-shadow: 0 0 30px rgba(34, 197, 94, 0.35); max-height: 90vh; overflow-y: auto; background: rgba(15, 23, 42, 0.96);">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid rgba(34, 197, 94, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
+          <div style="display: flex; align-items: center; gap: 12px;">
+            <span style="font-size: 2rem;">🏰</span>
+            <div>
+              <h2 style="margin: 0; font-size: 1.65rem; color: #f8fafc;">Castle Life & Taxation Dashboard</h2>
+              <span style="font-size: 0.85rem; color: #4ade80; font-weight: bold;">Manage Granary Rations, Taxation Bribes, and Food Stocks</span>
+            </div>
+          </div>
+          <button id="castle-life-close-btn" class="secondary-btn" style="padding: 6px 14px; font-size: 0.9rem;">✕ Close</button>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 20px;">
+          <!-- Left: Popularity Breakdown -->
+          <div style="background: rgba(30, 41, 59, 0.7); padding: 16px; border-radius: 8px; border: 1px solid #334155;">
+            <h3 style="margin: 0 0 12px 0; color: #fbbf24; font-size: 1.1rem; display: flex; justify-content: space-between;">
+              <span>👑 Popularity Score</span>
+              <span id="modal-pop-score" style="color: #4ade80; font-weight: bold;">75 / 100</span>
+            </h3>
+            <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem;">
+              <div style="display: flex; justify-content: space-between;"><span>Base Goodwill:</span> <span style="color: #94a3b8;">+50</span></div>
+              <div style="display: flex; justify-content: space-between;"><span>Granary Rations:</span> <span id="pop-breakdown-rations" style="color: #4ade80;">+0</span></div>
+              <div style="display: flex; justify-content: space-between;"><span>Food Diversity:</span> <span id="pop-breakdown-diversity" style="color: #4ade80;">+8</span></div>
+              <div style="display: flex; justify-content: space-between;"><span>Tavern Ale:</span> <span id="pop-breakdown-ale" style="color: #4ade80;">+4</span></div>
+              <div style="display: flex; justify-content: space-between;"><span>Tax Rate:</span> <span id="pop-breakdown-taxes" style="color: #ef4444;">-0</span></div>
+            </div>
+            <div style="margin-top: 14px; padding: 10px; background: rgba(15, 23, 42, 0.8); border-radius: 6px; font-size: 0.82rem; color: #cbd5e1;" id="pop-effects-text">
+              ✨ <strong>Current Effects:</strong> Stable Realm (+0% Economy Speed, Normal Migration).
+            </div>
+          </div>
+
+          <!-- Right: Food & Pitch Stockpile -->
+          <div style="background: rgba(30, 41, 59, 0.7); padding: 16px; border-radius: 8px; border: 1px solid #334155;">
+            <h3 style="margin: 0 0 12px 0; color: #fbbf24; font-size: 1.1rem;">🍞 Granary & Warehouse Reserves</h3>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+              <div style="background: #1e293b; padding: 8px; border-radius: 6px; text-align: center;"><span style="font-size: 1.2rem;">🍞</span><div style="font-size: 0.8rem; color: #94a3b8;">Bread</div><div id="stock-bread" style="font-weight: bold; color: #f59e0b;">60</div></div>
+              <div style="background: #1e293b; padding: 8px; border-radius: 6px; text-align: center;"><span style="font-size: 1.2rem;">🍎</span><div style="font-size: 0.8rem; color: #94a3b8;">Apples</div><div id="stock-apples" style="font-weight: bold; color: #22c55e;">50</div></div>
+              <div style="background: #1e293b; padding: 8px; border-radius: 6px; text-align: center;"><span style="font-size: 1.2rem;">🥩</span><div style="font-size: 0.8rem; color: #94a3b8;">Meat</div><div id="stock-meat" style="font-weight: bold; color: #f87171;">40</div></div>
+              <div style="background: #1e293b; padding: 8px; border-radius: 6px; text-align: center;"><span style="font-size: 1.2rem;">🍺</span><div style="font-size: 0.8rem; color: #94a3b8;">Ale</div><div id="stock-ale" style="font-weight: bold; color: #ca8a04;">30</div></div>
+              <div style="grid-column: span 2; background: #0f172a; padding: 8px; border-radius: 6px; text-align: center;"><span style="font-size: 1.2rem;">🛢️</span><div style="font-size: 0.8rem; color: #94a3b8;">Pitch Tar (Boiling Oil / Traps)</div><div id="stock-pitch" style="font-weight: bold; color: #38bdf8;">20</div></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controls: Rations, Taxes, Ale -->
+        <div style="display: flex; flex-direction: column; gap: 16px; background: rgba(30, 41, 59, 0.7); padding: 18px; border-radius: 8px; border: 1px solid #334155;">
+          <div>
+            <label style="font-weight: bold; color: #f8fafc; display: flex; justify-content: space-between;">
+              <span>🍽️ Granary Ration Level:</span>
+              <span id="ration-level-label" style="color: #38bdf8;">Normal Rations (1x)</span>
+            </label>
+            <input type="range" id="ration-slider" min="0" max="4" value="2" step="1" style="width: 100%; margin-top: 6px; cursor: pointer;">
+          </div>
+          <div>
+            <label style="font-weight: bold; color: #f8fafc; display: flex; justify-content: space-between;">
+              <span>💰 Tax Rate:</span>
+              <span id="tax-rate-label" style="color: #facc15;">No Taxes (0g / min)</span>
+            </label>
+            <input type="range" id="tax-slider" min="-4" max="8" value="0" step="1" style="width: 100%; margin-top: 6px; cursor: pointer;">
+          </div>
+          <div>
+            <label style="font-weight: bold; color: #f8fafc; display: flex; justify-content: space-between;">
+              <span>🍺 Tavern Ale Rations:</span>
+              <span id="ale-level-label" style="color: #ca8a04;">Small (1 Pint/citizen)</span>
+            </label>
+            <input type="range" id="ale-slider" min="0" max="3" value="1" step="1" style="width: 100%; margin-top: 6px; cursor: pointer;">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Leaderboard Overlay -->
+    <div id="leaderboard-overlay" class="overlay hidden" style="z-index: 9999;">
+      <div class="menu-content" style="max-width: 700px; width: 95vw; max-height: 85vh; overflow-y: auto;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+          <h2 style="margin: 0; display: flex; align-items: center; gap: 10px;">
+            <i data-lucide="trophy" style="color: #fbbf24;"></i>
+            Top Runs — Local Leaderboard
+          </h2>
+          <button id="close-leaderboard-btn" class="icon-btn" title="Close" style="background: rgba(255,255,255,0.1); border: none; color: white; font-size: 1.4rem; cursor: pointer; padding: 4px 12px; border-radius: 6px;">&times;</button>
+        </div>
+        <div style="display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap;">
+          <button class="lb-filter-btn active" data-mode="all" style="padding: 5px 14px; border-radius: 20px; border: 1px solid #4b5563; background: #374151; color: #f9fafb; cursor: pointer; font-size: 0.85rem;">All Modes</button>
+          <button class="lb-filter-btn" data-mode="Sandbox" style="padding: 5px 14px; border-radius: 20px; border: 1px solid #4b5563; background: #1e293b; color: #94a3b8; cursor: pointer; font-size: 0.85rem;">Endless Sandbox</button>
+          <button class="lb-filter-btn" data-mode="HoldTheLine" style="padding: 5px 14px; border-radius: 20px; border: 1px solid #4b5563; background: #1e293b; color: #94a3b8; cursor: pointer; font-size: 0.85rem;">Hold the Line</button>
+          <button class="lb-filter-btn" data-mode="Escort" style="padding: 5px 14px; border-radius: 20px; border: 1px solid #4b5563; background: #1e293b; color: #94a3b8; cursor: pointer; font-size: 0.85rem;">Escort Mission</button>
+          <button class="lb-filter-btn" data-mode="siege_citadel" style="padding: 5px 14px; border-radius: 20px; border: 1px solid #4b5563; background: #1e293b; color: #94a3b8; cursor: pointer; font-size: 0.85rem;">Siege Citadel</button>
+          <button class="lb-filter-btn" data-mode="archipelago_sirens" style="padding: 5px 14px; border-radius: 20px; border: 1px solid #4b5563; background: #1e293b; color: #94a3b8; cursor: pointer; font-size: 0.85rem;">Archipelago</button>
+        </div>
+        <div id="leaderboard-table-wrap">
+          <p id="leaderboard-empty" style="color: #6b7280; text-align: center; padding: 40px 0;">No runs recorded yet. Play a game first!</p>
+          <table id="leaderboard-table" style="width: 100%; border-collapse: collapse; display: none; font-size: 0.9rem;">
+            <thead>
+              <tr style="border-bottom: 1px solid #374151; color: #9ca3af;">
+                <th style="padding: 8px 4px; text-align: left;">#</th>
+                <th style="padding: 8px 4px; text-align: left;">Run</th>
+                <th style="padding: 8px 4px; text-align: left;">Mode</th>
+                <th style="padding: 8px 4px; text-align: right;">Waves</th>
+                <th style="padding: 8px 4px; text-align: right;">Kills</th>
+                <th style="padding: 8px 4px; text-align: right;">Lost</th>
+                <th style="padding: 8px 4px; text-align: right;">Gold</th>
+                <th style="padding: 8px 4px; text-align: right;">Time</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboard-body"></tbody>
+          </table>
+        </div>
+        <div style="margin-top: 20px; text-align: center;">
+          <button id="clear-leaderboard-btn" style="padding: 8px 20px; background: #7f1d1d; color: #fca5a5; border: 1px solid #991b1b; border-radius: 6px; cursor: pointer; font-size: 0.85rem;">🗑 Clear All Runs</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Roguelike Relics / Boon Draft Modal -->
+    <div id="boon-draft-modal" class="overlay hidden" style="z-index: 9998; backdrop-filter: blur(8px); background: rgba(0,0,0,0.78);">
+      <div class="menu-content" style="max-width: 840px; width: 95vw; text-align: center; border: 2px solid #6366f1; box-shadow: 0 0 35px rgba(99, 102, 241, 0.35); border-radius: 16px; padding: 28px;">
+        <div style="margin-bottom: 24px;">
+          <div style="display: inline-flex; align-items: center; gap: 8px; background: rgba(99, 102, 241, 0.2); border: 1px solid #818cf8; padding: 4px 16px; border-radius: 20px; color: #c7d2fe; font-size: 0.85rem; font-weight: bold; margin-bottom: 10px;">
+            <i data-lucide="sparkles" style="width: 16px; height: 16px; color: #a5b4fc;"></i>
+            <span>WAVE DEFENSE REWARD — ANCIENT RELIC DRAFT</span>
+          </div>
+          <h1 style="margin: 0; font-size: 2.2rem; color: #f8fafc; text-shadow: 0 2px 10px rgba(0,0,0,0.8); font-family: inherit;">Choose a Relic Boon</h1>
+          <p style="margin: 8px 0 0 0; color: #94a3b8; font-size: 0.95rem;">Empower your army, fortifications, or economy with permanent upgrades for this run.</p>
+        </div>
+
+        <!-- 3 Cards Grid -->
+        <div id="boon-cards-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; margin-bottom: 24px;">
+          <!-- Injected dynamically by BoonManager -->
+        </div>
+
+        <!-- Bottom Controls -->
+        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #334155; padding-top: 18px; flex-wrap: wrap; gap: 12px;">
+          <button id="boon-reroll-btn" class="secondary-btn" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; background: #1e293b; border: 1px solid #64748b; color: #f1f5f9; cursor: pointer; border-radius: 6px; font-weight: bold;">
+            <i data-lucide="rotate-cw" style="width: 16px; height: 16px;"></i>
+            <span id="boon-reroll-label">Reroll (1 left)</span>
+          </button>
+          <button id="boon-skip-btn" class="secondary-btn" style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 18px; background: #451a03; border: 1px solid #b45309; color: #fde68a; cursor: pointer; border-radius: 6px; font-weight: bold;">
+            <i data-lucide="coins" style="width: 16px; height: 16px; color: #facc15;"></i>
+            <span>Skip (+100 Gold)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div id="app"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
+

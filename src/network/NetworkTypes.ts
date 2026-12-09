@@ -1,0 +1,110 @@
+import type { CustomMapData } from '../config/CustomScenarioTypes';
+
+export type NetRole = 'host' | 'guest' | 'spectator' | 'offline';
+
+export interface PlayerSlot {
+    id: string;
+    name: string;
+    faction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
+    heroType: number; // 21 (Paladin), 34 (Farseer), 36 (Death Knight), 40 (Forest Avatar), etc.
+    heroName: string;
+    color: string;
+    isReady: boolean;
+    isHost: boolean;
+    pingMs: number;
+}
+
+export type NetworkCommandType = 
+    | 'MOVE'
+    | 'ATTACK_TARGET'
+    | 'ATTACK_MOVE'
+    | 'HOLD_POSITION'
+    | 'STOP'
+    | 'SET_STANCE'
+    | 'CAST_SPELL'
+    | 'TRAIN_UNIT'
+    | 'CANCEL_TRAIN'
+    | 'BUILD_STRUCTURE'
+    | 'UPGRADE_BUILDING'
+    | 'BUY_ITEM'
+    | 'DROP_ITEM'
+    | 'USE_ITEM'
+    | 'BUY_HERO'
+    | 'REVIVE_HERO';
+
+export interface NetworkCommand {
+    type: NetworkCommandType;
+    playerIndex: number; // 0 for Host/Player 1, 1 for Guest/Player 2
+    entityIds?: number[];
+    targetX?: number;
+    targetY?: number;
+    targetEntityId?: number;
+    spellName?: string;
+    unitType?: number;
+    buildingType?: string;
+    itemId?: string;
+    slotIndex?: number;
+    stance?: number;
+    timestamp: number;
+}
+
+export interface LobbyStatePayload {
+    roomCode: string;
+    mapId: string;
+    mapName: string;
+    mapSize: { cols: number; rows: number };
+    isCustomMap: boolean;
+    customMapData?: CustomMapData;
+    playerStartGold: number;
+    playerStartWood: number;
+    fowEnabled: boolean;
+    gameSpeed: number;
+    slots: PlayerSlot[];
+    allReady: boolean;
+}
+
+export interface ChatMessagePayload {
+    senderId: string;
+    senderName: string;
+    senderColor: string;
+    message: string;
+    channel: 'all' | 'team';
+    timestamp: number;
+}
+
+export type TacticalPingType = 'attack' | 'defend' | 'retreat' | 'warning';
+
+export interface TacticalPingPayload {
+    senderName: string;
+    senderColor: string;
+    x: number;
+    y: number;
+    pingType: TacticalPingType;
+    timestamp: number;
+}
+
+export interface LockstepTurnPayload {
+    turn: number;
+    commands: NetworkCommand[];
+    stateChecksum?: number;
+}
+
+export interface DesyncReportPayload {
+    turn: number;
+    localChecksum: number;
+    remoteChecksum: number;
+    localEntitiesCount: number;
+}
+
+export type NetworkPacket = 
+    | { type: 'PING'; timestamp: number }
+    | { type: 'PONG'; origTimestamp: number; ping: number }
+    | { type: 'LOBBY_STATE'; payload: LobbyStatePayload }
+    | { type: 'SLOT_UPDATE'; payload: Partial<PlayerSlot> }
+    | { type: 'MAP_DATA_TRANSFER'; payload: CustomMapData }
+    | { type: 'CHAT_MESSAGE'; payload: ChatMessagePayload }
+    | { type: 'TACTICAL_PING'; payload: TacticalPingPayload }
+    | { type: 'GAME_START'; seed: number; lobbyState: LobbyStatePayload }
+    | { type: 'LOCKSTEP_TURN'; payload: LockstepTurnPayload }
+    | { type: 'DESYNC_DETECTED'; payload: DesyncReportPayload }
+    | { type: 'PLAYER_PAUSE'; isPaused: boolean; requestedBy: string };
