@@ -323,11 +323,11 @@ export class RenderManager {
     
     public resizeMinimap() {
         if (!this.minimapContainer) return;
-        const size = 200;
+        const innerSize = 192;
         const mapW = this.game.cols * 20;
         const mapH = this.game.rows * 20;
-        this.minimapContainer.scale.set(size / mapW, size / mapH);
-        this.minimapContainer.position.set(0, window.innerHeight - size);
+        this.minimapContainer.scale.set(innerSize / mapW, innerSize / mapH);
+        this.minimapContainer.position.set(4, window.innerHeight - 196);
 
         if (this.minimapBg) {
             this.minimapBg.clear();
@@ -541,11 +541,15 @@ export class RenderManager {
             updateMinimap = true;
 
             this.cameraRect.clear();
-            const viewLeft = -this.game.camera.x / this.game.camera.scale;
-            const viewTop = -this.game.camera.y / this.game.camera.scale;
-            const viewW = window.innerWidth / this.game.camera.scale;
-            const viewH = window.innerHeight / this.game.camera.scale;
-            this.cameraRect.rect(viewLeft, viewTop, viewW, viewH).stroke({ width: 20, color: 0xffffff });
+            const mapW = this.game.cols * 20;
+            const mapH = this.game.rows * 20;
+            const x1 = Math.max(0, -this.game.camera.x / this.game.camera.scale);
+            const y1 = Math.max(0, -this.game.camera.y / this.game.camera.scale);
+            const x2 = Math.min(mapW, (-this.game.camera.x + window.innerWidth) / this.game.camera.scale);
+            const y2 = Math.min(mapH, (-this.game.camera.y + window.innerHeight) / this.game.camera.scale);
+            if (x2 > x1 && y2 > y1) {
+                this.cameraRect.rect(x1, y1, x2 - x1, y2 - y1).stroke({ width: 20, color: 0xffffff });
+            }
         }
 
         this.fowUpdateTimer += dt;
