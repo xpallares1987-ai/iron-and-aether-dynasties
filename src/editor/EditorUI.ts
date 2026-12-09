@@ -116,13 +116,13 @@ export class EditorUI {
 
     private renderTopBar() {
         this.topBarElem.innerHTML = `
-            <div class="editor-top-left">
-                <span class="editor-badge">🛠️ WORLD EDITOR</span>
-                <h3 id="editor-map-name" class="editor-map-title">${this.mapData.name}</h3>
-                <span id="editor-map-size" class="editor-map-dims">${this.mapData.cols}x${this.mapData.rows}</span>
-                <span id="editor-status" class="editor-status-text">Ready</span>
+            <div class="editor-top-left" style="min-width: 0; flex: 1 1 auto; overflow: hidden;">
+                <span class="editor-badge" style="flex-shrink: 0;">🛠️ WORLD EDITOR</span>
+                <h3 id="editor-map-name" class="editor-map-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;">${this.mapData.name}</h3>
+                <span id="editor-map-size" class="editor-map-dims" style="flex-shrink: 0;">${this.mapData.cols}x${this.mapData.rows}</span>
+                <span id="editor-status" class="editor-status-text" style="display: inline-block; width: 320px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1;">Ready</span>
             </div>
-            <div class="editor-top-right">
+            <div class="editor-top-right" style="flex-shrink: 0; flex-wrap: nowrap;">
                 <button id="btn-editor-play" class="editor-btn primary-glow" title="Test play this map in RTS engine"><i class="icon-play"></i> 🚀 Test Map</button>
                 <button id="btn-editor-save" class="editor-btn" title="Save map to local storage">💾 Save</button>
                 <button id="btn-editor-library" class="editor-btn" title="Browse saved and preset custom maps">📂 Maps</button>
@@ -581,19 +581,19 @@ export class EditorUI {
                         <div class="form-group third">
                             <label>Player Faction</label>
                             <select id="set-p-faction" class="editor-select">
-                                <option value="Humans" ${this.mapData.playerFaction === 'Humans' ? 'selected' : ''}>Alliance (Humans)</option>
-                                <option value="Orcs" ${this.mapData.playerFaction === 'Orcs' ? 'selected' : ''}>Horde (Orcs)</option>
-                                <option value="Undead" ${this.mapData.playerFaction === 'Undead' ? 'selected' : ''}>Scourge (Undead)</option>
-                                <option value="NightElves" ${this.mapData.playerFaction === 'NightElves' ? 'selected' : ''}>Sentinels (Night Elves)</option>
+                                <option value="Humans" ${this.mapData.playerFaction === 'Humans' ? 'selected' : ''}>Iron Concord (Humans)</option>
+                                <option value="Orcs" ${this.mapData.playerFaction === 'Orcs' ? 'selected' : ''}>Ashen Clans (Orcs)</option>
+                                <option value="Undead" ${this.mapData.playerFaction === 'Undead' ? 'selected' : ''}>Pale Dominion (Undead)</option>
+                                <option value="NightElves" ${this.mapData.playerFaction === 'NightElves' ? 'selected' : ''}>Verdant Wardens (Night Elves)</option>
                             </select>
                         </div>
                         <div class="form-group third">
                             <label>AI Opponent Faction</label>
                             <select id="set-ai-faction" class="editor-select">
-                                <option value="Humans" ${this.mapData.aiFaction === 'Humans' ? 'selected' : ''}>Alliance (Humans)</option>
-                                <option value="Orcs" ${this.mapData.aiFaction === 'Orcs' ? 'selected' : ''}>Horde (Orcs)</option>
-                                <option value="Undead" ${this.mapData.aiFaction === 'Undead' ? 'selected' : ''}>Scourge (Undead)</option>
-                                <option value="NightElves" ${this.mapData.aiFaction === 'NightElves' ? 'selected' : ''}>Sentinels (Night Elves)</option>
+                                <option value="Humans" ${this.mapData.aiFaction === 'Humans' ? 'selected' : ''}>Iron Concord (Humans)</option>
+                                <option value="Orcs" ${this.mapData.aiFaction === 'Orcs' ? 'selected' : ''}>Ashen Clans (Orcs)</option>
+                                <option value="Undead" ${this.mapData.aiFaction === 'Undead' ? 'selected' : ''}>Pale Dominion (Undead)</option>
+                                <option value="NightElves" ${this.mapData.aiFaction === 'NightElves' ? 'selected' : ''}>Verdant Wardens (Night Elves)</option>
                             </select>
                         </div>
                     </div>

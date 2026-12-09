@@ -10,6 +10,36 @@ export interface EditorCanvasCallbacks {
     onCursorMove?: (tileX: number, tileY: number, worldX: number, worldY: number) => void;
 }
 
+/** Returns integer grid tiles along a Bresenham line from (x0, y0) to (x1, y1), inclusive. */
+export function getBresenhamLine(x0: number, y0: number, x1: number, y1: number): { col: number; row: number }[] {
+    const points: { col: number; row: number }[] = [];
+    let cx = Math.trunc(x0);
+    let cy = Math.trunc(y0);
+    const tx = Math.trunc(x1);
+    const ty = Math.trunc(y1);
+
+    const dx = Math.abs(tx - cx);
+    const dy = Math.abs(ty - cy);
+    const sx = cx < tx ? 1 : -1;
+    const sy = cy < ty ? 1 : -1;
+    let err = dx - dy;
+
+    while (true) {
+        points.push({ col: cx, row: cy });
+        if (cx === tx && cy === ty) break;
+        const e2 = 2 * err;
+        if (e2 > -dy) {
+            err -= dy;
+            cx += sx;
+        }
+        if (e2 < dx) {
+            err += dx;
+            cy += sy;
+        }
+    }
+    return points;
+}
+
 export class MapEditorCanvas {
     public canvas: HTMLCanvasElement;
     public ctx: CanvasRenderingContext2D;
@@ -44,6 +74,7 @@ export class MapEditorCanvas {
     // Mouse & Pan State
     public isPanning: boolean = false;
     public isPainting: boolean = false;
+    private lastPaintTile: { col: number; row: number } | null = null;
     public lastMouseX: number = 0;
     public lastMouseY: number = 0;
     public hoverTileX: number = -1;
@@ -175,6 +206,7 @@ export class MapEditorCanvas {
 
             if (this.currentTool === 'brush') {
                 this.isPainting = true;
+                this.lastPaintTile = { col: tile.col, row: tile.row };
                 this.paintTileBrush(tile.col, tile.row, this.currentTileType, this.brushSize);
             } else if (this.currentTool === 'fill') {
                 this.floodFill(tile.col, tile.row, this.currentTileType);
@@ -203,6 +235,7 @@ export class MapEditorCanvas {
                 }
             } else if (this.currentTool === 'erase') {
                 this.isPainting = true;
+                this.lastPaintTile = { col: tile.col, row: tile.row };
                 this.eraseAt(world.x, world.y, tile.col, tile.row);
             }
         }
@@ -231,11 +264,21 @@ export class MapEditorCanvas {
             this.panX += dx;
             this.panY += dy;
         } else if (this.isPainting) {
+            const prev = this.lastPaintTile;
+            const line = prev ? getBresenhamLine(prev.col, prev.row, tile.col, tile.row) : [{ col: tile.col, row: tile.row }];
             if (this.currentTool === 'brush') {
-                this.paintTileBrush(tile.col, tile.row, this.currentTileType, this.brushSize);
+                for (const pt of line) {
+                    this.paintTileBrush(pt.col, pt.row, this.currentTileType, this.brushSize, false);
+                }
+                if (this.callbacks.onMapChange) this.callbacks.onMapChange();
             } else if (this.currentTool === 'erase') {
-                this.eraseAt(world.x, world.y, tile.col, tile.row);
+                for (const pt of line) {
+                    const isEnd = pt.col === tile.col && pt.row === tile.row;
+                    this.eraseAt(isEnd ? world.x : pt.col * 20 + 10, isEnd ? world.y : pt.row * 20 + 10, pt.col, pt.row, false);
+                }
+                if (this.callbacks.onMapChange) this.callbacks.onMapChange();
             }
+            this.lastPaintTile = { col: tile.col, row: tile.row };
         } else if (this.isDraggingEntity && this.selectedEntity) {
             this.selectedEntity.x = Math.max(10, Math.min(this.mapData.cols * 20 - 10, world.x - this.dragEntityOffset.x));
             this.selectedEntity.y = Math.max(10, Math.min(this.mapData.rows * 20 - 10, world.y - this.dragEntityOffset.y));
@@ -256,6 +299,7 @@ export class MapEditorCanvas {
         }
         this.isPanning = false;
         this.isPainting = false;
+        this.lastPaintTile = null;
         this.isDraggingEntity = false;
         this.isBoxSelecting = false;
     };
@@ -297,7 +341,7 @@ export class MapEditorCanvas {
     };
 
     // --- TOOL ACTIONS ---
-    public paintTileBrush(cx: number, cy: number, tileType: EditorTileType, size: number) {
+    public paintTileBrush(cx: number, cy: number, tileType: EditorTileType, size: number, notify: boolean = true) {
         const half = Math.floor(size / 2);
         const points = this.getSymmetricTileCoordinates(cx, cy);
 
@@ -312,7 +356,7 @@ export class MapEditorCanvas {
                 }
             }
         }
-        if (this.callbacks.onMapChange) this.callbacks.onMapChange();
+        if (notify && this.callbacks.onMapChange) this.callbacks.onMapChange();
     }
 
     public floodFill(startCol: number, startRow: number, newTile: EditorTileType) {
@@ -406,7 +450,7 @@ export class MapEditorCanvas {
         if (this.callbacks.onMapChange) this.callbacks.onMapChange();
     }
 
-    public eraseAt(wx: number, wy: number, col: number, row: number) {
+    public eraseAt(wx: number, wy: number, col: number, row: number, notify: boolean = true) {
         // 1. Remove entity near cursor
         const entity = this.findEntityAt(wx, wy, 25);
         if (entity) {
@@ -417,7 +461,7 @@ export class MapEditorCanvas {
                 this.mapData.tileGrid[col][row] = EditorTileType.Grass;
             }
         }
-        if (this.callbacks.onMapChange) this.callbacks.onMapChange();
+        if (notify && this.callbacks.onMapChange) this.callbacks.onMapChange();
     }
 
     public findEntityAt(wx: number, wy: number, radius: number = 18): PlacedEntityData | null {
