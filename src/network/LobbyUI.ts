@@ -95,7 +95,7 @@ export class LobbyUI {
         this.container.innerHTML = `
             <div class="editor-modal-box" style="width: 500px;">
                 <div class="editor-modal-header">
-                    <h3>⚔️ Warcraft Multiplayer Lobby</h3>
+                    <h3>⚔️ Iron & Aether Multiplayer Lobby</h3>
                     <button class="modal-close-btn" id="btn-close-lobby">&times;</button>
                 </div>
                 <div class="editor-modal-body" style="gap: 18px; padding: 25px;">
@@ -277,10 +277,10 @@ export class LobbyUI {
                                 <div class="form-group half">
                                     <label>Your Faction</label>
                                     <select id="lobby-sel-faction" class="editor-select">
-                                        <option value="Humans" ${this.localSlot.faction === 'Humans' ? 'selected' : ''}>Alliance (Humans)</option>
-                                        <option value="Orcs" ${this.localSlot.faction === 'Orcs' ? 'selected' : ''}>Horde (Orcs)</option>
-                                        <option value="Undead" ${this.localSlot.faction === 'Undead' ? 'selected' : ''}>Scourge (Undead)</option>
-                                        <option value="NightElves" ${this.localSlot.faction === 'NightElves' ? 'selected' : ''}>Sentinels (Night Elves)</option>
+                                        <option value="Humans" ${this.localSlot.faction === 'Humans' ? 'selected' : ''}>Iron Concord (Humans)</option>
+                                        <option value="Orcs" ${this.localSlot.faction === 'Orcs' ? 'selected' : ''}>Ashen Clans (Orcs)</option>
+                                        <option value="Undead" ${this.localSlot.faction === 'Undead' ? 'selected' : ''}>Pale Dominion (Undead)</option>
+                                        <option value="NightElves" ${this.localSlot.faction === 'NightElves' ? 'selected' : ''}>Verdant Wardens (Night Elves)</option>
                                     </select>
                                 </div>
                                 <div class="form-group half">
@@ -359,13 +359,13 @@ export class LobbyUI {
         const fac = this.localSlot.faction;
         let heroes: { id: number; name: string }[] = [];
         if (fac === 'Humans') {
-            heroes = [{ id: 21, name: 'Paladin' }, { id: 28, name: 'Archmage' }, { id: 15, name: 'Mountain King' }];
+            heroes = [{ id: 21, name: 'Paladin' }, { id: 28, name: 'Archmage' }, { id: 15, name: 'High King' }];
         } else if (fac === 'Orcs') {
-            heroes = [{ id: 34, name: 'Farseer' }, { id: 53, name: 'Pandaren Brewmaster' }];
+            heroes = [{ id: 34, name: 'Farseer' }, { id: 53, name: 'Ironpaw Brewmaster' }];
         } else if (fac === 'Undead') {
             heroes = [{ id: 36, name: 'Death Knight' }, { id: 37, name: 'Lich' }];
         } else if (fac === 'NightElves') {
-            heroes = [{ id: 40, name: 'Forest Avatar' }, { id: 54, name: 'Dark Ranger' }];
+            heroes = [{ id: 40, name: 'Forest Avatar' }, { id: 54, name: 'Shadow Ranger' }];
         }
 
         selHero.innerHTML = heroes.map(h => `

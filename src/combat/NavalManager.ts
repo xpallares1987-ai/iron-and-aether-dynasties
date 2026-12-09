@@ -232,7 +232,7 @@ export class NavalManager {
             dmg = 100;
         } else if (factionName === 'NightElves') {
             fClass = 3;
-            shipTitle = 'Star-Barge of Elune';
+            shipTitle = 'Star-Barge of Aurelia';
             hp = 1950;
             dmg = 105;
         }

@@ -244,7 +244,7 @@ export class WorldCampaignManager {
     public veterans: VeteranUnit[] = [];
     public heroState: PersistentHeroState = {
         heroType: 15,
-        heroName: 'Lord Garithos',
+        heroName: 'Lord Halric',
         level: 1,
         xp: 0,
         maxXp: 200,
@@ -289,7 +289,7 @@ export class WorldCampaignManager {
 
         this.heroState = {
             heroType,
-            heroName: heroType === 15 ? 'King Garithos' : (heroType === 21 ? 'Paladin Uther' : (heroType === 28 ? 'Archmage Antonidas' : (heroType === 34 ? 'Farseer Thrall' : 'Commander'))),
+            heroName: heroType === 15 ? 'King Halric' : (heroType === 21 ? 'Paladin Aldric' : (heroType === 28 ? 'Archmage Vessaran' : (heroType === 34 ? 'Farseer Korvath' : 'Commander'))),
             level: 1,
             xp: 0,
             maxXp: 200,
@@ -371,7 +371,7 @@ export class WorldCampaignManager {
                 garrison: [{ unitType: 84, count: 6, rank: 1 }, { unitType: 88, count: 3, rank: 1 }],
                 buildings: ['archery_range'],
                 income: { gold: 70, wood: 150, stone: 30, glory: 25 },
-                landmark: { name: 'Font of Elune', description: 'Restores +15 HP/s to all friendly units within friendly borders.', icon: 'moon', bonusType: 'health', bonusValue: 15 }
+                landmark: { name: 'Font of Aurelia', description: 'Restores +15 HP/s to all friendly units within friendly borders.', icon: 'moon', bonusType: 'health', bonusValue: 15 }
             },
             {
                 id: 'p_shadowmire',
@@ -485,7 +485,7 @@ export class WorldCampaignManager {
             // Enemy Capital Citadel
             {
                 id: 'p_blighted_citadel',
-                name: 'Blighted Necropolis',
+                name: 'Obsidian Necropolis',
                 biome: 'Corrupted',
                 owner: 1,
                 x: 880,

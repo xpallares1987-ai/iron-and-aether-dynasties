@@ -506,21 +506,21 @@ const FACTION_DOCTRINES: Record<string, [DoctrineOptionDef, DoctrineOptionDef]> 
     'Humans': [
         {
             id: 'ScarletCrusade',
-            title: 'Scarlet Crusade Zealots',
+            title: 'Dawnfire Crusade Zealots',
             icon: 'flame',
             color: '#dc2626',
             lore: 'Fanatical crusaders of pure holy zeal determined to purge all corruption and unholy fiends from the realm.',
             passiveTitle: 'Righteous Zeal',
             passiveDesc: '+20% Melee Attack Speed and +15% Holy Damage vs Undead and Orcs.',
-            unitTitle: 'Scarlet Inquisitor (160g, 40w)',
+            unitTitle: 'Dawnfire Inquisitor (160g, 40w)',
             unitDesc: 'High-damage melee paladin with Holy Pyre Cleave & Purge Heresy silence.'
         },
         {
             id: 'KirinTor',
-            title: 'Kirin Tor Magisters',
+            title: 'Aetherium Magisters',
             icon: 'zap',
             color: '#818cf8',
-            lore: 'Master archmagi and scholars of the Violet Citadel harnessing raw arcane ley-lines and enchanted constructs.',
+            lore: 'Master archmagi and scholars of the Amethyst Spire harnessing raw arcane ley-lines and enchanted constructs.',
             passiveTitle: 'Arcane Attunement',
             passiveDesc: '+25% Spell Damage and +2 Mana/sec to all friendly spellcasters.',
             unitTitle: 'Arcane Golem (200g, 60w, 40s)',
@@ -530,10 +530,10 @@ const FACTION_DOCTRINES: Record<string, [DoctrineOptionDef, DoctrineOptionDef]> 
     'Orcs': [
         {
             id: 'IronHorde',
-            title: 'Iron Horde Steam-Tech',
+            title: 'Ironclad Foundry Steam-Tech',
             icon: 'hammer',
             color: '#b45309',
-            lore: 'Brutal Blackrock industrial forge masters deploying heavy iron plating, siege drillers, and steam-powered war machines.',
+            lore: 'Brutal Emberpeak industrial forge masters deploying heavy iron plating, siege drillers, and steam-powered war machines.',
             passiveTitle: 'Heavy Armor Plating',
             passiveDesc: '+4 Armor and +25% Siege Damage to all mechanical & melee shock troops.',
             unitTitle: 'Iron Juggernaut Commando (180g, 60w, 30s)',
@@ -541,7 +541,7 @@ const FACTION_DOCTRINES: Record<string, [DoctrineOptionDef, DoctrineOptionDef]> 
         },
         {
             id: 'Shadowmoon',
-            title: 'Shadowmoon Necromancy',
+            title: 'Eclipse Necromancy',
             icon: 'moon',
             color: '#7e22ce',
             lore: 'Ancient orcish dark shamans communing with the void to reanimate souls and drain life essence.',
@@ -554,10 +554,10 @@ const FACTION_DOCTRINES: Record<string, [DoctrineOptionDef, DoctrineOptionDef]> 
     'Undead': [
         {
             id: 'CultOfTheDamned',
-            title: 'Cult of the Damned',
+            title: 'Plaguebinders Guild',
             icon: 'skull',
             color: '#84cc16',
-            lore: 'Plague alchemists and necromancers brewing lethal infectious cauldrons to spread the Scourge blight.',
+            lore: 'Plague alchemists and necromancers brewing lethal infectious cauldrons to spread the Pale Dominion blight.',
             passiveTitle: 'Virulent Pestilence',
             passiveDesc: 'All attacks apply 6s Poison (15 dmg/s) and slain units trigger toxic corpse explosions.',
             unitTitle: 'Plague Abomination (190g, 70w)',
@@ -565,10 +565,10 @@ const FACTION_DOCTRINES: Record<string, [DoctrineOptionDef, DoctrineOptionDef]> 
         },
         {
             id: 'DreadlordCovenant',
-            title: 'Dreadlord Shadow-Covenant',
+            title: 'Dreadwraith Shadow-Covenant',
             icon: 'shield-alert',
             color: '#475569',
-            lore: 'Nathrezim demon lords commanding vampiric dread knights with dark hypnosis and shadow mastery.',
+            lore: 'Shadowbound dreadwraiths commanding vampiric dread knights with dark hypnosis and nightmare mastery.',
             passiveTitle: 'Vampiric Dominance',
             passiveDesc: '+25% Vampiric Lifesteal aura to all friendly units in 160px & night vision range +50%.',
             unitTitle: 'Dread Knight (220g, 50w)',
@@ -581,7 +581,7 @@ const FACTION_DOCTRINES: Record<string, [DoctrineOptionDef, DoctrineOptionDef]> 
             title: 'Druidic Conclave of the Wild',
             icon: 'trees',
             color: '#16a34a',
-            lore: 'Awakened guardians of the Emerald Dream harmonizing with nature and ancient forest beasts.',
+            lore: 'Awakened guardians of the Verdant Dream harmonizing with nature and ancient forest beasts.',
             passiveTitle: 'Nature\'s Harmony',
             passiveDesc: 'Friendly units regenerate +12 HP/s near trees & have a 15% chance to apply Entangling Roots.',
             unitTitle: 'Druid of the Wild (170g, 50w)',
@@ -1049,7 +1049,7 @@ const openHeroSheetModal = (heroId?: number) => heroSheetModal.open(heroId);
 // --- BATTLEFIELD CLIMATE ALMANAC & WEATHER FORECAST MODAL ---
 const weatherForecastModal = new WeatherForecastModal(game);
 const openWeatherForecastModal = () => weatherForecastModal.open();
-// --- STARCRAFT II-STYLE COMMANDER POWERS & TOP-BAR HUD ---
+// --- TACTICAL COMMANDER POWERS & TOP-BAR HUD ---
 const commanderHUD = new CommanderHUD(game);
 // --- AGE OF EMPIRES IV-STYLE DYNASTIC AGES & LANDMARKS UI ---
 const dynasticAgeModal = new DynasticAgeModal(game);
@@ -1141,7 +1141,7 @@ if (musicIntensityPill) {
 
 // --- TOTAL WAR-STYLE TACTICAL FORMATIONS & OFFICER MORALE UI ---
 const tacticalMoraleHUD = new TacticalMoraleHUD(game);
-// --- WARCRAFT III-STYLE CUSTOM ARCADE TOWER DEFENSE UI ---
+// --- CUSTOM ARCADE TOWER DEFENSE UI ---
 import { TD_WAVES } from './td/TowerDefenseManager';
 
 const tdArcadeTopbar = document.getElementById('td-arcade-topbar');
@@ -1670,18 +1670,18 @@ const unitTypeNames = [
     'Giant Zombie', 'Paladin', 'Cannon Tower', 'Magic Tower', 'Gryphon', 'Bone Dragon', 'Battering Ram', 'Meat Wagon', 
     'Mage', 'Siege Workshop', 'Lumber Mill', 'Gold Mine', 'Gate', 'Unknown33', 'Farseer', 'Spirit Wolf', 'Death Knight', 'Lich',
     'Corpse', 'Entangled Gold Mine', 'Forest Avatar', 'Huntress', 'Sylvan Archer', 'Dryad', 'Glaive Thrower',
-    'Guard Tower', 'Shipyard', 'Battleship', 'Frigate', 'Transport Ship', 'Air Transport', 'Neutral Tavern', 'Hero Altar', 'Pandaren Brewmaster', 'Dark Ranger', 'Naval Cannonball',
+    'Guard Tower', 'Shipyard', 'Battleship', 'Frigate', 'Transport Ship', 'Air Transport', 'Neutral Tavern', 'Hero Altar', 'Ironpaw Brewmaster', 'Shadow Ranger', 'Naval Cannonball',
     'Bone Galleon', 'Wraith Raider', 'Orc Juggernaut', 'Raider Skiff', 'Dragon Turtle', 'Glaive Clipper', 'Gargoyle', 'Frost Wyrm', 'Wyvern Rider', 'Flying Machine', 'Hippogryph Rider', 'Chimera',
     'Gryphon Aviary', 'Bestiary', 'Boneyard', 'Ancient of Wind', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
     'Keep', 'Stronghold', 'Fortress', 'Halls of the Dead', 'Black Citadel', 'Tree of Ages', 'Tree of Eternity', 'Militia',
-    'Gnoll Warden', 'Forest Kobold', 'Wild Boar', 'Ogre Mage Creep', 'Rock Golem', 'Frost Wolf', 'Dragon Whelp', 'Abomination Marauder', 'Sea Giant',
+    'Jackalkin Warden', 'Forest Kobold', 'Wild Boar', 'Ogre Mage Creep', 'Rock Golem', 'Frost Wolf', 'Dragon Whelp', 'Abomination Marauder', 'Sea Giant',
     'Mountain Titan', 'Dragon Broodmother', 'Sea Leviathan', 'Fountain of Health', 'Fountain of Mana', 'Goblin Merchant', 'Floating Sea Mine',
     'Naga Myrmidon', 'Ogre Mage', 'Goblin Sapper', 'Goblin Shredder', 'Mercenary Camp', 'Goblin Laboratory', 'Clockwork Drone', 'Strategic Outpost',
     'Marketplace', 'Trade Caravan', 'Mystic Runeforge', 'Beast Kennel', 'Dire Wolf', 'Armored Bear', 'Frost Hawk', 'Shadow Panther', 'Sentry Ward',
     'Ancient Obelisk', 'Relic Vault', 'Cave Entrance', 'Tunnel Shaft', 'Glow-Crystals', 'Cave Crawler', 'Shadow Beholder', 'Magma Wurm',
-    'Archangel of Light', 'Avatar of the Blood God', 'Frost Harbinger', 'Avatar of Elune',
+    'Archangel of Light', 'Avatar of the Blood God', 'Frost Harbinger', 'Avatar of Aurelia',
     'Siege Tower', 'River Bridge', 'Cliff Crag',
-    'Scarlet Inquisitor', 'Arcane Golem', 'Iron Juggernaut', 'Void Soul-Eater', 'Plague Abomination', 'Dread Knight', 'Druid of the Wild', 'Shadow Warden',
+    'Dawnfire Inquisitor', 'Arcane Golem', 'Iron Juggernaut', 'Void Soul-Eater', 'Plague Abomination', 'Dread Knight', 'Druid of the Wild', 'Shadow Warden',
     'Floating Sky Citadel', 'Goblin Carpet Bomber', 'Anti-Air Flak Cannon', 'Paratrooper Commando',
     'Dwarven Tunnel-Borer', 'Earth Shaker Elemental', 'Subterranean Transit Tube',
     'Shadow Infiltrator', 'Master Saboteur', 'Shadow Guild',
@@ -2376,12 +2376,12 @@ function updateUI() {
         if (game.playerDoctrine) {
             docBadge.style.display = 'flex';
             const shortNames: Record<string, string> = {
-                'ScarletCrusade': '🔥 Scarlet Crusade',
-                'KirinTor': '⚡ Kirin Tor',
-                'IronHorde': '⚙️ Iron Horde',
-                'Shadowmoon': '🌑 Shadowmoon',
-                'CultOfTheDamned': '☣️ Cult of Damned',
-                'DreadlordCovenant': '🦇 Dreadlords',
+                'ScarletCrusade': '🔥 Dawnfire Crusade',
+                'KirinTor': '⚡ Aetherium Order',
+                'IronHorde': '⚙️ Ironclad Foundry',
+                'Shadowmoon': '🌑 Eclipse Pact',
+                'CultOfTheDamned': '☣️ Plaguebinders',
+                'DreadlordCovenant': '🦇 Dreadwraiths',
                 'DruidicConclave': '🌿 Druids',
                 'ShadowWardens': '🗡️ Wardens'
             };

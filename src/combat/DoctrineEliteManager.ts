@@ -127,7 +127,7 @@ export class DoctrineEliteManager {
         this.game.effectManager.addShockwave(x, y, 120, 0xc084fc, 0.6, 5, 0.4);
         this.game.cameraShake = 15;
         this.game.audio.playSpatial('build', x, y, 0, 0);
-        this.game.renderManager.spawnDamageText(x, y - 40, '🌙 AVATAR OF ELUNE DESCENDS!', false, 0xc084fc);
+        this.game.renderManager.spawnDamageText(x, y - 40, '🌙 AVATAR OF AURELIA DESCENDS!', false, 0xc084fc);
         return id;
     }
 

@@ -43,11 +43,11 @@ export function createLostTemplePreset(): CustomMapData {
     return {
         version: 1,
         id: 'preset_lost_temple',
-        name: 'Lost Temple (1v1 Melee)',
+        name: 'Sunken Shrine (1v1 Melee)',
         subtitle: 'Competitive Tournament Map',
         description: 'A classic 4-corner temple plateau with central goblin bazaar, neutral hero tavern, and contested natural expansions.',
-        storyBriefing: 'The ancient titans left behind the Lost Temple, a nexus of primal power. Secure your natural gold expansions, clear the guardian creep camps, and control the central trade routes to overwhelm your rival commander.',
-        author: 'Blizzard Classic',
+        storyBriefing: 'The ancient titans left behind the Sunken Shrine, a nexus of primal power. Secure your natural gold expansions, clear the guardian creep camps, and control the central trade routes to overwhelm your rival commander.',
+        author: 'Iron & Aether Studio',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
         cols,
@@ -56,7 +56,7 @@ export function createLostTemplePreset(): CustomMapData {
         playerFaction: 'Humans',
         aiFaction: 'Orcs',
         aiDifficulty: 'Medium',
-        heroName: 'Paladin (Uther)',
+        heroName: 'Paladin (Aldric)',
         heroType: 21,
         playerStart: { gold: 300, wood: 200, stone: 100, food: 300 },
         fowEnabled: true,
@@ -97,7 +97,7 @@ export function createLostTemplePreset(): CustomMapData {
         placedBuildings: [],
         objectives: [
             { type: 'DestroyEnemy', description: 'Destroy the enemy headquarters and wipe out their forces' },
-            { type: 'ClearCreeps', description: 'Clear all neutral creep camps across the Lost Temple', isOptional: true }
+            { type: 'ClearCreeps', description: 'Clear all neutral creep camps across the Sunken Shrine', isOptional: true }
         ]
     };
 }
@@ -129,11 +129,11 @@ export function createFrostmourneCavernsPreset(): CustomMapData {
     return {
         version: 1,
         id: 'preset_frostmourne_caverns',
-        name: 'Frostmourne Caverns',
+        name: 'Rimefang Caverns',
         subtitle: 'Act II: Glacial Boss Hunt',
-        description: 'Deep in the icy peaks of Northrend lies the cursed dais of the Runeblade. Slay the guardian Nether Wyrm.',
-        storyBriefing: 'The whisper of Frostmourne calls from the heart of the glacial caverns. The Scourge has fortified the icy passes with bone spires and abominations. Break through the frozen gorge and slay the colossal guardian!',
-        author: 'Northrend Expeditions',
+        description: 'Deep in the icy peaks of Frostmarch lies the cursed dais of the Runeblade. Slay the guardian Nether Wyrm.',
+        storyBriefing: 'The whisper of Rimefang calls from the heart of the glacial caverns. The Pale Dominion has fortified the icy passes with bone spires and abominations. Break through the frozen gorge and slay the colossal guardian!',
+        author: 'Frostmarch Expeditions',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
         cols,
@@ -142,7 +142,7 @@ export function createFrostmourneCavernsPreset(): CustomMapData {
         playerFaction: 'Humans',
         aiFaction: 'Undead',
         aiDifficulty: 'Hard',
-        heroName: 'Paladin (Uther)',
+        heroName: 'Paladin (Aldric)',
         heroType: 21,
         playerStart: { gold: 500, wood: 400, stone: 200, food: 400 },
         fowEnabled: true,
@@ -175,7 +175,7 @@ export function createFrostmourneCavernsPreset(): CustomMapData {
         placedBuildings: [],
         objectives: [
             { type: 'SlayBoss', description: 'Defeat the Granite Golem & Nether Guardian at the runeblade altar' },
-            { type: 'DestroyEnemy', description: 'Purge the Scourge necropolis encampment' }
+            { type: 'DestroyEnemy', description: 'Purge the Pale Dominion necropolis encampment' }
         ]
     };
 }
@@ -201,11 +201,11 @@ export function createAshenvaleGrovePreset(): CustomMapData {
     return {
         version: 1,
         id: 'preset_ashenvale_grove',
-        name: 'Ashenvale Ancient Grove',
+        name: 'Thornwood Ancient Grove',
         subtitle: 'Act III: Timber Harvest & Forest Defense',
-        description: 'Gather 1,200 lumber from the sacred forests of Ashenvale while repelling Sentinels and wild beasts.',
-        storyBriefing: 'The Horde requires vast lumber supplies to build the Great Stronghold of Orgrimmar. The Night Elves strike from the shadow of the ancient trees. Protect your Peons, harvest the dense timber, and establish forward lumber mills.',
-        author: 'Horde Logging Co.',
+        description: 'Gather 1,200 lumber from the sacred forests of Thornwood while repelling Verdant Wardens and wild beasts.',
+        storyBriefing: 'The Ashen Clans require vast lumber supplies to build the Great Stronghold of Kraghold. The Night Elves strike from the shadow of the ancient trees. Protect your Laborers, harvest the dense timber, and establish forward lumber mills.',
+        author: 'Ashen Logging Co.',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
         cols,
@@ -214,7 +214,7 @@ export function createAshenvaleGrovePreset(): CustomMapData {
         playerFaction: 'Orcs',
         aiFaction: 'NightElves',
         aiDifficulty: 'Medium',
-        heroName: 'Farseer (Thrall)',
+        heroName: 'Farseer (Korvath)',
         heroType: 34,
         playerStart: { gold: 350, wood: 100, stone: 50, food: 300 },
         fowEnabled: true,
@@ -238,8 +238,8 @@ export function createAshenvaleGrovePreset(): CustomMapData {
             { x: 1700, y: 1450 }
         ],
         camps: [
-            { id: 1, tier: 1, x: 750, y: 400, name: 'Forest Gnoll Bandits' },
-            { id: 2, tier: 2, x: 1000, y: 1000, name: 'Ancient Furbolg Den' },
+            { id: 1, tier: 1, x: 750, y: 400, name: 'Forest Jackalkin Bandits' },
+            { id: 2, tier: 2, x: 1000, y: 1000, name: 'Ancient Ursine Den' },
             { id: 3, tier: 2, x: 1250, y: 1600, name: 'Corrupted Treants' }
         ],
         shops: [
@@ -249,7 +249,7 @@ export function createAshenvaleGrovePreset(): CustomMapData {
         placedUnits: [],
         placedBuildings: [],
         objectives: [
-            { type: 'Gather', targetResource: 'wood', targetAmount: 1200, description: 'Harvest 1,200 Wood from Ashenvale forests' },
+            { type: 'Gather', targetResource: 'wood', targetAmount: 1200, description: 'Harvest 1,200 Wood from Thornwood forests' },
             { type: 'DestroyEnemy', description: 'Raze the Night Elf Moon Grove' }
         ]
     };
@@ -284,11 +284,11 @@ export function createGatesOfStratholmePreset(): CustomMapData {
     return {
         version: 1,
         id: 'preset_gates_of_stratholme',
-        name: 'The Gates of Stratholme',
+        name: 'The Gates of Graywater',
         subtitle: 'Act I: Grand Citadel Siege',
         description: 'Mass heavy catapults and battering rams to breach the fortified river bridges and storm the city gates.',
-        storyBriefing: 'Kel\'Thuzad has raised massive bone spires and fortified gates guarding Stratholme across the river moat. Build Siege Workshops, deploy Battering Rams and Mortar Catapults to shatter the gates, and cleanse the citadel!',
-        author: 'Alliance High Command',
+        storyBriefing: 'Malakor has raised massive bone spires and fortified gates guarding Graywater across the river moat. Build Siege Workshops, deploy Battering Rams and Mortar Catapults to shatter the gates, and cleanse the citadel!',
+        author: 'Iron Concord High Command',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
         cols,
@@ -297,7 +297,7 @@ export function createGatesOfStratholmePreset(): CustomMapData {
         playerFaction: 'Humans',
         aiFaction: 'Undead',
         aiDifficulty: 'Hard',
-        heroName: 'King (Lord Garithos)',
+        heroName: 'King (Lord Halric)',
         heroType: 15,
         playerStart: { gold: 600, wood: 600, stone: 300, food: 600 },
         fowEnabled: true,
@@ -330,7 +330,7 @@ export function createGatesOfStratholmePreset(): CustomMapData {
         placedUnits: [],
         placedBuildings: [],
         objectives: [
-            { type: 'DestroyEnemy', description: 'Destroy the Stratholme Dread Necropolis' },
+            { type: 'DestroyEnemy', description: 'Destroy the Graywater Dread Necropolis' },
             { type: 'ClearCreeps', description: 'Secure both river crossing bridges', isOptional: true }
         ]
     };
@@ -362,8 +362,8 @@ export function createGladiatorColosseumPreset(): CustomMapData {
         name: 'Gladiator Colosseum (Arena)',
         subtitle: 'Hero Battle Royale',
         description: 'A circular gladiatorial pit where commanders battle for supremacy with high starting gold and neutral tavern mercenaries.',
-        storyBriefing: 'Welcome to the Bloodsport Arena of Gadgetzan! Slay enemy gladiators, purchase powerful artifacts from the Goblin Merchant, and hire legendary neutral tavern champions.',
-        author: 'Gadgetzan Arena Master',
+        storyBriefing: 'Welcome to the Bloodsport Arena of Rustspire! Slay enemy gladiators, purchase powerful artifacts from the Goblin Merchant, and hire legendary neutral tavern champions.',
+        author: 'Rustspire Arena Master',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
         cols,
@@ -372,7 +372,7 @@ export function createGladiatorColosseumPreset(): CustomMapData {
         playerFaction: 'Humans',
         aiFaction: 'Orcs',
         aiDifficulty: 'Hard',
-        heroName: 'Brewmaster (Chen)',
+        heroName: 'Brewmaster (Bramwell)',
         heroType: 53,
         playerStart: { gold: 800, wood: 400, stone: 200, food: 800 },
         fowEnabled: false,

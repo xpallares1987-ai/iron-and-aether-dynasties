@@ -51,12 +51,12 @@ export class BuildingCommands {
         
                     // Slot 0: Train Worker
                     commandSlots[0] = { 
-                        label: isNE ? 'Wisp [60g]' : (isU ? 'Acolyte [75g]' : (isOrc ? 'Peon [75g]' : 'Worker [75g]')), 
+                        label: isNE ? 'Wisp [60g]' : (isU ? 'Ritualist [75g]' : (isOrc ? 'Laborer [75g]' : 'Worker [75g]')), 
                         icon: 'pickaxe', 
                         hotkey: 'Q', 
                         onClick: () => { game.spawnMode = 'Worker'; }, 
                         isActive: game.spawnMode === 'Worker', 
-                        tooltip: { title: isNE ? 'Wisp' : (isU ? 'Acolyte' : (isOrc ? 'Peon' : 'Worker')), desc: 'Gathers resources and constructs structures.', cost: { gold: 75, food: 20 } } 
+                        tooltip: { title: isNE ? 'Wisp' : (isU ? 'Ritualist' : (isOrc ? 'Laborer' : 'Worker')), desc: 'Gathers resources and constructs structures.', cost: { gold: 75, food: 20 } } 
                     };
         
                     // Slot 1: Town Hall Upgrade / Tier 3 Mastered
@@ -145,7 +145,7 @@ export class BuildingCommands {
                     commandSlots[4] = { label: reqBs ? 'Req Blacksmith' : (isU ? 'Zombie' : (isOrc ? 'Ogre Bruiser' : 'Pikeman')), icon: 'sword', hotkey: 'S', onClick: () => { game.spawnMode = 'Pikeman'; }, isActive: game.spawnMode === 'Pikeman', disabled: reqBs, tooltip: { title: isU ? 'Zombie' : (isOrc ? 'Ogre Bruiser' : 'Pikeman'), desc: isU ? 'Slow, durable tank.' : (isOrc ? 'Massive tank unit.' : 'Anti-melee unit.'), cost: { food: isU ? 25 : (isOrc ? 30 : 15), wood: isU ? 0 : (isOrc ? 20 : 10) } } };
         
                     if (game.playerDoctrine === 'ScarletCrusade') {
-                        commandSlots[5] = { label: 'Scarlet Inquisitor [160g,40w]', icon: 'flame', hotkey: 'Z', onClick: () => { game.spawnMode = 'ScarletInquisitor'; }, isActive: game.spawnMode === 'ScarletInquisitor', tooltip: { title: 'Scarlet Inquisitor', desc: 'Zealous holy paladin with Holy Pyre Cleave & Purge Heresy silence.', cost: { gold: 160, wood: 40 } } };
+                        commandSlots[5] = { label: 'Dawnfire Inquisitor [160g,40w]', icon: 'flame', hotkey: 'Z', onClick: () => { game.spawnMode = 'ScarletInquisitor'; }, isActive: game.spawnMode === 'ScarletInquisitor', tooltip: { title: 'Dawnfire Inquisitor', desc: 'Zealous holy paladin with Holy Pyre Cleave & Purge Heresy silence.', cost: { gold: 160, wood: 40 } } };
                     } else if (game.playerDoctrine === 'KirinTor') {
                         commandSlots[5] = { label: 'Arcane Golem [200g,60w,40s]', icon: 'zap', hotkey: 'Z', onClick: () => { game.spawnMode = 'ArcaneGolem'; }, isActive: game.spawnMode === 'ArcaneGolem', tooltip: { title: 'Arcane Golem', desc: 'Magical construct with Spell Reflection Shield & Arcane Pulsar stun.', cost: { gold: 200, wood: 60, stone: 40 } } };
                     } else if (game.playerDoctrine === 'IronHorde') {
@@ -251,15 +251,15 @@ export class BuildingCommands {
                     const currentTier = game.getTownHallTier(0);
                     const reqT3 = currentTier < 3;
         
-                    if (primaryType === 68) { // Aviary (Alliance)
+                    if (primaryType === 68) { // Aviary (Iron Concord)
                         commandSlots[0] = { label: reqT3 ? 'Req Tier 3' : 'Gryphon Rider [280g,100w]', icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'Gryphon'; }, isActive: game.spawnMode === 'Gryphon', disabled: reqT3, tooltip: { title: 'Gryphon Rider', desc: reqT3 ? 'Requires Castle (Tier 3)' : 'Elite aerial knight with Stormhammer chain lightning.', cost: { gold: 280, wood: 100 } } };
                         commandSlots[1] = { label: 'Flying Machine [100g,60w]', icon: 'crosshair', hotkey: 'W', onClick: () => { game.spawnMode = 'FlyingMachine'; }, isActive: game.spawnMode === 'FlyingMachine', tooltip: { title: 'Flying Machine', desc: 'Anti-air Gyrocopter with Flak Cannons & True Sight.', cost: { gold: 100, wood: 60 } } };
-                    } else if (primaryType === 69) { // Bestiary (Horde)
+                    } else if (primaryType === 69) { // Bestiary (Ashen Clans)
                         commandSlots[0] = { label: 'Wyvern Rider [260g,80w]', icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'WyvernRider'; }, isActive: game.spawnMode === 'WyvernRider', tooltip: { title: 'Wyvern Rider', desc: 'Orc flying raider with Envenomed Poison Spears (DOT + slow).', cost: { gold: 260, wood: 80 } } };
-                    } else if (primaryType === 70) { // Boneyard (Scourge)
+                    } else if (primaryType === 70) { // Boneyard (Pale Dominion)
                         commandSlots[0] = { label: 'Gargoyle [180g,50w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'Gargoyle'; }, isActive: game.spawnMode === 'Gargoyle', tooltip: { title: 'Gargoyle', desc: 'Fast air-to-air shredder. Stone Form: land & regen HP.', cost: { gold: 180, wood: 50 } } };
                         commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Frost Wyrm [400g,150w]', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'FrostWyrm'; }, isActive: game.spawnMode === 'FrostWyrm', disabled: reqT3, tooltip: { title: 'Frost Wyrm', desc: reqT3 ? 'Requires Black Citadel (Tier 3)' : 'Undead flying siege. Freezing Breath freezes buildings.', cost: { gold: 400, wood: 150 } } };
-                    } else if (primaryType === 71) { // Ancient of Wind (Sentinels)
+                    } else if (primaryType === 71) { // Ancient of Wind (Verdant Wardens)
                         commandSlots[0] = { label: 'Hippogryph Rider [240g,80w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'HippogryphRider'; }, isActive: game.spawnMode === 'HippogryphRider', tooltip: { title: 'Hippogryph Rider', desc: 'Night Elf flying interceptor with Air Superiority.', cost: { gold: 240, wood: 80 } } };
                         commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Chimera [380g,120w]', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'Chimera'; }, isActive: game.spawnMode === 'Chimera', disabled: reqT3, tooltip: { title: 'Chimera', desc: reqT3 ? 'Requires Tree of Eternity (Tier 3)' : 'Flying siege beast with Corrosive Acid Breath (2x vs buildings).', cost: { gold: 380, wood: 120 } } };
                     }

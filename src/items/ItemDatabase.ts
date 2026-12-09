@@ -710,7 +710,7 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
     },
     'artifact_frostmourne': {
         id: 'artifact_frostmourne',
-        name: 'Frostmourne Blade',
+        name: 'Rimefang Blade',
         type: 'Equippable',
         cost: { gold: 1000, wood: 300 },
         description: '[Forged Artifact] +40 Damage, +200 HP, +4 Armor. Chills enemies and extracts the souls of the fallen.',
@@ -720,7 +720,7 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
     },
     'artifact_thunderfury': {
         id: 'artifact_thunderfury',
-        name: 'Thunderfury Blessed Blade',
+        name: 'Stormbrand Sovereign Blade',
         type: 'Equippable',
         cost: { gold: 1000, wood: 300 },
         description: '[Forged Artifact] +35 Damage, +30 Move Speed. Discharges violent lightning arcs on hit.',
@@ -807,15 +807,15 @@ export const RECIPES: RecipeDef[] = [
     },
     {
         resultId: 'artifact_frostmourne',
-        name: 'Frostmourne Blade',
+        name: 'Rimefang Blade',
         ingredients: ['item_iron_shard', 'item_arcane_core', 'orb_frost'],
-        description: 'Forges Iron Shard, Arcane Core & Orb of Frost into the soul-rending Frostmourne Blade.'
+        description: 'Forges Iron Shard, Arcane Core & Orb of Frost into the soul-rending Rimefang Blade.'
     },
     {
         resultId: 'artifact_thunderfury',
-        name: 'Thunderfury, Blessed Blade',
+        name: 'Stormbrand, Sovereign Blade',
         ingredients: ['item_iron_shard', 'item_arcane_core', 'boots_speed'],
-        description: 'Synthesizes Iron Shard, Arcane Core & Boots of Speed into the lightning-infused Thunderfury Blade.'
+        description: 'Synthesizes Iron Shard, Arcane Core & Boots of Speed into the lightning-infused Stormbrand Blade.'
     },
     {
         resultId: 'artifact_dragon_plate',

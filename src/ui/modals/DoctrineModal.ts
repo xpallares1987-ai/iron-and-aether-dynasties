@@ -17,21 +17,21 @@ export const FACTION_DOCTRINES: Record<string, DoctrineInfo[]> = {
     'Humans': [
         {
             id: 'ScarletCrusade',
-            title: 'Scarlet Crusade Zealots',
+            title: 'Dawnfire Crusade Zealots',
             icon: 'flame',
             color: '#dc2626',
             lore: 'Fanatical crusaders of pure holy zeal determined to purge all corruption and unholy fiends from the realm.',
             passiveTitle: 'Righteous Zeal',
             passiveDesc: '+20% Melee Attack Speed and +15% Holy Damage vs Undead and Orcs.',
-            unitTitle: 'Scarlet Inquisitor (160g, 40w)',
+            unitTitle: 'Dawnfire Inquisitor (160g, 40w)',
             unitDesc: 'High-damage melee paladin with Holy Pyre Cleave & Purge Heresy silence.'
         },
         {
             id: 'KirinTor',
-            title: 'Kirin Tor Magisters',
+            title: 'Aetherium Magisters',
             icon: 'zap',
             color: '#818cf8',
-            lore: 'Master archmagi and scholars of the Violet Citadel harnessing raw arcane ley-lines and enchanted constructs.',
+            lore: 'Master archmagi and scholars of the Amethyst Spire harnessing raw arcane ley-lines and enchanted constructs.',
             passiveTitle: 'Arcane Attunement',
             passiveDesc: '+25% Spell Damage and +2 Mana/sec to all friendly spellcasters.',
             unitTitle: 'Arcane Golem (200g, 60w, 40s)',
@@ -41,10 +41,10 @@ export const FACTION_DOCTRINES: Record<string, DoctrineInfo[]> = {
     'Orcs': [
         {
             id: 'IronHorde',
-            title: 'Iron Horde Steam-Tech',
+            title: 'Ironclad Foundry Steam-Tech',
             icon: 'hammer',
             color: '#b45309',
-            lore: 'Brutal Blackrock industrial forge masters deploying heavy iron plating, siege drillers, and steam-powered war machines.',
+            lore: 'Brutal Emberpeak industrial forge masters deploying heavy iron plating, siege drillers, and steam-powered war machines.',
             passiveTitle: 'Heavy Armor Plating',
             passiveDesc: '+4 Armor and +25% Siege Damage to all mechanical & melee shock troops.',
             unitTitle: 'Iron Juggernaut Commando (180g, 60w, 30s)',
@@ -52,7 +52,7 @@ export const FACTION_DOCTRINES: Record<string, DoctrineInfo[]> = {
         },
         {
             id: 'Shadowmoon',
-            title: 'Shadowmoon Necromancy',
+            title: 'Eclipse Necromancy',
             icon: 'moon',
             color: '#7e22ce',
             lore: 'Ancient orcish dark shamans communing with the void to reanimate souls and drain life essence.',
@@ -65,10 +65,10 @@ export const FACTION_DOCTRINES: Record<string, DoctrineInfo[]> = {
     'Undead': [
         {
             id: 'CultOfTheDamned',
-            title: 'Cult of the Damned',
+            title: 'Plaguebinders Guild',
             icon: 'skull',
             color: '#84cc16',
-            lore: 'Plague alchemists and necromancers brewing lethal infectious cauldrons to spread the Scourge blight.',
+            lore: 'Plague alchemists and necromancers brewing lethal infectious cauldrons to spread the Pale Dominion blight.',
             passiveTitle: 'Virulent Pestilence',
             passiveDesc: 'All attacks apply 6s Poison (15 dmg/s) and slain units trigger toxic corpse explosions.',
             unitTitle: 'Plague Abomination (190g, 70w)',
@@ -76,10 +76,10 @@ export const FACTION_DOCTRINES: Record<string, DoctrineInfo[]> = {
         },
         {
             id: 'DreadlordCovenant',
-            title: 'Dreadlord Shadow-Covenant',
+            title: 'Dreadwraith Shadow-Covenant',
             icon: 'shield-alert',
             color: '#475569',
-            lore: 'Nathrezim demon lords commanding vampiric dread knights with dark hypnosis and shadow mastery.',
+            lore: 'Shadowbound dreadwraiths commanding vampiric dread knights with dark hypnosis and nightmare mastery.',
             passiveTitle: 'Vampiric Dominance',
             passiveDesc: '+25% Vampiric Lifesteal aura to all friendly units in 160px & night vision range +50%.',
             unitTitle: 'Dread Knight (220g, 50w)',
@@ -92,7 +92,7 @@ export const FACTION_DOCTRINES: Record<string, DoctrineInfo[]> = {
             title: 'Druidic Conclave of the Wild',
             icon: 'trees',
             color: '#16a34a',
-            lore: 'Awakened guardians of the Emerald Dream harmonizing with nature and ancient forest beasts.',
+            lore: 'Awakened guardians of the Verdant Dream harmonizing with nature and ancient forest beasts.',
             passiveTitle: 'Nature\'s Harmony',
             passiveDesc: 'Friendly units regenerate +12 HP/s near trees & have a 15% chance to apply Entangling Roots.',
             unitTitle: 'Druid of the Wild (170g, 50w)',

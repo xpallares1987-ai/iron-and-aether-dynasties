@@ -365,7 +365,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Overgrowth', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STARFALL', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
-        } else if (primaryType === 53) { // Pandaren Brewmaster
+        } else if (primaryType === 53) { // Ironpaw Brewmaster
             const newName = `<i data-lucide="flame" style="margin-right: 5px;"></i> Brewmaster (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
@@ -397,8 +397,8 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Drunken Haze', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STORM/EARTH/FIRE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
-        } else if (primaryType === 54) { // Dark Ranger
-            const newName = `<i data-lucide="skull" style="margin-right: 5px;"></i> Dark Ranger (Lv ${hLevel})`;
+        } else if (primaryType === 54) { // Shadow Ranger
+            const newName = `<i data-lucide="skull" style="margin-right: 5px;"></i> Shadow Ranger (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             commandSlots[0] = { 

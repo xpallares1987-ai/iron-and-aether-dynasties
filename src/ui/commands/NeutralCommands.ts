@@ -142,7 +142,7 @@ export class NeutralCommands {
             }
 
             // Divine Pantheon & Faction Faith Rites
-            const avatarName = isOrc ? 'Blood God' : (isU ? 'Frost Harbinger' : (isNE ? 'Avatar of Elune' : 'Archangel'));
+            const avatarName = isOrc ? 'Blood God' : (isU ? 'Frost Harbinger' : (isNE ? 'Avatar of Aurelia' : 'Archangel'));
 
             commandSlots[5] = { 
                 label: 'Divine Blessing [100 Favor]', 
@@ -208,15 +208,15 @@ export class NeutralCommands {
                 icon: 'flame', 
                 hotkey: 'Q', 
                 onClick: hireBrewmaster, 
-                tooltip: { title: 'Hire Pandaren Brewmaster', desc: 'Melee warrior with Breath of Fire, Drunken Haze, and Storm Earth & Fire (Ult).', cost: { gold: 500, wood: 100 } } 
+                tooltip: { title: 'Hire Ironpaw Brewmaster', desc: 'Melee warrior with Breath of Fire, Drunken Haze, and Storm Earth & Fire (Ult).', cost: { gold: 500, wood: 100 } } 
             };
 
             commandSlots[1] = { 
-                label: 'Dark Ranger [500g,100w]', 
+                label: 'Shadow Ranger [500g,100w]', 
                 icon: 'skull', 
                 hotkey: 'W', 
                 onClick: hireDarkRanger, 
-                tooltip: { title: 'Hire Dark Ranger', desc: 'Ranged archer hero with Black Arrow (spawns skeletons), Silence, Life Drain, and Charm (Ult).', cost: { gold: 500, wood: 100 } } 
+                tooltip: { title: 'Hire Shadow Ranger', desc: 'Ranged archer hero with Black Arrow (spawns skeletons), Silence, Life Drain, and Charm (Ult).', cost: { gold: 500, wood: 100 } } 
             };
         } else if (primaryType === 50) { // Air Transport Zeppelin
             const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> Goblin Zeppelin (Air Transport)`;
@@ -622,7 +622,7 @@ export class NeutralCommands {
         } else if (primaryType >= 124 && primaryType <= 127) { // Mythic Divine Avatars
             const avId = selection[0];
             const dur = Math.ceil(AvatarState.durationRemaining[avId] || 90);
-            const aNames: Record<number, string> = { 124: '⚡ Archangel of Light', 125: '🩸 Avatar of the Blood God', 126: '❄️ Frost Harbinger', 127: '🌙 Avatar of Elune' };
+            const aNames: Record<number, string> = { 124: '⚡ Archangel of Light', 125: '🩸 Avatar of the Blood God', 126: '❄️ Frost Harbinger', 127: '🌙 Avatar of Aurelia' };
             const aTitle = aNames[primaryType] || 'Divine Avatar';
             const newName = `<i data-lucide="crown" style="margin-right: 5px;"></i> ${aTitle} (${dur}s Remaining)`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }

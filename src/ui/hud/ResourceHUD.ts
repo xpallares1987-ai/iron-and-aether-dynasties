@@ -16,12 +16,12 @@ export class ResourceHUD {
     private combatAlertBanner: HTMLElement | null;
 
     private static readonly DOCTRINE_NAMES: Record<string, string> = {
-        'ScarletCrusade': '🔥 Scarlet Crusade',
-        'KirinTor': '⚡ Kirin Tor',
-        'IronHorde': '⚙️ Iron Horde',
-        'Shadowmoon': '🌑 Shadowmoon',
-        'CultOfTheDamned': '☣️ Cult of Damned',
-        'DreadlordCovenant': '🦇 Dreadlords',
+        'ScarletCrusade': '🔥 Dawnfire Crusade',
+        'KirinTor': '⚡ Aetherium Order',
+        'IronHorde': '⚙️ Ironclad Foundry',
+        'Shadowmoon': '🌑 Eclipse Pact',
+        'CultOfTheDamned': '☣️ Plaguebinders',
+        'DreadlordCovenant': '🦇 Dreadwraiths',
         'DruidicConclave': '🌿 Druids',
         'ShadowWardens': '🗡️ Wardens'
     };

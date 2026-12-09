@@ -23,7 +23,7 @@
 
           <!-- Feature Action Cards -->
           <div class="main-menu-nav-grid">
-            <button id="open-world-conquest-btn" class="main-nav-card nav-conquest" title="Conquer the continent of Lordaeron province by province">
+            <button id="open-world-conquest-btn" class="main-nav-card nav-conquest" title="Conquer the continent of Valemont province by province">
               <div class="nav-icon-wrap"><i data-lucide="crown"></i></div>
               <div class="nav-content-wrap">
                 <span class="nav-title">World Conquest</span>
@@ -77,10 +77,10 @@
         
         <!-- Faction Campaign Selection Tabs -->
         <div id="campaign-tabs" class="campaign-tab-container">
-          <button class="camp-tab active" data-campaign="Humans"><i data-lucide="shield"></i> <span>Alliance</span></button>
-          <button class="camp-tab" data-campaign="Undead"><i data-lucide="skull"></i> <span>Scourge</span></button>
-          <button class="camp-tab" data-campaign="Orcs"><i data-lucide="swords"></i> <span>Horde</span></button>
-          <button class="camp-tab" data-campaign="NightElves"><i data-lucide="moon"></i> <span>Sentinels</span></button>
+          <button class="camp-tab active" data-campaign="Humans"><i data-lucide="shield"></i> <span>Iron Concord</span></button>
+          <button class="camp-tab" data-campaign="Undead"><i data-lucide="skull"></i> <span>Pale Dominion</span></button>
+          <button class="camp-tab" data-campaign="Orcs"><i data-lucide="swords"></i> <span>Ashen Clans</span></button>
+          <button class="camp-tab" data-campaign="NightElves"><i data-lucide="moon"></i> <span>Verdant Wardens</span></button>
           <button class="camp-tab camp-tab-ocean" data-campaign="HighSeas"><i data-lucide="anchor"></i> <span>High Seas</span></button>
           <button class="camp-tab camp-tab-skirmish" data-campaign="Skirmish"><i data-lucide="flame"></i> <span>Skirmish</span></button>
           <button class="camp-tab camp-tab-custom" data-campaign="Custom"><i data-lucide="map"></i> <span>Custom Maps</span></button>
@@ -114,7 +114,7 @@
         <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid rgba(251, 191, 36, 0.4); padding-bottom: 12px; margin-bottom: 15px;">
           <div>
             <span id="briefing-chapter-badge" style="background: #fbbf24; color: #000; font-size: 0.75rem; font-weight: bold; padding: 2px 8px; border-radius: 3px; text-transform: uppercase;">Chapter 1</span>
-            <h2 id="briefing-title" style="margin: 6px 0 2px 0; font-size: 1.8rem; color: #f3f4f6;">The Defense of Strahnbrad</h2>
+            <h2 id="briefing-title" style="margin: 6px 0 2px 0; font-size: 1.8rem; color: #f3f4f6;">The Defense of Millbrook</h2>
             <div id="briefing-subtitle" style="font-size: 0.95rem; color: #9ca3af; font-style: italic;">Chapter One: First Blood</div>
           </div>
           <div style="text-align: right;">
@@ -326,7 +326,7 @@
           <div style="display: flex; align-items: center; gap: 12px;">
             <i data-lucide="shield-alert" style="color: #38bdf8; width: 32px; height: 32px;"></i>
             <div>
-              <h2 style="margin: 0; font-size: 1.65rem; color: #f8fafc;">StarCraft II-Style Commander Loadout</h2>
+              <h2 style="margin: 0; font-size: 1.65rem; color: #f8fafc;">Tactical Commander Loadout</h2>
               <span style="font-size: 0.85rem; color: #38bdf8; font-weight: bold;">Asymmetrical Archetypes • Global Calldowns • Level 1-15 Masteries</span>
             </div>
           </div>
@@ -416,13 +416,13 @@
         </button>
       </div>
 
-      <!-- StarCraft II-Style Commander Top-Bar Banner -->
+      <!-- Tactical Commander Top-Bar Banner -->
       <div id="commander-topbar" style="position: absolute; top: 48px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; background: rgba(15, 23, 42, 0.92); border: 2px solid #334155; border-radius: 8px; padding: 6px 14px; box-shadow: 0 4px 20px rgba(0,0,0,0.6); z-index: 100;">
         <!-- Left: Commander Portrait & Level (Clickable to open loadout modal) -->
         <div id="commander-portrait-badge" style="display: flex; align-items: center; gap: 8px; cursor: pointer;" title="Click to Open Commander Loadout & Masteries">
           <img id="commander-avatar-img" src="/assets/fighter.jpg" style="width: 38px; height: 38px; border-radius: 6px; border: 1.5px solid #38bdf8; object-fit: cover;" />
           <div>
-            <div id="commander-hud-name" style="font-size: 0.85rem; font-weight: bold; color: #f8fafc; white-space: nowrap;">Grand Marshal Ironforge</div>
+            <div id="commander-hud-name" style="font-size: 0.85rem; font-weight: bold; color: #f8fafc; white-space: nowrap;">Grand Marshal Steelheart</div>
             <div id="commander-hud-level" style="font-size: 0.75rem; color: #38bdf8;">Lv 5 Commander</div>
           </div>
         </div>
@@ -558,7 +558,7 @@
           </div>
           <div class="top-bar-right" style="display: flex; align-items: center; gap: 6px;">
             <div id="active-boons-tray" style="display: flex; align-items: center; gap: 4px; margin-right: 8px;" title="Active Roguelike Relics & Boons"></div>
-            <button id="commander-toggle-btn" class="icon-btn" title="StarCraft II-Style Commander Powers & Masteries" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #a855f7; display: flex; align-items: center; gap: 5px; border-color: #7c3aed;">
+            <button id="commander-toggle-btn" class="icon-btn" title="Tactical Commander Powers & Masteries" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #a855f7; display: flex; align-items: center; gap: 5px; border-color: #7c3aed;">
                 <i data-lucide="shield-alert" style="width: 15px; height: 15px;"></i> <span>Commander</span>
             </button>
             <button id="exchange-toggle-btn" class="icon-btn" title="Grand Merchant Exchange & Stock Market" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #38bdf8; display: flex; align-items: center; gap: 5px; border-color: #0284c7;">

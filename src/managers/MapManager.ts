@@ -426,10 +426,10 @@ export class MapManager {
                     terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x374151 }); // Rock Cliff (obstacle)
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 255;
                 } else if (t === TileType.Sand) {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0xd97706 }); // Barrens Sand
+                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0xd97706 }); // Sunscorch Sand
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 2;
                 } else if (t === TileType.Snow) {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0xdae6f5 }); // Northrend Snow
+                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0xdae6f5 }); // Frostmarch Snow
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 2;
                 } else {
                     terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x2E7D32 }); // Grass

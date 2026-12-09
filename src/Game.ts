@@ -391,12 +391,12 @@ export class Game {
         if (faction === 0) {
             this.playerDoctrine = doctrineId;
             const docNames: Record<string, string> = {
-                'ScarletCrusade': '🔥 Scarlet Crusade (Righteous Zeal)',
-                'KirinTor': '⚡ Kirin Tor Magisters (Arcane Attunement)',
-                'IronHorde': '⚙️ Iron Horde (Heavy Plating & Steam-Tech)',
-                'Shadowmoon': '🌑 Shadowmoon (Soul Harvest & Necromancy)',
-                'CultOfTheDamned': '☣️ Cult of the Damned (Virulent Pestilence)',
-                'DreadlordCovenant': '🦇 Dreadlord Covenant (Vampiric Dominance)',
+                'ScarletCrusade': '🔥 Dawnfire Crusade (Righteous Zeal)',
+                'KirinTor': '⚡ Aetherium Magisters (Arcane Attunement)',
+                'IronHorde': '⚙️ Ironclad Foundry (Heavy Plating & Steam-Tech)',
+                'Shadowmoon': '🌑 Eclipse Pact (Soul Harvest & Necromancy)',
+                'CultOfTheDamned': '☣️ Plaguebinders Guild (Virulent Pestilence)',
+                'DreadlordCovenant': '🦇 Dreadwraith Covenant (Vampiric Dominance)',
                 'DruidicConclave': '🌿 Druidic Conclave (Nature\'s Harmony)',
                 'ShadowWardens': '🗡️ Warden Shadow-Stalkers (Veil of Shadows)'
             };

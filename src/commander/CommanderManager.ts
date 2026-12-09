@@ -31,7 +31,7 @@ export interface CommanderPowerDef {
 export const COMMANDER_PROFILES: CommanderProfile[] = [
     {
         id: 0,
-        name: 'Grand Marshal Ironforge',
+        name: 'Grand Marshal Steelheart',
         archetype: 'Bio Infantry & Orbital Drops',
         description: 'Command massive battlefield drops, orbital artillery bombardments, and tactical nuclear strikes.',
         portrait: '/assets/fighter.jpg',
@@ -208,7 +208,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
     },
     {
         id: 3,
-        name: 'Chief Engineer Gazlowe',
+        name: 'Chief Engineer Nixbolt',
         archetype: 'Mechanized Warfare & Turrets',
         description: 'Deploy automated heavy gatling turrets, EMP shockwaves, and colossal steam scrap golems.',
         portrait: '/assets/orc.jpg',
@@ -284,7 +284,7 @@ export class CommanderManager {
 
     public initCommanders() {
         for (let f = 0; f < 4; f++) {
-            CommanderState.archetype[f] = f; // 0=Player Ironforge, 1=AI Valerius, 2=Zul'gara, 3=Gazlowe
+            CommanderState.archetype[f] = f; // 0=Player Steelheart, 1=AI Valerius, 2=Zul'gara, 3=Nixbolt
             CommanderState.level[f] = 5;
             CommanderState.xp[f] = 0;
             CommanderState.energy[f] = 60; // Start with 60 initial energy
@@ -362,7 +362,7 @@ export class CommanderManager {
 
         const arch = profile.id;
 
-        // --- 0: GRAND MARSHAL IRONFORGE ---
+        // --- 0: GRAND MARSHAL STEELHEART ---
         if (arch === 0) {
             if (slot === 1) { // Combat Stun Flare
                 this.game.effectManager.addShockwave(targetX, targetY, 160, 0xfbbf24, 1.0, 6, 0.4);
@@ -470,7 +470,7 @@ export class CommanderManager {
                 this.game.audio.playSpatial('alert', targetX, targetY, 0, 0);
             }
         }
-        // --- 3: CHIEF ENGINEER GAZLOWE ---
+        // --- 3: CHIEF ENGINEER NIXBOLT ---
         else if (arch === 3) {
             if (slot === 1) { // Overclock Surge
                 this.game.effectManager.addMagicRune(targetX, targetY, 50, 0xf59e0b, 'star', 2.0);

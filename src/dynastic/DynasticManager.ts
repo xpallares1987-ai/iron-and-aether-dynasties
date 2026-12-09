@@ -109,7 +109,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     },
     184: {
         unitType: 184, faction: 'Undead', fromAge: 2, toAge: 3,
-        name: 'Spire of the Dreadlord', icon: 'heart', color: 0x7e22ce,
+        name: 'Spire of the Dreadwraith', icon: 'heart', color: 0x7e22ce,
         description: 'Radiates a 220px vampiric aura granting 25% lifesteal healing to all friendly attacks.',
         focus: 'Military', perkSummary: '25% Vampiric Lifesteal Aura'
     },
@@ -148,7 +148,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     190: {
         unitType: 190, faction: 'NightElves', fromAge: 2, toAge: 3,
         name: 'Sanctuary of the Hunt', icon: 'target', color: 0x059669,
-        description: 'Archers and Sentinels gain +3 attack range and permanent invisibility while in brush/forest.',
+        description: 'Archers and Wardens gain +3 attack range and permanent invisibility while in brush/forest.',
         focus: 'Military', perkSummary: '+3 Archer Range & Bush Camouflage'
     },
     191: {

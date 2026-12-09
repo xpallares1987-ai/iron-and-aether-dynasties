@@ -98,21 +98,21 @@ export class VoiceManager {
 
     private orcLines: Record<number, UnitDialoguePool> = {
         8: { // Grunt
-            select: ["My axe is ready!", "Lok-tar!", "What?", "Horde stands tall!"],
-            order: ["Lok-tar Ogar!", "Blood and thunder!", "For the Horde!", "Crush them!"],
+            select: ["My axe is ready!", "Krag-nar!", "What?", "Ashen Clans stand tall!"],
+            order: ["Krag-nar!", "Blood and thunder!", "For the Ashen Clans!", "Crush them!"],
             annoyed: ["Stop poking me or I smash your screen!", "What is that clicking noise?!", "Me getting very angry!"]
         },
         9: { // Peon
-            select: ["Zug-zug!", "What you want?", "Ready to work!", "Dabu!"],
+            select: ["Ready to haul!", "What you want?", "Ready to work!", "Grak-ta!"],
             order: ["Work, work!", "Me do it!", "Be right back!", "Off I go!"],
-            annoyed: ["Me not that kind of orc!", "Stop poking me!", "Why you keep tapping me?!"]
+            annoyed: ["Me not that kind of worker!", "Stop poking me!", "Why you keep tapping me?!"]
         },
         12: { // Troll Headhunter
-            select: ["Who you want me kill?", "Got an itch for fightin'!", "Taz'dingo!", "Speak, mon."],
+            select: ["Who you want me kill?", "Got an itch for fightin'!", "Zin-kal!", "Speak, hunter."],
             order: ["Tear 'em up!", "Right on target!", "Spear to the heart!", "Ha ha, watch this!"],
-            annoyed: ["Keep pokin' and I throw spear at you!", "You be makin' spirits dizzy, mon!", "Leave da troll alone!"]
+            annoyed: ["Keep pokin' and I throw spear at you!", "You be makin' spirits dizzy!", "Leave da hunter alone!"]
         },
-        24: { // Tauren
+        24: { // Hornbound
             select: ["The spirits guide me.", "Strength and honor.", "Peace be with you.", "The earth mother walks with us."],
             order: ["For the ancestors!", "Stampede!", "Crush their bones!", "May our hooves thunder!"],
             annoyed: ["You are testing the totem's balance.", "Even the earth mother loses her temper.", "Do not provoke the bull!"]
@@ -130,9 +130,9 @@ export class VoiceManager {
     };
 
     private undeadLines: Record<number, UnitDialoguePool> = {
-        18: { // Acolyte
-            select: ["My life for Ner'zhul!", "The shadows beckon.", "I wish only to serve.", "Thy will be done."],
-            order: ["Gladly...", "For the Scourge!", "The ritual begins!", "As ordained!"],
+        18: { // Ritualist
+            select: ["My life for the Pale Sovereign!", "The shadows beckon.", "I wish only to serve.", "Thy will be done."],
+            order: ["Gladly...", "For the Pale Dominion!", "The ritual begins!", "As ordained!"],
             annoyed: ["I give my life, but must you take my sanity too?", "My cult didn't prepare me for this.", "The dark pact didn't mention this much poking!"]
         },
         17: { // Ghoul
@@ -141,7 +141,7 @@ export class VoiceManager {
             annoyed: ["Stop clicking! Me bite pointer off!", "Your finger looks delicious...", "Grrr, mouse cursor crunchy!"]
         },
         25: { // Crypt Fiend
-            select: ["From the web...", "Scuttle forward.", "The Nerubians rise.", "We weave death."],
+            select: ["From the web...", "Scuttle forward.", "The Chitinborn rise.", "We weave death."],
             order: ["Spinning web!", "Inject the venom!", "Burrow and strike!", "Ensnared!"],
             annoyed: ["I have eight legs and no patience for this.", "You are caught in an annoying web!", "Hsssss! Stop it!"]
         },
@@ -157,8 +157,8 @@ export class VoiceManager {
         },
         36: { // Death Knight
             select: ["Death approaches!", "The frozen wastes call.", "Speak, before I raise you as a corpse!", "Death is eternal."],
-            order: ["Feel death's chill!", "Ride for the Scourge!", "No escape from doom!", "To the grave!"],
-            annoyed: ["I died once already, leave me be!", "The Scourge will not be mocked by a mouse cursor!", "You dare test the champion of death?!"]
+            order: ["Feel death's chill!", "Ride for the Pale Dominion!", "No escape from doom!", "To the grave!"],
+            annoyed: ["I died once already, leave me be!", "The Pale Dominion will not be mocked by a mouse cursor!", "You dare test the champion of death?!"]
         },
         37: { // Lich
             select: ["The chill of the grave...", "All will freeze!", "My power is absolute.", "I am eternal frost."],
@@ -174,9 +174,9 @@ export class VoiceManager {
             annoyed: ["*High pitched vibration*", "*Sparks fly*"]
         },
         41: { // Archer
-            select: ["I stand ready.", "In the shadows.", "By Elune.", "Awaiting the signal."],
-            order: ["Swiftly!", "For Kalimdor!", "Arrow of the moon!", "Strike true!"],
-            annoyed: ["The forest is peaceful, why aren't you?", "My arrow has your name on it!", "Elune grant me patience..."]
+            select: ["I stand ready.", "In the shadows.", "By the Silver Moon.", "Awaiting the signal."],
+            order: ["Swiftly!", "For Sunscorch!", "Arrow of the moon!", "Strike true!"],
+            annoyed: ["The forest is peaceful, why aren't you?", "My arrow has your name on it!", "Aurelia grant me patience..."]
         },
         42: { // Huntress
             select: ["The moon shines bright.", "My panther is restless.", "Lead on.", "The hunt begins."],
@@ -194,7 +194,7 @@ export class VoiceManager {
             annoyed: ["I'm not a pony, stop poking!", "Keep that up and I will poison your keyboard!", "Nature calls... for you to stop!"]
         },
         40: { // Forest Avatar
-            select: ["Nature's champion speaks!", "The sacred grove shall thrive!", "Elune guides my branch!", "I guard the realm."],
+            select: ["Nature's champion speaks!", "The sacred grove shall thrive!", "Aurelia guides my branch!", "I guard the realm."],
             order: ["The wrath of nature!", "Overgrow!", "Root and ruin!", "Cleanse the blight!"],
             annoyed: ["You provoke the ancient forest at your peril!", "Even centuries of meditation cannot endure this clicking!", "Begone, annoying mortal!"]
         }
@@ -211,7 +211,7 @@ export class VoiceManager {
         'ChainLightning': "Feel the wrath of the storm!",
         'FeralSpirit': "Spirits of the wild, rise!",
         'DeathCoil': "Death claims your soul!",
-        'AnimateDead': "Rise and serve the Scourge!",
+        'AnimateDead': "Rise and serve the Pale Dominion!",
         'DeathPact': "Your essence is mine!",
         'FrostNova': "Glacial freeze!",
         'FrostArmor': "Armor of solid ice!",

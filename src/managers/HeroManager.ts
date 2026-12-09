@@ -70,7 +70,7 @@ export const CLASS_TALENT_TREES: Record<string, { branch1: TalentNodeDef[]; bran
             { id: 'king_b1_4', name: 'Sovereign Executioner', description: '+50 Bonus Damage and 25% Life Leech on all physical attacks.', icon: 'crown', minLevel: 10, requiredPoints: 3 }
         ],
         branch2: [
-            { id: 'king_b2_1', name: 'Plate of Lordaeron', description: '+300 Max HP and +4 Base Armor.', icon: 'shield', minLevel: 1, requiredPoints: 0 },
+            { id: 'king_b2_1', name: 'Plate of Valemont', description: '+300 Max HP and +4 Base Armor.', icon: 'shield', minLevel: 1, requiredPoints: 0 },
             { id: 'king_b2_2', name: 'King\'s Vanguard Aura', description: 'All nearby friendly units gain +4 Armor and 10% move speed.', icon: 'shield-half', minLevel: 4, requiredPoints: 1 },
             { id: 'king_b2_3', name: 'Royal Bulwark', description: 'Generates a protective shield absorbing 350 damage every 15s in combat.', icon: 'sparkles', minLevel: 7, requiredPoints: 2 },
             { id: 'king_b2_4', name: 'Immortal Monarch', description: '+700 Max HP, +10 HP/s regen, and 30% crowd control reduction.', icon: 'heart', minLevel: 10, requiredPoints: 3 }
@@ -92,7 +92,7 @@ export const CLASS_TALENT_TREES: Record<string, { branch1: TalentNodeDef[]; bran
         branch2: [
             { id: 'pal_b2_1', name: 'Devotion Bastion', description: '+350 Max HP and +5 Base Armor.', icon: 'shield', minLevel: 1, requiredPoints: 0 },
             { id: 'pal_b2_2', name: 'Sanctified Aura', description: 'Devotion Aura radius doubled and heals all nearby allies for 8 HP/s.', icon: 'shield-half', minLevel: 4, requiredPoints: 1 },
-            { id: 'pal_b2_3', name: 'Aegis of the Silver Hand', description: 'Upon dropping below 30% HP, gain a 500 HP divine barrier for 6s.', icon: 'sparkles', minLevel: 7, requiredPoints: 2 },
+            { id: 'pal_b2_3', name: 'Aegis of the Radiant Order', description: 'Upon dropping below 30% HP, gain a 500 HP divine barrier for 6s.', icon: 'sparkles', minLevel: 7, requiredPoints: 2 },
             { id: 'pal_b2_4', name: 'Living Bastion of Light', description: '+800 Max HP, +12 HP/s regen, and 40% crowd control reduction.', icon: 'heart', minLevel: 10, requiredPoints: 3 }
         ],
         branch3: [
@@ -164,10 +164,10 @@ export const CLASS_TALENT_TREES: Record<string, { branch1: TalentNodeDef[]; bran
     },
     deathknight: {
         branch1: [
-            { id: 'dk_b1_1', name: 'Frostmourne\'s Edge', description: '+15% Attack Speed and +14 Base Damage.', icon: 'swords', minLevel: 1, requiredPoints: 0 },
+            { id: 'dk_b1_1', name: 'Rimefang\'s Edge', description: '+15% Attack Speed and +14 Base Damage.', icon: 'swords', minLevel: 1, requiredPoints: 0 },
             { id: 'dk_b1_2', name: 'Death Strike', description: 'Death Coil deals +40% critical damage or heals undead for +50% more.', icon: 'flame', minLevel: 4, requiredPoints: 1 },
             { id: 'dk_b1_3', name: 'Unholy Cleave', description: 'Melee strikes cleave 40% damage to all nearby enemies in 90px.', icon: 'axe', minLevel: 7, requiredPoints: 2 },
-            { id: 'dk_b1_4', name: 'Scourge Lord Form', description: '+50 Damage and 25% Vampiric Lifesteal on all physical attacks.', icon: 'crown', minLevel: 10, requiredPoints: 3 }
+            { id: 'dk_b1_4', name: 'Dominion Lord Form', description: '+50 Damage and 25% Vampiric Lifesteal on all physical attacks.', icon: 'crown', minLevel: 10, requiredPoints: 3 }
         ],
         branch2: [
             { id: 'dk_b2_1', name: 'Saronite Plating', description: '+350 Max HP and +5 Base Armor.', icon: 'shield', minLevel: 1, requiredPoints: 0 },
@@ -233,15 +233,15 @@ export class HeroManager {
 
     public getHeroName(type: number): string {
         switch (type) {
-            case 15: return 'King (Lord Garithos)';
-            case 21: return 'Paladin (Uther)';
-            case 28: return 'Archmage (Antonidas)';
-            case 34: return 'Farseer (Thrall)';
-            case 36: return 'Blademaster (Grom)';
-            case 37: return 'Lich (Kel\'Thuzad)';
-            case 40: return 'Forest Avatar (Malfurion)';
-            case 53: return 'Pandaren Brewmaster';
-            case 54: return 'Dark Ranger (Sylvanas)';
+            case 15: return 'King (Lord Halric)';
+            case 21: return 'Paladin (Aldric)';
+            case 28: return 'Archmage (Vessaran)';
+            case 34: return 'Farseer (Korvath)';
+            case 36: return 'Blademaster (Kragor)';
+            case 37: return 'Lich (Malakor)';
+            case 40: return 'Forest Avatar (Sylvaris)';
+            case 53: return 'Ironpaw Brewmaster';
+            case 54: return 'Shadow Ranger (Vespera)';
             default: return 'Hero';
         }
     }
