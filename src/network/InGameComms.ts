@@ -1,6 +1,7 @@
 import type { PeerConnection } from './PeerConnection';
 import type { ChatMessagePayload, TacticalPingPayload, TacticalPingType } from './NetworkTypes';
 import type { Game } from '../Game';
+import { escapeHtml, safeColor } from './sanitize';
 
 export class InGameComms {
     private game: Game;
@@ -140,7 +141,7 @@ export class InGameComms {
         const item = document.createElement('div');
         item.className = 'chat-message-row';
         item.innerHTML = `
-            <strong style="color: ${payload.senderColor};">${payload.senderName}:</strong>
+            <strong style="color: ${safeColor(payload.senderColor)};">${escapeHtml(payload.senderName)}:</strong>
             <span>${this.escapeHTML(payload.message)}</span>
         `;
         this.chatLogElem.appendChild(item);

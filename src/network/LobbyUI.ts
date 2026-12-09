@@ -2,6 +2,7 @@ import { PeerConnection } from './PeerConnection';
 import type { PlayerSlot, LobbyStatePayload, ChatMessagePayload, NetworkPacket } from './NetworkTypes';
 import { CustomMapStorage } from '../editor/CustomMapStorage';
 import { PRESET_MAPS } from '../editor/PresetMaps';
+import { escapeHtml, safeColor } from './sanitize';
 
 export interface LobbyCallbacks {
     onStartGame: (lobbyState: LobbyStatePayload, seed: number, isHost: boolean) => void;
@@ -100,7 +101,7 @@ export class LobbyUI {
                 <div class="editor-modal-body" style="gap: 18px; padding: 25px;">
                     <div class="form-group">
                         <label>Commander Name</label>
-                        <input type="text" id="net-player-name" class="editor-input" value="${this.localSlot.name}" maxlength="20" />
+                        <input type="text" id="net-player-name" class="editor-input" value="${escapeHtml(this.localSlot.name)}" maxlength="20" />
                     </div>
 
                     <div style="display: flex; gap: 12px; margin-top: 10px;">
@@ -224,7 +225,7 @@ export class LobbyUI {
                 <div class="editor-modal-header">
                     <div style="display: flex; align-items: center; gap: 10px;">
                         <h3>⚔️ Match Lobby</h3>
-                        <span class="editor-badge" style="font-size: 0.9rem; letter-spacing: 2px;">ROOM CODE: <strong id="lobby-room-code-val" style="color: #fff; cursor: pointer; text-decoration: underline;" title="Click to copy">${this.roomCode}</strong></span>
+                        <span class="editor-badge" style="font-size: 0.9rem; letter-spacing: 2px;">ROOM CODE: <strong id="lobby-room-code-val" style="color: #fff; cursor: pointer; text-decoration: underline;" title="Click to copy">${escapeHtml(this.roomCode)}</strong></span>
                     </div>
                     <button class="modal-close-btn" id="btn-leave-lobby">&times;</button>
                 </div>
@@ -244,10 +245,10 @@ export class LobbyUI {
                                         </span>
                                     </div>
                                     <div class="slot-body">
-                                        <strong>${this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Connecting...')}</strong>
+                                        <strong>${escapeHtml(this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Connecting...'))}</strong>
                                         <div class="slot-faction-info">
-                                            <span>Faction: <strong>${this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Humans')}</strong></span>
-                                            <span>Hero: <strong>${this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Paladin')}</strong></span>
+                                            <span>Faction: <strong>${escapeHtml(this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Humans'))}</strong></span>
+                                            <span>Hero: <strong>${escapeHtml(this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Paladin'))}</strong></span>
                                         </div>
                                     </div>
                                 </div>
@@ -261,10 +262,10 @@ export class LobbyUI {
                                         </span>
                                     </div>
                                     <div class="slot-body">
-                                        <strong>${!this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Empty Slot')}</strong>
+                                        <strong>${escapeHtml(!this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Empty Slot'))}</strong>
                                         <div class="slot-faction-info">
-                                            <span>Faction: <strong>${!this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Orcs')}</strong></span>
-                                            <span>Hero: <strong>${!this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Farseer')}</strong></span>
+                                            <span>Faction: <strong>${escapeHtml(!this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Orcs'))}</strong></span>
+                                            <span>Hero: <strong>${escapeHtml(!this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Farseer'))}</strong></span>
                                         </div>
                                     </div>
                                 </div>
@@ -297,7 +298,7 @@ export class LobbyUI {
                                     <label>Selected Map</label>
                                     <select id="lobby-sel-map" class="editor-select" ${!this.isHost ? 'disabled' : ''}>
                                         ${maps.map(m => `
-                                            <option value="${m.id}" ${state.mapId === m.id ? 'selected' : ''}>${m.name} (${m.cols}x${m.rows})</option>
+                                            <option value="${escapeHtml(m.id)}" ${state.mapId === m.id ? 'selected' : ''}>${escapeHtml(m.name)} (${m.cols}x${m.rows})</option>
                                         `).join('')}
                                     </select>
                                 </div>
@@ -317,8 +318,8 @@ export class LobbyUI {
                             <div id="lobby-chat-log" class="lobby-chat-box">
                                 ${this.chatMessages.map(m => `
                                     <div class="chat-message-row">
-                                        <strong style="color:${m.senderColor};">${m.senderName}:</strong>
-                                        <span>${m.message}</span>
+                                        <strong style="color:${safeColor(m.senderColor)};">${escapeHtml(m.senderName)}:</strong>
+                                        <span>${escapeHtml(m.message)}</span>
                                     </div>
                                 `).join('')}
                             </div>
@@ -530,8 +531,8 @@ export class LobbyUI {
         const row = document.createElement('div');
         row.className = 'chat-message-row';
         row.innerHTML = `
-            <strong style="color: ${payload.senderColor};">${payload.senderName}:</strong>
-            <span>${payload.message}</span>
+            <strong style="color: ${safeColor(payload.senderColor)};">${escapeHtml(payload.senderName)}:</strong>
+            <span>${escapeHtml(payload.message)}</span>
         `;
         log.appendChild(row);
         log.scrollTop = log.scrollHeight;

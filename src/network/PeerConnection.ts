@@ -1,6 +1,7 @@
 import { Peer } from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import type { NetworkPacket } from './NetworkTypes';
+import { parseNetworkPacket } from './PacketGuard';
 
 export interface PeerConnectionCallbacks {
     onConnected?: (peerId: string, isHost: boolean) => void;
@@ -139,9 +140,13 @@ export class PeerConnection {
             if (this.callbacks.onConnected) this.callbacks.onConnected(conn.peer, this.isHost);
         });
 
-        conn.on('data', (data: any) => {
+        conn.on('data', (data: unknown) => {
             try {
-                const packet = data as NetworkPacket;
+                const packet = parseNetworkPacket(data);
+                if (!packet) {
+                    console.warn('[PeerConnection] Dropped malformed or unknown packet from peer.');
+                    return;
+                }
                 this.handleInternalPacket(packet);
                 if (this.callbacks.onPacket) {
                     this.callbacks.onPacket(packet);
