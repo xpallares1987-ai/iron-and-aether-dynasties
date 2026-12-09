@@ -5,7 +5,7 @@ import {
     CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass,
     Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX,
     Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen,
-    Eye, Trophy, RotateCw
+    Eye, Trophy, RotateCw, TrendingUp, CloudSun
 } from 'lucide';
 
 export const ALL_ICONS = {
@@ -15,7 +15,7 @@ export const ALL_ICONS = {
     CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass,
     Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX,
     Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen,
-    Eye, Trophy, RotateCw
+    Eye, Trophy, RotateCw, TrendingUp, CloudSun
 };
 
 export function refreshIcons(root?: HTMLElement) {

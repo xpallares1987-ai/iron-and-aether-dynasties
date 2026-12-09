@@ -12,7 +12,7 @@ import { WEATHER_INFO } from './weather/WeatherManager';
 
 import { Game } from './Game';
 // CommodityType removed
-import { createIcons, Settings, Pause, Play, FastForward, Coins, Users, ShieldAlert, Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain, Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake, CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass, Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX, Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen, Eye, Trophy, RotateCw } from 'lucide';
+import { createIcons, Settings, Pause, Play, FastForward, Coins, Users, ShieldAlert, Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain, Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake, CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass, Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX, Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen, Eye, Trophy, RotateCw, TrendingUp, CloudSun } from 'lucide';
 import { MapEditor } from './editor/MapEditor';
 import { CustomMapStorage } from './editor/CustomMapStorage';
 import { Scenarios } from './config/Scenarios';
@@ -31,7 +31,7 @@ const game = new Game(canvas);
 await game.init();
 
 const ALL_ICONS = {
-    Settings, Pause, Play, FastForward, Coins, Users, ShieldAlert, Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain, Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake, CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass, Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX, Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen, Eye, Trophy, RotateCw
+    Settings, Pause, Play, FastForward, Coins, Users, ShieldAlert, Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain, Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake, CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass, Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX, Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen, Eye, Trophy, RotateCw, TrendingUp, CloudSun
 };
 
 export function refreshIcons(root?: HTMLElement) {
