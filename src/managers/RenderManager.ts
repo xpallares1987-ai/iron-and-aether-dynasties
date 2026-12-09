@@ -13,13 +13,22 @@ export class RenderManager {
     public blightGraphics: PIXI.Graphics;
     public selectionGraphics: PIXI.Graphics;
     
+    public static readonly FOW_SCALE = 0.25;
+
     public fowRenderTexture: PIXI.RenderTexture;
+    public exploredRenderTexture: PIXI.RenderTexture;
+    public exploredSprite: PIXI.Sprite;
+    public exploredStampContainer: PIXI.Container;
     public fowContainer: PIXI.Container;
     public fowVisionGraphics: PIXI.Graphics;
     public exploredGraphics: PIXI.Graphics;
     public unexploredContainer: PIXI.Container;
     public fowGreyBg: PIXI.Graphics;
     public unexploredBg: PIXI.Graphics;
+    public exploredGrid: Uint8Array = new Uint8Array(0);
+    public exploredGridCols: number = 0;
+    public exploredGridRows: number = 0;
+    public fowUpdateTimer: number = 1;
     public worldFowSprite!: PIXI.Sprite;
     /** WC3-style ghost outline canvas — persists last-seen enemy building positions in grey fog */
     public ghostMemoryGraphics: PIXI.Graphics = new PIXI.Graphics();
@@ -67,31 +76,42 @@ export class RenderManager {
         this.pixiApp = new PIXI.Application();
         this.worldContainer = new PIXI.Container();
         
-        // FOW
+        // FOW (1/4 resolution offscreen render targets to prevent full-res GPU blur bottlenecks)
         const mapW = game.cols * 20;
         const mapH = game.rows * 20;
-        this.fowRenderTexture = PIXI.RenderTexture.create({ width: mapW, height: mapH });
-        
+        const fowW = Math.max(1, Math.ceil(mapW * RenderManager.FOW_SCALE));
+        const fowH = Math.max(1, Math.ceil(mapH * RenderManager.FOW_SCALE));
+        this.fowRenderTexture = PIXI.RenderTexture.create({ width: fowW, height: fowH });
+        this.exploredRenderTexture = PIXI.RenderTexture.create({ width: fowW, height: fowH });
+
         this.fowContainer = new PIXI.Container();
-        
+        this.fowContainer.scale.set(RenderManager.FOW_SCALE);
+
         this.fowGreyBg = new PIXI.Graphics();
         this.fowGreyBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 0.5 });
         this.fowContainer.addChild(this.fowGreyBg);
-        
+
         this.unexploredBg = new PIXI.Graphics();
         this.unexploredBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 1.0 });
         this.exploredGraphics = new PIXI.Graphics();
         this.exploredGraphics.blendMode = 'erase';
-        
+
+        this.exploredStampContainer = new PIXI.Container();
+        this.exploredStampContainer.scale.set(RenderManager.FOW_SCALE);
+        this.exploredStampContainer.addChild(this.exploredGraphics);
+
         this.unexploredContainer = new PIXI.Container();
-        const filter = new PIXI.AlphaFilter();
-        this.unexploredContainer.filters = [filter];
-        this.unexploredContainer.addChild(this.unexploredBg, this.exploredGraphics);
-        this.fowContainer.addChild(this.unexploredContainer);
+        this.unexploredContainer.scale.set(RenderManager.FOW_SCALE);
+        this.unexploredContainer.addChild(this.unexploredBg);
+
+        this.exploredSprite = new PIXI.Sprite(this.exploredRenderTexture);
+        this.exploredSprite.width = mapW;
+        this.exploredSprite.height = mapH;
+        this.fowContainer.addChild(this.exploredSprite);
 
         this.fowVisionGraphics = new PIXI.Graphics();
         this.fowVisionGraphics.blendMode = 'erase';
-        this.fowContainer.filters = [new PIXI.AlphaFilter(), new PIXI.BlurFilter({ strength: 32 })];
+        this.fowContainer.filters = [new PIXI.AlphaFilter(), new PIXI.BlurFilter({ strength: 5, quality: 1 })];
         this.fowContainer.addChild(this.fowVisionGraphics);
         
         this.mapContainer = new PIXI.Container();
@@ -169,6 +189,8 @@ export class RenderManager {
         this.worldContainer.addChild(this.particleGraphics);
         this.worldContainer.addChild(this.ghostMemoryGraphics); // WC3 ghost memory layer (under FOW)
         this.worldFowSprite = new PIXI.Sprite(this.fowRenderTexture);
+        this.worldFowSprite.width = this.game.cols * 20;
+        this.worldFowSprite.height = this.game.rows * 20;
         this.worldContainer.addChild(this.worldFowSprite);
         this.worldContainer.addChild(this.selectionGraphics);
 
@@ -316,35 +338,64 @@ export class RenderManager {
         }
         if (this.minimapFowSprite && this.fowRenderTexture) {
             this.minimapFowSprite.texture = this.fowRenderTexture;
+            this.minimapFowSprite.width = mapW;
+            this.minimapFowSprite.height = mapH;
         }
     }
 
     public resizeMap(cols: number, rows: number) {
         const mapW = cols * 20;
         const mapH = rows * 20;
-        
+        const fowW = Math.max(1, Math.ceil(mapW * RenderManager.FOW_SCALE));
+        const fowH = Math.max(1, Math.ceil(mapH * RenderManager.FOW_SCALE));
+
         if (this.fowRenderTexture) {
             this.fowRenderTexture.destroy(true);
         }
-        this.fowRenderTexture = PIXI.RenderTexture.create({ width: mapW, height: mapH });
+        this.fowRenderTexture = PIXI.RenderTexture.create({ width: fowW, height: fowH });
         if (this.worldFowSprite) {
             this.worldFowSprite.texture = this.fowRenderTexture;
+            this.worldFowSprite.width = mapW;
+            this.worldFowSprite.height = mapH;
         }
-        
+
+        if (this.exploredRenderTexture) {
+            this.exploredRenderTexture.destroy(true);
+        }
+        this.exploredRenderTexture = PIXI.RenderTexture.create({ width: fowW, height: fowH });
+        if (this.exploredSprite) {
+            this.exploredSprite.texture = this.exploredRenderTexture;
+            this.exploredSprite.width = mapW;
+            this.exploredSprite.height = mapH;
+        }
+
         this.fowGreyBg.clear();
         this.fowGreyBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 0.5 });
-        
+
         this.unexploredBg.clear();
         this.unexploredBg.rect(0, 0, mapW, mapH).fill({ color: 0x000000, alpha: 1.0 });
-        
+
+        if (this.pixiApp?.renderer && this.unexploredContainer) {
+            this.pixiApp.renderer.render({
+                container: this.unexploredContainer,
+                target: this.exploredRenderTexture,
+                clear: true
+            });
+        }
+
+        this.exploredGridCols = Math.max(1, Math.ceil(mapW / 40));
+        this.exploredGridRows = Math.max(1, Math.ceil(mapH / 40));
+        this.exploredGrid = new Uint8Array(this.exploredGridCols * this.exploredGridRows);
+
         this.exploredGraphics.clear();
         this.fowVisionGraphics.clear();
-        
+        this.fowUpdateTimer = 1;
+
         if (this.game.dayNightGraphics) {
             this.game.dayNightGraphics.clear();
             this.game.dayNightGraphics.rect(0, 0, mapW, mapH).fill({ color: 0x000033, alpha: 1.0 });
         }
-        
+
         this.resizeMinimap();
     }
 
@@ -488,13 +539,20 @@ export class RenderManager {
         if (this.minimapUpdateTimer >= 0.2) {
             this.minimapUpdateTimer = 0;
             updateMinimap = true;
-            
+
             this.cameraRect.clear();
             const viewLeft = -this.game.camera.x / this.game.camera.scale;
             const viewTop = -this.game.camera.y / this.game.camera.scale;
             const viewW = window.innerWidth / this.game.camera.scale;
             const viewH = window.innerHeight / this.game.camera.scale;
             this.cameraRect.rect(viewLeft, viewTop, viewW, viewH).stroke({ width: 20, color: 0xffffff });
+        }
+
+        this.fowUpdateTimer += dt;
+        let updateFow = false;
+        if (this.fowUpdateTimer >= 0.08) {
+            this.fowUpdateTimer = 0;
+            updateFow = true;
         }
 
         const gameCtx: GameContext = {
@@ -541,6 +599,12 @@ export class RenderManager {
             exploredGraphics: this.exploredGraphics,
             fowContainer: this.fowContainer,
             fowRenderTexture: this.fowRenderTexture,
+            exploredRenderTexture: this.exploredRenderTexture,
+            exploredStampContainer: this.exploredStampContainer,
+            exploredGrid: this.exploredGrid,
+            exploredGridCols: this.exploredGridCols,
+            exploredGridRows: this.exploredGridRows,
+            fowNeedsUpdate: updateFow,
             worldFowSprite: this.worldFowSprite,
             ghostMemoryGraphics: this.ghostMemoryGraphics,
             allyVisionEnabled: this.allyVisionEnabled,

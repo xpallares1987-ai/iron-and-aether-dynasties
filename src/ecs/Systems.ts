@@ -79,6 +79,12 @@ export interface GameContext {
     exploredGraphics: PIXI.Graphics;
     fowContainer: PIXI.Container;
     fowRenderTexture: PIXI.RenderTexture;
+    exploredRenderTexture?: PIXI.RenderTexture;
+    exploredStampContainer?: PIXI.Container;
+    exploredGrid?: Uint8Array;
+    exploredGridCols?: number;
+    exploredGridRows?: number;
+    fowNeedsUpdate?: boolean;
     worldFowSprite?: PIXI.Sprite;
     /** WC3-style grey-fog ghost outline canvas (drawn under the real FOW layer) */
     ghostMemoryGraphics: PIXI.Graphics;

@@ -349,6 +349,10 @@ export class Game {
         }
         this.celestialManager.init();
         this.mapManager.setupMap(customMap);
+        this.renderManager.resizeMap(this.cols, this.rows);
+        this.renderManager.fowUpdateTimer = 1;
+        this.renderManager.minimapUpdateTimer = 1;
+        this.mapNeedsRedraw = true;
         this.combatManager.spawnInitialEntities(customMap?.placedUnits, customMap?.placedBuildings);
         this.creepManager.initCamps(customMap?.camps, customMap?.shops);
         this.isPlaying = true;
@@ -629,7 +633,8 @@ export class Game {
     };
 
     private loop = (time: number) => {
-        const dt = (time - this.lastTime) / 1000;
+        const rawDt = (time - this.lastTime) / 1000;
+        const dt = Math.min(Math.max(rawDt, 0), 0.1);
         this.lastTime = time;
         if (this.replayViewer?.isPlaying) this.replayViewer.update(dt * 1000);
         if (this.lockstepController?.isMultiplayerActive) {
@@ -996,7 +1001,10 @@ export class Game {
         this.timeSinceBlightUpdate += dt;
         if (this.timeSinceBlightUpdate >= 1.0) {
             this.timeSinceBlightUpdate = 0;
-            this.mapManager.blightMap.fill(0);
+            const bMap = this.mapManager.blightMap;
+            let blightChanged = false;
+            const prevSnapshot = new Uint8Array(bMap);
+            bMap.fill(0);
             const isPlayerUndead = this.playerFaction === 'Undead';
             const isAIUndead = this.aiFaction === 'Undead';
             const isPlayerNE = this.playerFaction === 'NightElves';
@@ -1016,7 +1024,7 @@ export class Game {
                                         const nc = col + c;
                                         const nr = row + r;
                                         if (nc >= 0 && nc < this.cols && nr >= 0 && nr < this.rows) {
-                                            this.mapManager.blightMap[nr * this.cols + nc] = isUndead ? 1 : 2;
+                                            bMap[nr * this.cols + nc] = isUndead ? 1 : 2;
                                         }
                                     }
                                 }
@@ -1025,7 +1033,15 @@ export class Game {
                     }
                 }
             }
-            this.mapNeedsRedraw = true;
+            for (let k = 0; k < bMap.length; k++) {
+                if (bMap[k] !== prevSnapshot[k]) {
+                    blightChanged = true;
+                    break;
+                }
+            }
+            if (blightChanged) {
+                this.mapNeedsRedraw = true;
+            }
         }
 
         this.aiDirector.update(dt);

@@ -40,7 +40,10 @@ export function renderSystem(gameCtx: GameContext) {
         }
         
         
-        gameCtx.mapSpriteContainer.removeChildren();
+        const removedSprites = gameCtx.mapSpriteContainer.removeChildren();
+        for (const s of removedSprites) {
+            s.destroy();
+        }
         
         for (const node of gameCtx.resourceNodes) {
             const sprite = new PIXI.Sprite(gameCtx.textures.mine);
@@ -86,11 +89,28 @@ export function renderSystem(gameCtx: GameContext) {
     const viewBottom = (window.innerHeight - camY) / camScale;
     const padding = 30 / camScale;
 
-    gameCtx.fowVisionGraphics.clear();
+    const shouldUpdateFow = gameCtx.fowEnabled && gameCtx.fowNeedsUpdate !== false;
+    let hasNewExplored = false;
+    const stampExplored = (wx: number, wy: number, radius: number) => {
+        if (gameCtx.exploredGrid && gameCtx.exploredGridCols && gameCtx.exploredGridRows) {
+            const c = Math.max(0, Math.min(gameCtx.exploredGridCols - 1, Math.floor(wx / 40)));
+            const r = Math.max(0, Math.min(gameCtx.exploredGridRows - 1, Math.floor(wy / 40)));
+            const idx = r * gameCtx.exploredGridCols + c;
+            const bucket = Math.min(255, Math.max(1, Math.ceil(radius / 20)));
+            if (gameCtx.exploredGrid[idx] >= bucket) return;
+            gameCtx.exploredGrid[idx] = bucket;
+        }
+        gameCtx.exploredGraphics.circle(wx, wy, radius).fill({ color: 0xffffff, alpha: 1 });
+        hasNewExplored = true;
+    };
+
+    if (shouldUpdateFow) {
+        gameCtx.fowVisionGraphics.clear();
+    }
     gameCtx.particleGraphics.clear();
     gameCtx.ghostMemoryGraphics.clear(); // Re-drawn each frame from GhostMemory records
 
-    // ── Observer Wards: contribute their vision circles to the FOW each frame ──
+    // ── Observer Wards: contribute their vision circles to the FOW ──
     if (gameCtx.fowEnabled) {
         for (let w = ActiveObserverWards.wards.length - 1; w >= 0; w--) {
             const ward = ActiveObserverWards.wards[w];
@@ -99,10 +119,9 @@ export function renderSystem(gameCtx: GameContext) {
                 ActiveObserverWards.wards.splice(w, 1);
                 continue;
             }
-            if (ward.faction === 0) {
+            if (shouldUpdateFow && ward.faction === 0) {
                 gameCtx.fowVisionGraphics.circle(ward.x, ward.y, ward.radius).fill({ color: 0xffffff, alpha: 1 });
-                // Explored area grows permanently too
-                gameCtx.exploredGraphics.circle(ward.x, ward.y, ward.radius).fill({ color: 0xffffff, alpha: 1 });
+                stampExplored(ward.x, ward.y, ward.radius);
             }
         }
 
@@ -114,10 +133,11 @@ export function renderSystem(gameCtx: GameContext) {
                 ActiveFlareReveals.flares.splice(f, 1);
                 continue;
             }
-            const alpha = Math.min(1, flare.duration / 1.5); // fade out last 1.5s
-            gameCtx.fowVisionGraphics.circle(flare.x, flare.y, flare.radius).fill({ color: 0xffffff, alpha });
-            // Permanently explore the flared area
-            gameCtx.exploredGraphics.circle(flare.x, flare.y, flare.radius).fill({ color: 0xffffff, alpha: 1 });
+            if (shouldUpdateFow) {
+                const alpha = Math.min(1, flare.duration / 1.5); // fade out last 1.5s
+                gameCtx.fowVisionGraphics.circle(flare.x, flare.y, flare.radius).fill({ color: 0xffffff, alpha });
+                stampExplored(flare.x, flare.y, flare.radius);
+            }
         }
     }
 
@@ -1485,12 +1505,13 @@ export function renderSystem(gameCtx: GameContext) {
             // Always update FOW vision for player & allied units, even if offscreen
             const contributesFowVision = curFac === 0 || (gameCtx.allyVisionEnabled && curFac === 3);
             if (gameCtx.fowEnabled && contributesFowVision) {
-                let visionRadius = getVisionRadius(i);
-                const nightPenalty = 1 - (gameCtx.darkness / 0.6) * 0.4;
-                visionRadius *= nightPenalty;
-                gameCtx.fowVisionGraphics.circle(g.x, g.y, visionRadius).fill({ color: 0xffffff, alpha: 1 });
-                gameCtx.exploredGraphics.circle(g.x, g.y, visionRadius).fill({ color: 0xffffff, alpha: 1 });
-
+                if (shouldUpdateFow) {
+                    let visionRadius = getVisionRadius(i);
+                    const nightPenalty = 1 - (gameCtx.darkness / 0.6) * 0.4;
+                    visionRadius *= nightPenalty;
+                    gameCtx.fowVisionGraphics.circle(g.x, g.y, visionRadius).fill({ color: 0xffffff, alpha: 1 });
+                    stampExplored(g.x, g.y, visionRadius);
+                }
 
                 // Tick Flare Gun cooldown for cavalry / paladin / spirit wolf
                 if ((curType === 8 || curType === 21 || curType === 35) && FlareCooldowns[i] > 0) {
@@ -1636,11 +1657,21 @@ export function renderSystem(gameCtx: GameContext) {
 
     if (gameCtx.fowEnabled) {
         if (gameCtx.worldFowSprite) gameCtx.worldFowSprite.visible = true;
-        gameCtx.pixiApp.renderer.render({
-            container: gameCtx.fowContainer,
-            target: gameCtx.fowRenderTexture,
-            clear: true
-        });
+        if (hasNewExplored && gameCtx.exploredRenderTexture && gameCtx.exploredStampContainer) {
+            gameCtx.pixiApp.renderer.render({
+                container: gameCtx.exploredStampContainer,
+                target: gameCtx.exploredRenderTexture,
+                clear: false
+            });
+            gameCtx.exploredGraphics.clear();
+        }
+        if (shouldUpdateFow) {
+            gameCtx.pixiApp.renderer.render({
+                container: gameCtx.fowContainer,
+                target: gameCtx.fowRenderTexture,
+                clear: true
+            });
+        }
     } else {
         if (gameCtx.worldFowSprite) gameCtx.worldFowSprite.visible = false;
     }
