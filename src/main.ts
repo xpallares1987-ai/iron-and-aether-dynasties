@@ -2318,11 +2318,14 @@ if (recipeModalDoneBtn) recipeModalDoneBtn.addEventListener('click', () => { gam
 const commandBuilder = new CommandBuilder({ openHeroSheetModal, openExchangeModal: () => stockMarketModal.open(), openDoctrineModal, openRecipeBookModal, updateUI: () => updateUI() });
 
 function updateUI() {
-    if (game.isPlaying && !game.isGameOver) {
-        gameUi.classList.remove('hidden');
-    } else {
+    if (!game.isPlaying || game.isGameOver) {
         gameUi.classList.add('hidden');
+        spectatorTopBar.classList.add('hidden');
+        spectatorDashboard.classList.add('hidden');
+        requestAnimationFrame(updateUI);
+        return;
     }
+    gameUi.classList.remove('hidden');
 
     // FPS counter
     fpsFrames++;

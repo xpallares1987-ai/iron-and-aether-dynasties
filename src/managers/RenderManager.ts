@@ -476,6 +476,13 @@ export class RenderManager {
     }
 
     public update(dt: number, alpha: number) {
+        const isMatchActive = this.game.isPlaying && !this.game.isGameOver;
+        if (this.minimapContainer) this.minimapContainer.visible = isMatchActive;
+        if (this.uiText) this.uiText.visible = isMatchActive;
+        if (!this.game.isPlaying) {
+            return;
+        }
+
         this.minimapUpdateTimer += dt;
         let updateMinimap = false;
         if (this.minimapUpdateTimer >= 0.2) {
