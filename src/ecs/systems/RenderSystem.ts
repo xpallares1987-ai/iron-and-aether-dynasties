@@ -2,6 +2,18 @@ import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
 import * as PIXI from 'pixi.js';
 
+// Base (texture-normalising) scale captured right after a sprite is sized via width/height.
+// Animations multiply this instead of overwriting scale with absolute 1.0, which would blow
+// high-resolution textures (e.g. 1024px) up to their raw size.
+const baseScaleCache = new WeakMap<PIXI.Sprite, { tex: PIXI.Texture; x: number; y: number }>();
+function baseSpriteScale(sprite: PIXI.Sprite): { x: number; y: number } {
+    const c = baseScaleCache.get(sprite);
+    if (c && c.tex === sprite.texture) return c;
+    const e = { tex: sprite.texture, x: Math.abs(sprite.scale.x) || 1, y: Math.abs(sprite.scale.y) || 1 };
+    baseScaleCache.set(sprite, e);
+    return e;
+}
+
 export function renderSystem(gameCtx: GameContext) {
     const { entityGraphics, mapGraphics, blightGraphics, selectionGraphics, uiText } = gameCtx;
     
@@ -1408,6 +1420,7 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastConst = curConst;
             }
 
+            const bs = baseSpriteScale(g.sprite);
             if ((Masks[i] & ComponentMask.Velocity) !== 0) {
                 const vx = Velocity.x[i];
                 const vy = Velocity.y[i];
@@ -1417,30 +1430,30 @@ export function renderSystem(gameCtx: GameContext) {
                 if (isFighter || isArcher || isWorker || isHealer || isPikeman || isCatapult || isCavalry || isZombie || isSkeleton || isSkeletonArcher || isGiantZombie || isNecromancer || isKing || isGryphon || isBoneDragon || isRam || isMeatWagon) {
                     
                     if (Math.abs(vx) > 0.1) {
-                        g.sprite.scale.x = vx < 0 ? -1 : 1;
+                        g.sprite.scale.x = vx < 0 ? -bs.x : bs.x;
                     } else if (g.sprite.scale.x === 0) {
-                        g.sprite.scale.x = 1;
+                        g.sprite.scale.x = bs.x;
                     }
                     
                     if (speedSq > 5) {
                         const bobRate = 15;
                         const bobAmt = 0.15;
-                        g.sprite.scale.y = 1.0 + Math.sin(time * bobRate + i) * bobAmt;
+                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * bobRate + i) * bobAmt);
                         g.sprite.position.y = -Math.abs(Math.sin(time * bobRate + i)) * 4; 
                     } else {
                         const breathRate = 2;
                         const breathAmt = 0.05;
-                        g.sprite.scale.y = 1.0 + Math.sin(time * breathRate + i) * breathAmt;
+                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * breathRate + i) * breathAmt);
                         g.sprite.position.y = 0;
                     }
                     g.sprite.rotation = 0;
                 } else {
                     g.sprite.rotation = Math.atan2(vy, vx) + Math.PI / 2;
-                    g.sprite.scale.y = 1;
+                    g.sprite.scale.y = bs.y;
                     g.sprite.position.y = 0;
                 }
             } else {
-                g.sprite.scale.y = 1;
+                g.sprite.scale.y = bs.y;
             }
 
             // ── WC3 Enhanced Vision Radii ─────────────────────────────────────────

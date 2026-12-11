@@ -3,6 +3,9 @@ import { Game } from '../Game';
 import type { GameContext } from '../ecs/Systems';
 import { renderSystem } from '../ecs/systems/RenderSystem';
 import { Transform, Masks, ComponentMask } from '../ecs/Components';
+import { Renderer3D } from '../render3d/Renderer3D';
+
+export const RENDER3D_STORAGE_KEY = 'iad_render3d';
 
 export class RenderManager {
     public pixiApp: PIXI.Application;
@@ -47,7 +50,12 @@ export class RenderManager {
     private tooltipText!: PIXI.Text;
     
     public mapNeedsRedraw: boolean = true;
-    
+
+    /** Three.js world renderer drawn underneath the (transparent) Pixi canvas. */
+    public renderer3d: Renderer3D | null = null;
+    private render3dWanted = true;
+    private render3dStaticDirty = true;
+
     public minimapContainer!: PIXI.Container;
     public minimapBg!: PIXI.Graphics;
     public minimapGraphics!: PIXI.Graphics;
@@ -138,8 +146,15 @@ export class RenderManager {
     }
 
     public async init() {
-        await this.pixiApp.init({ canvas: this.canvas, resizeTo: window, backgroundColor: 0x222222 });
-        
+        try {
+            this.render3dWanted = localStorage.getItem(RENDER3D_STORAGE_KEY) !== '0';
+        } catch { /* storage unavailable: keep default */ }
+        await this.pixiApp.init({
+            canvas: this.canvas, resizeTo: window, backgroundColor: 0x222222,
+            backgroundAlpha: this.render3dWanted ? 0 : 1,
+        });
+        this.initRenderer3D();
+
         const textureList = [
             '/assets/fighter.jpg', '/assets/archer.jpg', '/assets/healer.jpg', '/assets/worker.jpg',
             '/assets/base.jpg', '/assets/tower.jpg', '/assets/mine.jpg', '/assets/gold.jpg',
@@ -436,6 +451,8 @@ export class RenderManager {
             if (forceColor !== undefined) defaultColor = forceColor;
         } else {
             if (amount === 0 && forceColor === undefined) return;
+            // Float damage (armour/multipliers) produced texts like "-13.860000000000001".
+            amount = Math.abs(amount) >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10;
             if (forceColor !== undefined) {
                 defaultColor = forceColor;
                 if (forceColor === 0x4ade80 || forceColor === 0x22c55e || forceColor === 0x00ff00) {
@@ -526,10 +543,73 @@ export class RenderManager {
         });
     }
 
+    private initRenderer3D() {
+        const host = this.canvas.parentElement;
+        if (!host) return;
+        try {
+            this.renderer3d = new Renderer3D(host, this.canvas);
+            // Keep the Pixi canvas (UI, health bars, FOW) stacked above the 3D world.
+            this.canvas.style.position = 'relative';
+            this.canvas.style.zIndex = '1';
+            this.renderer3d.setEnabled(this.render3dWanted);
+            if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__iadGame = this.game;
+        } catch (err) {
+            console.warn('[Render3D] WebGL renderer unavailable, staying in 2D', err);
+            this.renderer3d = null;
+            this.render3dWanted = false;
+            this.pixiApp.renderer.background.alpha = 1;
+        }
+    }
+
+    public get is3DEnabled(): boolean {
+        return this.renderer3d !== null && this.render3dWanted;
+    }
+
+    /** Switch between the 3D world renderer and the classic 2D sprites. */
+    public set3DEnabled(on: boolean) {
+        this.render3dWanted = on && this.renderer3d !== null;
+        try { localStorage.setItem(RENDER3D_STORAGE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+        this.pixiApp.renderer.background.alpha = this.render3dWanted ? 0 : 1;
+        this.renderer3d?.setEnabled(this.render3dWanted);
+        this.render3dStaticDirty = true;
+        this.apply2DLayerVisibility();
+    }
+
+    /** Hide the flat 2D ground/props while the 3D scene draws them. */
+    private apply2DLayerVisibility() {
+        const show2D = !this.render3dWanted;
+        this.mapContainer.visible = show2D;
+        const terrain = this.game.mapManager?.terrainSpriteRef;
+        if (terrain) terrain.visible = show2D;
+    }
+
+    private render3DFrame(dt: number, alpha: number) {
+        const r3d = this.renderer3d;
+        if (!r3d || !this.render3dWanted) return;
+        if (this.render3dStaticDirty) {
+            this.render3dStaticDirty = false;
+            const mm = this.game.mapManager;
+            r3d.buildStatic({
+                cols: this.game.cols,
+                rows: this.game.rows,
+                grid: mm.grid,
+                brushMap: mm.brushMap,
+                forestCost: this.game.pathfindingManager.enemyFlowField?.costField,
+                waterFrozen: mm.isWaterFrozen,
+                resourceNodes: mm.resourceNodes,
+                treeNodes: mm.treeNodes,
+                stoneNodes: mm.stoneNodes,
+            });
+        }
+        this.apply2DLayerVisibility();
+        r3d.render(dt, alpha, this.entityGraphics, this.worldContainer.position, this.worldContainer.scale.x);
+    }
+
     public update(dt: number, alpha: number) {
         const isMatchActive = this.game.isPlaying && !this.game.isGameOver;
         if (this.minimapContainer) this.minimapContainer.visible = isMatchActive;
         if (this.uiText) this.uiText.visible = isMatchActive;
+        if (this.renderer3d) this.renderer3d.canvas.style.visibility = this.game.isPlaying && this.render3dWanted ? 'visible' : 'hidden';
         if (!this.game.isPlaying) {
             return;
         }
@@ -655,8 +735,10 @@ export class RenderManager {
         }
         
         this.worldContainer.scale.set(this.game.camera.scale);
+        if (this.mapNeedsRedraw) this.render3dStaticDirty = true;
         renderSystem(gameCtx);
         this.mapNeedsRedraw = gameCtx.mapNeedsRedraw;
+        this.render3DFrame(dt, alpha);
 
         // Ambient Dynamic Weather Overlays & Lightning Flash
         this.updateWeatherVFX(dt);

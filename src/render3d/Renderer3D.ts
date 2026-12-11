@@ -1,0 +1,582 @@
+import * as THREE from 'three';
+import { ObliqueCamera } from './ObliqueCamera';
+import { buildArchetypes, buildPropGeometries, classifyUnitType, TEAM, type ArchetypeId, type ModelSpec } from './Models';
+import { TileType } from '../map/MapGenerator';
+import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, MAX_ENTITIES } from '../ecs/Components';
+
+const TILE = 20;
+
+export interface StaticMapInput {
+    cols: number;
+    rows: number;
+    grid: TileType[][];
+    brushMap?: Uint8Array;
+    forestCost?: Uint8Array; // 255 = blocked (forest / obstacle) per cell
+    waterFrozen: boolean;
+    resourceNodes: { x: number; y: number }[];
+    treeNodes: { x: number; y: number }[];
+    stoneNodes: { x: number; y: number }[];
+}
+
+interface EntityView {
+    visible: boolean;
+    sprite?: { visible: boolean; renderable: boolean; width: number; height: number; tint: number };
+}
+
+/** Per-archetype set of instanced meshes (one per colour group). */
+class ArchetypeBatch {
+    public meshes: THREE.InstancedMesh[] = [];
+    public count = 0;
+    private capacity = 0;
+    private teamFlags: boolean[] = [];
+
+    private spec: ModelSpec;
+    private scene: THREE.Scene;
+
+    constructor(spec: ModelSpec, scene: THREE.Scene, capacity: number) {
+        this.spec = spec;
+        this.scene = scene;
+        this.allocate(capacity);
+    }
+
+    get modelScale() { return this.spec.scale; }
+    get faces() { return this.spec.faces; }
+
+    private allocate(capacity: number) {
+        for (const m of this.meshes) { this.scene.remove(m); m.dispose(); }
+        this.meshes = [];
+        this.teamFlags = [];
+        this.capacity = capacity;
+        for (const part of this.spec.parts) {
+            const isTeam = part.color === TEAM;
+            const mat = new THREE.MeshLambertMaterial({
+                color: isTeam ? 0xffffff : part.color,
+                emissive: part.emissive ?? 0x000000,
+            });
+            const mesh = new THREE.InstancedMesh(part.geometry, mat, capacity);
+            mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+            if (isTeam) {
+                mesh.setColorAt(0, new THREE.Color(0xffffff));
+                mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
+            }
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            mesh.count = 0;
+            this.scene.add(mesh);
+            this.meshes.push(mesh);
+            this.teamFlags.push(isTeam);
+        }
+    }
+
+    begin() { this.count = 0; }
+
+    push(matrix: THREE.Matrix4, team: THREE.Color) {
+        if (this.count >= this.capacity) {
+            this.allocate(this.capacity * 2);
+        }
+        const idx = this.count++;
+        for (let p = 0; p < this.meshes.length; p++) {
+            this.meshes[p].setMatrixAt(idx, matrix);
+            if (this.teamFlags[p]) this.meshes[p].setColorAt(idx, team);
+        }
+    }
+
+    end() {
+        for (let p = 0; p < this.meshes.length; p++) {
+            const m = this.meshes[p];
+            m.count = this.count;
+            m.instanceMatrix.needsUpdate = true;
+            if (this.teamFlags[p] && m.instanceColor) m.instanceColor.needsUpdate = true;
+        }
+    }
+
+    dispose() {
+        for (const m of this.meshes) { this.scene.remove(m); m.dispose(); (m.material as THREE.Material).dispose(); }
+        this.meshes = [];
+    }
+}
+
+const TILE_COLORS: Record<number, number> = {
+    [TileType.Grass]: 0x5b8a3a,
+    [TileType.Water]: 0x3a5a4a,
+    [TileType.Dirt]: 0x8a6a45,
+    [TileType.Blight]: 0x4f3d63,
+    [TileType.Rock]: 0x7a746c,
+    [TileType.Sand]: 0xcfae72,
+    [TileType.Snow]: 0xe6edf3,
+};
+
+const TILE_HEIGHT: Record<number, number> = {
+    [TileType.Grass]: 0,
+    [TileType.Water]: -9,
+    [TileType.Dirt]: -0.4,
+    [TileType.Blight]: -0.3,
+    [TileType.Rock]: 9,
+    [TileType.Sand]: -0.2,
+    [TileType.Snow]: 0.4,
+};
+
+function hash2(x: number, y: number): number {
+    let h = (x * 374761393 + y * 668265263) | 0;
+    h = (h ^ (h >>> 13)) * 1274126177;
+    h = h ^ (h >>> 16);
+    return (h >>> 0) / 4294967295;
+}
+
+function valueNoise(x: number, y: number): number {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = x - xi, yf = y - yi;
+    const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+    const a = hash2(xi, yi), b = hash2(xi + 1, yi), c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+function fbm(x: number, y: number): number {
+    return valueNoise(x, y) * 0.55 + valueNoise(x * 2.1, y * 2.1) * 0.3 + valueNoise(x * 4.3, y * 4.3) * 0.15;
+}
+
+function makeDetailTexture(): THREE.CanvasTexture {
+    const size = 256;
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+    const img = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+        for (let x = 0; x < size; x++) {
+            // Tileable noise: sample on a torus-like wrap.
+            const n = fbm((x / size) * 8, (y / size) * 8) * 0.7 + hash2(x, y) * 0.3;
+            const vv = Math.round(185 + n * 70);
+            const o = (y * size + x) * 4;
+            img.data[o] = vv; img.data[o + 1] = vv; img.data[o + 2] = vv; img.data[o + 3] = 255;
+        }
+    }
+    ctx.putImageData(img, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+}
+
+const WATER_VERT = /* glsl */`
+varying vec3 vWorld;
+void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vWorld = wp.xyz;
+    gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+
+const WATER_FRAG = /* glsl */`
+uniform float uTime;
+uniform float uFrozen;
+varying vec3 vWorld;
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+void main() {
+    vec2 p = vWorld.xz * 0.025;
+    float w = n(p + vec2(uTime * 0.12, uTime * 0.07)) * 0.6 + n(p * 2.3 - vec2(uTime * 0.09, -uTime * 0.11)) * 0.4;
+    vec3 deep = vec3(0.07, 0.20, 0.33);
+    vec3 shallow = vec3(0.16, 0.42, 0.55);
+    vec3 col = mix(deep, shallow, w);
+    float spark = smoothstep(0.78, 0.92, w);
+    col += vec3(0.55, 0.65, 0.7) * spark * 0.35;
+    vec3 ice = mix(vec3(0.70, 0.82, 0.93), vec3(0.88, 0.94, 1.0), n(p * 3.0));
+    col = mix(col, ice, uFrozen);
+    gl_FragColor = vec4(col, mix(0.86, 1.0, uFrozen));
+    #include <colorspace_fragment>
+}`;
+
+export class Renderer3D {
+    public readonly canvas: HTMLCanvasElement;
+    private renderer: THREE.WebGLRenderer;
+    private scene = new THREE.Scene();
+    private camera = new ObliqueCamera(0.8);
+    private sun: THREE.DirectionalLight;
+    private staticGroup = new THREE.Group();
+    private batches: Record<ArchetypeId, ArchetypeBatch>;
+    private waterMat: THREE.ShaderMaterial;
+    private detailTex: THREE.CanvasTexture;
+    private yaw = new Float32Array(MAX_ENTITIES);
+    private hidden2D = new Set<EntityView['sprite']>();
+    private tmpM = new THREE.Matrix4();
+    private tmpQ = new THREE.Quaternion();
+    private tmpP = new THREE.Vector3();
+    private tmpS = new THREE.Vector3();
+    private tmpC = new THREE.Color();
+    private up = new THREE.Vector3(0, 1, 0);
+    private time = 0;
+    private mapW = 0;
+    private mapH = 0;
+    private _enabled = true;
+    private contextLost = false;
+
+    constructor(host: HTMLElement, before: HTMLElement) {
+        this.canvas = document.createElement('canvas');
+        this.canvas.className = 'render3d-canvas';
+        Object.assign(this.canvas.style, {
+            position: 'absolute', left: '0', top: '0', width: '100%', height: '100%',
+            pointerEvents: 'none', zIndex: '0', display: 'block',
+        } as Partial<CSSStyleDeclaration>);
+        host.insertBefore(this.canvas, before);
+
+        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+        this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        this.renderer.toneMappingExposure = 1.05;
+        this.renderer.setClearColor(0x1b2330, 1);
+
+        this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
+        this.canvas.addEventListener('webglcontextrestored', () => { this.contextLost = false; });
+
+        // Lighting: warm sun from the north-west, cool sky fill.
+        const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a3b28, 1.25);
+        this.scene.add(hemi);
+        this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+        this.sun.castShadow = true;
+        this.sun.shadow.mapSize.set(2048, 2048);
+        this.sun.shadow.bias = -0.0006;
+        this.sun.shadow.normalBias = 0.6;
+        this.sun.shadow.camera.near = 1;
+        this.sun.shadow.camera.far = 4000;
+        this.scene.add(this.sun);
+        this.scene.add(this.sun.target);
+
+        this.scene.add(this.staticGroup);
+        this.detailTex = makeDetailTexture();
+        this.waterMat = new THREE.ShaderMaterial({
+            vertexShader: WATER_VERT,
+            fragmentShader: WATER_FRAG,
+            uniforms: { uTime: { value: 0 }, uFrozen: { value: 0 } },
+            transparent: true,
+            depthWrite: false,
+        });
+
+        const specs = buildArchetypes();
+        this.batches = {} as Record<ArchetypeId, ArchetypeBatch>;
+        (Object.keys(specs) as ArchetypeId[]).forEach(id => {
+            const cap = id === 'infantry' ? 1024 : 256;
+            this.batches[id] = new ArchetypeBatch(specs[id], this.scene, cap);
+        });
+
+        window.addEventListener('resize', this.onResize);
+    }
+
+    get enabled() { return this._enabled; }
+
+    public setEnabled(on: boolean) {
+        this._enabled = on;
+        this.canvas.style.display = on ? 'block' : 'none';
+        if (!on) this.restore2DSprites();
+    }
+
+    private onResize = () => {
+        this.renderer.setSize(window.innerWidth, window.innerHeight, false);
+    };
+
+    /** Rebuild terrain, water and scenery for the current map. */
+    public buildStatic(input: StaticMapInput) {
+        for (const child of [...this.staticGroup.children]) {
+            this.staticGroup.remove(child);
+            const mesh = child as THREE.Mesh;
+            mesh.geometry?.dispose();
+            if (mesh.material && mesh.material !== this.waterMat) (mesh.material as THREE.Material).dispose();
+        }
+
+        const { cols, rows, grid } = input;
+        this.mapW = cols * TILE;
+        this.mapH = rows * TILE;
+        this.camera.setDepthRange(this.mapH);
+        this.waterMat.uniforms.uFrozen.value = input.waterFrozen ? 1 : 0;
+
+        const tileAt = (x: number, y: number): TileType => {
+            const cx = Math.min(cols - 1, Math.max(0, x));
+            const cy = Math.min(rows - 1, Math.max(0, y));
+            return grid[cx]?.[cy] ?? TileType.Grass;
+        };
+
+        // --- Terrain mesh: one vertex per tile corner, colours and heights blended from the 4 neighbours.
+        const vCols = cols + 1, vRows = rows + 1;
+        const positions = new Float32Array(vCols * vRows * 3);
+        const colors = new Float32Array(vCols * vRows * 3);
+        const uvs = new Float32Array(vCols * vRows * 2);
+        const c = new THREE.Color();
+        const acc = new THREE.Color();
+        for (let vy = 0; vy < vRows; vy++) {
+            for (let vx = 0; vx < vCols; vx++) {
+                acc.setRGB(0, 0, 0);
+                let hSum = 0, rockN = 0, waterN = 0, brushN = 0;
+                for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
+                    const tx = vx + dx, ty = vy + dy;
+                    const t = tileAt(tx, ty);
+                    c.setHex(TILE_COLORS[t] ?? TILE_COLORS[TileType.Grass]);
+                    acc.r += c.r; acc.g += c.g; acc.b += c.b;
+                    hSum += TILE_HEIGHT[t] ?? 0;
+                    if (t === TileType.Rock) rockN++;
+                    if (t === TileType.Water) waterN++;
+                    const bi = Math.min(rows - 1, Math.max(0, ty)) * cols + Math.min(cols - 1, Math.max(0, tx));
+                    if (input.brushMap && input.brushMap[bi] === 1) brushN++;
+                }
+                acc.multiplyScalar(0.25);
+                if (brushN > 0) acc.lerp(c.setHex(0x2f5a24), brushN * 0.12);
+                const wx = vx * TILE, wy = vy * TILE;
+                const n = fbm(wx * 0.012, wy * 0.012);
+                // Large-scale tint variation so grassland is not one flat colour.
+                acc.multiplyScalar(0.84 + n * 0.32);
+                let h = rockN === 4 ? TILE_HEIGHT[TileType.Rock] + n * 10 : hSum / 4;
+                if (waterN === 0 && rockN === 0) h += (n - 0.5) * 1.2;
+                if (input.waterFrozen && waterN > 0) h = Math.max(h, -3);
+                const o = (vy * vCols + vx) * 3;
+                positions[o] = wx; positions[o + 1] = h; positions[o + 2] = wy;
+                colors[o] = acc.r; colors[o + 1] = acc.g; colors[o + 2] = acc.b;
+                const u = (vy * vCols + vx) * 2;
+                uvs[u] = wx / (TILE * 6); uvs[u + 1] = wy / (TILE * 6);
+            }
+        }
+        const indices = new Uint32Array(cols * rows * 6);
+        let ii = 0;
+        for (let y = 0; y < rows; y++) {
+            for (let x = 0; x < cols; x++) {
+                const a = y * vCols + x, b = a + 1, d = a + vCols, e = d + 1;
+                // Winding chosen so faces point up (+Y) under the oblique projection.
+                indices[ii++] = a; indices[ii++] = d; indices[ii++] = b;
+                indices[ii++] = b; indices[ii++] = d; indices[ii++] = e;
+            }
+        }
+        const terrainGeo = new THREE.BufferGeometry();
+        terrainGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        terrainGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+        terrainGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+        terrainGeo.setIndex(new THREE.BufferAttribute(indices, 1));
+        terrainGeo.computeVertexNormals();
+        const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshLambertMaterial({
+            vertexColors: true, map: this.detailTex, side: THREE.DoubleSide,
+        }));
+        terrain.receiveShadow = true;
+        terrain.frustumCulled = false;
+        this.staticGroup.add(terrain);
+
+        // --- Water surface (one plane; terrain above it occludes it through the depth test).
+        let hasWater = false;
+        for (let x = 0; x < cols && !hasWater; x++) for (let y = 0; y < rows; y++) if (grid[x]?.[y] === TileType.Water) { hasWater = true; break; }
+        if (hasWater) {
+            const wGeo = new THREE.PlaneGeometry(this.mapW, this.mapH, 1, 1);
+            wGeo.rotateX(-Math.PI / 2);
+            wGeo.translate(this.mapW / 2, input.waterFrozen ? -2.6 : -2.2, this.mapH / 2);
+            const water = new THREE.Mesh(wGeo, this.waterMat);
+            water.frustumCulled = false;
+            water.renderOrder = 1;
+            this.staticGroup.add(water);
+        }
+
+        this.buildProps(input, tileAt);
+    }
+
+    private buildProps(input: StaticMapInput, tileAt: (x: number, y: number) => TileType) {
+        const g = buildPropGeometries();
+        const m = new THREE.Matrix4();
+        const q = new THREE.Quaternion();
+        const p = new THREE.Vector3();
+        const s = new THREE.Vector3();
+        const col = new THREE.Color();
+
+        // Trees: explicit tree nodes plus blocked forest cells on walkable tiles.
+        const trees: { x: number; y: number; size: number }[] = [];
+        for (const t of input.treeNodes) trees.push({ x: t.x, y: t.y, size: 34 });
+        if (input.forestCost) {
+            for (let r = 0; r < input.rows; r++) {
+                for (let cc = 0; cc < input.cols; cc++) {
+                    if (input.forestCost[r * input.cols + cc] !== 255) continue;
+                    const t = tileAt(cc, r);
+                    if (t === TileType.Water || t === TileType.Rock) continue;
+                    const j = hash2(cc, r);
+                    trees.push({ x: cc * TILE + 10 + (j - 0.5) * 8, y: r * TILE + 10 + (hash2(r, cc) - 0.5) * 8, size: 24 + j * 10 });
+                }
+            }
+        }
+
+        const makeInst = (geo: THREE.BufferGeometry, color: number, count: number, perInstanceColor: boolean) => {
+            const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: perInstanceColor ? 0xffffff : color }), Math.max(1, count));
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            mesh.frustumCulled = false;
+            mesh.count = count;
+            this.staticGroup.add(mesh);
+            return mesh;
+        };
+
+        if (trees.length > 0) {
+            const trunks = makeInst(g.trunk, 0x5a3f2a, trees.length, false);
+            const pinesLow = makeInst(g.pineLow, 0, trees.length, true);
+            const pinesHigh = makeInst(g.pineHigh, 0, trees.length, true);
+            trees.forEach((t, i) => {
+                const j = hash2(Math.floor(t.x), Math.floor(t.y));
+                const tileT = tileAt(Math.floor(t.x / TILE), Math.floor(t.y / TILE));
+                q.setFromAxisAngle(this.up, j * Math.PI * 2);
+                const sz = t.size * (0.85 + j * 0.3);
+                s.set(sz, sz * (0.9 + j * 0.35), sz);
+                p.set(t.x, 0, t.y);
+                m.compose(p, q, s);
+                trunks.setMatrixAt(i, m);
+                pinesLow.setMatrixAt(i, m);
+                pinesHigh.setMatrixAt(i, m);
+                if (tileT === TileType.Snow) col.setHSL(0.36, 0.25, 0.32 + j * 0.08);
+                else if (tileT === TileType.Blight) col.setHSL(0.78, 0.25, 0.22 + j * 0.06);
+                else if (tileT === TileType.Sand) col.setHSL(0.2, 0.45, 0.3 + j * 0.06);
+                else col.setHSL(0.3 + j * 0.06, 0.5, 0.2 + j * 0.08);
+                pinesLow.setColorAt(i, col);
+                col.offsetHSL(0, 0, 0.05);
+                pinesHigh.setColorAt(i, col);
+            });
+        }
+
+        // Rock outcrops on cliff tiles.
+        const rocks: { x: number; y: number }[] = [];
+        for (let x = 0; x < input.cols; x++) for (let y = 0; y < input.rows; y++) {
+            if (tileAt(x, y) === TileType.Rock && hash2(x * 3, y * 7) < 0.45) rocks.push({ x: x * TILE + 10, y: y * TILE + 10 });
+        }
+        const allStones = [...rocks.map(r => ({ ...r, cliff: true })), ...input.stoneNodes.map(sn => ({ x: sn.x, y: sn.y, cliff: false }))];
+        if (allStones.length > 0) {
+            const mesh = makeInst(g.rock, 0, allStones.length, true);
+            allStones.forEach((r, i) => {
+                const j = hash2(Math.floor(r.x) + 11, Math.floor(r.y) + 5);
+                q.setFromEuler(new THREE.Euler(j * 2, j * 7, j * 3));
+                const sz = r.cliff ? 16 + j * 14 : 22 + j * 8;
+                s.set(sz, sz * (r.cliff ? 0.9 + j : 0.7), sz);
+                p.set(r.x, r.cliff ? 6 : 4, r.y);
+                m.compose(p, q, s);
+                mesh.setMatrixAt(i, m);
+                col.setHSL(0.08, 0.06, r.cliff ? 0.36 + j * 0.12 : 0.55 + j * 0.1);
+                mesh.setColorAt(i, col);
+            });
+        }
+
+        // Gold resource nodes: a crystal cluster.
+        if (input.resourceNodes.length > 0) {
+            const per = 5;
+            const mesh = makeInst(g.crystal, 0xf2c14e, input.resourceNodes.length * per, false);
+            (mesh.material as THREE.MeshLambertMaterial).emissive.setHex(0x4a3200);
+            let k = 0;
+            for (const node of input.resourceNodes) {
+                for (let c = 0; c < per; c++) {
+                    const j = hash2(Math.floor(node.x) + c * 13, Math.floor(node.y) - c * 7);
+                    const ang = (c / per) * Math.PI * 2 + j;
+                    const rad = c === 0 ? 0 : 7 + j * 5;
+                    q.setFromEuler(new THREE.Euler((j - 0.5) * 0.7, j * 3, (j - 0.5) * 0.7));
+                    const sz = c === 0 ? 30 : 14 + j * 10;
+                    s.set(sz, sz, sz);
+                    p.set(node.x + Math.cos(ang) * rad, sz * 0.25, node.y + Math.sin(ang) * rad);
+                    m.compose(p, q, s);
+                    mesh.setMatrixAt(k++, m);
+                }
+            }
+        }
+    }
+
+    /**
+     * Sync per-entity instances from the ECS and the Pixi entity views, then render.
+     * Must run after renderSystem() so visibility (FOW, culling, stealth, layers) is current.
+     */
+    public render(dt: number, alpha: number, entityGraphics: ArrayLike<unknown>, worldPos: { x: number; y: number }, scale: number) {
+        if (!this._enabled || this.contextLost) return;
+        this.time += dt;
+        this.waterMat.uniforms.uTime.value = this.time;
+
+        const vw = window.innerWidth, vh = window.innerHeight;
+        this.camera.syncFromPixi(worldPos.x, worldPos.y, scale, vw, vh);
+        this.updateSun(worldPos, scale, vw, vh);
+
+        for (const id in this.batches) this.batches[id as ArchetypeId].begin();
+
+        const k = this.camera.k;
+        const dense = ActiveEntities.dense;
+        const needMask = ComponentMask.Transform | ComponentMask.Render;
+        const turn = Math.min(1, dt * 10);
+        for (let n = 0; n < ActiveEntities.count; n++) {
+            const i = dense[n];
+            if ((Masks[i] & needMask) !== needMask) continue;
+            const view = entityGraphics[i] as EntityView | undefined;
+            if (!view || !view.sprite) continue;
+            const type = UnitType[i];
+            const flying = Flying[i] === 1 || (Transform.z[i] || 0) > 0;
+            const arche = classifyUnitType(type, flying);
+            if (!arche) {
+                if (!view.sprite.renderable) { view.sprite.renderable = true; this.hidden2D.delete(view.sprite); }
+                continue;
+            }
+            if (view.sprite.renderable) { view.sprite.renderable = false; this.hidden2D.add(view.sprite); }
+            if (!view.visible || !view.sprite.visible) continue;
+
+            const batch = this.batches[arche];
+            const x = Transform.prevX[i] + (Transform.x[i] - Transform.prevX[i]) * alpha;
+            const y = Transform.prevY[i] + (Transform.y[i] - Transform.prevY[i]) * alpha;
+            const z = Transform.z[i] || 0;
+            // Width only: RenderSystem's idle/bob animation resets scale.y to 1, which makes
+            // sprite.height equal the raw texture height (up to 1024px) for a frame.
+            const size = Math.min(160, Math.max(10, Math.abs(view.sprite.width))) * batch.modelScale;
+
+            let h = z / k;
+            if (arche === 'flyer') h = Math.max(h, size * 0.6) + Math.sin(this.time * 2.4 + i) * 2;
+            else if (arche === 'ship') h = -2.4 + Math.sin(this.time * 1.6 + i) * 0.6;
+
+            if (batch.faces) {
+                const vx = Velocity.x[i], vy = Velocity.y[i];
+                if (vx * vx + vy * vy > 4) {
+                    const target = Math.atan2(vx, vy);
+                    let d = target - this.yaw[i];
+                    d = Math.atan2(Math.sin(d), Math.cos(d));
+                    this.yaw[i] += d * turn;
+                    if (arche === 'infantry' || arche === 'cavalry') h += Math.abs(Math.sin(this.time * 11 + i)) * 1.2;
+                }
+                this.tmpQ.setFromAxisAngle(this.up, this.yaw[i]);
+            } else {
+                this.tmpQ.identity();
+            }
+
+            const tint = view.sprite.tint;
+            if (tint === 0xffffff) this.tmpC.setHex(0x8a7f6c);
+            else this.tmpC.setHex(tint);
+
+            this.tmpP.set(x, h, y);
+            this.tmpS.set(size, size, size);
+            this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
+            batch.push(this.tmpM, this.tmpC);
+        }
+
+        for (const id in this.batches) this.batches[id as ArchetypeId].end();
+        this.renderer.render(this.scene, this.camera);
+    }
+
+    private updateSun(worldPos: { x: number; y: number }, scale: number, vw: number, vh: number) {
+        const cx = (vw / 2 - worldPos.x) / scale;
+        const cy = (vh / 2 - worldPos.y) / scale;
+        const halfW = vw / 2 / scale, halfH = vh / 2 / scale;
+        const radius = Math.min(2200, Math.hypot(halfW, halfH) + 120);
+        const cam = this.sun.shadow.camera;
+        cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
+        cam.updateProjectionMatrix();
+        this.sun.target.position.set(cx, 0, cy);
+        this.sun.position.set(cx - 700, 1300, cy - 520);
+        this.sun.target.updateMatrixWorld();
+    }
+
+    /** Give every hidden 2D sprite back to Pixi (used when 3D is switched off). */
+    public restore2DSprites() {
+        for (const s of this.hidden2D) if (s) s.renderable = true;
+        this.hidden2D.clear();
+    }
+
+    public dispose() {
+        window.removeEventListener('resize', this.onResize);
+        for (const id in this.batches) this.batches[id as ArchetypeId].dispose();
+        this.detailTex.dispose();
+        this.waterMat.dispose();
+        this.renderer.dispose();
+        this.canvas.remove();
+    }
+}

@@ -21,6 +21,11 @@ export class MapManager {
     public burningTrees: { x: number, y: number, burnTimer: number, spreadTimer: number }[] = [];
     private terrainSprite?: PIXI.Sprite;
 
+    /** Baked 2D terrain sprite (hidden while the 3D renderer draws the ground). */
+    public get terrainSpriteRef(): PIXI.Sprite | undefined {
+        return this.terrainSprite;
+    }
+
     constructor(game: Game) {
         this.game = game;
     }

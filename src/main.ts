@@ -1529,6 +1529,24 @@ if (fullscreenToggle) {
     });
 }
 
+// 3D graphics toggle (state persisted by RenderManager under 'iad_render3d')
+const render3dToggle = document.getElementById('render3d-toggle');
+if (render3dToggle) {
+    const paint3d = (on: boolean) => {
+        render3dToggle.textContent = on ? 'On' : 'Off';
+        render3dToggle.style.backgroundColor = on ? '#15803d' : '#b91c1c';
+    };
+    let stored3d = true;
+    try { stored3d = localStorage.getItem('iad_render3d') !== '0'; } catch { /* ignore */ }
+    paint3d(stored3d);
+    render3dToggle.addEventListener('click', () => {
+        game.audio.playUIClick();
+        const rm = game.renderManager;
+        rm.set3DEnabled(!rm.is3DEnabled);
+        paint3d(rm.is3DEnabled);
+    });
+}
+
 // FPS toggle
 const fpsToggle = document.getElementById('fps-toggle')!;
 if (fpsToggle) {
