@@ -180,6 +180,17 @@ export function combatSystem(ctx: GameContext) {
     const activeCount = ActiveEntities.count;
     const dense = ActiveEntities.dense;
 
+    // Titan's Heart: factions owning a living Relic Vault (UnitType 117) with a filled pedestal.
+    // Computed once per tick instead of scanning MAX_ENTITIES for every living unit (was O(N * MAX_ENTITIES)).
+    const titanHeartFactions = new Set<number>();
+    for (let k = 0; k < activeCount; k++) {
+        const v = dense[k];
+        if (UnitType[v] === 117 && Combat.hp[v] > 0 &&
+            (RelicVaultState.pedestal1[v] === 1 || RelicVaultState.pedestal2[v] === 1 || RelicVaultState.pedestal3[v] === 1)) {
+            titanHeartFactions.add(Faction[v]);
+        }
+    }
+
     for (let k = 0; k < activeCount; k++) {
         const i = dense[k];
         if ((Masks[i] & activeMask) === activeMask) {
@@ -508,16 +519,8 @@ export function combatSystem(ctx: GameContext) {
             }
 
             // Titan's Heart Passive Regeneration (+3 HP/s)
-            if (hasCombat && Combat.hp[i] > 0) {
-                const fac = Faction[i];
-                for (let v = 0; v < MAX_ENTITIES; v++) {
-                    if (Faction[v] === fac && UnitType[v] === 117 && Combat.hp[v] > 0) {
-                        if (RelicVaultState.pedestal1[v] === 1 || RelicVaultState.pedestal2[v] === 1 || RelicVaultState.pedestal3[v] === 1) {
-                            Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 3.0 * ctx.dt);
-                            break;
-                        }
-                    }
-                }
+            if (hasCombat && Combat.hp[i] > 0 && titanHeartFactions.has(Faction[i])) {
+                Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 3.0 * ctx.dt);
             }
 
             // --- UNDERDARK CAVE ENTRANCE & TUNNEL SHAFT PORTAL TRANSIT ---
