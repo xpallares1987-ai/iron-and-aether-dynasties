@@ -13,11 +13,38 @@ export class CustomMapStorage {
                 return [...PRESET_MAPS];
             }
             const maps: CustomMapData[] = JSON.parse(raw);
-            return maps.length > 0 ? maps : [...PRESET_MAPS];
+            if (maps.length === 0) return [...PRESET_MAPS];
+            const refreshed = this.refreshPresets(maps);
+            if (refreshed !== maps) this.saveAllMaps(refreshed);
+            return refreshed;
         } catch (e) {
             console.error('Failed to load custom maps from localStorage:', e);
             return [...PRESET_MAPS];
         }
+    }
+
+    /**
+     * Presets are seeded into storage only on first load, so later builds (renamed or
+     * rebalanced presets) never reached existing installs. Replace stored preset copies the
+     * user never edited (saveMap() bumps modifiedAt past createdAt) and add missing presets.
+     * Returns the same array instance when nothing changed.
+     */
+    public static refreshPresets(maps: CustomMapData[]): CustomMapData[] {
+        let changed = false;
+        const result = maps.map(m => {
+            const preset = PRESET_MAPS.find(p => p.id === m.id);
+            if (!preset || m.modifiedAt !== m.createdAt) return m;
+            if (JSON.stringify(m) === JSON.stringify(preset)) return m;
+            changed = true;
+            return JSON.parse(JSON.stringify(preset)) as CustomMapData;
+        });
+        for (const preset of PRESET_MAPS) {
+            if (!result.some(m => m.id === preset.id)) {
+                result.push(JSON.parse(JSON.stringify(preset)) as CustomMapData);
+                changed = true;
+            }
+        }
+        return changed ? result : maps;
     }
 
     public static saveAllMaps(maps: CustomMapData[]): void {
