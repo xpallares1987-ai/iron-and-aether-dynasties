@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ObliqueCamera } from './ObliqueCamera';
 import { buildArchetypes, buildPropGeometries, classifyUnitType, TEAM, type ArchetypeId, type ModelSpec } from './Models';
 import { TileType } from '../map/MapGenerator';
-import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, MAX_ENTITIES } from '../ecs/Components';
+import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, Combat, MAX_ENTITIES } from '../ecs/Components';
 
 const TILE = 20;
 
@@ -41,6 +41,7 @@ class ArchetypeBatch {
 
     get modelScale() { return this.spec.scale; }
     get faces() { return this.spec.faces; }
+    get rig() { return this.spec.rig; }
 
     private allocate(capacity: number) {
         for (const m of this.meshes) { this.scene.remove(m); m.dispose(); }
@@ -212,6 +213,15 @@ export class Renderer3D {
     private _enabled = true;
     private contextLost = false;
 
+    /** Initial instance capacity per archetype; batches double on demand. */
+    private batchCapacity(id: ArchetypeId): number {
+        switch (id) {
+            case 'sword': case 'spear': case 'bow': return 512;
+            case 'musket': case 'staff': case 'cavalryMelee': case 'cavalryRanged': return 256;
+            default: return 128;
+        }
+    }
+
     constructor(host: HTMLElement, before: HTMLElement) {
         this.canvas = document.createElement('canvas');
         this.canvas.className = 'render3d-canvas';
@@ -260,7 +270,7 @@ export class Renderer3D {
         const specs = buildArchetypes();
         this.batches = {} as Record<ArchetypeId, ArchetypeBatch>;
         (Object.keys(specs) as ArchetypeId[]).forEach(id => {
-            const cap = id === 'infantry' ? 1024 : 256;
+            const cap = this.batchCapacity(id);
             this.batches[id] = new ArchetypeBatch(specs[id], this.scene, cap);
         });
 
@@ -504,7 +514,7 @@ export class Renderer3D {
             if (!view || !view.sprite) continue;
             const type = UnitType[i];
             const flying = Flying[i] === 1 || (Transform.z[i] || 0) > 0;
-            const arche = classifyUnitType(type, flying);
+            const arche = classifyUnitType(type, flying, Combat.attackRange[i], Combat.damageType[i]);
             if (!arche) {
                 if (!view.sprite.renderable) { view.sprite.renderable = true; this.hidden2D.delete(view.sprite); }
                 continue;
@@ -531,7 +541,7 @@ export class Renderer3D {
                     let d = target - this.yaw[i];
                     d = Math.atan2(Math.sin(d), Math.cos(d));
                     this.yaw[i] += d * turn;
-                    if (arche === 'infantry' || arche === 'cavalry') h += Math.abs(Math.sin(this.time * 11 + i)) * 1.2;
+                    if (batch.rig === 'biped' || batch.rig === 'mount') h += Math.abs(Math.sin(this.time * 11 + i)) * 1.2;
                 }
                 this.tmpQ.setFromAxisAngle(this.up, this.yaw[i]);
             } else {

@@ -16,12 +16,32 @@ export interface PartSpec {
     emissive?: number;
 }
 
+/**
+ * Skeleton used by the GPU animation shader.
+ * - biped: legs (limbs 1/2), weapon arm (3), off arm (4), head (5)
+ * - mount: horse legs in diagonal pairs (1/2), rider weapon arm (3), horse head (5)
+ * - flyer: wings (3/4)
+ * - rigid: whole-body motion only (bounce, recoil, death)
+ * - static: never animated (buildings, mines)
+ */
+export type Rig = 'biped' | 'mount' | 'flyer' | 'rigid' | 'static';
+
+/** Weapon variant read by the attack curves in the shader. */
+export const Weapon = { None: 0, Sword: 1, Spear: 2, Bow: 3, Musket: 4, Staff: 5 } as const;
+export type Weapon = typeof Weapon[keyof typeof Weapon];
+
+/** Limb ids stored in the `aLimb` vertex attribute. */
+export const Limb = { Body: 0, LegL: 1, LegR: 2, Arm: 3, OffArm: 4, Head: 5 } as const;
+export type Limb = typeof Limb[keyof typeof Limb];
+
 export interface ModelSpec {
     parts: PartSpec[];
     /** Multiplier applied to the sprite size to get the model scale. */
     scale: number;
     /** Whether the model turns to face its movement direction. */
     faces: boolean;
+    rig: Rig;
+    weapon: Weapon;
 }
 
 const PALETTE = {
@@ -60,58 +80,139 @@ const ico = (r: number, t: Xf, detail = 0) => xf(new THREE.IcosahedronGeometry(r
 const dodeca = (r: number, t: Xf) => xf(new THREE.DodecahedronGeometry(r, 0), t);
 const octa = (r: number, t: Xf) => xf(new THREE.OctahedronGeometry(r, 0), t);
 
+/** Tag a geometry's vertices with the limb they belong to and the joint they rotate around. */
+function limb(g: THREE.BufferGeometry, id: Limb, pivot: [number, number, number]): THREE.BufferGeometry {
+    const geo = g.index ? g.toNonIndexed() : g;
+    const n = geo.getAttribute('position').count;
+    const ids = new Float32Array(n).fill(id);
+    const piv = new Float32Array(n * 3);
+    for (let v = 0; v < n; v++) { piv[v * 3] = pivot[0]; piv[v * 3 + 1] = pivot[1]; piv[v * 3 + 2] = pivot[2]; }
+    geo.setAttribute('aLimb', new THREE.BufferAttribute(ids, 1));
+    geo.setAttribute('aPivot', new THREE.BufferAttribute(piv, 3));
+    return geo;
+}
+
 function group(color: number, geos: THREE.BufferGeometry[], emissive?: number): PartSpec {
-    const merged = mergeGeometries(geos.map(g => g.index ? g.toNonIndexed() : g), false)!;
+    // Untagged pieces belong to the body; every merged geometry needs the same attribute set.
+    const tagged = geos.map(g => g.getAttribute('aLimb') ? g : limb(g, Limb.Body, [0, 0, 0]));
+    const merged = mergeGeometries(tagged, false)!;
     merged.computeVertexNormals();
     merged.computeBoundingSphere();
     return { geometry: merged, color, emissive };
 }
 
-function infantry(): ModelSpec {
-    return {
-        scale: 1.0,
-        faces: true,
-        parts: [
-            group(PALETTE.leather, [
-                cyl(0.15, 0.19, 0.42, { p: [0, 0.21, 0] }, 8),
-                box(0.14, 0.08, 0.2, { p: [-0.08, 0.04, 0.04] }),
-                box(0.14, 0.08, 0.2, { p: [0.08, 0.04, 0.04] }),
-            ]),
-            group(TEAM, [
-                cyl(0.19, 0.23, 0.34, { p: [0, 0.58, 0] }, 8),
-                cyl(0.17, 0.17, 0.05, { p: [-0.27, 0.55, 0.06], r: [0, 0, Math.PI / 2] }, 12),
-            ]),
-            group(PALETTE.skin, [sphere(0.12, { p: [0, 0.86, 0.02] })]),
-            group(PALETTE.steel, [
-                sphere(0.135, { p: [0, 0.9, 0], s: [1, 0.75, 1] }),
-                box(0.04, 0.62, 0.04, { p: [0.27, 0.62, 0.12], r: [0.35, 0, 0] }),
-                box(0.42, 0.06, 0.3, { p: [0, 0.76, 0] }),
-            ]),
-        ],
-    };
+// --- Bipeds -----------------------------------------------------------------------------
+// Joints (model space): hips at y 0.4, shoulders at y 0.74 (x ±0.24), neck at y 0.76.
+const HIP_L: [number, number, number] = [-0.08, 0.4, 0];
+const HIP_R: [number, number, number] = [0.08, 0.4, 0];
+const SHOULDER_R: [number, number, number] = [0.24, 0.74, 0];
+const SHOULDER_L: [number, number, number] = [-0.24, 0.74, 0];
+const NECK: [number, number, number] = [0, 0.76, 0];
+const HAND_R: [number, number, number] = [0.27, 0.5, 0.1];
+const HAND_L: [number, number, number] = [-0.27, 0.5, 0.1];
+
+function bipedBase(shield: boolean): PartSpec[] {
+    const legs = [
+        limb(box(0.11, 0.36, 0.12, { p: [-0.08, 0.22, 0] }), Limb.LegL, HIP_L),
+        limb(box(0.13, 0.07, 0.2, { p: [-0.08, 0.035, 0.04] }), Limb.LegL, HIP_L),
+        limb(box(0.11, 0.36, 0.12, { p: [0.08, 0.22, 0] }), Limb.LegR, HIP_R),
+        limb(box(0.13, 0.07, 0.2, { p: [0.08, 0.035, 0.04] }), Limb.LegR, HIP_R),
+    ];
+    const team = [
+        cyl(0.19, 0.22, 0.36, { p: [0, 0.58, 0] }, 8),
+        limb(box(0.09, 0.28, 0.09, { p: [0.25, 0.6, 0.02] }), Limb.Arm, SHOULDER_R),
+        limb(box(0.09, 0.28, 0.09, { p: [-0.25, 0.6, 0.02] }), Limb.OffArm, SHOULDER_L),
+    ];
+    if (shield) team.push(limb(cyl(0.17, 0.17, 0.05, { p: [-0.3, 0.55, 0.08], r: [0, 0, Math.PI / 2] }, 12), Limb.OffArm, SHOULDER_L));
+    return [
+        group(PALETTE.leather, [...legs, cyl(0.17, 0.19, 0.1, { p: [0, 0.42, 0] }, 8)]),
+        group(TEAM, team),
+        group(PALETTE.skin, [
+            limb(sphere(0.12, { p: [0, 0.88, 0.02] }), Limb.Head, NECK),
+            limb(sphere(0.05, { p: [0.27, 0.46, 0.06] }), Limb.Arm, SHOULDER_R),
+            limb(sphere(0.05, { p: [-0.27, 0.46, 0.06] }), Limb.OffArm, SHOULDER_L),
+        ]),
+    ];
 }
 
-function cavalry(): ModelSpec {
+function biped(weapon: Weapon): ModelSpec {
+    const arm = (g: THREE.BufferGeometry) => limb(g, Limb.Arm, SHOULDER_R);
+    const off = (g: THREE.BufferGeometry) => limb(g, Limb.OffArm, SHOULDER_L);
+    const helmet = limb(sphere(0.135, { p: [0, 0.92, 0], s: [1, 0.75, 1] }), Limb.Head, NECK);
+    const pauldrons = box(0.44, 0.06, 0.28, { p: [0, 0.77, 0] });
+    const parts: PartSpec[] = [];
+    switch (weapon) {
+        case Weapon.Sword:
+            parts.push(...bipedBase(true),
+                group(PALETTE.steel, [helmet, pauldrons, arm(box(0.05, 0.46, 0.018, { p: [HAND_R[0], 0.68, 0.16] }))]),
+                group(PALETTE.gold, [arm(box(0.16, 0.03, 0.04, { p: [HAND_R[0], 0.46, 0.14] }))]));
+            break;
+        case Weapon.Spear:
+            parts.push(...bipedBase(true),
+                group(PALETTE.wood, [arm(box(0.035, 1.15, 0.035, { p: [HAND_R[0], 0.62, HAND_R[2]] }))]),
+                group(PALETTE.steel, [helmet, pauldrons, arm(cone(0.04, 0.16, { p: [HAND_R[0], 1.27, HAND_R[2]] }, 6))]));
+            break;
+        case Weapon.Bow: {
+            const bow = new THREE.TorusGeometry(0.3, 0.018, 4, 12, Math.PI);
+            parts.push(...bipedBase(false),
+                group(PALETTE.darkWood, [off(xf(bow, { p: [HAND_L[0], 0.58, 0.2], r: [0, Math.PI / 2, Math.PI / 2] }))]),
+                group(PALETTE.sail, [off(box(0.008, 0.6, 0.008, { p: [HAND_L[0], 0.58, 0.2] }))]),
+                group(PALETTE.leather, [
+                    cyl(0.05, 0.05, 0.38, { p: [0.08, 0.66, -0.2], r: [0.3, 0, 0.25] }, 6),
+                    limb(cone(0.15, 0.12, { p: [0, 1.02, 0] }, 8), Limb.Head, NECK),
+                ]));
+            break;
+        }
+        case Weapon.Musket:
+            parts.push(...bipedBase(false),
+                group(PALETTE.darkSteel, [helmet, arm(box(0.04, 0.04, 0.72, { p: [0.12, 0.62, 0.34] }))]),
+                group(PALETTE.wood, [arm(box(0.06, 0.1, 0.3, { p: [0.14, 0.6, -0.02] }))]));
+            break;
+        case Weapon.Staff:
+        default:
+            parts.push(...bipedBase(false),
+                group(PALETTE.darkWood, [arm(box(0.04, 1.05, 0.04, { p: [HAND_R[0], 0.58, HAND_R[2]] }))]),
+                group(0x7dd3fc, [arm(ico(0.07, { p: [HAND_R[0], 1.14, HAND_R[2]] }))], 0x2563eb),
+                group(TEAM, [limb(cone(0.16, 0.3, { p: [0, 1.04, 0] }, 8), Limb.Head, NECK)]));
+            break;
+    }
+    return { scale: 1.0, faces: true, rig: 'biped', weapon, parts };
+}
+
+// --- Mounted ----------------------------------------------------------------------------
+function mounted(weapon: typeof Weapon.Spear | typeof Weapon.Bow): ModelSpec {
+    const legTop = 0.36;
+    // Diagonal pairs move together (trot): front-left + back-right, front-right + back-left.
+    const legs = [[-0.1, 0.28, Limb.LegL], [0.1, -0.28, Limb.LegL], [0.1, 0.28, Limb.LegR], [-0.1, -0.28, Limb.LegR]] as const;
+    const RIDER_SHOULDER: [number, number, number] = [0.15, 0.98, -0.04];
+    const NECK_BASE: [number, number, number] = [0, 0.6, 0.36];
+    const arm = (g: THREE.BufferGeometry) => limb(g, Limb.Arm, RIDER_SHOULDER);
+    const weaponParts = weapon === Weapon.Spear
+        ? [group(PALETTE.steel, [
+            sphere(0.11, { p: [0, 1.11, -0.04], s: [1, 0.7, 1] }),
+            arm(box(0.035, 0.035, 0.95, { p: [0.18, 0.9, 0.3] })),
+        ])]
+        : [group(PALETTE.darkWood, [arm(xf(new THREE.TorusGeometry(0.26, 0.016, 4, 12, Math.PI), { p: [0.2, 0.92, 0.12], r: [0, Math.PI / 2, Math.PI / 2] }))]),
+            group(PALETTE.leather, [limb(cone(0.13, 0.11, { p: [0, 1.2, -0.02] }, 8), Limb.Body, [0, 0, 0])])];
     return {
         scale: 1.0,
         faces: true,
+        rig: 'mount',
+        weapon,
         parts: [
             group(PALETTE.horse, [
                 box(0.3, 0.3, 0.78, { p: [0, 0.48, 0] }),
-                box(0.18, 0.32, 0.18, { p: [0, 0.72, 0.42], r: [-0.5, 0, 0] }),
-                box(0.16, 0.14, 0.3, { p: [0, 0.82, 0.58] }),
-                ...[[-0.1, 0.28], [0.1, 0.28], [-0.1, -0.28], [0.1, -0.28]].map(([x, z]) =>
-                    box(0.08, 0.36, 0.08, { p: [x, 0.18, z] })),
+                limb(box(0.18, 0.32, 0.18, { p: [0, 0.72, 0.42], r: [-0.5, 0, 0] }), Limb.Head, NECK_BASE),
+                limb(box(0.16, 0.14, 0.3, { p: [0, 0.82, 0.58] }), Limb.Head, NECK_BASE),
+                ...legs.map(([x, z, id]) => limb(box(0.08, 0.36, 0.08, { p: [x, 0.18, z] }), id, [x, legTop, z])),
             ]),
             group(TEAM, [
                 box(0.34, 0.06, 0.4, { p: [0, 0.64, -0.02] }),
                 cyl(0.13, 0.15, 0.32, { p: [0, 0.86, -0.04] }, 8),
+                arm(box(0.07, 0.24, 0.07, { p: [0.17, 0.86, 0.02] })),
             ]),
             group(PALETTE.skin, [sphere(0.1, { p: [0, 1.08, -0.02] })]),
-            group(PALETTE.steel, [
-                sphere(0.11, { p: [0, 1.11, -0.04], s: [1, 0.7, 1] }),
-                box(0.035, 0.035, 0.95, { p: [0.18, 0.9, 0.3] }),
-            ]),
+            ...weaponParts,
         ],
     };
 }
@@ -120,6 +221,8 @@ function siege(): ModelSpec {
     return {
         scale: 1.0,
         faces: true,
+        rig: 'rigid',
+        weapon: Weapon.None,
         parts: [
             group(PALETTE.wood, [
                 box(0.56, 0.16, 0.86, { p: [0, 0.3, 0] }),
@@ -142,12 +245,15 @@ function flyer(): ModelSpec {
     return {
         scale: 1.0,
         faces: true,
+        rig: 'flyer',
+        weapon: Weapon.None,
         parts: [
             group(TEAM, [
                 sphere(0.22, { p: [0, 0.5, 0], s: [0.9, 0.8, 1.6] }),
             ]),
             group(PALETTE.leather, [
-                box(1.1, 0.04, 0.34, { p: [0, 0.6, -0.02], r: [0, 0, 0] }),
+                limb(box(0.55, 0.04, 0.34, { p: [-0.3, 0.6, -0.02] }), Limb.OffArm, [-0.08, 0.6, 0]),
+                limb(box(0.55, 0.04, 0.34, { p: [0.3, 0.6, -0.02] }), Limb.Arm, [0.08, 0.6, 0]),
                 cone(0.1, 0.4, { p: [0, 0.5, -0.5], r: [-Math.PI / 2, 0, 0] }, 6),
             ]),
             group(PALETTE.darkStone, [
@@ -163,6 +269,8 @@ function ship(): ModelSpec {
     return {
         scale: 1.05,
         faces: true,
+        rig: 'rigid',
+        weapon: Weapon.None,
         parts: [
             group(PALETTE.darkWood, [
                 xf(hull, { p: [0, 0.14, 0], r: [Math.PI / 2, 0, 0], s: [1, 1, 0.55] }),
@@ -185,6 +293,8 @@ function tower(): ModelSpec {
     return {
         scale: 1.0,
         faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
         parts: [
             group(PALETTE.stone, [
                 cyl(0.27, 0.33, 1.15, { p: [0, 0.575, 0] }, 10),
@@ -209,6 +319,8 @@ function wall(): ModelSpec {
     return {
         scale: 1.0,
         faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
         parts: [
             group(PALETTE.stone, [box(1.0, 0.62, 0.62, { p: [0, 0.31, 0] })]),
             group(PALETTE.darkStone, [
@@ -223,6 +335,8 @@ function keep(): ModelSpec {
     return {
         scale: 1.0,
         faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
         parts: [
             group(PALETTE.stone, [
                 box(0.78, 0.42, 0.78, { p: [0, 0.21, 0] }),
@@ -246,6 +360,8 @@ function building(): ModelSpec {
     return {
         scale: 0.95,
         faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
         parts: [
             group(PALETTE.plaster, [box(0.78, 0.46, 0.7, { p: [0, 0.23, 0] })]),
             group(PALETTE.darkWood, [
@@ -264,6 +380,8 @@ function goldMine(): ModelSpec {
     return {
         scale: 0.9,
         faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
         parts: [
             group(PALETTE.darkStone, [
                 dodeca(0.42, { p: [0, 0.22, 0], s: [1.1, 0.7, 1] }),
@@ -283,12 +401,20 @@ function goldMine(): ModelSpec {
     };
 }
 
-export type ArchetypeId = 'infantry' | 'cavalry' | 'siege' | 'flyer' | 'ship' | 'tower' | 'wall' | 'keep' | 'building' | 'goldMine';
+export type ArchetypeId =
+    | 'sword' | 'spear' | 'bow' | 'musket' | 'staff'
+    | 'cavalryMelee' | 'cavalryRanged'
+    | 'siege' | 'flyer' | 'ship' | 'tower' | 'wall' | 'keep' | 'building' | 'goldMine';
 
 export function buildArchetypes(): Record<ArchetypeId, ModelSpec> {
     return {
-        infantry: infantry(),
-        cavalry: cavalry(),
+        sword: biped(Weapon.Sword),
+        spear: biped(Weapon.Spear),
+        bow: biped(Weapon.Bow),
+        musket: biped(Weapon.Musket),
+        staff: biped(Weapon.Staff),
+        cavalryMelee: mounted(Weapon.Spear),
+        cavalryRanged: mounted(Weapon.Bow),
         siege: siege(),
         flyer: flyer(),
         ship: ship(),
@@ -325,7 +451,43 @@ const KEEPS = set(5, 10, 75, 76, 77, 78, 79, 80, 81, 139, 149, 150, 151);
 const GOLD_MINES = set(31, 39);
 const BUILDINGS = set(7, 9, 29, 30, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 95, 96, 97, 103, 104, 106, 107, 109, 110, 117, 148, 245, 246);
 
-export function classifyUnitType(type: number, flying: boolean): ArchetypeId | null {
+/** Attack reach (world px) from which a unit counts as ranged; melee reach tops out around 40. */
+export const RANGED_REACH = 60;
+/** Melee reach from which a footman carries a polearm instead of a sword. */
+export const POLEARM_REACH = 28;
+
+/** Weapon archetype for a foot soldier, derived from its combat stats. */
+export function infantryWeapon(range: number, damageType: number): ArchetypeId {
+    if (range >= RANGED_REACH) {
+        if (damageType === 2) return 'staff';     // Magic
+        if (damageType >= 3) return 'musket';     // Siege / Chaos: gunpowder
+        return 'bow';
+    }
+    if (range >= POLEARM_REACH || damageType === 1) return 'spear'; // Piercing melee = pikes
+    return 'sword';
+}
+
+const MOBILE_GROUND = new Set<ArchetypeId>(['sword', 'spear', 'bow', 'musket', 'staff', 'cavalryMelee', 'cavalryRanged', 'siege']);
+const typeCache = new Map<number, ArchetypeId | null>();
+
+/** Forget cached classifications (tests, or after unit stats are rebalanced). */
+export function resetClassificationCache() { typeCache.clear(); }
+
+/**
+ * Pick the 3D archetype for a unit type. Buildings, ships and flyers come from fixed ID sets;
+ * everything else is classified from the first entity's combat stats and cached per type.
+ * The flying flag is applied after the cache lookup, so a type that can take off still caches its ground model.
+ */
+export function classifyUnitType(type: number, flying: boolean, range = 0, damageType = 0): ArchetypeId | null {
+    let arche = typeCache.get(type);
+    if (arche === undefined) {
+        arche = classifyUncached(type, range, damageType);
+        typeCache.set(type, arche);
+    }
+    return flying && arche !== null && MOBILE_GROUND.has(arche) ? 'flyer' : arche;
+}
+
+function classifyUncached(type: number, range: number, damageType: number): ArchetypeId | null {
     if (KEEP_2D.has(type)) return null;
     if (GOLD_MINES.has(type)) return 'goldMine';
     if (KEEPS.has(type)) return 'keep';
@@ -333,8 +495,8 @@ export function classifyUnitType(type: number, flying: boolean): ArchetypeId | n
     if (WALLS.has(type)) return 'wall';
     if (BUILDINGS.has(type)) return 'building';
     if (SHIPS.has(type)) return 'ship';
-    if (FLYERS.has(type) || flying) return 'flyer';
-    if (CAVALRY.has(type)) return 'cavalry';
+    if (FLYERS.has(type)) return 'flyer';
+    if (CAVALRY.has(type)) return range >= RANGED_REACH ? 'cavalryRanged' : 'cavalryMelee';
     if (SIEGE.has(type)) return 'siege';
-    return 'infantry';
+    return infantryWeapon(range, damageType);
 }
