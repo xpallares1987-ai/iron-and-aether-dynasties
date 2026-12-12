@@ -16,7 +16,8 @@ export class GarrisonManager {
     public garrisonUnit(unitId: number, hostId: number): boolean {
         const hostType = UnitType[hostId];
         let maxCap: number;
-        if (hostType === 45) maxCap = 4; // Guard tower
+        if (hostType === 4) maxCap = 2; // Watch tower
+        else if (hostType === 45) maxCap = 4; // Guard tower
         else if (hostType === 10 || hostType === 5) maxCap = 8; // Castle / Keep
         else if (hostType === 49) maxCap = 8; // Transport Ship
         else if (hostType === 50) maxCap = 6; // Air Transport
