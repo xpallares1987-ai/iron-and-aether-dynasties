@@ -55,6 +55,8 @@ export class RenderManager {
     public renderer3d: Renderer3D | null = null;
     private render3dWanted = true;
     private render3dStaticDirty = true;
+    /** Seconds until the static 3D layer may be rebuilt again (rebuilds cost ~15 ms). */
+    private render3dStaticCooldown = 0;
 
     public minimapContainer!: PIXI.Container;
     public minimapBg!: PIXI.Graphics;
@@ -585,6 +587,7 @@ export class RenderManager {
         this.pixiApp.renderer.background.alpha = this.render3dWanted ? 0 : 1;
         this.renderer3d?.setEnabled(this.render3dWanted);
         this.render3dStaticDirty = true;
+        this.render3dStaticCooldown = 0;
         this.apply2DLayerVisibility();
     }
 
@@ -601,8 +604,12 @@ export class RenderManager {
     private render3DFrame(dt: number, alpha: number) {
         const r3d = this.renderer3d;
         if (!r3d || !this.render3dWanted) return;
-        if (this.render3dStaticDirty) {
+        this.render3dStaticCooldown = Math.max(0, this.render3dStaticCooldown - dt);
+        // Map edits (tree felling, construction) can arrive every frame in big games;
+        // coalesce them so the terrain/props rebuild runs at most every 0.75 s.
+        if (this.render3dStaticDirty && this.render3dStaticCooldown <= 0) {
             this.render3dStaticDirty = false;
+            this.render3dStaticCooldown = 0.75;
             const mm = this.game.mapManager;
             r3d.buildStatic({
                 cols: this.game.cols,
