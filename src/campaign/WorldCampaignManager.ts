@@ -217,6 +217,12 @@ function isCampaignFaction(value: unknown): value is CampaignFaction {
     return typeof value === 'string' && (CAMPAIGN_FACTIONS as readonly string[]).includes(value);
 }
 
+/** Numbers from the localStorage save: anything that is not a finite number falls back to the new-game value. */
+function savedNumber(value: unknown, fallback: number): number {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
+
 export interface CampaignSaveData {
     turnNumber: number;
     playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
@@ -539,13 +545,13 @@ export class WorldCampaignManager {
         if (!raw) return false;
         try {
             const data: CampaignSaveData = JSON.parse(raw);
-            this.turnNumber = data.turnNumber;
+            this.turnNumber = savedNumber(data.turnNumber, 1);
             this.playerFaction = isCampaignFaction(data.playerFaction) ? data.playerFaction : 'Humans';
             this.aiFaction = isCampaignFaction(data.aiFaction) ? data.aiFaction : 'Undead';
-            this.warGlory = data.warGlory;
-            this.treasuryGold = data.treasuryGold;
-            this.treasuryWood = data.treasuryWood;
-            this.treasuryStone = data.treasuryStone;
+            this.warGlory = savedNumber(data.warGlory, 100);
+            this.treasuryGold = savedNumber(data.treasuryGold, 500);
+            this.treasuryWood = savedNumber(data.treasuryWood, 400);
+            this.treasuryStone = savedNumber(data.treasuryStone, 150);
             this.provinces.clear();
             for (const p of data.provinces) {
                 if (!p.buildings) p.buildings = [];

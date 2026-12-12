@@ -51,9 +51,9 @@ export class WorldCampaignUI {
 
                     <!-- Active Omen Badge (If Active) -->
                     ${this.manager.activeOmen ? `
-                        <div style="display: flex; align-items: center; gap: 8px; background: rgba(147, 51, 234, 0.2); border: 1px solid #a855f7; padding: 4px 12px; border-radius: 6px; font-size: 0.8rem;" title="${this.manager.activeOmen.description}">
-                            <span style="color: #c084fc; font-weight: bold;">🔮 ${this.manager.activeOmen.title}</span>
-                            <span style="color: #e9d5ff;">(${this.manager.activeOmen.durationTurns} turns)</span>
+                        <div style="display: flex; align-items: center; gap: 8px; background: rgba(147, 51, 234, 0.2); border: 1px solid #a855f7; padding: 4px 12px; border-radius: 6px; font-size: 0.8rem;" title="${escapeHtml(this.manager.activeOmen.description)}">
+                            <span style="color: #c084fc; font-weight: bold;">🔮 ${escapeHtml(this.manager.activeOmen.title)}</span>
+                            <span style="color: #e9d5ff;">(${escapeHtml(this.manager.activeOmen.durationTurns)} turns)</span>
                         </div>
                     ` : ''}
 
@@ -113,7 +113,7 @@ export class WorldCampaignUI {
                     <!-- Counter Attack Alert Banner -->
                     ${this.manager.pendingCounterAttackProvinceId ? `
                         <div style="position: absolute; top: 20px; left: 50%; transform: translateX(-50%); background: #ef4444; color: #fff; padding: 10px 24px; border-radius: 6px; font-weight: bold; box-shadow: 0 4px 20px rgba(239, 68, 68, 0.6); display: flex; align-items: center; gap: 12px; animation: pulse 1.5s infinite; z-index: 50;">
-                            <span>⚠️ INCOMING ENEMY ASSAULT ON ${this.manager.provinces.get(this.manager.pendingCounterAttackProvinceId)?.name.toUpperCase()}!</span>
+                            <span>⚠️ INCOMING ENEMY ASSAULT ON ${escapeHtml(this.manager.provinces.get(this.manager.pendingCounterAttackProvinceId)?.name.toUpperCase())}!</span>
                             <button id="defend-battle-quick-btn" class="primary-btn" style="background: #991b1b; padding: 4px 12px; font-size: 0.85rem;">Defend Province</button>
                         </div>
                     ` : ''}
