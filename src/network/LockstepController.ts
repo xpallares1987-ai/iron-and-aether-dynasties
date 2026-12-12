@@ -1,10 +1,10 @@
-import { simulationRandom } from '../../../../src/core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { PeerConnection } from './PeerConnection';
 import type { NetworkCommand, LockstepTurnPayload, DesyncReportPayload } from './NetworkTypes';
 import type { ReplayManager } from '../replay/ReplayManager';
 import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES } from '../ecs/Components';
 import { GameConfig } from '../config/GameConfig';
+import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 
 export interface LockstepCallbacks {
     onDesync?: (report: DesyncReportPayload) => void;
@@ -48,12 +48,14 @@ export class LockstepController {
         this.remoteChecksums.clear();
         this.isWaitingForRemote = false;
 
-        // Seed game's PRNG for deterministic simulation
-        this.seedRandom(randomSeed);
+        // Seed the simulation PRNG for deterministic lockstep. Consumers
+        // import simulationRandom(); the global Math.random is not touched.
+        seedSimulationRandom(randomSeed);
     }
 
     public stopMultiplayer() {
         this.isMultiplayerActive = false;
+        resetSimulationRandom();
         this.peerConn = null;
         this.localCommandQueue.clear();
         this.remoteCommandQueue.clear();
@@ -318,14 +320,6 @@ export class LockstepController {
         return count;
     }
 
-    private seedRandom(seed: number) {
-        let s = seed % 2147483647;
-        if (s <= 0) s += 2147483646;
-        simulationRandom = () => {
-            s = (s * 16807) % 2147483647;
-            return (s - 1) / 2147483646;
-        };
-    }
 }
 
 interface CommandCost {

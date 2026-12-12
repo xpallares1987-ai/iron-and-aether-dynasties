@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -17,8 +18,8 @@ export class FactionRecruitManager {
     // --- FACTION NAVAL RECRUITS ---
     public spawnBoneGalleon(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -39,8 +40,8 @@ export class FactionRecruitManager {
 
     public spawnWraithRaider(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -60,8 +61,8 @@ export class FactionRecruitManager {
 
     public spawnOrcJuggernaut(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -82,8 +83,8 @@ export class FactionRecruitManager {
 
     public spawnRaiderSkiff(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -103,8 +104,8 @@ export class FactionRecruitManager {
 
     public spawnDragonTurtle(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -125,8 +126,8 @@ export class FactionRecruitManager {
 
     public spawnGlaiveClipper(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -147,8 +148,8 @@ export class FactionRecruitManager {
     // --- FACTION AERIAL RECRUITS ---
     public spawnGargoyle(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.z[id] = 25; // Flight
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
@@ -169,8 +170,8 @@ export class FactionRecruitManager {
 
     public spawnFrostWyrm(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.z[id] = 30; // Elevated Flight
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
@@ -191,8 +192,8 @@ export class FactionRecruitManager {
 
     public spawnWyvernRider(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.z[id] = 25; // Flight
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
@@ -213,8 +214,8 @@ export class FactionRecruitManager {
 
     public spawnFlyingMachine(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.z[id] = 25; // Flight
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
@@ -235,8 +236,8 @@ export class FactionRecruitManager {
 
     public spawnHippogryphRider(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.z[id] = 25; // Flight
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
@@ -257,8 +258,8 @@ export class FactionRecruitManager {
 
     public spawnChimera(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.z[id] = 30; // High Flight
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
@@ -482,7 +483,7 @@ export class FactionRecruitManager {
             }
             this.game.audio.playSpatial('build', x, y, -this.game.camera.x + window.innerWidth / 2, -this.game.camera.y + window.innerHeight / 2);
             for (let p = 0; p < 35; p++) {
-                this.combatManager.spawnParticle(x, y, 0xfbbf24, 5, 1.2, (Math.random() - 0.5) * 140, -Math.random() * 200);
+                this.combatManager.spawnParticle(x, y, 0xfbbf24, 5, 1.2, (simulationRandom() - 0.5) * 140, -simulationRandom() * 200);
             }
             this.game.renderManager.spawnDamageText(x, y, 'Town Hall Upgraded!', false, 0xfbbf24);
             return true;

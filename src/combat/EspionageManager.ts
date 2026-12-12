@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { GameConfig } from '../config/GameConfig';
@@ -152,7 +153,7 @@ export class EspionageManager {
         const rad = tech.shrapnelSatchels ? 130 : 80;
 
         ActiveSatchelCharges.push({
-            id: Date.now() + Math.random(),
+            id: Date.now() + simulationRandom(),
             targetEntity: targetBuildingId,
             x: tx,
             y: ty,

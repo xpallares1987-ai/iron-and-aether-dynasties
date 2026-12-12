@@ -1,9 +1,15 @@
-import { simulationRandom } from '../../../../src/core/DeterministicRandom';
 import { PeerConnection } from './PeerConnection';
 import type { PlayerSlot, LobbyStatePayload, ChatMessagePayload, NetworkPacket } from './NetworkTypes';
 import { CustomMapStorage } from '../editor/CustomMapStorage';
 import { PRESET_MAPS } from '../editor/PresetMaps';
 import { escapeHtml, safeColor } from './sanitize';
+
+/** Crypto-backed random int in [0, maxExclusive) for ids and match seeds. */
+function cryptoRandomInt(maxExclusive: number): number {
+    const bytes = new Uint32Array(1);
+    crypto.getRandomValues(bytes);
+    return bytes[0] % maxExclusive;
+}
 
 export interface LobbyCallbacks {
     onStartGame: (lobbyState: LobbyStatePayload, seed: number, isHost: boolean) => void;
@@ -28,8 +34,8 @@ export class LobbyUI {
         this.callbacks = callbacks;
 
         this.localSlot = {
-            id: 'p_' + simulationRandom().toString(36).substring(2, 6),
-            name: localStorage.getItem('rts_player_name') || 'Commander_' + Math.floor(simulationRandom() * 900 + 100),
+            id: 'p_' + cryptoRandomInt(36 ** 4).toString(36).padStart(4, '0'),
+            name: localStorage.getItem('rts_player_name') || 'Commander_' + (cryptoRandomInt(900) + 100),
             faction: 'Humans',
             heroType: 21,
             heroName: 'Paladin',
@@ -439,7 +445,7 @@ export class LobbyUI {
         this.container.querySelector('#btn-lobby-start-game')?.addEventListener('click', () => {
             if (!this.isHost || !this.remoteSlot || !this.remoteSlot.isReady || !this.localSlot.isReady) return;
 
-            const randomSeed = Math.floor(simulationRandom() * 1000000) + 1;
+            const randomSeed = cryptoRandomInt(1000000) + 1;
             this.peerConn.sendPacket({
                 type: 'GAME_START',
                 seed: randomSeed,

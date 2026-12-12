@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -314,8 +315,8 @@ export class RuneforgeManager {
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (Faction[i] !== fac && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     StatusEffects.slowTimer[i] = 6.0;
-                    Transform.x[i] += (Math.random() - 0.5) * 30;
-                    Transform.y[i] += (Math.random() - 0.5) * 30;
+                    Transform.x[i] += (simulationRandom() - 0.5) * 30;
+                    Transform.y[i] += (simulationRandom() - 0.5) * 30;
                 }
             }
             this.game.audio.playSpatial('hit', vx, vy, 0, 0);

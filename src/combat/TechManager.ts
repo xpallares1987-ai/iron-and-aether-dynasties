@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { GameConfig } from '../config/GameConfig';
@@ -122,7 +123,7 @@ export class TechManager {
                 const sx = Transform.x[sourceId];
                 const sy = Transform.y[sourceId];
                 for (let p = 0; p < 20; p++) {
-                    this.combatManager.spawnParticle(sx, sy, 0xffff00, 4, 1.0, (Math.random() - 0.5) * 100, -50 - Math.random() * 100);
+                    this.combatManager.spawnParticle(sx, sy, 0xffff00, 4, 1.0, (simulationRandom() - 0.5) * 100, -50 - simulationRandom() * 100);
                 }
                 this.game.renderManager.spawnDamageText(sx, sy, 'Upgrade Complete!', false, 0xffd700);
             }

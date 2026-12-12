@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -42,8 +43,8 @@ export class TradeCaravanManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 20;
-        Transform.y[id] = y + (Math.random() - 0.5) * 20;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 20;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 20;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;

@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { DOCTRINES } from './Doctrines';
 
 export type BiomeType = 'Plains' | 'Forest' | 'Mountain' | 'Coastal' | 'Volcanic' | 'Swamp' | 'Tundra' | 'Corrupted';
@@ -759,7 +760,7 @@ export class WorldCampaignManager {
         if (!source || !target) return { victory: false, summary: 'Invalid provinces', gloryGained: 0, goldGained: 0 };
 
         const matrix = this.calculateCombatPower(source, target, isDefending);
-        const roll = Math.random();
+        const roll = simulationRandom();
         const won = roll < matrix.winChance;
 
         let gloryGained = 0;
@@ -873,7 +874,7 @@ export class WorldCampaignManager {
             if (this.activeOmen.woodMultiplier) woodGained = Math.round(woodGained * this.activeOmen.woodMultiplier);
             this.activeOmen.durationTurns--;
             if (this.activeOmen.durationTurns <= 0) this.activeOmen = null;
-        } else if (Math.random() < 0.35) {
+        } else if (simulationRandom() < 0.35) {
             // Spawn new Global Omen
             const omens: GlobalOmen[] = [
                 { id: 'omen_harvest', title: 'Bountiful Harvest', icon: 'wheat', description: '+40% Gold & Wood economy across all realms.', durationTurns: 3, goldMultiplier: 1.4, woodMultiplier: 1.4 },
@@ -881,7 +882,7 @@ export class WorldCampaignManager {
                 { id: 'omen_solar', title: 'Solar Flare', icon: 'sun', description: 'Holy blessing empowerment. Player forces gain +20% combat power.', durationTurns: 2, combatBonusFaction: 0, combatBonusMultiplier: 1.20 },
                 { id: 'omen_blizzard', title: 'Howling Frostwinds', icon: 'snowflake', description: 'Severe winter storms reduce wood income by 30%.', durationTurns: 3, woodMultiplier: 0.7 }
             ];
-            this.activeOmen = omens[Math.floor(Math.random() * omens.length)];
+            this.activeOmen = omens[Math.floor(simulationRandom() * omens.length)];
         }
 
         this.treasuryGold += goldGained;
@@ -892,10 +893,10 @@ export class WorldCampaignManager {
 
         // AI Strategic Routine: Builds infrastructure in its own territories
         for (const prov of this.provinces.values()) {
-            if (prov.owner === 1 && (!prov.buildings || prov.buildings.length < 3) && Math.random() < 0.4) {
+            if (prov.owner === 1 && (!prov.buildings || prov.buildings.length < 3) && simulationRandom() < 0.4) {
                 if (!prov.buildings) prov.buildings = [];
                 const aiChoices: ProvinceBuildingType[] = ['fortress_walls', 'ballista_bastion', 'barracks', 'archery_range', 'gold_mine'];
-                const b = aiChoices[Math.floor(Math.random() * aiChoices.length)];
+                const b = aiChoices[Math.floor(simulationRandom() * aiChoices.length)];
                 if (!prov.buildings.includes(b)) prov.buildings.push(b);
             }
         }
@@ -917,8 +918,8 @@ export class WorldCampaignManager {
         }
 
         const attackChance = Math.min(0.60, 0.20 + this.turnNumber * 0.04);
-        if (vulnerablePlayerProvinces.length > 0 && Math.random() < attackChance) {
-            aiAttackProvince = vulnerablePlayerProvinces[Math.floor(Math.random() * vulnerablePlayerProvinces.length)];
+        if (vulnerablePlayerProvinces.length > 0 && simulationRandom() < attackChance) {
+            aiAttackProvince = vulnerablePlayerProvinces[Math.floor(simulationRandom() * vulnerablePlayerProvinces.length)];
             this.pendingCounterAttackProvinceId = aiAttackProvince.id;
         } else {
             this.pendingCounterAttackProvinceId = null;
@@ -985,7 +986,7 @@ export class WorldCampaignManager {
             }
         ];
 
-        return pool[Math.floor(Math.random() * pool.length)];
+        return pool[Math.floor(simulationRandom() * pool.length)];
     }
 
     public resolveDilemma(actionId: string): string {

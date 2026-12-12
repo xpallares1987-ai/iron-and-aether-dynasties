@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -22,8 +23,8 @@ export class MercenaryOutpostManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -47,8 +48,8 @@ export class MercenaryOutpostManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -72,8 +73,8 @@ export class MercenaryOutpostManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 20;
-        Transform.y[id] = y + (Math.random() - 0.5) * 20;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 20;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 20;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -98,8 +99,8 @@ export class MercenaryOutpostManager {
             ComponentMask.WorkerState | ComponentMask.CarryAmount | ComponentMask.MineCooldown |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 20;
-        Transform.y[id] = y + (Math.random() - 0.5) * 20;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 20;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 20;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -238,7 +239,7 @@ export class MercenaryOutpostManager {
             this.game.wood -= costWood;
         }
 
-        const sx = Transform.x[campId] + (Math.random() - 0.5) * 40;
+        const sx = Transform.x[campId] + (simulationRandom() - 0.5) * 40;
         const sy = Transform.y[campId] + 40;
 
         if (uType === 99) this.spawnNagaMyrmidon(faction, sx, sy);

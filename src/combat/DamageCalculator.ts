@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import {
     UnitType, Faction, Transform, GarrisonedIn, FortificationState,
     Flying, NavalCombatState, StatusEffects, GlobalCelestialState
@@ -69,7 +70,7 @@ export function calculateDamage(
     }
 
     // Aerial Dogfight Evasion: When a flying unit is attacked by a ground unit, 20% evasion chance
-    if (targetId !== undefined && Flying[targetId] === 1 && attackerId !== undefined && Flying[attackerId] !== 1 && Math.random() < 0.2) {
+    if (targetId !== undefined && Flying[targetId] === 1 && attackerId !== undefined && Flying[attackerId] !== 1 && simulationRandom() < 0.2) {
         return 0; // Evaded!
     }
 

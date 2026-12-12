@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { UnitType, Faction, Transform } from '../ecs/Components';
 
@@ -274,7 +275,7 @@ export class VoiceManager {
             priority = 'ANNOYED';
             text = pool.annoyed[(history.count - 4) % pool.annoyed.length];
         } else {
-            text = pool.select[Math.floor(Math.random() * pool.select.length)];
+            text = pool.select[Math.floor(simulationRandom() * pool.select.length)];
         }
 
         this.speakUnit(entityId, text, faction, priority);
@@ -290,7 +291,7 @@ export class VoiceManager {
         const pool = this.getUnitPool(faction, uType);
         if (!pool || pool.order.length === 0) return;
 
-        const text = pool.order[Math.floor(Math.random() * pool.order.length)];
+        const text = pool.order[Math.floor(simulationRandom() * pool.order.length)];
         this.speakUnit(entityId, text, faction, 'NORMAL');
     }
 

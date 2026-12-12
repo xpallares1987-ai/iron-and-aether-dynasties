@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { Combat, Transform, Masks, ComponentMask, Faction, StatusEffects, HeroProgression, UnitType, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../ecs/Components';
 import { MAX_ENTITIES } from '../ecs/Components';
@@ -203,8 +204,8 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
                     const dx = Transform.x[i] - hx;
                     const dy = Transform.y[i] - hy;
                     if (dx * dx + dy * dy < 200 * 200) {
-                        Transform.x[i] = targetX + (Math.random() - 0.5) * 60;
-                        Transform.y[i] = targetY + (Math.random() - 0.5) * 60;
+                        Transform.x[i] = targetX + (simulationRandom() - 0.5) * 60;
+                        Transform.y[i] = targetY + (simulationRandom() - 0.5) * 60;
                     }
                 }
             }
@@ -462,7 +463,7 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
         onUse: (heroId, game) => {
             const hx = Transform.x[heroId];
             const hy = Transform.y[heroId];
-            const angle = Math.random() * Math.PI * 2;
+            const angle = simulationRandom() * Math.PI * 2;
             const dist = 250;
             const nx = Math.max(50, Math.min(game.cols * 20 - 50, hx + Math.cos(angle) * dist));
             const ny = Math.max(50, Math.min(game.rows * 20 - 50, hy + Math.sin(angle) * dist));

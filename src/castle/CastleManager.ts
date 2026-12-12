@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     CastleLifeState, FortificationTrapState, ActivePitchInfernos, Masks, ComponentMask, 
@@ -267,7 +268,7 @@ export class CastleManager {
                 CastleLifeState.migrationTimer[fac] = 0;
                 if (pop >= 75 && fac === 0) {
                     // Free peasant immigrant
-                    const bx = this.game.mapManager.playerBase.x + (Math.random() - 0.5) * 40;
+                    const bx = this.game.mapManager.playerBase.x + (simulationRandom() - 0.5) * 40;
                     const by = this.game.mapManager.playerBase.y + 40;
                     this.game.combatManager.spawnWorker(0, bx, by);
                     this.game.renderManager.spawnDamageText(bx, by - 25, '🎉 PEASANT IMMIGRANT ARRIVED!', false, 0x4ade80);
@@ -303,7 +304,7 @@ export class CastleManager {
             const i = dense[k];
             if (Faction[i] === 0 && UnitType[i] === 1 && Combat.hp[i] > 0) {
                 let quote = '';
-                if (pop >= 85) quote = Math.random() < 0.5 ? 'The people love you, sire!' : 'A glorious feast m’lord!';
+                if (pop >= 85) quote = simulationRandom() < 0.5 ? 'The people love you, sire!' : 'A glorious feast m’lord!';
                 else if (pop >= 65) quote = 'Granary is looking good!';
                 else if (pop >= 45) quote = 'Taxes are rather burdensome, sire...';
                 else quote = 'My belly is empty, m’lord!';

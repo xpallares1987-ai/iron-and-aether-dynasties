@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Masks, ComponentMask, Combat, Faction, UnitType, MAX_ENTITIES, Transform, HeroCooldowns, HitFlashTimer, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, HeroProgression, GroundItems, OutpostState, HeroRunes, PetCompanionState, ObeliskState, RelicVaultState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects } from '../ecs/Components';
 import { GameConfig } from '../config/GameConfig';
 import type { Game } from '../Game';
@@ -487,7 +488,7 @@ export class AIDirector {
         
         if (myWorkerCount < targetWorkers && this.gold >= 50) {
             this.gold -= 50;
-            this.game.combatManager.spawnWorker(this.myBase.x + (Math.random() - 0.5) * 50, this.myBase.y + (Math.random() - 0.5) * 50, this.myFactionId);
+            this.game.combatManager.spawnWorker(this.myBase.x + (simulationRandom() - 0.5) * 50, this.myBase.y + (simulationRandom() - 0.5) * 50, this.myFactionId);
         }
 
         this.updateExpansion();
@@ -622,7 +623,7 @@ export class AIDirector {
             // Find a random resource node that doesn't have a base near it
             const nodes = this.game.mapManager.resourceNodes;
             if (nodes.length > 0) {
-                const targetNode = nodes[Math.floor(Math.random() * nodes.length)];
+                const targetNode = nodes[Math.floor(simulationRandom() * nodes.length)];
                 let hasBaseNear = false;
                 for (let i = 0; i < MAX_ENTITIES; i++) {
                     if ((Masks[i] & ComponentMask.Faction) !== 0 && townHallTypes.includes(UnitType[i])) {
@@ -639,7 +640,7 @@ export class AIDirector {
                     this.myStone -= baseCostStone;
                     this.game.combatManager.spawnBase(this.myFactionId, targetNode.x - 100, targetNode.y); // Spawn nearby
                     for(let p=0; p<20; p++) {
-                        this.game.combatManager.spawnParticle(targetNode.x - 100, targetNode.y, 0x555555, 4, 1.0, (Math.random()-0.5)*100, -Math.random()*150);
+                        this.game.combatManager.spawnParticle(targetNode.x - 100, targetNode.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
                     }
                 }
             }
@@ -647,9 +648,9 @@ export class AIDirector {
 
         // Build Barracks (behind a random base)
         if (myBases.length > 0 && myBarracksCount < targetBarracks && this.myWood >= barracksCostWood && this.myStone >= barracksCostStone) {
-            const base = myBases[Math.floor(Math.random() * myBases.length)];
-            let bx = base.x + (Math.random() - 0.5) * 600;
-            let by = base.y - 150 - Math.random() * 100;
+            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
+            let bx = base.x + (simulationRandom() - 0.5) * 600;
+            let by = base.y - 150 - simulationRandom() * 100;
             bx = Math.max(100, Math.min(this.game.cols * 20 - 100, bx));
             by = Math.max(100, Math.min(this.game.rows * 20 - 100, by));
             
@@ -658,20 +659,20 @@ export class AIDirector {
             this.game.combatManager.spawnBarracks(this.myFactionId, bx, by);
             // Spawn some particles/audio effect so the player can see it if nearby
             for(let p=0; p<20; p++) {
-                this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (Math.random()-0.5)*100, -Math.random()*150);
+                this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
             }
         }
         
         // Build Blacksmith
         const bsCost = GameConfig.costs.buildings.blacksmith;
         if (myBases.length > 0 && myBlacksmithCount < 1 && this.currentWave >= 1 && this.gold >= bsCost.gold && this.myWood >= bsCost.wood) {
-            const base = myBases[Math.floor(Math.random() * myBases.length)];
-            let bx = base.x + (Math.random() - 0.5) * 400;
-            let by = base.y - 100 - Math.random() * 100;
+            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
+            let bx = base.x + (simulationRandom() - 0.5) * 400;
+            let by = base.y - 100 - simulationRandom() * 100;
             this.gold -= bsCost.gold;
             this.myWood -= bsCost.wood;
             this.game.combatManager.spawnBlacksmith(this.myFactionId, bx, by);
-            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (Math.random()-0.5)*100, -Math.random()*150);
+            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
         }
 
         // Build Altar if missing
@@ -680,20 +681,20 @@ export class AIDirector {
             this.gold -= 180;
             this.myWood -= 50;
             this.game.combatManager.spawnAltar(this.myFactionId, base.x - 80, base.y + 60);
-            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(base.x - 80, base.y + 60, 0xfbbf24, 4, 1.0, (Math.random()-0.5)*100, -Math.random()*150);
+            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(base.x - 80, base.y + 60, 0xfbbf24, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
         }
 
         // Build Siege Workshop
         const swCost = GameConfig.costs.buildings.siege_workshop;
         if (myBases.length > 0 && mySiegeWorkshopCount < 1 && this.currentWave >= 2 && this.gold >= swCost.gold && this.myWood >= swCost.wood && this.myStone >= swCost.stone) {
-            const base = myBases[Math.floor(Math.random() * myBases.length)];
-            let bx = base.x + (Math.random() - 0.5) * 500;
-            let by = base.y - 200 - Math.random() * 100;
+            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
+            let bx = base.x + (simulationRandom() - 0.5) * 500;
+            let by = base.y - 200 - simulationRandom() * 100;
             this.gold -= swCost.gold;
             this.myWood -= swCost.wood;
             this.myStone -= swCost.stone;
             this.game.combatManager.spawnSiegeWorkshop(this.myFactionId, bx, by);
-            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (Math.random()-0.5)*100, -Math.random()*150);
+            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
         }
 
         // Build Faction Dock (on naval maps)
@@ -724,35 +725,35 @@ export class AIDirector {
             this.gold -= 160;
             this.myWood -= 200;
             this.game.combatManager.spawnFactionDock(this.myFactionId, dockX, dockY);
-            for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(dockX, dockY, 0x0284c7, 4, 1.0, (Math.random() - 0.5) * 100, -Math.random() * 150);
+            for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(dockX, dockY, 0x0284c7, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
         }
 
         // Build Faction Air Building (Aviary/Bestiary/Boneyard/Ancient of Wind)
         if (myBases.length > 0 && myAirBuildingCount === 0 && this.currentWave >= 2 && this.gold >= 180 && this.myWood >= 200) {
-            const base = myBases[Math.floor(Math.random() * myBases.length)];
-            let bx = base.x + (Math.random() - 0.5) * 400;
-            let by = base.y - 180 - Math.random() * 100;
+            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
+            let bx = base.x + (simulationRandom() - 0.5) * 400;
+            let by = base.y - 180 - simulationRandom() * 100;
             bx = Math.max(100, Math.min(this.game.cols * 20 - 100, bx));
             by = Math.max(100, Math.min(this.game.rows * 20 - 100, by));
             this.gold -= 180;
             this.myWood -= 200;
             this.game.combatManager.spawnAirBuilding(this.myFactionId, bx, by);
-            for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(bx, by, 0x38bdf8, 4, 1.0, (Math.random() - 0.5) * 100, -Math.random() * 150);
+            for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(bx, by, 0x38bdf8, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
         }
 
         // Build Towers (forward expansion OR defensive clustering around a base)
         if (myBases.length > 0 && myTowerCount < targetTowers && this.myWood >= towerCostWood && this.myStone >= towerCostStone) {
             let tx = 0, ty = 0;
-            const base = myBases[Math.floor(Math.random() * myBases.length)];
+            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
             if (threat.playerNearAIBase) {
                 // Defensive panic: Build near base!
-                tx = base.x + (Math.random() - 0.5) * 400; 
-                ty = base.y + (Math.random() - 0.5) * 400; 
+                tx = base.x + (simulationRandom() - 0.5) * 400; 
+                ty = base.y + (simulationRandom() - 0.5) * 400; 
             } else {
                 // Expand towards opponent base from the selected base
                 const expansionRange = Math.min(2000, 300 + myTowerCount * 200);
-                tx = base.x + (Math.random() - 0.5) * 1000; 
-                ty = base.y + 150 + Math.random() * expansionRange; 
+                tx = base.x + (simulationRandom() - 0.5) * 1000; 
+                ty = base.y + 150 + simulationRandom() * expansionRange; 
             }
             tx = Math.max(100, Math.min(this.game.cols * 20 - 100, tx));
             ty = Math.max(100, Math.min(this.game.rows * 20 - 100, ty));
@@ -761,16 +762,16 @@ export class AIDirector {
             this.myStone -= towerCostStone;
             this.game.combatManager.spawnTower(this.myFactionId, tx, ty);
             for(let p=0; p<20; p++) {
-                this.game.combatManager.spawnParticle(tx, ty, 0x555555, 4, 1.0, (Math.random()-0.5)*100, -Math.random()*150);
+                this.game.combatManager.spawnParticle(tx, ty, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
             }
         }
         
         // Upgrade Towers to Cannon/Magic
-        if (myBases.length > 0 && this.myWood > 150 && this.myStone > 150 && Math.random() < 0.1) {
+        if (myBases.length > 0 && this.myWood > 150 && this.myStone > 150 && simulationRandom() < 0.1) {
             // Find a basic tower
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 4) {
-                    const toType = Math.random() > 0.5 ? 'CannonTower' : 'MagicTower';
+                    const toType = simulationRandom() > 0.5 ? 'CannonTower' : 'MagicTower';
                     const cost = toType === 'CannonTower' ? GameConfig.costs.upgrades.cannonTower : GameConfig.costs.upgrades.magicTower;
                     if (this.myWood >= cost.wood && this.myStone >= cost.stone) {
                         this.myWood -= cost.wood;
@@ -799,7 +800,7 @@ export class AIDirector {
             }
             if (!hasVault) {
                 const base = myBases[0];
-                const angle = Math.random() * Math.PI * 2;
+                const angle = simulationRandom() * Math.PI * 2;
                 const vx = Math.max(100, Math.min(this.game.cols * 20 - 100, base.x + Math.cos(angle) * 160));
                 const vy = Math.max(100, Math.min(this.game.rows * 20 - 100, base.y + Math.sin(angle) * 160));
                 this.gold -= 175;
@@ -810,15 +811,15 @@ export class AIDirector {
         }
         
         // Build Walls around bases randomly
-        if (myBases.length > 0 && this.myWood > 100 && this.myStone > 50 && Math.random() < 0.1) {
-            const base = myBases[Math.floor(Math.random() * myBases.length)];
-            const dist = 300 + Math.random() * 200;
-            const angle = Math.random() * Math.PI * 2;
+        if (myBases.length > 0 && this.myWood > 100 && this.myStone > 50 && simulationRandom() < 0.1) {
+            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
+            const dist = 300 + simulationRandom() * 200;
+            const angle = simulationRandom() * Math.PI * 2;
             const wx = Math.max(100, Math.min(this.game.cols * 20 - 100, base.x + Math.cos(angle) * dist));
             const wy = Math.max(100, Math.min(this.game.rows * 20 - 100, base.y + Math.sin(angle) * dist));
             
             // Randomly build a wall or a gate
-            if (Math.random() < 0.2) {
+            if (simulationRandom() < 0.2) {
                 this.myWood -= GameConfig.costs.buildings.gate.wood;
                 this.myStone -= GameConfig.costs.buildings.gate.stone;
                 const id = this.game.combatManager.spawnGate(this.myFactionId, wx, wy);
@@ -852,7 +853,7 @@ export class AIDirector {
             const queue = this.game.getBuildingQueue(b.id);
             if (queue.length >= 2) continue; // Keep queue short for responsive AI
             
-            const r = Math.random();
+            const r = simulationRandom();
             if (r < 0.35) {
                 this.game.queueUnit(b.id, 'Fighter', this.myFactionId);
             } else if (r < 0.65) {
@@ -875,7 +876,7 @@ export class AIDirector {
         for (const d of myDocks) {
             const queue = this.game.getBuildingQueue(d.id);
             if (queue.length >= 2) continue;
-            const r = Math.random();
+            const r = simulationRandom();
             if (currentTier >= 3 && r < 0.5) {
                 this.game.queueUnit(d.id, 'Battleship', this.myFactionId);
             } else {
@@ -888,7 +889,7 @@ export class AIDirector {
             const queue = this.game.getBuildingQueue(a.id);
             if (queue.length >= 2) continue;
             const fac = this.myFactionName;
-            const r = Math.random();
+            const r = simulationRandom();
             if (fac === 'Undead') {
                 this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'FrostWyrm' : 'Gargoyle', this.myFactionId);
             } else if (fac === 'Orcs') {
@@ -1023,7 +1024,7 @@ export class AIDirector {
                     this.game.effectManager.addBeam(Transform.x[myBaseId], Transform.y[myBaseId] - 80, Transform.x[myBaseId], Transform.y[myBaseId], 0x22c55e, 0xffffff, 0.5, 20);
                     this.game.effectManager.addShockwave(Transform.x[myBaseId], Transform.y[myBaseId], 80, 0x22c55e, 0.4, 3, 0.2);
                     for(let p=0; p<20; p++) {
-                        this.game.combatManager.spawnParticle(Transform.x[myBaseId], Transform.y[myBaseId], 0x00ff00, 4, 1.0, (Math.random()-0.5)*100, -Math.random()*150);
+                        this.game.combatManager.spawnParticle(Transform.x[myBaseId], Transform.y[myBaseId], 0x00ff00, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
                     }
                 }
             }
@@ -1046,7 +1047,7 @@ export class AIDirector {
                             this.game.effectManager.addShockwave(Transform.x[targetId], Transform.y[targetId], 50, 0x22c55e, 0.4, 3, 0.2);
                             this.game.audio.playSpatial('hit', Transform.x[targetId], Transform.y[targetId], 0, 0);
                             for(let p=0; p<15; p++) {
-                                this.game.combatManager.spawnParticle(Transform.x[targetId], Transform.y[targetId], 0x00ff00, 4, 0.8, (Math.random()-0.5)*150, (Math.random()-0.5)*150);
+                                this.game.combatManager.spawnParticle(Transform.x[targetId], Transform.y[targetId], 0x00ff00, 4, 0.8, (simulationRandom()-0.5)*150, (simulationRandom()-0.5)*150);
                             }
                             if (Combat.hp[targetId] <= 0) {
                                 this.game.ecs.destroyEntity(targetId);
@@ -1066,7 +1067,7 @@ export class AIDirector {
                 this.game.effectManager.addMagicRune(zx, zy, 45, 0x9333ea, 'skull', 1.5);
                 this.game.effectManager.addShockwave(zx, zy, 60, 0x9333ea, 0.5, 4, 0.25);
                 for(let p=0; p<20; p++) {
-                    this.game.combatManager.spawnParticle(zx, zy, 0x8a2be2, 5, 1.2, (Math.random()-0.5)*100, -Math.random()*150);
+                    this.game.combatManager.spawnParticle(zx, zy, 0x8a2be2, 5, 1.2, (simulationRandom()-0.5)*100, -simulationRandom()*150);
                 }
             }
         }
@@ -1140,7 +1141,7 @@ export class AIDirector {
             if (wardCount < 2 && this.gold >= 150 && this.myWood >= 60) {
                 this.gold -= 50;
                 this.myWood -= 20;
-                this.game.combatManager.spawnSentryWard(this.myFactionId, this.game.mapManager.enemyBase.x + (Math.random() - 0.5) * 160, this.game.mapManager.enemyBase.y + (Math.random() - 0.5) * 160);
+                this.game.combatManager.spawnSentryWard(this.myFactionId, this.game.mapManager.enemyBase.x + (simulationRandom() - 0.5) * 160, this.game.mapManager.enemyBase.y + (simulationRandom() - 0.5) * 160);
             }
 
             // 6. AI Ascendancy Specialization at Level 6
@@ -1158,7 +1159,7 @@ export class AIDirector {
                 } else if (uType === 15 || uType === 36) { // Death Knight / King
                     chosenPath = armyCount > 10 ? 1 : 2;
                 } else if (uType === 40) { // Forest Avatar
-                    chosenPath = Math.random() < 0.5 ? 1 : 2;
+                    chosenPath = simulationRandom() < 0.5 ? 1 : 2;
                 }
                 this.game.heroManager.chooseAscendancy(myHeroId, chosenPath);
             }
@@ -1174,19 +1175,19 @@ export class AIDirector {
                     if (ctrl === this.myFactionId) {
                         if (isReady) {
                             const pBase = this.theirBase;
-                            this.game.combatManager.invokeDivineMiracle(ob, pBase.x + (Math.random() - 0.5) * 100, pBase.y + (Math.random() - 0.5) * 100);
+                            this.game.combatManager.invokeDivineMiracle(ob, pBase.x + (simulationRandom() - 0.5) * 100, pBase.y + (simulationRandom() - 0.5) * 100);
                         } else if (ObeliskState.chargeTimer[ob] < 90 && this.gold >= 300 && this.myWood >= 200) {
                             this.game.combatManager.rushObeliskCharge(ob);
                         }
                     } else if (ctrl !== this.myFactionId) {
-                        if (Math.random() < 0.05) {
+                        if (simulationRandom() < 0.05) {
                             for (let u = 0; u < MAX_ENTITIES; u++) {
                                 if (Faction[u] === this.myFactionId && (Masks[u] & ComponentMask.Combat) !== 0 && Combat.hp[u] > 0 && UnitType[u] !== 1 && UnitType[u] !== 116) {
                                     const dSq = (Transform.x[u] - obX) ** 2 + (Transform.y[u] - obY) ** 2;
                                     if (dSq < 600 * 600) {
                                         Squad[u] = 14;
-                                        SquadTargetX[14] = obX + (Math.random() - 0.5) * 60;
-                                        SquadTargetY[14] = obY + (Math.random() - 0.5) * 60;
+                                        SquadTargetX[14] = obX + (simulationRandom() - 0.5) * 60;
+                                        SquadTargetY[14] = obY + (simulationRandom() - 0.5) * 60;
                                         break;
                                     }
                                 }
@@ -1245,7 +1246,7 @@ export class AIDirector {
         }
 
         // AI Economic Balancing & Marketplace Trading
-        if (Math.random() < 0.15) {
+        if (simulationRandom() < 0.15) {
             if (this.myWood >= 350 && this.gold < 150) {
                 this.game.economyManager.sellCommodity(this.myFactionId, 'wood', 100);
             } else if (this.myStone >= 250 && this.gold < 150) {
@@ -1263,7 +1264,7 @@ export class AIDirector {
 
         if (isRetreating && myTowers.length > 0) {
             // Retreat to the closest/random tower or base
-            const retreatTarget = myTowers[Math.floor(Math.random() * myTowers.length)];
+            const retreatTarget = myTowers[Math.floor(simulationRandom() * myTowers.length)];
             const col = Math.floor(retreatTarget.x / 20);
             const row = Math.floor(retreatTarget.y / 20);
             if (col >= 0 && col < this.game.cols && row >= 0 && row < this.game.rows) {
@@ -1492,7 +1493,7 @@ export class AIDirector {
                 }
             }
         }
-        if (outpostToCapture !== -1 && this.aiState === 'Gathering' && Math.random() < 0.25) {
+        if (outpostToCapture !== -1 && this.aiState === 'Gathering' && simulationRandom() < 0.25) {
             const ox = Transform.x[outpostToCapture];
             const oy = Transform.y[outpostToCapture];
             SquadTargetX[this.flankSquadId] = ox;
@@ -1503,7 +1504,7 @@ export class AIDirector {
         }
 
         // 6. Subterranean Underdark Cavern Flanking & Cave Portal Usage
-        if (this.aiState === 'Attacking' && Math.random() < 0.35) {
+        if (this.aiState === 'Attacking' && simulationRandom() < 0.35) {
             let nearestPortal = -1;
             let minPortalDist = Infinity;
             for (let i = 0; i < MAX_ENTITIES; i++) {
@@ -1568,7 +1569,7 @@ export class AIDirector {
                 else if (WorkerState[i] === 0 || WorkerState[i] === 1) idleWorker = i;
             }
         }
-        if (prayingCount < 2 && idleWorker !== -1 && Math.random() < 0.2) {
+        if (prayingCount < 2 && idleWorker !== -1 && simulationRandom() < 0.2) {
             WorkerState[idleWorker] = 10;
         }
 
@@ -1581,14 +1582,14 @@ export class AIDirector {
                     break;
                 }
             }
-            if (!hasAvatar && (this.aiState === 'Attacking' || Math.random() < 0.5)) {
+            if (!hasAvatar && (this.aiState === 'Attacking' || simulationRandom() < 0.5)) {
                 this.game.combatManager.summonDivineAvatar(this.myFactionId, this.myBase.x + 30, this.myBase.y + 30);
                 return;
             }
         }
 
         // 3. Tier 2: Celestial Wrath Rite (250 Favor)
-        if (aiFavor >= 250 && Math.random() < 0.15) {
+        if (aiFavor >= 250 && simulationRandom() < 0.15) {
             // Find dense cluster of enemy units
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (Faction[i] === targetFac && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
@@ -1608,7 +1609,7 @@ export class AIDirector {
         }
 
         // 4. Tier 1: Divine Blessing (100 Favor)
-        if (aiFavor >= 100 && this.aiState === 'Attacking' && Math.random() < 0.1) {
+        if (aiFavor >= 100 && this.aiState === 'Attacking' && simulationRandom() < 0.1) {
             this.game.combatManager.invokeDivineBlessing(this.myFactionId);
         }
     }
@@ -1629,7 +1630,7 @@ export class AIDirector {
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (Faction[i] === this.myFactionId && UnitType[i] === 128 && Combat.hp[i] > 0) mySiegeTowerCount++;
             }
-            if (enemyHasWalls && mySiegeTowerCount === 0 && Math.random() < 0.25) {
+            if (enemyHasWalls && mySiegeTowerCount === 0 && simulationRandom() < 0.25) {
                 this.gold -= 200;
                 this.myWood -= 150;
                 this.game.combatManager.spawnSiegeTower(this.myFactionId, this.myBase.x + 40, this.myBase.y + 40);
@@ -1637,7 +1638,7 @@ export class AIDirector {
         }
 
         // 2. Target Destructible Cliff Crags (130) to open choke routes
-        if (this.aiState === 'Attacking' && Math.random() < 0.2) {
+        if (this.aiState === 'Attacking' && simulationRandom() < 0.2) {
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (UnitType[i] === 130 && Combat.hp[i] > 0) {
                     const cx = Transform.x[i];
@@ -1679,7 +1680,7 @@ export class AIDirector {
                 }
                 chosen = enemyCount >= 6 ? 'CultOfTheDamned' : 'DreadlordCovenant';
             } else if (facName === 'NightElves') {
-                chosen = Math.random() < 0.5 ? 'DruidicConclave' : 'ShadowWardens';
+                chosen = simulationRandom() < 0.5 ? 'DruidicConclave' : 'ShadowWardens';
             }
 
             if (chosen) {
@@ -1688,7 +1689,7 @@ export class AIDirector {
         }
 
         // 2. Train Doctrine Elite Units during Gathering phase
-        if (currentDoctrine && this.aiState === 'Gathering' && this.gold >= 200 && this.myWood >= 60 && Math.random() < 0.3) {
+        if (currentDoctrine && this.aiState === 'Gathering' && this.gold >= 200 && this.myWood >= 60 && simulationRandom() < 0.3) {
             let eliteCount = 0;
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (Faction[i] === this.myFactionId && UnitType[i] >= 131 && UnitType[i] <= 138 && Combat.hp[i] > 0) eliteCount++;
@@ -1696,8 +1697,8 @@ export class AIDirector {
             if (eliteCount < 3) {
                 this.gold -= 180;
                 this.myWood -= 50;
-                const bx = this.myBase.x + (Math.random() - 0.5) * 50;
-                const by = this.myBase.y + (Math.random() - 0.5) * 50;
+                const bx = this.myBase.x + (simulationRandom() - 0.5) * 50;
+                const by = this.myBase.y + (simulationRandom() - 0.5) * 50;
 
                 if (currentDoctrine === 'ScarletCrusade') this.game.combatManager.spawnScarletInquisitor(this.myFactionId, bx, by);
                 else if (currentDoctrine === 'KirinTor') this.game.combatManager.spawnArcaneGolem(this.myFactionId, bx, by);
@@ -1751,7 +1752,7 @@ export class AIDirector {
         }
 
         // 3. Goblin Carpet Bomber Production & Airstrikes
-        if (currentTier >= 2 && this.gold >= 180 && this.myWood >= 140 && this.aiState === 'Gathering' && Math.random() < 0.25) {
+        if (currentTier >= 2 && this.gold >= 180 && this.myWood >= 140 && this.aiState === 'Gathering' && simulationRandom() < 0.25) {
             let bomberCount = 0;
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (Faction[i] === this.myFactionId && UnitType[i] === 140 && Combat.hp[i] > 0) {
@@ -1770,12 +1771,12 @@ export class AIDirector {
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (Faction[i] === this.myFactionId && Combat.hp[i] > 0) {
                     if (UnitType[i] === 140 && AerialState.isBombingRun[i] === 0) {
-                        const targetX = this.theirBase.x + (Math.random() - 0.5) * 100;
-                        const targetY = this.theirBase.y + (Math.random() - 0.5) * 100;
+                        const targetX = this.theirBase.x + (simulationRandom() - 0.5) * 100;
+                        const targetY = this.theirBase.y + (simulationRandom() - 0.5) * 100;
                         this.game.combatManager.initiateBombingRun(i, targetX, targetY);
                     } else if (UnitType[i] === 139 && AerialState.paratrooperCooldown[i] <= 0) {
-                        const dropX = this.theirBase.x + (Math.random() - 0.5) * 120;
-                        const dropY = this.theirBase.y + (Math.random() - 0.5) * 120;
+                        const dropX = this.theirBase.x + (simulationRandom() - 0.5) * 120;
+                        const dropY = this.theirBase.y + (simulationRandom() - 0.5) * 120;
                         this.game.combatManager.launchParatrooperDrop(i, dropX, dropY);
                     }
                 }
@@ -1929,7 +1930,7 @@ export class AIDirector {
             this.gold -= 150;
             this.myWood -= 100;
             this.myStone -= 50;
-            const gx = this.myBase.x + (Math.random() - 0.5) * 80;
+            const gx = this.myBase.x + (simulationRandom() - 0.5) * 80;
             const gy = this.myBase.y + 40;
             this.game.combatManager.spawnShadowGuild(this.myFactionId, gx, gy);
         }
@@ -2073,7 +2074,7 @@ export class AIDirector {
         const targetFac = this.enemyFactionId;
 
         // 1. City-State Tribute & Bidding Wars
-        if (this.aiState === 'Gathering' && this.gold >= 250 && Math.random() < 0.25) {
+        if (this.aiState === 'Gathering' && this.gold >= 250 && simulationRandom() < 0.25) {
             for (const cs of CityStates) {
                 if (cs.isRazed) continue;
                 // If player is overtaking AI influence or AI wants Suzerainty
@@ -2096,7 +2097,7 @@ export class AIDirector {
         }
 
         // 3. AI Extortion Demands (If AI army significantly outnumbers player)
-        if (!this.isPlayerSide && MajorDiplomacy.tributeDemanded === 0 && MajorDiplomacy.napTimer <= 0 && this.currentWave >= 2 && Math.random() < 0.05) {
+        if (!this.isPlayerSide && MajorDiplomacy.tributeDemanded === 0 && MajorDiplomacy.napTimer <= 0 && this.currentWave >= 2 && simulationRandom() < 0.05) {
             let myArmy = 0;
             let playerArmy = 0;
             for (let i = 0; i < MAX_ENTITIES; i++) {
@@ -2135,7 +2136,7 @@ export class AIDirector {
                     }
                 }
 
-                if (targetBoss === -1 && Math.random() < 0.2) {
+                if (targetBoss === -1 && simulationRandom() < 0.2) {
                     targetBoss = b;
                 }
             }

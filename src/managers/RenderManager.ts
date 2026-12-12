@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import * as PIXI from 'pixi.js';
 import { Game } from '../Game';
 import type { GameContext } from '../ecs/Systems';
@@ -243,13 +244,13 @@ export class RenderManager {
         const sh = window.innerHeight;
         for (let p = 0; p < 140; p++) {
             this.weatherParticles.push({
-                x: Math.random() * sw,
-                y: Math.random() * sh,
+                x: simulationRandom() * sw,
+                y: simulationRandom() * sh,
                 vx: 0,
                 vy: 0,
-                len: Math.random() * 12 + 10,
-                alpha: Math.random() * 0.5 + 0.3,
-                wobble: Math.random() * Math.PI * 2
+                len: simulationRandom() * 12 + 10,
+                alpha: simulationRandom() * 0.5 + 0.3,
+                wobble: simulationRandom() * Math.PI * 2
             });
         }
 
@@ -494,8 +495,8 @@ export class RenderManager {
             text.alpha = 1.0;
         }
 
-        const wx = x + (Math.random() - 0.5) * 15;
-        const wy = y - 10 + (Math.random() - 0.5) * 10;
+        const wx = x + (simulationRandom() - 0.5) * 15;
+        const wy = y - 10 + (simulationRandom() - 0.5) * 10;
         text.x = wx;
         text.y = wy;
 
@@ -787,8 +788,8 @@ export class RenderManager {
         
         let shakeX = 0, shakeY = 0;
         if (this.cameraShake > 0) {
-            shakeX = (Math.random() - 0.5) * this.cameraShake;
-            shakeY = (Math.random() - 0.5) * this.cameraShake;
+            shakeX = (simulationRandom() - 0.5) * this.cameraShake;
+            shakeY = (simulationRandom() - 0.5) * this.cameraShake;
             this.cameraShake *= 0.9;
             if (this.cameraShake < 0.5) this.cameraShake = 0;
         }
@@ -872,7 +873,7 @@ export class RenderManager {
                 p.vy = 750;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
-                if (p.y > sh) { p.y = -20; p.x = Math.random() * (sw + 200); }
+                if (p.y > sh) { p.y = -20; p.x = simulationRandom() * (sw + 200); }
                 if (p.x < -50) { p.x = sw + 50; }
                 this.weatherParticleGraphics
                     .moveTo(p.x, p.y)
@@ -883,7 +884,7 @@ export class RenderManager {
                 p.vy = 1000;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
-                if (p.y > sh) { p.y = -30; p.x = Math.random() * (sw + 300); }
+                if (p.y > sh) { p.y = -30; p.x = simulationRandom() * (sw + 300); }
                 if (p.x < -100) { p.x = sw + 100; }
                 this.weatherParticleGraphics
                     .moveTo(p.x, p.y)
@@ -894,7 +895,7 @@ export class RenderManager {
                 p.vy = 220;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
-                if (p.y > sh) { p.y = -15; p.x = Math.random() * (sw + 200); }
+                if (p.y > sh) { p.y = -15; p.x = simulationRandom() * (sw + 200); }
                 if (p.x < -50) { p.x = sw + 50; }
                 const flakeRadius = (p.len > 15) ? 2.5 : 1.8;
                 this.weatherParticleGraphics
@@ -905,7 +906,7 @@ export class RenderManager {
                 p.vy = 80 + Math.sin(p.wobble) * 40;
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
-                if (p.x > sw + 50) { p.x = -50; p.y = Math.random() * sh; }
+                if (p.x > sw + 50) { p.x = -50; p.y = simulationRandom() * sh; }
                 if (p.y > sh) { p.y = 0; }
                 this.weatherParticleGraphics
                     .moveTo(p.x, p.y)

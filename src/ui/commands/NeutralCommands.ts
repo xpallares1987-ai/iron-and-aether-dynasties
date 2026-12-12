@@ -1,3 +1,4 @@
+import { simulationRandom } from '../../core/DeterministicRandom';
 import type { Game } from '../../Game';
 import type { CommandDef } from '../../core/Types';
 import { MAX_ENTITIES } from '../../core/Constants';
@@ -313,7 +314,7 @@ export class NeutralCommands {
                 icon: 'target',
                 hotkey: 'Q',
                 onClick: () => {
-                    const tx = Transform.x[labId] + (Math.random() - 0.5) * 300;
+                    const tx = Transform.x[labId] + (simulationRandom() - 0.5) * 300;
                     const ty = Transform.y[labId] - 250;
                     game.combatManager.triggerGoblinMapReveal(0, tx, ty);
                     updateUI();

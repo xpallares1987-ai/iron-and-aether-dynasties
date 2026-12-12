@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     CommanderState, Masks, ComponentMask, Transform, Combat, Faction, 
@@ -381,8 +382,8 @@ export class CommanderManager {
             } else if (slot === 3) { // Artillery Barrage
                 for (let s = 0; s < 5; s++) {
                     setTimeout(() => {
-                        const sx = targetX + (Math.random() - 0.5) * 160;
-                        const sy = targetY + (Math.random() - 0.5) * 160;
+                        const sx = targetX + (simulationRandom() - 0.5) * 160;
+                        const sy = targetY + (simulationRandom() - 0.5) * 160;
                         this.game.effectManager.addBeam(sx, sy - 350, sx, sy, 0xf97316, 0xffffff, 0.6, 25);
                         this.game.effectManager.addShockwave(sx, sy, 100, 0xf97316, 0.6, 6, 0.3);
                         this.damageEnemiesInRadius(faction, sx, sy, 90, 120);
@@ -440,8 +441,8 @@ export class CommanderManager {
             } else if (slot === 3) { // Corrosive Acid Rain
                 for (let s = 0; s < 4; s++) {
                     setTimeout(() => {
-                        const rx = targetX + (Math.random() - 0.5) * 180;
-                        const ry = targetY + (Math.random() - 0.5) * 180;
+                        const rx = targetX + (simulationRandom() - 0.5) * 180;
+                        const ry = targetY + (simulationRandom() - 0.5) * 180;
                         this.game.effectManager.addShockwave(rx, ry, 110, 0x15803d, 0.6, 5, 0.3);
                         this.damageEnemiesInRadius(faction, rx, ry, 100, 55);
                     }, s * 400);
@@ -573,7 +574,7 @@ export class CommanderManager {
         for (let i = this.activeToxicClouds.length - 1; i >= 0; i--) {
             const tc = this.activeToxicClouds[i];
             tc.timer -= dt;
-            if (Math.random() < 0.2) {
+            if (simulationRandom() < 0.2) {
                 this.damageEnemiesInRadius(tc.faction, tc.x, tc.y, tc.radius, 15);
             }
             if (tc.timer <= 0) this.activeToxicClouds.splice(i, 1);

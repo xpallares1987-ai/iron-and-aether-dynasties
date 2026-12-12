@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { MAX_ENTITIES } from '../core/Constants';
@@ -78,7 +79,7 @@ export class AbilityExecutor {
                             BuffTimer[j] = buffDuration;
                             this.game.effectManager.addBeam(Transform.x[j], Transform.y[j] - 40, Transform.x[j], Transform.y[j], 0xfbbf24, 0xffffff, 0.4, 8);
                             for (let p = 0; p < 6; p++) {
-                                this.game.effectManager.spawnParticle(Transform.x[j], Transform.y[j], 0xfbbf24, 3, 0.6, (Math.random() - 0.5) * 40, -40 - Math.random() * 40);
+                                this.game.effectManager.spawnParticle(Transform.x[j], Transform.y[j], 0xfbbf24, 3, 0.6, (simulationRandom() - 0.5) * 40, -40 - simulationRandom() * 40);
                             }
                         }
                     }
@@ -144,8 +145,8 @@ export class AbilityExecutor {
                 const by = this.game.mapManager.playerBase.y;
                 const spawnCount = r2 * 2; // 2, 4, 6
                 for (let s = 0; s < spawnCount; s++) {
-                    const sx = bx + (Math.random() - 0.5) * 60;
-                    const sy = by + 30 + (Math.random() - 0.5) * 40;
+                    const sx = bx + (simulationRandom() - 0.5) * 60;
+                    const sy = by + 30 + (simulationRandom() - 0.5) * 40;
                     if (s % 2 === 0) this.cm.spawnFighter(0, sx, sy);
                     else this.cm.spawnArcher(0, sx, sy);
                     this.game.effectManager.addBeam(sx, sy - 100, sx, sy, 0xfbbf24, 0xffffff, 0.5, 14);
@@ -211,8 +212,8 @@ export class AbilityExecutor {
                 this.game.effectManager.addMagicRune(hx, hy, 80, 0xfacc15, 'cross', 2.5);
 
                 for (let k = 0; k < 6; k++) {
-                    const rx = hx + (Math.random() - 0.5) * 120;
-                    const ry = hy + (Math.random() - 0.5) * 120;
+                    const rx = hx + (simulationRandom() - 0.5) * 120;
+                    const ry = hy + (simulationRandom() - 0.5) * 120;
                     if (k % 2 === 0) this.cm.spawnFighter(0, rx, ry);
                     else this.cm.spawnArcher(0, rx, ry);
                     this.game.effectManager.addBeam(rx, ry - 80, rx, ry, 0x4ade80, 0xffffff, 0.5, 12);
@@ -284,8 +285,8 @@ export class AbilityExecutor {
                             const dx = hx - Transform.x[j];
                             const dy = hy - Transform.y[j];
                             if (dx * dx + dy * dy < 200 * 200) {
-                                Transform.x[j] = basePos.x + (Math.random() - 0.5) * 50;
-                                Transform.y[j] = basePos.y + 40 + (Math.random() - 0.5) * 50;
+                                Transform.x[j] = basePos.x + (simulationRandom() - 0.5) * 50;
+                                Transform.y[j] = basePos.y + 40 + (simulationRandom() - 0.5) * 50;
                             }
                         }
                     }
@@ -435,8 +436,8 @@ export class AbilityExecutor {
                 this.game.effectManager.addShockwave(hx, hy, 140, 0x9333ea, 0.7, 5, 0.25);
 
                 for (let s = 0; s < 6; s++) {
-                    const sx = hx + (Math.random() - 0.5) * 80;
-                    const sy = hy + (Math.random() - 0.5) * 80;
+                    const sx = hx + (simulationRandom() - 0.5) * 80;
+                    const sy = hy + (simulationRandom() - 0.5) * 80;
                     const skel = this.cm.spawnSkeleton(0, sx, sy);
                     BuffType[skel] = 99; BuffTimer[skel] = 35.0;
                     this.game.effectManager.addBeam(sx, sy - 80, sx, sy, 0x9333ea, 0x22c55e, 0.6, 12);
@@ -517,8 +518,8 @@ export class AbilityExecutor {
                 this.game.effectManager.addShockwave(hx, hy, 120, 0x22c55e, 0.6, 4, 0.2);
                 this.game.effectManager.addMagicRune(hx, hy, 50, 0x22c55e, 'nature', 1.0);
                 for (let k = 0; k < numTrees; k++) {
-                    const angle = Math.random() * Math.PI * 2;
-                    const dist = 50 + Math.random() * 50;
+                    const angle = simulationRandom() * Math.PI * 2;
+                    const dist = 50 + simulationRandom() * 50;
                     const tx = hx + Math.cos(angle) * dist;
                     const ty = hy + Math.sin(angle) * dist;
                     this.game.mapManager.treeNodes.push({ x: tx, y: ty });
@@ -556,8 +557,8 @@ export class AbilityExecutor {
 
                 // Rains 12 star shards
                 for (let s = 0; s < 12; s++) {
-                    const sx = hx + (Math.random() - 0.5) * 260;
-                    const sy = hy + (Math.random() - 0.5) * 260;
+                    const sx = hx + (simulationRandom() - 0.5) * 260;
+                    const sy = hy + (simulationRandom() - 0.5) * 260;
                     this.game.effectManager.addBeam(sx + 50, sy - 250, sx, sy, 0x22c55e, 0xffffff, 0.5, 14);
                 }
 
@@ -587,7 +588,7 @@ export class AbilityExecutor {
                 this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
                 this.game.effectManager.addShockwave(hx, hy, 180, 0xf97316, 0.5, 5, 0.2);
                 for (let p = 0; p < 20; p++) {
-                    this.game.effectManager.spawnParticle(hx, hy, 0xff5500, 5, 0.8, (Math.random() - 0.5) * 160, (Math.random() - 0.5) * 160);
+                    this.game.effectManager.spawnParticle(hx, hy, 0xff5500, 5, 0.8, (simulationRandom() - 0.5) * 160, (simulationRandom() - 0.5) * 160);
                 }
                 for (let j = 0; j < MAX_ENTITIES; j++) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== 0) {
@@ -627,8 +628,8 @@ export class AbilityExecutor {
                 this.game.cameraShake = 12;
 
                 for (let s = 0; s < 3; s++) {
-                    const sx = hx + (Math.random() - 0.5) * 60;
-                    const sy = hy + (Math.random() - 0.5) * 60;
+                    const sx = hx + (simulationRandom() - 0.5) * 60;
+                    const sy = hy + (simulationRandom() - 0.5) * 60;
                     const spirit = this.cm.spawnFighter(0, sx, sy);
                     Combat.maxHp[spirit] = 450;
                     Combat.hp[spirit] = 450;

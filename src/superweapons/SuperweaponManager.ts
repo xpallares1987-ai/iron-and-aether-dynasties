@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     SuperweaponState, AetheriumCrystalState, Masks, ComponentMask, Transform, 
@@ -187,8 +188,8 @@ export class SuperweaponManager {
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === faction && Combat.hp[i] > 0) {
                 if (warped < 12) {
-                    const ox = (Math.random() - 0.5) * 60;
-                    const oy = (Math.random() - 0.5) * 60;
+                    const ox = (simulationRandom() - 0.5) * 60;
+                    const oy = (simulationRandom() - 0.5) * 60;
                     Transform.x[i] = targetX + ox;
                     Transform.y[i] = targetY + oy;
                     this.game.renderManager.spawnDamageText(targetX + ox, targetY + oy, '⚡ WARPED', false, 0xa855f7);

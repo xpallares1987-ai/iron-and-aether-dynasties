@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { ReplayData, ReplayPlayerInfo } from './ReplayTypes';
 import type { NetworkCommand } from '../network/NetworkTypes';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
@@ -30,7 +31,7 @@ export class ReplayManager {
         this.actionCountP2 = 0;
 
         this.currentReplay = {
-            id: 'rep_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7),
+            id: 'rep_' + Date.now() + '_' + simulationRandom().toString(36).substring(2, 7),
             version: 1,
             title: options.title,
             mapName: options.mapName,
