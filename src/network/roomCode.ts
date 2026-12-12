@@ -1,4 +1,3 @@
-import { simulationRandom } from '../../../../src/core/DeterministicRandom';
 /**
  * Namespace for PeerJS broker ids. Changing it breaks interop with builds that
  * used the old prefix (host and joiner must run the same build).
@@ -27,7 +26,7 @@ const ROOM_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /**
  * Generates a room code from crypto.getRandomValues. The code is the only
  * credential protecting a hosted room on the public PeerJS broker, so it must
- * be neither short nor predictable (the previous 4-char simulationRandom code had
+ * be neither short nor predictable (the previous 4-char Math.random code had
  * ~20 bits and was enumerable).
  */
 export function generateRoomCode(length: number = ROOM_CODE_LENGTH): string {
