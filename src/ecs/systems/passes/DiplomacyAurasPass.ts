@@ -29,7 +29,7 @@ export function updateDiplomacyAndAurasPass(ctx: GameContext) {
             }
         }
 
-        // Passive Goblin Free-City Suzerainty Gold Trickle (+25g/min = ~0.42g/sec)
+        // Passive Gearling Free-City Suzerainty Gold Trickle (+25g/min = ~0.42g/sec)
         if (cs.type === 'goblin') {
             if (cs.suzerain === 0) ctx.addResource(0.42 * ctx.dt, 0);
             else if (cs.suzerain === 1) ctx.addResourceAI(0.42 * ctx.dt, 0);

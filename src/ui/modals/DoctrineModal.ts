@@ -71,7 +71,7 @@ export const FACTION_DOCTRINES: Record<string, DoctrineInfo[]> = {
             lore: 'Plague alchemists and necromancers brewing lethal infectious cauldrons to spread the Pale Dominion blight.',
             passiveTitle: 'Virulent Pestilence',
             passiveDesc: 'All attacks apply 6s Poison (15 dmg/s) and slain units trigger toxic corpse explosions.',
-            unitTitle: 'Plague Abomination (190g, 70w)',
+            unitTitle: 'Plague Fleshhulk (190g, 70w)',
             unitDesc: 'Giant mutant throwing toxic bile barrels that create lingering poison sludge puddles.'
         },
         {

@@ -67,7 +67,7 @@ export class MercenaryOutpostManager {
         return id;
     }
 
-    public spawnGoblinSapper(faction: number, x: number, y: number): number {
+    public spawnGearlingSapper(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -81,7 +81,7 @@ export class MercenaryOutpostManager {
         Render.radius[id] = 8;
         Render.color[id] = 0xea580c;
         Faction[id] = faction;
-        UnitType[id] = 101; // Goblin Sapper
+        UnitType[id] = 101; // Gearling Sapper
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Selected[id] = 0;
         Combat.hp[id] = 140;
@@ -92,7 +92,7 @@ export class MercenaryOutpostManager {
         return id;
     }
 
-    public spawnGoblinShredder(faction: number, x: number, y: number): number {
+    public spawnGearlingShredder(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -107,7 +107,7 @@ export class MercenaryOutpostManager {
         Render.radius[id] = 14;
         Render.color[id] = 0xd97706;
         Faction[id] = faction;
-        UnitType[id] = 102; // Goblin Shredder
+        UnitType[id] = 102; // Gearling Shredder
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Selected[id] = 0;
         Combat.hp[id] = 500;
@@ -145,7 +145,7 @@ export class MercenaryOutpostManager {
         return id;
     }
 
-    public spawnGoblinLaboratory(x: number, y: number): number {
+    public spawnGearlingWorkshop(x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat |
             ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Selected
@@ -156,7 +156,7 @@ export class MercenaryOutpostManager {
         Transform.prevY[id] = y;
         Render.radius[id] = 26;
         Faction[id] = 3; // Neutral passive
-        UnitType[id] = 104; // Goblin Laboratory
+        UnitType[id] = 104; // Gearling Workshop
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Selected[id] = 0;
         Combat.hp[id] = 2000;
@@ -166,7 +166,7 @@ export class MercenaryOutpostManager {
         return id;
     }
 
-    public spawnClockworkGoblin(faction: number, x: number, y: number): number {
+    public spawnClockworkGearling(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -226,8 +226,8 @@ export class MercenaryOutpostManager {
 
         if (uType === 99) { costGold = 250; costWood = 50; } // Naga Myrmidon
         else if (uType === 100) { costGold = 220; costWood = 40; } // Ogre Mage
-        else if (uType === 101) { costGold = 180; costWood = 80; } // Goblin Sapper
-        else if (uType === 102) { costGold = 250; costWood = 100; } // Goblin Shredder
+        else if (uType === 101) { costGold = 180; costWood = 80; } // Gearling Sapper
+        else if (uType === 102) { costGold = 250; costWood = 100; } // Gearling Shredder
         else if (uType === 105) { costGold = 75; costWood = 0; } // Clockwork Drone
 
         if (isPlayer) {
@@ -244,9 +244,9 @@ export class MercenaryOutpostManager {
 
         if (uType === 99) this.spawnNagaMyrmidon(faction, sx, sy);
         else if (uType === 100) this.spawnOgreMage(faction, sx, sy);
-        else if (uType === 101) this.spawnGoblinSapper(faction, sx, sy);
-        else if (uType === 102) this.spawnGoblinShredder(faction, sx, sy);
-        else if (uType === 105) this.spawnClockworkGoblin(faction, sx, sy);
+        else if (uType === 101) this.spawnGearlingSapper(faction, sx, sy);
+        else if (uType === 102) this.spawnGearlingShredder(faction, sx, sy);
+        else if (uType === 105) this.spawnClockworkGearling(faction, sx, sy);
 
         this.game.audio.playSpatial('build', sx, sy, 0, 0);
         this.game.renderManager.spawnDamageText(sx, sy, 'Mercenary Recruited!', false, 0x22c55e);
@@ -270,7 +270,7 @@ export class MercenaryOutpostManager {
         return true;
     }
 
-    public triggerGoblinMapReveal(faction: number, targetX: number, targetY: number): boolean {
+    public triggerGearlingMapReveal(faction: number, targetX: number, targetY: number): boolean {
         if (faction === 0) {
             if (this.game.resources < 50) {
                 this.game.renderManager.spawnDamageText(targetX, targetY, 'Need 50 Gold for Flare', false, 0xef4444);
@@ -280,7 +280,7 @@ export class MercenaryOutpostManager {
         }
 
         // Spawn 15-second recon flare drone with massive sight radius
-        const drone = this.spawnClockworkGoblin(faction, targetX, targetY);
+        const drone = this.spawnClockworkGearling(faction, targetX, targetY);
         BuffTimer[drone] = 15.0;
         this.game.renderManager.spawnDamageText(targetX, targetY, 'SPY SATELLITE SCAN (15s)', false, 0xf59e0b);
         this.game.audio.playSpatial('deposit', targetX, targetY, 0, 0);

@@ -7,26 +7,26 @@ export function formatTime(seconds: number): string {
 export const unitTypeNames: string[] = [
     'Fighter', 'Worker', 'Archer', 'Projectile', 'Tower', 'Base', 'Healer', 'Barracks', 'Cavalry', 'Blacksmith', 
     'Castle', 'Wall', 'Pikeman', 'Catapult', 'Explosive', 'King', 'Skeleton', 'Skeleton Archer', 'Zombie', 'Necromancer', 
-    'Giant Zombie', 'Paladin', 'Cannon Tower', 'Magic Tower', 'Gryphon', 'Bone Dragon', 'Battering Ram', 'Meat Wagon', 
-    'Mage', 'Siege Workshop', 'Lumber Mill', 'Gold Mine', 'Gate', 'Unknown33', 'Farseer', 'Spirit Wolf', 'Death Knight', 'Lich',
-    'Corpse', 'Entangled Gold Mine', 'Forest Avatar', 'Huntress', 'Sylvan Archer', 'Dryad', 'Glaive Thrower',
-    'Guard Tower', 'Shipyard', 'Battleship', 'Frigate', 'Transport Ship', 'Air Transport', 'Neutral Tavern', 'Hero Altar', 'Ironpaw Brewmaster', 'Shadow Ranger', 'Naval Cannonball',
-    'Bone Galleon', 'Wraith Raider', 'Orc Juggernaut', 'Raider Skiff', 'Dragon Turtle', 'Glaive Clipper', 'Gargoyle', 'Frost Wyrm', 'Wyvern Rider', 'Flying Machine', 'Hippogryph Rider', 'Chimera',
-    'Gryphon Aviary', 'Bestiary', 'Boneyard', 'Galewood Roost', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
+    'Giant Zombie', 'Paladin', 'Cannon Tower', 'Magic Tower', 'Stormwing', 'Bone Dragon', 'Battering Ram', 'Carrion Cart', 
+    'Mage', 'Siege Workshop', 'Lumber Mill', 'Gold Mine', 'Gate', 'Unknown33', 'Stormseer', 'Totem Wolf', 'Grave Knight', 'Rimecaller',
+    'Corpse', 'Rooted Gold Mine', 'Forest Avatar', 'Moonstalker', 'Sylvan Archer', 'Briarkin', 'Bough Ballista',
+    'Guard Tower', 'Shipyard', 'Battleship', 'Frigate', 'Transport Ship', 'Air Transport', 'Neutral Tavern', 'Hero Altar', 'Ironpaw Caskwarden', 'Shadow Ranger', 'Naval Cannonball',
+    'Bone Galleon', 'Wraith Raider', 'Orc Juggernaut', 'Raider Skiff', 'Dragon Turtle', 'Glaive Clipper', 'Stoneshrike', 'Rime Drake', 'Ashwing Rider', 'Aether Skiff', 'Thornwing Rider', 'Twinmaw',
+    'Stormwing Eyrie', 'Bestiary', 'Boneyard', 'Galewood Roost', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
     'Keep', 'Stronghold', 'Fortress', 'Ossuary Halls', 'Ebon Sepulchre', 'Elder Bough', 'Evergrove Crown', 'Militia',
-    'Jackalkin Warden', 'Forest Kobold', 'Wild Boar', 'Ogre Mage Creep', 'Rock Golem', 'Frost Wolf', 'Dragon Whelp', 'Abomination Marauder', 'Sea Giant',
-    'Mountain Titan', 'Dragon Broodmother', 'Sea Leviathan', 'Fountain of Health', 'Fountain of Mana', 'Goblin Merchant', 'Floating Sea Mine',
-    'Naga Myrmidon', 'Ogre Mage', 'Goblin Sapper', 'Goblin Shredder', 'Mercenary Camp', 'Goblin Laboratory', 'Clockwork Drone', 'Strategic Outpost',
+    'Jackalkin Warden', 'Forest Kobold', 'Wild Boar', 'Ogre Mage Creep', 'Rock Golem', 'Frost Wolf', 'Dragon Whelp', 'Fleshhulk Marauder', 'Sea Giant',
+    'Mountain Titan', 'Dragon Broodmother', 'Sea Leviathan', 'Wellspring of Vigor', 'Wellspring of Aether', 'Gearling Merchant', 'Floating Sea Mine',
+    'Naga Myrmidon', 'Ogre Mage', 'Gearling Sapper', 'Gearling Shredder', 'Mercenary Camp', 'Gearling Workshop', 'Clockwork Drone', 'Strategic Outpost',
     'Marketplace', 'Trade Caravan', 'Mystic Runeforge', 'Beast Kennel', 'Dire Wolf', 'Armored Bear', 'Frost Hawk', 'Shadow Panther', 'Sentry Ward',
     'Ancient Obelisk', 'Relic Vault', 'Cave Entrance', 'Tunnel Shaft', 'Glow-Crystals', 'Cave Crawler', 'Shadow Beholder', 'Magma Wurm',
     'Archangel of Light', 'Avatar of the Blood God', 'Frost Harbinger', 'Avatar of Aurelia',
     'Siege Tower', 'River Bridge', 'Cliff Crag',
-    'Dawnfire Inquisitor', 'Arcane Golem', 'Iron Juggernaut', 'Void Soul-Eater', 'Plague Abomination', 'Dread Knight', 'Druid of the Wild', 'Shadow Warden',
-    'Floating Sky Citadel', 'Goblin Carpet Bomber', 'Anti-Air Flak Cannon', 'Paratrooper Commando',
+    'Dawnfire Inquisitor', 'Arcane Golem', 'Iron Juggernaut', 'Void Soul-Eater', 'Plague Fleshhulk', 'Dread Knight', 'Druid of the Wild', 'Shadow Warden',
+    'Floating Sky Citadel', 'Gearling Carpet Bomber', 'Anti-Air Flak Cannon', 'Paratrooper Commando',
     'Dwarven Tunnel-Borer', 'Earth Shaker Elemental', 'Subterranean Transit Tube',
     'Shadow Infiltrator', 'Master Saboteur', 'Shadow Guild',
-    'Centaur Clan Stronghold', 'Goblin Free-City', 'Frost Troll Enclave',
-    'Centaur Outrider', 'Goblin Rocketeer', 'Troll Ice-Berserker',
+    'Centaur Clan Stronghold', 'Gearling Free-City', 'Frost Troll Enclave',
+    'Centaur Outrider', 'Gearling Rocketeer', 'Troll Ice-Berserker',
     'Pyre-Lord Ignis', 'Abyssal Kraken', "Xal'Keth Void Sovereign",
     'Crushing Tentacle', 'Voidling', 'Legendary Faction Flagship', 'Plundered Cargo Chest'
 ];
@@ -66,20 +66,20 @@ export const UNIT_COLORS: Record<number, string> = {
     19: '#7e22ce', // Necromancer
     20: '#047857', // Giant Zombie
     21: '#fbbf24', // Paladin
-    24: '#06b6d4', // Gryphon
+    24: '#06b6d4', // Stormwing
     25: '#6b7280', // Bone Dragon
     26: '#a16207', // Battering Ram
-    27: '#991b1b', // Meat Wagon
+    27: '#991b1b', // Carrion Cart
     28: '#a855f7', // Mage
-    34: '#0284c7', // Farseer
-    35: '#38bdf8', // Spirit Wolf
-    36: '#4c1d95', // Death Knight
-    37: '#1e3a8a', // Lich
+    34: '#0284c7', // Stormseer
+    35: '#38bdf8', // Totem Wolf
+    36: '#4c1d95', // Grave Knight
+    37: '#1e3a8a', // Rimecaller
     40: '#22c55e', // Forest Avatar
-    41: '#14b8a6', // Huntress
+    41: '#14b8a6', // Moonstalker
     42: '#84cc16', // Sylvan Archer
-    43: '#059669', // Dryad
-    44: '#d97706', // Glaive Thrower
+    43: '#059669', // Briarkin
+    44: '#d97706', // Bough Ballista
     45: '#60a5fa', // Guard Tower
     46: '#0284c7', // Shipyard
     47: '#1e40af', // Battleship
@@ -88,7 +88,7 @@ export const UNIT_COLORS: Record<number, string> = {
     50: '#f59e0b', // Air Transport
     51: '#f59e0b', // Tavern
     52: '#fbbf24', // Altar
-    53: '#d97706', // Brewmaster
+    53: '#d97706', // Caskwarden
     54: '#7c3aed', // Dark Ranger
     56: '#94a3b8', // Bone Galleon
     57: '#38bdf8', // Wraith Raider
@@ -96,12 +96,12 @@ export const UNIT_COLORS: Record<number, string> = {
     59: '#f97316', // Raider Skiff
     60: '#059669', // Dragon Turtle
     61: '#10b981', // Glaive Clipper
-    62: '#64748b', // Gargoyle
-    63: '#0284c7', // Frost Wyrm
-    64: '#ca8a04', // Wyvern Rider
-    65: '#eab308', // Flying Machine
-    66: '#14b8a6', // Hippogryph Rider
-    67: '#0d9488', // Chimera
+    62: '#64748b', // Stoneshrike
+    63: '#0284c7', // Rime Drake
+    64: '#ca8a04', // Ashwing Rider
+    65: '#eab308', // Aether Skiff
+    66: '#14b8a6', // Thornwing Rider
+    67: '#0d9488', // Twinmaw
     68: '#38bdf8', // Aviary
     69: '#f97316', // Bestiary
     70: '#7c3aed', // Boneyard
@@ -119,10 +119,10 @@ export const UNIT_COLORS: Record<number, string> = {
     82: '#38bdf8', // Militia
     99: '#059669', // Naga Myrmidon
     100: '#3b82f6', // Ogre Mage
-    101: '#ea580c', // Goblin Sapper
-    102: '#d97706', // Goblin Shredder
+    101: '#ea580c', // Gearling Sapper
+    102: '#d97706', // Gearling Shredder
     103: '#10b981', // Mercenary Camp
-    104: '#f59e0b', // Goblin Laboratory
+    104: '#f59e0b', // Gearling Workshop
     105: '#94a3b8', // Clockwork Drone
     106: '#fbbf24', // Strategic Outpost
     107: '#f59e0b', // Marketplace
@@ -141,10 +141,10 @@ export const UNIT_COLORS: Record<number, string> = {
     147: '#d97706', // Master Saboteur
     148: '#334155', // Shadow Guild
     149: '#d97706', // Centaur Clan Stronghold
-    150: '#84cc16', // Goblin Free-City
+    150: '#84cc16', // Gearling Free-City
     151: '#38bdf8', // Frost Troll Enclave
     152: '#f59e0b', // Centaur Outrider
-    153: '#84cc16', // Goblin Rocketeer
+    153: '#84cc16', // Gearling Rocketeer
     154: '#38bdf8', // Troll Ice-Berserker
     155: '#ef4444', // Pyre-Lord Ignis
     156: '#06b6d4', // Abyssal Kraken
@@ -331,14 +331,14 @@ export const UNIT_NAME_PORTRAITS: Record<string, string> = {
     'Pikeman': '/assets/pikeman.jpg',
     'Catapult': '/assets/catapult.jpg',
     'BatteringRam': '/assets/battering_ram.jpg',
-    'Gryphon': '/assets/gryphon.jpg',
+    'Stormwing': '/assets/gryphon.jpg',
     'Mage': '/assets/mage.jpg',
-    'Lich': '/assets/mage.jpg',
+    'Rimecaller': '/assets/mage.jpg',
     'Paladin': '/portraits/paladin.jpg',
-    'Farseer': '/portraits/farseer.jpg',
-    'DeathKnight': '/portraits/death_knight.jpg',
+    'Stormseer': '/portraits/farseer.jpg',
+    'GraveKnight': '/portraits/death_knight.jpg',
     'ForestAvatar': '/assets/tree.jpg',
-    'Brewmaster': '/portraits/king.jpg',
+    'Caskwarden': '/portraits/king.jpg',
     'DarkRanger': '/assets/archer.jpg',
     'Battleship': '/assets/catapult.jpg',
     'Frigate': '/assets/cavalry.jpg',
@@ -362,12 +362,12 @@ export const UNIT_NAME_PORTRAITS: Record<string, string> = {
     'RaiderSkiff': '/assets/cavalry.jpg',
     'DragonTurtle': '/assets/battering_ram.jpg',
     'GlaiveClipper': '/assets/archer.jpg',
-    'Gargoyle': '/assets/gryphon.jpg',
-    'FrostWyrm': '/assets/bone_dragon.jpg',
-    'WyvernRider': '/assets/cavalry.jpg',
-    'FlyingMachine': '/assets/gryphon.jpg',
-    'HippogryphRider': '/assets/archer.jpg',
-    'Chimera': '/assets/bone_dragon.jpg',
+    'Stoneshrike': '/assets/gryphon.jpg',
+    'RimeDrake': '/assets/bone_dragon.jpg',
+    'AshwingRider': '/assets/cavalry.jpg',
+    'AetherSkiff': '/assets/gryphon.jpg',
+    'ThornwingRider': '/assets/archer.jpg',
+    'Twinmaw': '/assets/bone_dragon.jpg',
     'Aviary': '/assets/siege_workshop.jpg',
     'Bestiary': '/assets/barracks.jpg',
     'Boneyard': '/assets/blacksmith.jpg',
@@ -392,6 +392,6 @@ export const UNIT_NAME_PORTRAITS: Record<string, string> = {
     'MasterSaboteur': '/assets/catapult.jpg',
     'ShadowGuild': '/assets/blacksmith.jpg',
     'CentaurOutrider': '/assets/cavalry.jpg',
-    'GoblinRocketeer': '/assets/catapult.jpg',
+    'GearlingRocketeer': '/assets/catapult.jpg',
     'TrollIceBerserker': '/assets/fighter.jpg'
 };

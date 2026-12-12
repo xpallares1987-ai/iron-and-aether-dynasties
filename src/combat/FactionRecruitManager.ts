@@ -146,7 +146,7 @@ export class FactionRecruitManager {
     }
 
     // --- FACTION AERIAL RECRUITS ---
-    public spawnGargoyle(faction: number, x: number, y: number): number {
+    public spawnStoneshrike(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -155,9 +155,9 @@ export class FactionRecruitManager {
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
         Render.radius[id] = 6;
-        Render.color[id] = 0x64748b; // Slate Gargoyle
+        Render.color[id] = 0x64748b; // Slate Stoneshrike
         Faction[id] = faction;
-        UnitType[id] = 62; // Gargoyle
+        UnitType[id] = 62; // Stoneshrike
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 300;
@@ -168,7 +168,7 @@ export class FactionRecruitManager {
         return id;
     }
 
-    public spawnFrostWyrm(faction: number, x: number, y: number): number {
+    public spawnRimeDrake(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -179,7 +179,7 @@ export class FactionRecruitManager {
         Render.radius[id] = 12;
         Render.color[id] = 0x38bdf8; // Frost blue wyrm
         Faction[id] = faction;
-        UnitType[id] = 63; // Frost Wyrm
+        UnitType[id] = 63; // Rime Drake
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 850;
@@ -190,7 +190,7 @@ export class FactionRecruitManager {
         return id;
     }
 
-    public spawnWyvernRider(faction: number, x: number, y: number): number {
+    public spawnAshwingRider(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -199,9 +199,9 @@ export class FactionRecruitManager {
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
         Render.radius[id] = 7;
-        Render.color[id] = 0xeab308; // Ochre Wyvern
+        Render.color[id] = 0xeab308; // Ochre Ashwing
         Faction[id] = faction;
-        UnitType[id] = 64; // Wyvern Rider
+        UnitType[id] = 64; // Ashwing Rider
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 480;
@@ -212,7 +212,7 @@ export class FactionRecruitManager {
         return id;
     }
 
-    public spawnFlyingMachine(faction: number, x: number, y: number): number {
+    public spawnAetherSkiff(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -223,7 +223,7 @@ export class FactionRecruitManager {
         Render.radius[id] = 6;
         Render.color[id] = 0x3b82f6; // Iron Concord Blue Gyrocopter
         Faction[id] = faction;
-        UnitType[id] = 65; // Flying Machine (Gyrocopter)
+        UnitType[id] = 65; // Aether Skiff (Gyrocopter)
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 260;
@@ -234,7 +234,7 @@ export class FactionRecruitManager {
         return id;
     }
 
-    public spawnHippogryphRider(faction: number, x: number, y: number): number {
+    public spawnThornwingRider(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -243,9 +243,9 @@ export class FactionRecruitManager {
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
         Render.radius[id] = 7;
-        Render.color[id] = 0x8b5cf6; // Sentinel Purple Hippogryph
+        Render.color[id] = 0x8b5cf6; // Sentinel Purple Thornwing
         Faction[id] = faction;
-        UnitType[id] = 66; // Hippogryph Rider
+        UnitType[id] = 66; // Thornwing Rider
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 440;
@@ -256,7 +256,7 @@ export class FactionRecruitManager {
         return id;
     }
 
-    public spawnChimera(faction: number, x: number, y: number): number {
+    public spawnTwinmaw(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -267,7 +267,7 @@ export class FactionRecruitManager {
         Render.radius[id] = 11;
         Render.color[id] = 0x10b981; // Acid green chimera
         Faction[id] = faction;
-        UnitType[id] = 67; // Chimera
+        UnitType[id] = 67; // Twinmaw
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 750;

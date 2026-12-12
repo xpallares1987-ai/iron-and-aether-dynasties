@@ -14,9 +14,9 @@ const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number,
     else if (t === 0) baseSpeed = isOrc ? 50 : 65; // Grunt is slower than Footman
     else if (t === 1 || t === 21) baseSpeed = 60; // Worker / Paladin
     else if (t === 6) baseSpeed = 65; // Healer
-    else if (t === 13 || t === 26 || t === 27) baseSpeed = 45; // Catapult / Rams / Meat Wagon
+    else if (t === 13 || t === 26 || t === 27) baseSpeed = 45; // Catapult / Rams / Carrion Cart
     else if (t === 14) baseSpeed = 30; // Giant Zombie
-    else if (t === 24 || t === 25) baseSpeed = 110; // Flying Gryphon / Bone Dragon
+    else if (t === 24 || t === 25) baseSpeed = 110; // Flying Stormwing / Bone Dragon
     else if (t === 50) baseSpeed = 90; // Air Transport (Zeppelin)
     else if (t === 47) baseSpeed = 55; // Battleship
     else if (t === 48) baseSpeed = 100; // Frigate
@@ -32,7 +32,7 @@ const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number,
         baseSpeed = (EspionageState.isDisguised[i] === 1 && tech.deepCover) ? 100 : 85; // Shadow Infiltrator
     } else if (t === 147) baseSpeed = 70; // Master Saboteur
     else if (t === 152) baseSpeed = 105; // Centaur Outrider
-    else if (t === 153) baseSpeed = 65;  // Goblin Rocketeer
+    else if (t === 153) baseSpeed = 65;  // Gearling Rocketeer
     else if (t === 154) baseSpeed = 75;  // Troll Ice-Berserker
     else if (t === 155) baseSpeed = 70;  // Pyre-Lord Ignis
     else if (t === 156) baseSpeed = 60;  // Abyssal Kraken

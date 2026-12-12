@@ -42,7 +42,7 @@ export class CreepCampManager {
         // 4. Landmarks
         this.spawnFountainOfHealth(midX - 180, midY);
         this.spawnFountainOfMana(midX + 180, midY);
-        this.spawnGoblinMerchant(midX, midY + 180);
+        this.spawnGearlingMerchant(midX, midY + 180);
 
         // 5. World Boss Raids
         this.spawnCreepCamp('boss_titan', midX, 450);
@@ -187,7 +187,7 @@ export class CreepCampManager {
         return id;
     }
 
-    public spawnAbominationMarauder(faction: number, x: number, y: number, tier: number = 2): number {
+    public spawnFleshhulkMarauder(faction: number, x: number, y: number, tier: number = 2): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
@@ -197,7 +197,7 @@ export class CreepCampManager {
         Render.radius[id] = 12;
         Render.color[id] = 0x15803d; // Toxic Green
         Faction[id] = faction;
-        UnitType[id] = 90; // Abomination Marauder
+        UnitType[id] = 90; // Fleshhulk Marauder
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 850; Combat.maxHp[id] = 850; Combat.damage[id] = 50; Combat.attackRange[id] = 25; Combat.attackCooldown[id] = 0;
@@ -242,7 +242,7 @@ export class CreepCampManager {
         return id;
     }
 
-    public spawnGoblinMerchant(x: number, y: number): number {
+    public spawnGearlingMerchant(x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Selected);
         Transform.x[id] = x; Transform.y[id] = y; Transform.prevX[id] = x; Transform.prevY[id] = y;
         Render.radius[id] = 18; Faction[id] = 3; UnitType[id] = 97;
@@ -264,7 +264,7 @@ export class CreepCampManager {
             this.spawnFrostWolf(f, x, y + 25, 1);
         } else if (tier === 'red') {
             this.spawnDragonWhelp(f, x - 35, y - 20, 2);
-            this.spawnAbominationMarauder(f, x + 35, y - 20, 2);
+            this.spawnFleshhulkMarauder(f, x + 35, y - 20, 2);
             this.spawnSeaGiant(f, x, y + 30, 2);
         } else if (tier === 'boss_titan') {
             this.combatManager.worldBossManager.spawnMountainTitan(f, x, y);

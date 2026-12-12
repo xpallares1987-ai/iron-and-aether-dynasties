@@ -6,7 +6,7 @@ export function workerSystem(ctx: GameContext) {
     const activeMask = ComponentMask.Transform;
     for (let i = 0; i < MAX_ENTITIES; i++) {
         if ((Masks[i] & activeMask) === activeMask) {
-            if (UnitType[i] === 1 || UnitType[i] === 102) { // Worker or Goblin Shredder
+            if (UnitType[i] === 1 || UnitType[i] === 102) { // Worker or Gearling Shredder
                 const isShredder = UnitType[i] === 102;
                 const isPlayer = Faction[i] === 0;
                 if (WorkerState[i] === 0 || WorkerState[i] === 2 || WorkerState[i] === 4) { 
@@ -142,8 +142,8 @@ export function workerSystem(ctx: GameContext) {
                                             node.x = -1000; node.y = -1000; break;
                                         }
                                     }
-                                    // Spawn Treant (Huntress 41) or Thorn-Weaver (Archer 42)
-                                    let spawnType = 41; // Basic Treant (using Huntress stats)
+                                    // Spawn Treant (Moonstalker 41) or Thorn-Weaver (Archer 42)
+                                    let spawnType = 41; // Basic Treant (using Moonstalker stats)
                                     for (let j = 0; j < MAX_ENTITIES; j++) {
                                         if ((Masks[j] & ComponentMask.Transform) !== 0 && UnitType[j] === 5 && Faction[j] === Faction[i]) { // Barracks = Thorn Shrine
                                             if (Math.hypot(Transform.x[j] - Transform.x[target], Transform.y[j] - Transform.y[target]) < 400) {
@@ -158,7 +158,7 @@ export function workerSystem(ctx: GameContext) {
                                             node.x = -1000; node.y = -1000; break;
                                         }
                                     }
-                                    ctx.spawnSylvanUnit(43, Faction[i], Transform.x[target], Transform.y[target]); // Golem (Dryad)
+                                    ctx.spawnSylvanUnit(43, Faction[i], Transform.x[target], Transform.y[target]); // Golem (Briarkin)
                                 } else if (targetType === 2) { // Corpse
                                     let closestCorpse = -1;
                                     let minDist = Infinity;
@@ -213,11 +213,11 @@ export function workerSystem(ctx: GameContext) {
         }
     }
 
-    // Auto-build logic for Undead and Verdant Wardens, and Entangled Mine Gold Generation
+    // Auto-build logic for Undead and Verdant Wardens, and Rooted Mine Gold Generation
     for (let i = 0; i < MAX_ENTITIES; i++) {
         if ((Masks[i] & ComponentMask.Transform) !== 0) {
             
-            // Entangled Gold Mine Passive Gold Generation
+            // Rooted Gold Mine Passive Gold Generation
             if (UnitType[i] === 39 && ConstructionProgress[i] === 0) {
                 MineCooldown[i] += ctx.dt;
                 if (MineCooldown[i] > 1.0) {

@@ -262,16 +262,16 @@ export function renderSystem(gameCtx: GameContext) {
             const isZombie = UnitType[i] === 18;
             const isNecromancer = UnitType[i] === 19;
             const isGiantZombie = UnitType[i] === 20;
-            const isGryphon = UnitType[i] === 24;
+            const isStormwing = UnitType[i] === 24;
             const isBoneDragon = UnitType[i] === 25;
             const isRam = UnitType[i] === 26;
-            const isMeatWagon = UnitType[i] === 27;
+            const isCarrionCart = UnitType[i] === 27;
             const isMage = UnitType[i] === 28;
             const isSiegeWorkshop = UnitType[i] === 29;
             const isLumberMill = UnitType[i] === 30;
             const isGoldMine = UnitType[i] === 31;
             const isCorpse = UnitType[i] === 38;
-            const isEntangledGoldMine = UnitType[i] === 39;
+            const isRootedGoldMine = UnitType[i] === 39;
             const isGuardTower = UnitType[i] === 45;
             const isShipyard = UnitType[i] === 46;
             const isBattleship = UnitType[i] === 47;
@@ -281,7 +281,7 @@ export function renderSystem(gameCtx: GameContext) {
             const isNavalProjectile = UnitType[i] === 55;
             const isTavern = UnitType[i] === 51;
             const isAltar = UnitType[i] === 52;
-            const isBrewmaster = UnitType[i] === 53;
+            const isCaskwarden = UnitType[i] === 53;
             const isDarkRanger = UnitType[i] === 54;
             const isBoneGalleon = UnitType[i] === 56;
             const isWraithRaider = UnitType[i] === 57;
@@ -289,12 +289,12 @@ export function renderSystem(gameCtx: GameContext) {
             const isRaiderSkiff = UnitType[i] === 59;
             const isDragonTurtle = UnitType[i] === 60;
             const isGlaiveClipper = UnitType[i] === 61;
-            const isGargoyle = UnitType[i] === 62;
-            const isFrostWyrm = UnitType[i] === 63;
-            const isWyvernRider = UnitType[i] === 64;
-            const isFlyingMachine = UnitType[i] === 65;
-            const isHippogryphRider = UnitType[i] === 66;
-            const isChimera = UnitType[i] === 67;
+            const isStoneshrike = UnitType[i] === 62;
+            const isRimeDrake = UnitType[i] === 63;
+            const isAshwingRider = UnitType[i] === 64;
+            const isAetherSkiff = UnitType[i] === 65;
+            const isThornwingRider = UnitType[i] === 66;
+            const isTwinmaw = UnitType[i] === 67;
             const isAviary = UnitType[i] === 68;
             const isBestiary = UnitType[i] === 69;
             const isBoneyard = UnitType[i] === 70;
@@ -317,14 +317,14 @@ export function renderSystem(gameCtx: GameContext) {
             const isRockGolem = UnitType[i] === 87;
             const isFrostWolf = UnitType[i] === 88;
             const isDragonWhelp = UnitType[i] === 89;
-            const isAbominationMarauder = UnitType[i] === 90;
+            const isFleshhulkMarauder = UnitType[i] === 90;
             const isSeaGiant = UnitType[i] === 91;
             const isMountainTitan = UnitType[i] === 92;
             const isDragonBroodmother = UnitType[i] === 93;
             const isSeaLeviathan = UnitType[i] === 94;
             const isFountainOfHealth = UnitType[i] === 95;
             const isFountainOfMana = UnitType[i] === 96;
-            const isGoblinMerchant = UnitType[i] === 97;
+            const isGearlingMerchant = UnitType[i] === 97;
             const isCoastalCannon = UnitType[i] === 168;
             const isSunkenShipwreck = UnitType[i] === 169;
 
@@ -494,7 +494,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.texture = gameCtx.textures.necromancer;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
-                } else if (isGryphon) {
+                } else if (isStormwing) {
                     g.sprite.texture = gameCtx.textures.gryphon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
@@ -506,7 +506,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.texture = gameCtx.textures.catapult; // Reuse catapult sprite due to quota
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = 0x8b4513; // Dark wood tint
-                } else if (isMeatWagon) {
+                } else if (isCarrionCart) {
                     g.sprite.texture = gameCtx.textures.catapult; // Reuse catapult sprite
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = 0xffaaaa; // Bone/flesh tint
@@ -531,7 +531,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 100;
                     g.sprite.height = 100;
-                } else if (isEntangledGoldMine) {
+                } else if (isRootedGoldMine) {
                     g.sprite.texture = gameCtx.textures.gold_mine;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = 0x88ff88; // Tinted green for Entangled
@@ -549,7 +549,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = 0xf59e0b; // Amber neutral tavern
                     g.sprite.width = 70;
                     g.sprite.height = 70;
-                } else if (isBrewmaster) {
+                } else if (isCaskwarden) {
                     g.sprite.texture = gameCtx.textures.fighter;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = 0xd97706; // Amber panda
@@ -638,38 +638,38 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = curFac === 0 ? 0x0d9488 : 0x115e59;
                     g.sprite.width = 44;
                     g.sprite.height = 28;
-                } else if (isGargoyle) {
+                } else if (isStoneshrike) {
                     g.sprite.texture = gameCtx.textures.gryphon;
                     g.sprite.blendMode = 'multiply';
                     const isStone = StatusEffects.stoneForm[i] === 1;
                     g.sprite.tint = isStone ? 0x94a3b8 : (curFac === 0 ? 0x475569 : 0x1e293b);
                     g.sprite.width = 32;
                     g.sprite.height = 32;
-                } else if (isFrostWyrm) {
+                } else if (isRimeDrake) {
                     g.sprite.texture = gameCtx.textures.bone_dragon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0x0284c7;
                     g.sprite.width = 56;
                     g.sprite.height = 56;
-                } else if (isWyvernRider) {
+                } else if (isAshwingRider) {
                     g.sprite.texture = gameCtx.textures.gryphon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? 0xeab308 : 0xca8a04;
                     g.sprite.width = 38;
                     g.sprite.height = 38;
-                } else if (isFlyingMachine) {
+                } else if (isAetherSkiff) {
                     g.sprite.texture = gameCtx.textures.catapult;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? 0x3b82f6 : 0x1d4ed8;
                     g.sprite.width = 32;
                     g.sprite.height = 32;
-                } else if (isHippogryphRider) {
+                } else if (isThornwingRider) {
                     g.sprite.texture = gameCtx.textures.gryphon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? 0x8b5cf6 : 0x6d28d9;
                     g.sprite.width = 36;
                     g.sprite.height = 36;
-                } else if (isChimera) {
+                } else if (isTwinmaw) {
                     g.sprite.texture = gameCtx.textures.bone_dragon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? 0x10b981 : 0x047857;
@@ -805,7 +805,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 42;
                     g.sprite.height = 42;
-                } else if (isAbominationMarauder) {
+                } else if (isFleshhulkMarauder) {
                     g.sprite.texture = gameCtx.textures.giant_zombie;
                     g.sprite.tint = 0x84cc16;
                     g.sprite.blendMode = 'multiply';
@@ -847,7 +847,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 60;
                     g.sprite.height = 60;
-                } else if (isGoblinMerchant) {
+                } else if (isGearlingMerchant) {
                     g.sprite.texture = gameCtx.textures.siege_workshop;
                     g.sprite.tint = 0xfbbf24;
                     g.sprite.blendMode = 'multiply';
@@ -865,13 +865,13 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 44;
                     g.sprite.height = 44;
-                } else if (curType === 101) { // Goblin Sapper
+                } else if (curType === 101) { // Gearling Sapper
                     g.sprite.texture = gameCtx.textures.catapult;
                     g.sprite.tint = curFac === 0 ? 0xea580c : 0xc2410c;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 28;
                     g.sprite.height = 28;
-                } else if (curType === 102) { // Goblin Shredder
+                } else if (curType === 102) { // Gearling Shredder
                     g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.catapult;
                     g.sprite.tint = curFac === 0 ? 0xd97706 : 0xb45309;
                     g.sprite.blendMode = 'multiply';
@@ -883,7 +883,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 64;
                     g.sprite.height = 64;
-                } else if (curType === 104) { // Goblin Laboratory
+                } else if (curType === 104) { // Gearling Workshop
                     g.sprite.texture = gameCtx.textures.siege_workshop;
                     g.sprite.tint = 0xd97706; // Amber Lab
                     g.sprite.blendMode = 'multiply';
@@ -978,7 +978,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.height = 48;
                 } else if (curType === 119) { // Tunnel Shaft
                     g.sprite.texture = gameCtx.textures.base;
-                    g.sprite.tint = 0xd97706; // Goblin brass driller
+                    g.sprite.tint = 0xd97706; // Gearling brass driller
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 40;
                     g.sprite.height = 40;
@@ -1068,7 +1068,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = 0x7e22ce;
                     g.sprite.blendMode = 'screen';
                     g.sprite.width = 32; g.sprite.height = 32;
-                } else if (curType === 135) { // Plague Abomination
+                } else if (curType === 135) { // Plague Fleshhulk
                     g.sprite.texture = gameCtx.textures.giant_zombie || gameCtx.textures.zombie || gameCtx.textures.base;
                     g.sprite.tint = 0x84cc16;
                     g.sprite.blendMode = 'multiply';
@@ -1093,7 +1093,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0xef4444;
                     g.sprite.blendMode = 'normal';
                     g.sprite.width = 68; g.sprite.height = 68;
-                } else if (curType === 140) { // Goblin Carpet Bomber
+                } else if (curType === 140) { // Gearling Carpet Bomber
                     g.sprite.texture = gameCtx.textures.air_transport || gameCtx.textures.flying_machine || gameCtx.textures.base;
                     g.sprite.tint = 0xf59e0b;
                     g.sprite.blendMode = 'multiply';
@@ -1161,9 +1161,9 @@ export function renderSystem(gameCtx: GameContext) {
                         g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
                         g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
                     }
-                } else if (curType === 150) { // Goblin Free-City of Bilgewater
+                } else if (curType === 150) { // Gearling Free-City of Brassport
                     g.sprite.texture = gameCtx.textures.blacksmith || gameCtx.textures.base;
-                    g.sprite.tint = 0x84cc16; // Lime Goblin
+                    g.sprite.tint = 0x84cc16; // Lime Gearling
                     g.sprite.blendMode = 'normal';
                     g.sprite.width = 64; g.sprite.height = 64;
                     const cs = CityStates.find(c => c.id === i);
@@ -1192,7 +1192,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xb45309;
                     g.sprite.blendMode = 'normal';
                     g.sprite.width = 28; g.sprite.height = 28;
-                } else if (curType === 153) { // Goblin Rocketeer
+                } else if (curType === 153) { // Gearling Rocketeer
                     g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.catapult || gameCtx.textures.base;
                     g.sprite.tint = curFac === 0 ? 0x84cc16 : 0x4d7c0f;
                     g.sprite.blendMode = 'normal';
@@ -1277,8 +1277,8 @@ export function renderSystem(gameCtx: GameContext) {
                 }
 
                 if (curSel === 1) {
-                    const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isEntangledGoldMine || isAltar || isTavern || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan || isFountainOfHealth || isFountainOfMana || isGoblinMerchant || curType === 148;
-                    const isMedium = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBrewmaster || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isFrostWyrm || isChimera || isWraithRaider || isRaiderSkiff || isGargoyle || isWyvernRider || isFlyingMachine || isHippogryphRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isAbominationMarauder || isSeaGiant;
+                    const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isRootedGoldMine || isAltar || isTavern || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan || isFountainOfHealth || isFountainOfMana || isGearlingMerchant || curType === 148;
+                    const isMedium = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isCaskwarden || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isRimeDrake || isTwinmaw || isWraithRaider || isRaiderSkiff || isStoneshrike || isAshwingRider || isAetherSkiff || isThornwingRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isFleshhulkMarauder || isSeaGiant;
                     const radiusX = isBig ? 45 : (isMedium ? 25 : 16);
                     const radiusY = radiusX * 0.6;
                     const color = curFac === 0 ? playerColor : (curFac === 2 ? 0xf59e0b : (curFac === 3 ? 0x10b981 : 0xef4444));
@@ -1286,8 +1286,8 @@ export function renderSystem(gameCtx: GameContext) {
                 }
 
                 if (curBuff > 0) {
-                    const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isEntangledGoldMine || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan;
-                    const isMedium = isTower || isGuardTower || isCoastalCannon || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isFrostWyrm || isChimera || isOgreMage || isRockGolem || isAbominationMarauder || isSeaGiant;
+                    const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isRootedGoldMine || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan;
+                    const isMedium = isTower || isGuardTower || isCoastalCannon || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isRimeDrake || isTwinmaw || isOgreMage || isRockGolem || isFleshhulkMarauder || isSeaGiant;
                     const radiusX = isBig ? 48 : (isMedium ? 28 : 19);
                     const radiusY = radiusX * 0.6;
                     let buffColor = 0xffffff;
@@ -1449,7 +1449,7 @@ export function renderSystem(gameCtx: GameContext) {
                 const speedSq = vx * vx + vy * vy;
                 const time = performance.now() / 1000;
                 
-                if (isFighter || isArcher || isWorker || isHealer || isPikeman || isCatapult || isCavalry || isZombie || isSkeleton || isSkeletonArcher || isGiantZombie || isNecromancer || isKing || isGryphon || isBoneDragon || isRam || isMeatWagon) {
+                if (isFighter || isArcher || isWorker || isHealer || isPikeman || isCatapult || isCavalry || isZombie || isSkeleton || isSkeletonArcher || isGiantZombie || isNecromancer || isKing || isStormwing || isBoneDragon || isRam || isCarrionCart) {
                     
                     if (Math.abs(vx) > 0.1) {
                         g.sprite.scale.x = vx < 0 ? -bs.x : bs.x;
@@ -1484,7 +1484,7 @@ export function renderSystem(gameCtx: GameContext) {
                 const pType = UnitType[eid];
                 if (pType === 5 || pType === 75 || pType === 76 || pType === 77 || pType === 78 || pType === 79 || pType === 80 || pType === 81) return 400; // Bases / Keeps / Fortresses / Trees of Ages
                 if (pType === 4 || pType === 10 || pType === 45 || pType === 22 || pType === 23 || pType === 168) return 260; // Towers / Castle / Guard Tower / Coastal Cannon
-                if (pType === 8 || pType === 21 || pType === 35 || pType === 152 || pType === 153) return 300; // Cavalry / Paladin / Spirit Wolf — Scout 2x vision
+                if (pType === 8 || pType === 21 || pType === 35 || pType === 152 || pType === 153) return 300; // Cavalry / Paladin / Totem Wolf — Scout 2x vision
                 if (Flying[eid] === 1) return 280; // Aerial units — high altitude vision
                 if (pType === 240) return 650; // Radar Tower — extended sensor
                 if (pType === 3 || pType === 55 || pType === 14) return 50;  // Projectiles
@@ -1604,7 +1604,7 @@ export function renderSystem(gameCtx: GameContext) {
                     if (isMountainTitan || isDragonBroodmother || isSeaLeviathan) {
                         color = 0xfacc15; // Yellow/Gold World Boss Skull
                         markerSize = 6;
-                    } else if (isDragonWhelp || isAbominationMarauder || isSeaGiant) {
+                    } else if (isDragonWhelp || isFleshhulkMarauder || isSeaGiant) {
                         color = 0xef4444; // Red Hard Camp
                     } else if (isOgreMage || isRockGolem || isFrostWolf) {
                         color = 0xf59e0b; // Orange Medium Camp

@@ -6,7 +6,7 @@ export interface PlayerSlot {
     id: string;
     name: string;
     faction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
-    heroType: number; // 21 (Paladin), 34 (Farseer), 36 (Death Knight), 40 (Forest Avatar), etc.
+    heroType: number; // 21 (Paladin), 34 (Stormseer), 36 (Grave Knight), 40 (Forest Avatar), etc.
     heroName: string;
     color: string;
     isReady: boolean;

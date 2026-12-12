@@ -186,11 +186,11 @@ export class NeutralCommands {
             const tx = selTavernId !== -1 ? Transform.x[selTavernId] : 1000;
             const ty = selTavernId !== -1 ? Transform.y[selTavernId] : 1000;
 
-            const hireBrewmaster = () => {
+            const hireCaskwarden = () => {
                 if (game.resources >= 500 && game.wood >= 100) {
                     game.resources -= 500;
                     game.wood -= 100;
-                    game.combatManager.spawnBrewmaster(0, tx + 40, ty + 40);
+                    game.combatManager.spawnCaskwarden(0, tx + 40, ty + 40);
                     game.audio.playSpatial('build', tx, ty, 0, 0);
                 }
             };
@@ -205,11 +205,11 @@ export class NeutralCommands {
             };
 
             commandSlots[0] = { 
-                label: 'Brewmaster [500g,100w]', 
+                label: 'Caskwarden [500g,100w]', 
                 icon: 'flame', 
                 hotkey: 'Q', 
-                onClick: hireBrewmaster, 
-                tooltip: { title: 'Hire Ironpaw Brewmaster', desc: 'Melee warrior with Breath of Fire, Drunken Haze, and Storm Earth & Fire (Ult).', cost: { gold: 500, wood: 100 } } 
+                onClick: hireCaskwarden, 
+                tooltip: { title: 'Hire Ironpaw Caskwarden', desc: 'Melee warrior with Breath of Fire, Drunken Haze, and Storm Earth & Fire (Ult).', cost: { gold: 500, wood: 100 } } 
             };
 
             commandSlots[1] = { 
@@ -220,7 +220,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Hire Shadow Ranger', desc: 'Ranged archer hero with Black Arrow (spawns skeletons), Silence, Life Drain, and Charm (Ult).', cost: { gold: 500, wood: 100 } } 
             };
         } else if (primaryType === 50) { // Air Transport Zeppelin
-            const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> Goblin Zeppelin (Air Transport)`;
+            const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> Gearling Airship (Air Transport)`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             const selZepId = selection[0] || -1;
@@ -236,8 +236,8 @@ export class NeutralCommands {
             };
             commandSlots[7] = { label: 'Fly / Move', icon: 'target', hotkey: 'X', onClick: () => { game.interactionMode = 'Command'; }, isActive: game.interactionMode === 'Command' };
 
-        } else if (primaryType === 97) { // Neutral Goblin Merchant Shop
-            const newName = `<i data-lucide="shopping-bag" style="margin-right: 5px;"></i> Goblin Merchant (Neutral Shop)`;
+        } else if (primaryType === 97) { // Neutral Gearling Merchant Shop
+            const newName = `<i data-lucide="shopping-bag" style="margin-right: 5px;"></i> Gearling Merchant (Neutral Shop)`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             // Find closest player hero to receive purchases
@@ -295,17 +295,17 @@ export class NeutralCommands {
                 icon: 'shield-alert',
                 hotkey: 'E',
                 onClick: () => { game.combatManager.hireMercenary(campId, 101, 0); updateUI(); },
-                tooltip: { title: 'Hire Goblin Sapper', desc: 'Suicide demolition team with 600 Siege damage against fortified structures.', cost: { gold: 180, wood: 80 } }
+                tooltip: { title: 'Hire Gearling Sapper', desc: 'Suicide demolition team with 600 Siege damage against fortified structures.', cost: { gold: 180, wood: 80 } }
             };
             commandSlots[3] = {
                 label: 'Hire Shredder [250g,100w]',
                 icon: 'axe',
                 hotkey: 'R',
                 onClick: () => { game.combatManager.hireMercenary(campId, 102, 0); updateUI(); },
-                tooltip: { title: 'Hire Goblin Shredder', desc: 'Heavy mechanical brawler (500 HP, 28 Dmg) that harvests 200 wood/trip and clears forests.', cost: { gold: 250, wood: 100 } }
+                tooltip: { title: 'Hire Gearling Shredder', desc: 'Heavy mechanical brawler (500 HP, 28 Dmg) that harvests 200 wood/trip and clears forests.', cost: { gold: 250, wood: 100 } }
             };
-        } else if (primaryType === 104) { // Goblin Laboratory
-            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Goblin Laboratory (Tech Hub)`;
+        } else if (primaryType === 104) { // Gearling Workshop
+            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Gearling Workshop (Tech Hub)`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             const labId = selection[0];
@@ -316,7 +316,7 @@ export class NeutralCommands {
                 onClick: () => {
                     const tx = Transform.x[labId] + (simulationRandom() - 0.5) * 300;
                     const ty = Transform.y[labId] - 250;
-                    game.combatManager.triggerGoblinMapReveal(0, tx, ty);
+                    game.combatManager.triggerGearlingMapReveal(0, tx, ty);
                     updateUI();
                 },
                 tooltip: { title: 'Spy Satellite Flare', desc: 'Launches an illuminated flare revealing a 400px radius of the map through Fog of War for 15s.', cost: { gold: 50 } }
@@ -333,14 +333,14 @@ export class NeutralCommands {
                 icon: 'shield-alert',
                 hotkey: 'E',
                 onClick: () => { game.combatManager.hireMercenary(labId, 101, 0); updateUI(); },
-                tooltip: { title: 'Hire Goblin Sapper', desc: 'Suicide demolition team with 600 Siege damage against fortified structures.', cost: { gold: 180, wood: 80 } }
+                tooltip: { title: 'Hire Gearling Sapper', desc: 'Suicide demolition team with 600 Siege damage against fortified structures.', cost: { gold: 180, wood: 80 } }
             };
             commandSlots[3] = {
                 label: 'Hire Shredder [250g,100w]',
                 icon: 'axe',
                 hotkey: 'R',
                 onClick: () => { game.combatManager.hireMercenary(labId, 102, 0); updateUI(); },
-                tooltip: { title: 'Hire Goblin Shredder', desc: 'Heavy mechanical lumber harvester and brawler.', cost: { gold: 250, wood: 100 } }
+                tooltip: { title: 'Hire Gearling Shredder', desc: 'Heavy mechanical lumber harvester and brawler.', cost: { gold: 250, wood: 100 } }
             };
         } else if (primaryType === 106) { // Capturable Outpost
             const newName = `<i data-lucide="shield" style="margin-right: 5px;"></i> Strategic Outpost (Territory Node)`;

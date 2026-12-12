@@ -123,7 +123,7 @@ export class VoiceManager {
             order: ["Lightning strike!", "For the spirits!", "Zap them down!", "The storm guides us!"],
             annoyed: ["You summon lightning on your own head!", "The spirits are complaining about you!", "Stop! Static electricity is building!"]
         },
-        34: { // Farseer
+        34: { // Stormseer
             select: ["I see all.", "The future unfolds.", "Wisdom of the ancestors.", "The winds whisper."],
             order: ["The storm answers!", "Ancestors guide my hand!", "Thunder strikes!", "Behold the vision!"],
             annoyed: ["I foresaw you doing that... and it still annoys me!", "My visions did not include this foolishness!", "Quit it!"]
@@ -146,7 +146,7 @@ export class VoiceManager {
             order: ["Spinning web!", "Inject the venom!", "Burrow and strike!", "Ensnared!"],
             annoyed: ["I have eight legs and no patience for this.", "You are caught in an annoying web!", "Hsssss! Stop it!"]
         },
-        20: { // Abomination
+        20: { // Fleshhulk
             select: ["Me smell fresh meat!", "We are one!", "What we smash?", "All stitched up!"],
             order: ["Meat hook!", "Tear them apart!", "More meat for the grinder!", "Smash good!"],
             annoyed: ["Too many heads, too much clicking!", "You making my stitches itch!", "We gonna sit on you!"]
@@ -156,12 +156,12 @@ export class VoiceManager {
             order: ["Rise from your grave!", "Dark magic consumes!", "Curse them!", "Suffer!"],
             annoyed: ["I could raise better commanders from a graveyard!", "Quit it, or I turn your bones into dust!", "The dead are resting, why aren't you?"]
         },
-        36: { // Death Knight
+        36: { // Grave Knight
             select: ["Death approaches!", "The frozen wastes call.", "Speak, before I raise you as a corpse!", "Death is eternal."],
             order: ["Feel death's chill!", "Ride for the Pale Dominion!", "No escape from doom!", "To the grave!"],
             annoyed: ["I died once already, leave me be!", "The Pale Dominion will not be mocked by a mouse cursor!", "You dare test the champion of death?!"]
         },
-        37: { // Lich
+        37: { // Rimecaller
             select: ["The chill of the grave...", "All will freeze!", "My power is absolute.", "I am eternal frost."],
             order: ["Freeze their souls!", "Embrace the cold!", "Perish in frost!", "Zero degrees!"],
             annoyed: ["My icy wrath will freeze your fingers solid!", "Do not disturb eternity!", "Cold... calculating... and thoroughly irritated!"]
@@ -179,17 +179,17 @@ export class VoiceManager {
             order: ["Swiftly!", "For Sunscorch!", "Arrow of the moon!", "Strike true!"],
             annoyed: ["The forest is peaceful, why aren't you?", "My arrow has your name on it!", "Aurelia grant me patience..."]
         },
-        42: { // Huntress
+        42: { // Moonstalker
             select: ["The moon shines bright.", "My panther is restless.", "Lead on.", "The hunt begins."],
             order: ["Pounce!", "By the moon's grace!", "Hunt them down!", "Swift as the night!"],
-            annoyed: ["My panther wants to eat your cursor.", "Quit poking, you're ruining my night vision!", "The huntress is not a toy!"]
+            annoyed: ["My panther wants to eat your cursor.", "Quit poking, you're ruining my night vision!", "The moonstalker is not a toy!"]
         },
         22: { // Treant
             select: ["Roots stir.", "Nature awakens.", "The forest groans.", "Ancient strength."],
             order: ["Crush them!", "Nature strikes!", "Branch and bark!", "Trample!"],
             annoyed: ["I am wooden, but my patience is wearing thin.", "Keep tapping and I branch out into violence!", "Leaves are rustling with anger!"]
         },
-        23: { // Dryad
+        23: { // Briarkin
             select: ["Is there trouble?", "Ah, the great outdoors!", "For the trees!", "Greeting, friend."],
             order: ["Poison their veins!", "Nature's retribution!", "Begone, defilers!", "Swift as a doe!"],
             annoyed: ["I'm not a pony, stop poking!", "Keep that up and I will poison your keyboard!", "Nature calls... for you to stop!"]

@@ -265,7 +265,7 @@ export class MapManager {
 
                 // Terrain Sculpting:
                 // 1. Water Moat across rows 74 to 78
-                // 2. Blight ground in Arch-Lich Sanctum (rows 0 to 38)
+                // 2. Blight ground in High Rimecaller Sanctum (rows 0 to 38)
                 // 3. Dirt ground in Courtyard (rows 39 to 73)
                 // 4. Grass elsewhere
                 for (let x = 0; x < cols; x++) {
@@ -576,7 +576,7 @@ export class MapManager {
         
         // 1. Centaur Clan of the Steppes (Plains / Western Region)
         this.game.combatManager.spawnCityStateStronghold('centaur', (this.game.cols * 0.25) * 20, (this.game.rows * 0.5) * 20);
-        // 2. Goblin Free-City of Bilgewater (Central Trade Crossroad)
+        // 2. Gearling Free-City of Brassport (Central Trade Crossroad)
         this.game.combatManager.spawnCityStateStronghold('goblin', (this.game.cols * 0.5) * 20, (this.game.rows * 0.28) * 20);
         // 3. Dun Algaz Frost Troll Enclave (North-Eastern Highlands)
         this.game.combatManager.spawnCityStateStronghold('troll', (this.game.cols * 0.75) * 20, (this.game.rows * 0.5) * 20);

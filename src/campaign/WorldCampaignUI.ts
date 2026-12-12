@@ -4,6 +4,8 @@ import { ITEM_DATABASE } from '../items/ItemDatabase';
 import { escapeHtml } from '../network/sanitize';
 import { CAMPAIGN_PACING, isProvinceInOpenAct, provinceTurnIncome } from './CampaignPacing';
 import { actForProvince } from './story/Lore';
+import { isFinalChoiceId, prologueFor } from './story/Chronicle';
+import type { ChronicleEntry } from './story/Chronicle';
 
 export class WorldCampaignUI {
     public manager: WorldCampaignManager;
@@ -26,9 +28,51 @@ export class WorldCampaignUI {
     public show() {
         this.container.classList.remove('hidden');
         this.render();
-        if (this.manager.activeDilemma) {
-            this.openDilemmaModal();
+        if (!this.manager.prologueSeen) {
+            this.openChronicleModal(prologueFor(this.manager.playerFaction), () => {
+                this.manager.markPrologueSeen();
+                this.openDilemmaIfAny();
+            });
+            return;
         }
+        this.openDilemmaIfAny();
+    }
+
+    private openDilemmaIfAny() {
+        if (this.manager.activeDilemma) this.openDilemmaModal();
+    }
+
+    /** A page of Ysolde's chronicle. Built with textContent: the text is never parsed as HTML. */
+    private openChronicleModal(entry: ChronicleEntry, onClose?: () => void) {
+        const modal = document.getElementById('chronicle-modal');
+        const content = document.getElementById('chronicle-modal-content');
+        if (!modal || !content) { onClose?.(); return; }
+
+        content.replaceChildren();
+        const heading = document.createElement('h2');
+        heading.style.cssText = 'margin: 0 0 4px; color: #fbbf24; font-size: 1.5rem; font-family: Georgia, serif; text-align: center;';
+        heading.textContent = entry.title;
+        const byline = document.createElement('div');
+        byline.style.cssText = 'text-align: center; color: #a1a1aa; font-size: 0.8rem; font-style: italic; margin-bottom: 16px;';
+        byline.textContent = 'From the chronicle of Ysolde Marrow';
+        content.append(heading, byline);
+        for (const text of entry.paragraphs) {
+            const para = document.createElement('p');
+            para.style.cssText = 'color: #e7e5e4; font-family: Georgia, serif; font-size: 1rem; line-height: 1.55; margin: 0 0 12px;';
+            para.textContent = text;
+            content.append(para);
+        }
+        const button = document.createElement('button');
+        button.className = 'primary-btn';
+        button.style.cssText = 'display: block; margin: 18px auto 0; padding: 10px 28px; font-weight: bold;';
+        button.textContent = 'Continue';
+        button.addEventListener('click', () => {
+            modal.classList.add('hidden');
+            onClose?.();
+        });
+        content.append(button);
+        modal.classList.remove('hidden');
+        button.focus();
     }
 
     public hide() {
@@ -127,6 +171,13 @@ export class WorldCampaignUI {
                         <div id="dilemma-modal-content">
                             <!-- Injected dynamically -->
                         </div>
+                    </div>
+                </div>
+
+                <!-- Chronicle Modal (prologue, turn chronicle, epilogue) -->
+                <div id="chronicle-modal" class="overlay hidden">
+                    <div class="menu-content" style="max-width: 620px; width: 90%; padding: 28px; text-align: left; background: #14110e; border: 2px solid #a16207;">
+                        <div id="chronicle-modal-content"></div>
                     </div>
                 </div>
 
@@ -546,10 +597,13 @@ export class WorldCampaignUI {
         document.getElementById('execute-autoresolve-btn')?.addEventListener('click', () => {
             modal.classList.add('hidden');
             const res = this.manager.autoResolveInvasion(sourceProv.id, prov.id, isDefending);
-            alert(res.summary);
             this.updateTreasuryDisplay();
             this.render();
             if (this.selectedProvinceId) this.selectProvince(this.selectedProvinceId);
+            this.openChronicleModal(
+                { title: res.victory ? 'A Battle Won' : 'A Battle Lost', paragraphs: [res.summary] },
+                () => this.openDilemmaIfAny(),
+            );
         });
 
         document.getElementById('execute-rts-battle-btn')?.addEventListener('click', () => {
@@ -570,13 +624,13 @@ export class WorldCampaignUI {
         content.innerHTML = `
             <div style="text-align: center; margin-bottom: 16px;">
                 <div style="font-size: 2.2rem; margin-bottom: 4px;">📜</div>
-                <h2 style="margin: 0; color: #fbbf24; font-size: 1.6rem;">${d.title}</h2>
-                <p style="color: #e4e4e7; font-size: 0.95rem; margin-top: 8px; line-height: 1.4;">${d.narrative}</p>
+                <h2 style="margin: 0; color: #fbbf24; font-size: 1.6rem;">${escapeHtml(d.title)}</h2>
+                <p style="color: #e4e4e7; font-size: 0.95rem; margin-top: 8px; line-height: 1.4;">${escapeHtml(d.narrative)}</p>
             </div>
 
             <div style="display: flex; flex-direction: column; gap: 10px; margin-top: 18px;">
                 ${d.choices.map(c => `
-                    <button class="dilemma-choice-btn" data-action="${c.actionId}" style="
+                    <button class="dilemma-choice-btn" data-action="${escapeHtml(c.actionId)}" style="
                         background: rgba(255,255,255,0.05); 
                         border: 1px solid #854d0e; 
                         border-radius: 6px; 
@@ -587,10 +641,10 @@ export class WorldCampaignUI {
                         transition: all 0.2s;
                     ">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                            <strong style="color: #fbbf24; font-size: 1rem;">${c.label}</strong>
-                            ${c.costText ? `<span style="font-size: 0.8rem; color: #f87171; font-weight: bold;">${c.costText}</span>` : ''}
+                            <strong style="color: #fbbf24; font-size: 1rem;">${escapeHtml(c.label)}</strong>
+                            ${c.costText ? `<span style="font-size: 0.8rem; color: #f87171; font-weight: bold;">${escapeHtml(c.costText)}</span>` : ''}
                         </div>
-                        <div style="font-size: 0.85rem; color: #4ade80;">➔ ${c.effectText}</div>
+                        <div style="font-size: 0.85rem; color: #4ade80;">➔ ${escapeHtml(c.effectText)}</div>
                     </button>
                 `).join('')}
             </div>
@@ -601,9 +655,10 @@ export class WorldCampaignUI {
                 const actId = btn.getAttribute('data-action')!;
                 const result = this.manager.resolveDilemma(actId);
                 modal.classList.add('hidden');
-                alert(result);
                 this.updateTreasuryDisplay();
                 this.render();
+                const epilogue = isFinalChoiceId(actId) ? this.manager.getEpilogue() : null;
+                this.openChronicleModal(epilogue ?? { title: d.title, paragraphs: [result] });
             });
             btn.addEventListener('mouseenter', () => {
                 (btn as HTMLElement).style.background = 'rgba(251, 191, 36, 0.15)';
@@ -637,16 +692,7 @@ export class WorldCampaignUI {
             const res = this.manager.endStrategicTurn();
             this.updateTreasuryDisplay();
             this.render();
-            if (res.actOpened) {
-                alert(`📜 Act ${res.actOpened.number}: ${res.actOpened.title}\n\n${res.actOpened.opening}`);
-            }
-            if (res.dilemma) {
-                this.openDilemmaModal();
-            } else if (res.aiAttackProvince) {
-                alert(`⚠️ Strategic Turn Ended!\n\nCollected Tribute:\n+${res.goldGained} Gold, +${res.woodGained} Wood, +${res.stoneGained} Stone, +${res.gloryGained} War Glory!\n\n🚨 RED ALERT: Enemy forces are marching upon ${res.aiAttackProvince.name}! Prepare your defenses!`);
-            } else {
-                alert(`Turn Ended!\nCollected Tribute:\n+${res.goldGained} Gold, +${res.woodGained} Wood, +${res.stoneGained} Stone, +${res.gloryGained} War Glory.`);
-            }
+            this.openChronicleModal(res.chronicle, () => this.openDilemmaIfAny());
         });
 
         document.getElementById('defend-battle-quick-btn')?.addEventListener('click', () => {

@@ -14,10 +14,10 @@ export const getUnitSpeed = (type: number): number => {
         case 18: return 45; // Zombie
         case 20: return 35; // GiantZombie
         case 21: return 110; // Paladin
-        case 24: return 130; // Gryphon
+        case 24: return 130; // Stormwing
         case 25: return 120; // BoneDragon
         case 26: return 50; // BatteringRam
-        case 27: return 50; // MeatWagon
+        case 27: return 50; // CarrionCart
         case 47: return 60; // Battleship
         case 48: return 110; // Frigate
         case 49: return 80; // TransportShip

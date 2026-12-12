@@ -446,7 +446,7 @@ export function combatSystem(ctx: GameContext) {
                 Combat.attackCooldown[i] = 1.0;
             }
             
-            // Gargoyle Stone Form regeneration
+            // Stoneshrike Stone Form regeneration
             if (UnitType[i] === 62 && StatusEffects.stoneForm[i] === 1) {
                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 35 * ctx.dt);
                 if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x94a3b8, 3, 0.4, 0, -20);
@@ -491,7 +491,7 @@ export function combatSystem(ctx: GameContext) {
                     }
                 }
 
-                // 2. Farseer Earthwarden (34, Path 2): Stoneform Earth Ward
+                // 2. Stormseer Earthwarden (34, Path 2): Stoneform Earth Ward
                 if (uType === 34 && asc === 2) {
                     if (Combat.hp[i] < Combat.maxHp[i] * 0.4) {
                         Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 25 * ctx.dt);
@@ -1158,14 +1158,14 @@ export function combatSystem(ctx: GameContext) {
             } else if (UnitType[i] === 28) {
                 if (HeroCooldowns.fireball[i] > 0) HeroCooldowns.fireball[i] -= ctx.dt * 1.5;
                 if (HeroCooldowns.blizzard[i] > 0) HeroCooldowns.blizzard[i] -= ctx.dt * 1.5;
-            } else if (UnitType[i] === 34) { // Farseer
+            } else if (UnitType[i] === 34) { // Stormseer
                 if (HeroCooldowns.chainLightning[i] > 0) HeroCooldowns.chainLightning[i] -= ctx.dt * 1.5;
                 if (HeroCooldowns.feralSpirit[i] > 0) HeroCooldowns.feralSpirit[i] -= ctx.dt * 1.5;
-            } else if (UnitType[i] === 36) { // Death Knight
+            } else if (UnitType[i] === 36) { // Grave Knight
                 if (HeroCooldowns.deathCoil[i] > 0) HeroCooldowns.deathCoil[i] -= ctx.dt * 1.5;
                 if (HeroCooldowns.animateDead[i] > 0) HeroCooldowns.animateDead[i] -= ctx.dt * 1.5;
                 if (HeroCooldowns.deathPact[i] > 0) HeroCooldowns.deathPact[i] -= ctx.dt * 1.5;
-            } else if (UnitType[i] === 37) { // Lich
+            } else if (UnitType[i] === 37) { // Rimecaller
                 if (HeroCooldowns.frostNova[i] > 0) HeroCooldowns.frostNova[i] -= ctx.dt * 1.5;
                 if (HeroCooldowns.frostArmor[i] > 0) HeroCooldowns.frostArmor[i] -= ctx.dt * 1.5;
                 if (HeroCooldowns.deathAndDecay[i] > 0) HeroCooldowns.deathAndDecay[i] -= ctx.dt * 1.5;
@@ -1174,7 +1174,7 @@ export function combatSystem(ctx: GameContext) {
 
             // --- NEUTRAL LANDMARKS (Faction 3) ---
             if (Faction[i] === 3) {
-                if (UnitType[i] === 95) { // Fountain of Health (+25 HP/s aura)
+                if (UnitType[i] === 95) { // Wellspring of Vigor (+25 HP/s aura)
                     const fountainNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 200);
                     for (const fn of fountainNeighbors) {
                         if ((Masks[fn] & ComponentMask.Combat) !== 0 && Combat.hp[fn] > 0 && Combat.hp[fn] < Combat.maxHp[fn]) {
@@ -1182,7 +1182,7 @@ export function combatSystem(ctx: GameContext) {
                             if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[fn], Transform.y[fn], 0x22c55e, 2, 0.4, 0, -20);
                         }
                     }
-                } else if (UnitType[i] === 96) { // Fountain of Mana (cooldown acceleration aura)
+                } else if (UnitType[i] === 96) { // Wellspring of Aether (cooldown acceleration aura)
                     const manaNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 200);
                     for (const mn of manaNeighbors) {
                         if ((Masks[mn] & ComponentMask.Combat) !== 0) {
@@ -1197,7 +1197,7 @@ export function combatSystem(ctx: GameContext) {
                             if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[mn], Transform.y[mn], 0x38bdf8, 2, 0.4, 0, -20);
                         }
                     }
-                } else if (UnitType[i] === 97) { // Goblin Merchant (ambient shop sparkles)
+                } else if (UnitType[i] === 97) { // Gearling Merchant (ambient shop sparkles)
                     if (simulationRandom() < 0.04) ctx.spawnParticle(Transform.x[i], Transform.y[i] - 10, 0xfbbf24, 2, 0.5, (simulationRandom()-0.5)*15, -15);
                 }
                 continue; // Landmarks never fight or take normal combat actions
@@ -1627,7 +1627,7 @@ export function combatSystem(ctx: GameContext) {
                             // Buff logic
                             if (BuffType[i] === 2 && BuffTimer[i] > 0) dmg *= 1.5; // Frenzy
 
-                            // Spirit Wolf Critical Strike
+                            // Totem Wolf Critical Strike
                             if (UnitType[i] === 35 && simulationRandom() < 0.20) {
                                 dmg *= 2.0;
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Critical!', false, 0xff0000);
@@ -1712,7 +1712,7 @@ export function combatSystem(ctx: GameContext) {
                             if (UnitType[i] === 21 && HeroProgression.ascendancyPath[i] === 2) {
                                 dmg *= 1.4;
                             }
-                            // Death Knight Blood Reaver (15, Path 1): 30% Vampiric Lifesteal
+                            // Grave Knight Blood Reaver (15, Path 1): 30% Vampiric Lifesteal
                             if (UnitType[i] === 15 && HeroProgression.ascendancyPath[i] === 1) {
                                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + dmg * 0.3);
                                 if (simulationRandom() < 0.15) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xef4444, 3, 0.4, 0, -20);
@@ -2093,7 +2093,7 @@ export function combatSystem(ctx: GameContext) {
                                 StatusEffects.burnTimer[targetEnemy] = 3.5;
                             }
 
-                            // Wyvern Poison
+                            // Ashwing Poison
                             if (UnitType[i] === 64) {
                                 StatusEffects.poisonTimer[targetEnemy] = 5.0;
                                 StatusEffects.slowTimer[targetEnemy] = 3.0;
@@ -2104,7 +2104,7 @@ export function combatSystem(ctx: GameContext) {
                                 StatusEffects.burnTimer[targetEnemy] = 4.0;
                             }
 
-                            // Frost Wyrm Freezing Breath
+                            // Rime Drake Freezing Breath
                             if (UnitType[i] === 63) {
                                 const targetIsBld = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81].includes(UnitType[targetEnemy]);
                                 if (targetIsBld) {
@@ -2125,7 +2125,7 @@ export function combatSystem(ctx: GameContext) {
                                 ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0x0284c7, 4, 0.5, 0, -25);
                             }
 
-                            // Flying Machine Flak Splash vs Flyers
+                            // Aether Skiff Flak Splash vs Flyers
                             if (UnitType[i] === 65 && (UnitType[targetEnemy] === 24 || UnitType[targetEnemy] === 25 || UnitType[targetEnemy] === 50 || UnitType[targetEnemy] === 62 || UnitType[targetEnemy] === 63 || UnitType[targetEnemy] === 64 || UnitType[targetEnemy] === 65 || UnitType[targetEnemy] === 66 || UnitType[targetEnemy] === 67)) {
                                 const flakNeighbors = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 60);
                                 for (const n of flakNeighbors) {
@@ -2140,7 +2140,7 @@ export function combatSystem(ctx: GameContext) {
                                 }
                             }
 
-                            // Chimera Acid Siege vs Buildings
+                            // Twinmaw Acid Siege vs Buildings
                             if (UnitType[i] === 67) {
                                 const targetIsBld = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81].includes(UnitType[targetEnemy]);
                                 if (targetIsBld) rangedDmg *= 2.0;
@@ -2424,7 +2424,7 @@ export function combatSystem(ctx: GameContext) {
                 }
             }
 
-            // Goblin Carpet Bomber (140) - Linear High-Speed Bombing Run Execution
+            // Gearling Carpet Bomber (140) - Linear High-Speed Bombing Run Execution
             if (UnitType[i] === 140 && AerialState.isBombingRun[i] === 1) {
                 const tx = AerialState.bombRunTargetX[i];
                 const ty = AerialState.bombRunTargetY[i];
@@ -2571,7 +2571,7 @@ export function combatSystem(ctx: GameContext) {
                     const oppTech = fac === 0 ? GlobalEspionageTech.ai : GlobalEspionageTech.player;
                     let detected = false;
 
-                    // True Sight sources: Sentry Ward (115), Flying Machine (65), Towers (45, 141), Inquisitor (131)
+                    // True Sight sources: Sentry Ward (115), Aether Skiff (65), Towers (45, 141), Inquisitor (131)
                     const checkers = ctx.grid.query(ix, iy, 160);
                     for (const c of checkers) {
                         if (Faction[c] !== fac && (Masks[c] & ComponentMask.Combat) !== 0 && Combat.hp[c] > 0) {

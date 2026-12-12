@@ -158,14 +158,14 @@ export const CLASS_TALENT_TREES: Record<string, { branch1: TalentNodeDef[]; bran
         ],
         branch3: [
             { id: 'far_b3_1', name: 'Ancestral Haste', description: '-20% Cooldown on all active abilities.', icon: 'clock', minLevel: 1, requiredPoints: 0 },
-            { id: 'far_b3_2', name: 'Pack Alpha', description: 'Spirit Wolves gain +50% HP, critical strike, and permanent stealth until attacking.', icon: 'zap', minLevel: 4, requiredPoints: 1 },
+            { id: 'far_b3_2', name: 'Pack Alpha', description: 'Totem Wolves gain +50% HP, critical strike, and permanent stealth until attacking.', icon: 'zap', minLevel: 4, requiredPoints: 1 },
             { id: 'far_b3_3', name: 'Earthquake Cataclysm', description: 'Earthquake slows enemy buildings and units by 75% and collapses walls.', icon: 'sun', minLevel: 7, requiredPoints: 2 },
             { id: 'far_b3_4', name: 'Elemental Ascendant', description: 'Emits a continuous 30 DPS lightning aura and periodically stuns foes.', icon: 'moon', minLevel: 10, requiredPoints: 3 }
         ]
     },
     deathknight: {
         branch1: [
-            { id: 'dk_b1_1', name: 'Rimefang\'s Edge', description: '+15% Attack Speed and +14 Base Damage.', icon: 'swords', minLevel: 1, requiredPoints: 0 },
+            { id: 'dk_b1_1', name: 'Gravefrost\'s Edge', description: '+15% Attack Speed and +14 Base Damage.', icon: 'swords', minLevel: 1, requiredPoints: 0 },
             { id: 'dk_b1_2', name: 'Death Strike', description: 'Death Coil deals +40% critical damage or heals undead for +50% more.', icon: 'flame', minLevel: 4, requiredPoints: 1 },
             { id: 'dk_b1_3', name: 'Unholy Cleave', description: 'Melee strikes cleave 40% damage to all nearby enemies in 90px.', icon: 'axe', minLevel: 7, requiredPoints: 2 },
             { id: 'dk_b1_4', name: 'Dominion Lord Form', description: '+50 Damage and 25% Vampiric Lifesteal on all physical attacks.', icon: 'crown', minLevel: 10, requiredPoints: 3 }
@@ -236,12 +236,12 @@ export class HeroManager {
         switch (type) {
             case 15: return 'King (Lord Halric)';
             case 21: return 'Paladin (Aldric)';
-            case 28: return 'Archmage (Vessaran)';
-            case 34: return 'Farseer (Korvath)';
-            case 36: return 'Blademaster (Kragor)';
-            case 37: return 'Lich (Malakor)';
+            case 28: return 'Aethermage (Vessaran)';
+            case 34: return 'Stormseer (Korvath)';
+            case 36: return 'Ashblade (Kragor)';
+            case 37: return 'Rimecaller (Morvane)';
             case 40: return 'Forest Avatar (Sylvaris)';
-            case 53: return 'Ironpaw Brewmaster';
+            case 53: return 'Ironpaw Caskwarden';
             case 54: return 'Shadow Ranger (Vespera)';
             default: return 'Hero';
         }
@@ -422,10 +422,10 @@ export class HeroManager {
         let newHeroId = -1;
         if (data.heroType === 21) newHeroId = this.game.combatManager.spawnPaladin(data.faction, sx, sy);
         else if (data.heroType === 15) newHeroId = this.game.combatManager.spawnKing(data.faction, sx, sy);
-        else if (data.heroType === 34) newHeroId = this.game.combatManager.spawnFarseer(data.faction, sx, sy);
-        else if (data.heroType === 36) newHeroId = this.game.combatManager.spawnDeathKnight(data.faction, sx, sy);
+        else if (data.heroType === 34) newHeroId = this.game.combatManager.spawnStormseer(data.faction, sx, sy);
+        else if (data.heroType === 36) newHeroId = this.game.combatManager.spawnGraveKnight(data.faction, sx, sy);
         else if (data.heroType === 40) newHeroId = this.game.combatManager.spawnForestAvatar(data.faction, sx, sy);
-        else if (data.heroType === 53) newHeroId = this.game.combatManager.spawnBrewmaster(data.faction, sx, sy);
+        else if (data.heroType === 53) newHeroId = this.game.combatManager.spawnCaskwarden(data.faction, sx, sy);
         else if (data.heroType === 54) newHeroId = this.game.combatManager.spawnDarkRanger(data.faction, sx, sy);
         else newHeroId = this.game.combatManager.spawnPaladin(data.faction, sx, sy);
 

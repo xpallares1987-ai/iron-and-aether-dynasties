@@ -206,7 +206,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ RESURRECTION', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 28) { // Mage
-            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Archmage (Lv ${hLevel})`;
+            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Aethermage (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             commandSlots[0] = { 
@@ -237,8 +237,8 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Blizzard', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ MASS TELEPORT', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
-        } else if (primaryType === 34) { // Farseer
-            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Farseer (Lv ${hLevel})`;
+        } else if (primaryType === 34) { // Stormseer
+            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Stormseer (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             commandSlots[0] = { 
@@ -259,7 +259,7 @@ export class HeroCommands {
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.FeralSpirit),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.FeralSpirit); },
                 onClick: () => { if(cd.feralSpirit <= 0) game.combatManager.castHeroAbility('FeralSpirit'); },
-                tooltip: { title: 'Feral Spirits', desc: 'Summons two ethereal Spirit Wolves with critical strike.' }
+                tooltip: { title: 'Feral Spirits', desc: 'Summons two ethereal Totem Wolves with critical strike.' }
             };
             commandSlots[2] = { label: `Command Aura (${r3}/3)`, icon: 'swords', hotkey: '', disabled: true, onClick: () => {} };
             commandSlots[3] = { label: rUlt > 0 ? `Earthquake${formatCd(cd.earthquake)}` : `Ult (Lv 6 Required)`, icon: 'mountain', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.earthquake <= 0) game.combatManager.castHeroAbility('Earthquake'); } };
@@ -269,8 +269,8 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Feral Spirit', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ EARTHQUAKE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
-        } else if (primaryType === 36) { // Death Knight
-            const newName = `<i data-lucide="skull" style="margin-right: 5px;"></i> Death Knight (Lv ${hLevel})`;
+        } else if (primaryType === 36) { // Grave Knight
+            const newName = `<i data-lucide="skull" style="margin-right: 5px;"></i> Grave Knight (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             commandSlots[0] = { 
@@ -291,7 +291,7 @@ export class HeroCommands {
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.DeathPact),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.DeathPact); },
                 onClick: () => { if(cd.deathPact <= 0) game.combatManager.castHeroAbility('DeathPact'); },
-                tooltip: { title: 'Death Pact', desc: 'Sacrifices a friendly undead minion to restore 100% of its max HP to the Death Knight.' }
+                tooltip: { title: 'Death Pact', desc: 'Sacrifices a friendly undead minion to restore 100% of its max HP to the Grave Knight.' }
             };
             commandSlots[2] = { label: `Unholy Aura (${r3}/3)`, icon: 'activity', hotkey: '', disabled: true, onClick: () => {} };
             commandSlots[3] = { label: rUlt > 0 ? `Animate Dead${formatCd(cd.animateDead)}` : `Ult (Lv 6 Required)`, icon: 'ghost', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.animateDead <= 0) game.combatManager.castHeroAbility('AnimateDead'); } };
@@ -301,8 +301,8 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Death Pact', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ ANIMATE DEAD', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
-        } else if (primaryType === 37) { // Lich
-            const newName = `<i data-lucide="moon" style="margin-right: 5px;"></i> Lich (Lv ${hLevel})`;
+        } else if (primaryType === 37) { // Rimecaller
+            const newName = `<i data-lucide="moon" style="margin-right: 5px;"></i> Rimecaller (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             commandSlots[0] = { 
@@ -365,8 +365,8 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Overgrowth', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STARFALL', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
-        } else if (primaryType === 53) { // Ironpaw Brewmaster
-            const newName = `<i data-lucide="flame" style="margin-right: 5px;"></i> Brewmaster (Lv ${hLevel})`;
+        } else if (primaryType === 53) { // Ironpaw Caskwarden
+            const newName = `<i data-lucide="flame" style="margin-right: 5px;"></i> Caskwarden (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             commandSlots[0] = { 
@@ -437,10 +437,10 @@ export class HeroCommands {
             if (primaryType === 21) { // Paladin
                 commandSlots[3] = { label: '👑 Crusader', icon: 'crown', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Crusader', desc: '+300 HP, +4 Armor, Holy Radiance Aura dealing 20 holy dmg/s to enemies & healing allies 15 HP/s.' } };
                 commandSlots[4] = { label: '⚖️ Inquisitor', icon: 'zap', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Inquisitor', desc: '+30 Damage, +20 Speed, +40% Holy Smite Damage & 1.5s Silence.' } };
-            } else if (primaryType === 36 || primaryType === 15) { // Death Knight / King
+            } else if (primaryType === 36 || primaryType === 15) { // Grave Knight / King
                 commandSlots[3] = { label: '🩸 Blood Reaver', icon: 'skull', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Blood Reaver', desc: '+300 HP, +30% Vampiric Army Lifesteal Aura.' } };
                 commandSlots[4] = { label: '💀 Dread Overlord', icon: 'ghost', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Dread Overlord', desc: '+30 Damage, +20 Speed, Animate Dead raises 6 elite frenzy ghouls.' } };
-            } else if (primaryType === 34) { // Farseer
+            } else if (primaryType === 34) { // Stormseer
                 commandSlots[3] = { label: '⚡ Stormcaller', icon: 'zap', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Stormcaller', desc: '+30 Damage, Chain Lightning strikes 8 targets with shock stun.' } };
                 commandSlots[4] = { label: '🌿 Earthwarden', icon: 'shield', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Earthwarden', desc: '+300 HP, Stoneform Earth Ward healing below 40% HP.' } };
             } else if (primaryType === 40) { // Forest Avatar

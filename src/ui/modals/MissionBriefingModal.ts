@@ -78,9 +78,9 @@ export class MissionBriefingModal {
                         customMap.playerFaction === 'Humans'
                             ? 'Paladin'
                             : customMap.playerFaction === 'Orcs'
-                            ? 'Farseer'
+                            ? 'Stormseer'
                             : customMap.playerFaction === 'Undead'
-                            ? 'Death Knight'
+                            ? 'Grave Knight'
                             : 'Priestess',
                     heroType: 21,
                     playerFaction: customMap.playerFaction,

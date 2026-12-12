@@ -3,7 +3,11 @@ import {
     CAMPAIGN_PACING, aiAttackChance, eligibleFollowUps, isProvinceInOpenAct, nextActReached, provinceTurnIncome,
 } from './CampaignPacing';
 import { ACTS } from './story/Lore';
-import type { StoryAct } from './story/Lore';
+import type { FinalChoice, StoryAct } from './story/Lore';
+import {
+    FINAL_DILEMMA_ID, HOLLOW_THRONE_PROVINCE, epilogueFor, finalThroneDilemma, isFinalChoiceId, newlyClosedActs, pickOmen, turnChronicle,
+} from './story/Chronicle';
+import type { ChronicleEntry } from './story/Chronicle';
 import { DOCTRINES } from './Doctrines';
 
 export type BiomeType = 'Plains' | 'Forest' | 'Mountain' | 'Coastal' | 'Volcanic' | 'Swamp' | 'Tundra' | 'Corrupted';
@@ -251,6 +255,12 @@ export interface CampaignSaveData {
     actReached?: number;
     /** Dilemma choices taken so far (actionIds), for follow-up events. */
     decisions?: string[];
+    /** Acts whose closing has been told in the chronicle. */
+    actsClosed?: number[];
+    /** Whether the dynasty prologue has been shown. */
+    prologueSeen?: boolean;
+    /** The final Hollow Throne decision, once taken. */
+    finalChoice?: FinalChoice['id'] | null;
 }
 
 const STORAGE_KEY = 'rts_world_conquest_save_v1';
@@ -289,6 +299,12 @@ export class WorldCampaignManager {
     public actReached: number = 1;
     /** Dilemma choices taken so far (actionIds). */
     public decisions: Set<string> = new Set();
+    /** Acts whose closing hook has already been told in the chronicle. */
+    public actsClosed: Set<number> = new Set();
+    /** Whether the dynasty prologue has been shown for this campaign. */
+    public prologueSeen: boolean = false;
+    /** The final Hollow Throne decision, once taken. */
+    public finalChoice: FinalChoice['id'] | null = null;
 
     constructor() {
         if (this.hasSavedCampaign()) {
@@ -306,6 +322,9 @@ export class WorldCampaignManager {
         this.turnNumber = 1;
         this.actReached = 1;
         this.decisions.clear();
+        this.actsClosed.clear();
+        this.prologueSeen = false;
+        this.finalChoice = null;
         this.playerFaction = playerFaction;
         this.aiFaction = playerFaction === 'Undead' ? 'Humans' : 'Undead';
         this.warGlory = 100;
@@ -320,7 +339,7 @@ export class WorldCampaignManager {
 
         this.heroState = {
             heroType,
-            heroName: heroType === 15 ? 'King Halric' : (heroType === 21 ? 'Paladin Aldric' : (heroType === 28 ? 'Archmage Vessaran' : (heroType === 34 ? 'Farseer Korvath' : 'Commander'))),
+            heroName: heroType === 15 ? 'King Halric' : (heroType === 21 ? 'Paladin Aldric' : (heroType === 28 ? 'Aethermage Vessaran' : (heroType === 34 ? 'Stormseer Korvath' : 'Commander'))),
             level: 1,
             xp: 0,
             maxXp: 200,
@@ -555,7 +574,10 @@ export class WorldCampaignManager {
             activeOmen: this.activeOmen,
             activeDilemma: this.activeDilemma,
             actReached: this.actReached,
-            decisions: Array.from(this.decisions)
+            decisions: Array.from(this.decisions),
+            actsClosed: Array.from(this.actsClosed),
+            prologueSeen: this.prologueSeen,
+            finalChoice: this.finalChoice
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
@@ -587,6 +609,10 @@ export class WorldCampaignManager {
             const savedAct = Math.trunc(savedNumber(data.actReached, 1));
             this.actReached = Math.min(ACTS.length, Math.max(1, savedAct));
             this.decisions = new Set(Array.isArray(data.decisions) ? data.decisions.filter(d => typeof d === 'string') : []);
+            this.actsClosed = new Set(Array.isArray(data.actsClosed) ? data.actsClosed.filter(n => ACTS.some(a => a.number === n)) : []);
+            // Saves from before the chronicle: a campaign already under way has had its opening.
+            this.prologueSeen = typeof data.prologueSeen === 'boolean' ? data.prologueSeen : this.turnNumber > 1;
+            this.finalChoice = isFinalChoiceId(data.finalChoice) ? data.finalChoice : null;
             return true;
         } catch (e) {
             console.error('Failed to load campaign save:', e);
@@ -676,7 +702,7 @@ export class WorldCampaignManager {
             let base = 25;
             if (unitType === 0 || unitType === 3) base = 20; // Footman / Grunt
             else if (unitType === 2 || unitType === 84) base = 24; // Archer / Marksman
-            else if (unitType === 8 || unitType === 88) base = 42; // Cavalry / Huntress
+            else if (unitType === 8 || unitType === 88) base = 42; // Cavalry / Moonstalker
             else if (unitType === 6 || unitType === 86) base = 38; // Healer / Druid
             else if (unitType === 13 || unitType === 90) base = 55; // Catapult / Demolisher
             else if (unitType === 21 || unitType === 28 || unitType === 34 || unitType === 36 || unitType === 40) base = 85; // Hero / Giant
@@ -798,6 +824,7 @@ export class WorldCampaignManager {
                 this.treasuryGold += goldGained;
                 this.treasuryWood += target.income.wood * CAMPAIGN_PACING.captureLootScale;
                 target.unrestTurns = CAMPAIGN_PACING.pacifyTurns;
+                this.offerFinalChoiceIfDue();
 
                 // Reset garrison with victorious detachment
                 target.garrison = [
@@ -858,7 +885,13 @@ export class WorldCampaignManager {
         omen: GlobalOmen | null;
         /** The act that opened at the end of this turn, if any (for the chronicle screen). */
         actOpened: StoryAct | null;
+        /** Acts whose last province fell, told for the first time this turn. */
+        actsClosed: StoryAct[];
+        /** Ysolde's page for this turn. */
+        chronicle: ChronicleEntry;
     } {
+        const endedTurn = this.turnNumber;
+        let omenIsNew = false;
         let goldGained = 0;
         let woodGained = 0;
         let stoneGained = 0;
@@ -906,14 +939,9 @@ export class WorldCampaignManager {
             this.activeOmen.durationTurns--;
             if (this.activeOmen.durationTurns <= 0) this.activeOmen = null;
         } else if (simulationRandom() < 0.35) {
-            // Spawn new Global Omen
-            const omens: GlobalOmen[] = [
-                { id: 'omen_harvest', title: 'Bountiful Harvest', icon: 'wheat', description: '+40% Gold & Wood economy across all realms.', durationTurns: 3, goldMultiplier: 1.4, woodMultiplier: 1.4 },
-                { id: 'omen_bloodmoon', title: 'Blood Moon Convergence', icon: 'moon', description: 'Dark forces surge! Nighttime attacks gain +25% combat power.', durationTurns: 2, combatBonusFaction: 1, combatBonusMultiplier: 1.25 },
-                { id: 'omen_solar', title: 'Solar Flare', icon: 'sun', description: 'Holy blessing empowerment. Player forces gain +20% combat power.', durationTurns: 2, combatBonusFaction: 0, combatBonusMultiplier: 1.20 },
-                { id: 'omen_blizzard', title: 'Howling Frostwinds', icon: 'snowflake', description: 'Severe winter storms reduce wood income by 30%.', durationTurns: 3, woodMultiplier: 0.7 }
-            ];
-            this.activeOmen = omens[Math.floor(simulationRandom() * omens.length)];
+            // A new omen of the Dimming (a fresh copy: its duration counts down in place).
+            this.activeOmen = pickOmen(simulationRandom());
+            omenIsNew = true;
         }
 
         this.treasuryGold += goldGained;
@@ -961,8 +989,29 @@ export class WorldCampaignManager {
         this.actReached = nextActReached(this.actReached, this.turnNumber, id => this.provinces.get(id)?.owner === 0);
         const actOpened = this.actReached > previousAct ? ACTS.find(a => a.number === this.actReached) ?? null : null;
 
-        // Trigger Strategic Dilemma (every turn if none active)
-        this.activeDilemma = this.generateRandomDilemma();
+        // Acts whose last province has fallen close with their revelation, once.
+        const actsClosed = newlyClosedActs(this.actsClosed, id => this.provinces.get(id)?.owner === 0);
+        for (const act of actsClosed) this.actsClosed.add(act.number);
+
+        // Strategic dilemma every turn; the Hollow Throne waits until it is answered.
+        if (!this.offerFinalChoiceIfDue()) this.activeDilemma = this.generateRandomDilemma();
+
+        let provincesHeld = 0;
+        for (const prov of this.provinces.values()) if (prov.owner === 0) provincesHeld++;
+        const chronicle = turnChronicle({
+            turn: endedTurn,
+            provincesHeld,
+            provincesTotal: this.provinces.size,
+            gold: goldGained,
+            wood: woodGained,
+            stone: stoneGained,
+            glory: gloryGained,
+            omen: this.activeOmen,
+            omenIsNew,
+            actsClosed,
+            actOpened,
+            attackedProvinceName: aiAttackProvince?.name ?? null,
+        });
 
         this.saveCampaign();
 
@@ -974,8 +1023,33 @@ export class WorldCampaignManager {
             aiAttackProvince,
             dilemma: this.activeDilemma,
             omen: this.activeOmen,
-            actOpened
+            actOpened,
+            actsClosed,
+            chronicle
         };
+    }
+
+    /** True once the enemy citadel is ours and the throne has not been decided. */
+    public isFinalChoicePending(): boolean {
+        return this.finalChoice === null && this.provinces.get(HOLLOW_THRONE_PROVINCE)?.owner === 0;
+    }
+
+    /** Puts the Hollow Throne decision in front of the player when it is due. Returns whether it is pending. */
+    public offerFinalChoiceIfDue(): boolean {
+        if (!this.isFinalChoicePending()) return false;
+        if (this.activeDilemma?.id !== FINAL_DILEMMA_ID) this.activeDilemma = finalThroneDilemma();
+        return true;
+    }
+
+    /** The closing chronicle page, once the throne has been decided. */
+    public getEpilogue(): ChronicleEntry | null {
+        return this.finalChoice ? epilogueFor(this.finalChoice) : null;
+    }
+
+    public markPrologueSeen() {
+        if (this.prologueSeen) return;
+        this.prologueSeen = true;
+        this.saveCampaign();
     }
 
     public generateRandomDilemma(): StrategicDilemma {
@@ -1020,7 +1094,7 @@ export class WorldCampaignManager {
             },
             {
                 id: 'dilemma_wandering_mage',
-                title: 'Archmage Spellblade Guild',
+                title: 'Aethermage Spellblade Guild',
                 icon: 'sparkles',
                 narrative: 'High mages offer arcane tutelage to enhance your commander’s battle spells.',
                 choices: [
@@ -1038,7 +1112,19 @@ export class WorldCampaignManager {
         const firstTimeChosen = !this.decisions.has(actionId);
         this.decisions.add(actionId);
         const capital = this.provinces.get('p_sunstrider');
-        if (actionId === 'tavan_pay') {
+        if (isFinalChoiceId(actionId)) {
+            if (!this.isFinalChoicePending()) {
+                // Not offered, or already decided: ignore a stale choice.
+                if (firstTimeChosen) this.decisions.delete(actionId);
+                this.activeDilemma = null;
+                this.saveCampaign();
+                return 'The throne room is silent.';
+            }
+            this.finalChoice = actionId;
+            if (actionId === 'shatter_throne') this.warGlory += 250;
+            else this.treasuryGold += 600;
+            outcome = epilogueFor(actionId).paragraphs[0];
+        } else if (actionId === 'tavan_pay') {
             this.treasuryGold = Math.max(0, this.treasuryGold - 150);
             for (const v of this.veterans) if (v.name === 'Elite Mercenary Knight') v.rank = 3;
             this.warGlory += 40;
@@ -1232,8 +1318,9 @@ export class WorldCampaignManager {
         if (won) {
             prov.owner = 0; // Captured by player
             const gloryReward = prov.isCapital ? 150 : 60;
-            const goldReward = prov.income.gold * 2;
-            const woodReward = prov.income.wood * 2;
+            const goldReward = prov.income.gold * CAMPAIGN_PACING.captureLootScale;
+            const woodReward = prov.income.wood * CAMPAIGN_PACING.captureLootScale;
+            prov.unrestTurns = CAMPAIGN_PACING.pacifyTurns;
 
             this.warGlory += gloryReward;
             this.treasuryGold += goldReward;
@@ -1261,6 +1348,7 @@ export class WorldCampaignManager {
                     kills: 5
                 });
             }
+            this.offerFinalChoiceIfDue();
         } else {
             if (prov.owner === 0) {
                 prov.owner = 1;

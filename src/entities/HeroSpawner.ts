@@ -89,7 +89,7 @@ export class HeroSpawner {
         return id;
     }
 
-    public spawnFarseer(faction: number, x: number, y: number): number {
+    public spawnStormseer(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -140,7 +140,7 @@ export class HeroSpawner {
         return id;
     }
 
-    public spawnDeathKnight(faction: number, x: number, y: number): number {
+    public spawnGraveKnight(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -166,7 +166,7 @@ export class HeroSpawner {
         return id;
     }
 
-    public spawnBrewmaster(faction: number, x: number, y: number): number {
+    public spawnCaskwarden(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |

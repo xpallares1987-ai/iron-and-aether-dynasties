@@ -79,7 +79,7 @@ export const GameConfig = {
             worker: { food: 20, gold: 0, wood: 0 },  // Acolyte
             cavalry: { food: 50, gold: 0, wood: 0 }, // Bone Dragon
             pikeman: { food: 25, gold: 0, wood: 0 }, // Zombie
-            catapult: { food: 0, gold: 120, wood: 200, stone: 50 }, // Meat Wagon
+            catapult: { food: 0, gold: 120, wood: 200, stone: 50 }, // Carrion Cart
             gryphon: { food: 80, gold: 200, wood: 0, stone: 0 },
             battering_ram: { food: 0, gold: 150, wood: 300, stone: 0 },
             air_transport: { food: 50, gold: 160, wood: 200, stone: 0 },

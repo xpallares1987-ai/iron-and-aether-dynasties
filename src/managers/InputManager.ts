@@ -59,7 +59,7 @@ export class InputManager {
             this.keys[e.code] = true;
             if (this.game.isAIVsAI) return; // Spectator mode: ignore gameplay keys
             
-            if (e.key === 'g' || e.key === 'G') { this.game.spawnMode = 'Gryphon'; return; }
+            if (e.key === 'g' || e.key === 'G') { this.game.spawnMode = 'Stormwing'; return; }
             if (e.key === 'r' || e.key === 'R') { this.game.spawnMode = 'BatteringRam'; return; }
             if (e.key === 'u' || e.key === 'U') {
                 for (let i = 0; i < MAX_ENTITIES; i++) {

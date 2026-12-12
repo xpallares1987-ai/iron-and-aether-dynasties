@@ -56,7 +56,7 @@ export class UnderdarkManager {
         Transform.prevX[id] = x;
         Transform.prevY[id] = y;
         Render.radius[id] = 22;
-        Render.color[id] = 0xd97706; // Goblin brass driller
+        Render.color[id] = 0xd97706; // Gearling brass driller
         Faction[id] = faction;
         UnitType[id] = 119; // Tunnel Shaft
         UnitLayer[id] = isUnderdarkSelf ? 1 : 0;

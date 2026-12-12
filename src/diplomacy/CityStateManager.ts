@@ -35,7 +35,7 @@ export class CityStateManager {
 
         const cNames: Record<string, string> = {
             'centaur': 'Centaur Clan of the Steppes',
-            'goblin': 'Goblin Free-City of Bilgewater',
+            'goblin': 'Gearling Free-City of Brassport',
             'troll': 'Dun Algaz Frost Troll Enclave'
         };
 
@@ -78,7 +78,7 @@ export class CityStateManager {
         return id;
     }
 
-    public spawnGoblinRocketeer(faction: number, x: number, y: number): number {
+    public spawnGearlingRocketeer(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Selected | ComponentMask.Squad);
         Transform.x[id] = x;
         Transform.y[id] = y;
@@ -86,7 +86,7 @@ export class CityStateManager {
         Transform.prevY[id] = y;
         Render.radius[id] = 10;
         Faction[id] = faction;
-        UnitType[id] = 153; // Goblin Rocketeer
+        UnitType[id] = 153; // Gearling Rocketeer
         Selected[id] = 0;
         Combat.hp[id] = 380;
         Combat.maxHp[id] = 380;
@@ -201,7 +201,7 @@ export class CityStateManager {
             if (cs.type === 'centaur') {
                 uId = this.spawnCentaurOutrider(faction, cs.x + offsetX, cs.y + offsetY);
             } else if (cs.type === 'goblin') {
-                uId = this.spawnGoblinRocketeer(faction, cs.x + offsetX, cs.y + offsetY);
+                uId = this.spawnGearlingRocketeer(faction, cs.x + offsetX, cs.y + offsetY);
             } else {
                 uId = this.spawnTrollIceBerserker(faction, cs.x + offsetX, cs.y + offsetY);
             }

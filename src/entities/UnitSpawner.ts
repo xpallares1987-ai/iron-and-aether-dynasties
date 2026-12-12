@@ -197,7 +197,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnGryphon(faction: number, x: number, y: number): number {
+    public spawnStormwing(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -270,7 +270,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnMeatWagon(faction: number, x: number, y: number): number {
+    public spawnCarrionCart(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -320,7 +320,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnLich(faction: number, x: number, y: number): number {
+    public spawnRimecaller(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -345,7 +345,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnHuntress(faction: number, x: number, y: number): number {
+    public spawnMoonstalker(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -395,7 +395,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnDryad(faction: number, x: number, y: number): number {
+    public spawnBriarkin(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -420,7 +420,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnGlaiveThrower(faction: number, x: number, y: number): number {
+    public spawnBoughBallista(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -470,7 +470,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnClockworkGoblin(faction: number, x: number, y: number): number {
+    public spawnClockworkGearling(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -626,7 +626,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnSpiritWolf(faction: number, x: number, y: number): number {
+    public spawnTotemWolf(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
@@ -637,7 +637,7 @@ export class UnitSpawner {
         Render.color[id] = 0x88ccff; // Ghostly blue
         Render.radius[id] = 5;
         Faction[id] = faction;
-        UnitType[id] = 35; // Spirit Wolf
+        UnitType[id] = 35; // Totem Wolf
         initCombatTypes(id, UnitType[id]);
         Squad[id] = -1;
         Selected[id] = 0;

@@ -22,11 +22,11 @@ export class EntityPlacementManager {
             case 'hero_paladin': this.combatManager.spawnPaladin(f, x, y); break;
             case 'hero_archmage': this.combatManager.spawnMage(f, x, y); break;
             case 'hero_king': this.combatManager.spawnKing(f, x, y); break;
-            case 'hero_farseer': this.combatManager.spawnFarseer(f, x, y); break;
-            case 'hero_blademaster': case 'hero_deathknight': this.combatManager.spawnDeathKnight(f, x, y); break;
-            case 'hero_lich': this.combatManager.spawnLich(f, x, y); break;
+            case 'hero_farseer': this.combatManager.spawnStormseer(f, x, y); break;
+            case 'hero_blademaster': case 'hero_deathknight': this.combatManager.spawnGraveKnight(f, x, y); break;
+            case 'hero_lich': this.combatManager.spawnRimecaller(f, x, y); break;
             case 'hero_forestavatar': this.combatManager.spawnForestAvatar(f, x, y); break;
-            case 'hero_brewmaster': this.combatManager.spawnBrewmaster(f, x, y); break;
+            case 'hero_brewmaster': this.combatManager.spawnCaskwarden(f, x, y); break;
             case 'hero_darkranger': this.combatManager.spawnDarkRanger(f, x, y); break;
 
             // Standard Units
@@ -45,7 +45,7 @@ export class EntityPlacementManager {
             case 'unit_catapult': case 'unit_demolisher':
                 this.combatManager.spawnCatapult(f, x, y); break;
             case 'unit_gryphon':
-                this.combatManager.spawnGryphon(f, x, y); break;
+                this.combatManager.spawnStormwing(f, x, y); break;
             case 'unit_ram':
                 this.combatManager.spawnBatteringRam(f, x, y); break;
             case 'unit_ghoul':
@@ -59,17 +59,17 @@ export class EntityPlacementManager {
             case 'unit_necromancer':
                 this.combatManager.spawnNecromancer(f, x, y); break;
             case 'unit_meat_wagon':
-                this.combatManager.spawnMeatWagon(f, x, y); break;
+                this.combatManager.spawnCarrionCart(f, x, y); break;
             case 'unit_bone_dragon':
                 this.combatManager.spawnBoneDragon(f, x, y); break;
             case 'unit_sylvan_archer':
                 this.combatManager.spawnSylvanArcher(f, x, y); break;
             case 'unit_huntress':
-                this.combatManager.spawnHuntress(f, x, y); break;
+                this.combatManager.spawnMoonstalker(f, x, y); break;
             case 'unit_dryad':
-                this.combatManager.spawnDryad(f, x, y); break;
+                this.combatManager.spawnBriarkin(f, x, y); break;
             case 'unit_glaive_thrower':
-                this.combatManager.spawnGlaiveThrower(f, x, y); break;
+                this.combatManager.spawnBoughBallista(f, x, y); break;
             case 'unit_battleship':
                 this.combatManager.spawnBattleship(f, x, y); break;
             case 'unit_frigate':
@@ -91,17 +91,17 @@ export class EntityPlacementManager {
             case 'unit_glaive_clipper':
                 this.combatManager.spawnGlaiveClipper(f, x, y); break;
             case 'unit_gargoyle':
-                this.combatManager.spawnGargoyle(f, x, y); break;
+                this.combatManager.spawnStoneshrike(f, x, y); break;
             case 'unit_frost_wyrm':
-                this.combatManager.spawnFrostWyrm(f, x, y); break;
+                this.combatManager.spawnRimeDrake(f, x, y); break;
             case 'unit_wyvern_rider':
-                this.combatManager.spawnWyvernRider(f, x, y); break;
+                this.combatManager.spawnAshwingRider(f, x, y); break;
             case 'unit_flying_machine':
-                this.combatManager.spawnFlyingMachine(f, x, y); break;
+                this.combatManager.spawnAetherSkiff(f, x, y); break;
             case 'unit_hippogryph_rider':
-                this.combatManager.spawnHippogryphRider(f, x, y); break;
+                this.combatManager.spawnThornwingRider(f, x, y); break;
             case 'unit_chimera':
-                this.combatManager.spawnChimera(f, x, y); break;
+                this.combatManager.spawnTwinmaw(f, x, y); break;
 
             // Creeps & Bosses
             case 'creep_gnoll': this.combatManager.spawnGnollWarden(f || 2, x, y, 0); break;
@@ -111,7 +111,7 @@ export class EntityPlacementManager {
             case 'creep_golem': this.combatManager.spawnRockGolem(f || 2, x, y, 1); break;
             case 'creep_wolf': this.combatManager.spawnFrostWolf(f || 2, x, y, 1); break;
             case 'creep_whelp': this.combatManager.spawnDragonWhelp(f || 2, x, y, 2); break;
-            case 'creep_abomination': this.combatManager.spawnAbominationMarauder(f || 2, x, y, 2); break;
+            case 'creep_abomination': this.combatManager.spawnFleshhulkMarauder(f || 2, x, y, 2); break;
             case 'creep_sea_giant': this.combatManager.spawnSeaGiant(f || 2, x, y, 2); break;
             case 'boss_titan': this.combatManager.spawnMountainTitan(f || 2, x, y); break;
             case 'boss_broodmother': this.combatManager.spawnDragonBroodmother(f || 2, x, y); break;
@@ -120,7 +120,7 @@ export class EntityPlacementManager {
             // Landmarks
             case 'fountain_health': this.combatManager.spawnFountainOfHealth(x, y); break;
             case 'fountain_mana': this.combatManager.spawnFountainOfMana(x, y); break;
-            case 'goblin_merchant': this.combatManager.spawnGoblinMerchant(x, y); break;
+            case 'goblin_merchant': this.combatManager.spawnGearlingMerchant(x, y); break;
 
             // Buildings
             case 'bld_townhall':
@@ -226,21 +226,21 @@ export class EntityPlacementManager {
             const hType = scenario?.heroType ?? 15;
             if (hType === 21) this.combatManager.spawnPaladin(0, px - 40, py + 40);
             else if (hType === 28) this.combatManager.spawnMage(0, px - 40, py + 40);
-            else if (hType === 34) this.combatManager.spawnFarseer(0, px - 40, py + 40);
-            else if (hType === 36) this.combatManager.spawnDeathKnight(0, px - 40, py + 40);
-            else if (hType === 37) this.combatManager.spawnLich(0, px - 40, py + 40);
+            else if (hType === 34) this.combatManager.spawnStormseer(0, px - 40, py + 40);
+            else if (hType === 36) this.combatManager.spawnGraveKnight(0, px - 40, py + 40);
+            else if (hType === 37) this.combatManager.spawnRimecaller(0, px - 40, py + 40);
             else if (hType === 40) this.combatManager.spawnForestAvatar(0, px - 40, py + 40);
-            else if (hType === 53) this.combatManager.spawnBrewmaster(0, px - 40, py + 40);
+            else if (hType === 53) this.combatManager.spawnCaskwarden(0, px - 40, py + 40);
             else if (hType === 54) this.combatManager.spawnDarkRanger(0, px - 40, py + 40);
             else this.combatManager.spawnKing(0, px - 40, py + 40);
 
             // Spawn AI Opponent Hero
             if (scenario?.id === 'siege_citadel') {
-                // Arch-Lich Boss is spawned in siege_citadel scenario setup
+                // High Rimecaller Boss is spawned in siege_citadel scenario setup
             } else if (this.game.aiFaction === 'Undead') {
-                this.combatManager.spawnLich(1, ex - 40, ey + 40);
+                this.combatManager.spawnRimecaller(1, ex - 40, ey + 40);
             } else if (this.game.aiFaction === 'Orcs') {
-                this.combatManager.spawnFarseer(1, ex - 40, ey + 40);
+                this.combatManager.spawnStormseer(1, ex - 40, ey + 40);
             } else if (this.game.aiFaction === 'NightElves') {
                 this.combatManager.spawnForestAvatar(1, ex - 40, ey + 40);
             } else {
@@ -372,8 +372,8 @@ export class EntityPlacementManager {
                 this.combatManager.spawnZombie(1, 1080 + (i % 4) * 80, 880 + Math.floor(i / 4) * 50);
             }
 
-            // Tier 3: Arch-Lich's Sanctum & Necropolis (y = 350 - 520)
-            this.combatManager.spawnArchLichBoss(1, 1200, 430);
+            // Tier 3: High Rimecaller's Sanctum & Necropolis (y = 350 - 520)
+            this.combatManager.spawnHighRimecallerBoss(1, 1200, 430);
             this.combatManager.spawnGuardTower(1, 1060, 390);
             this.combatManager.spawnGuardTower(1, 1340, 390);
 
@@ -475,38 +475,38 @@ export class EntityPlacementManager {
             else this.combatManager.spawnArcher(faction, x, y);
         } else if (unitName === 'Healer') {
             if (isUndead) this.combatManager.spawnNecromancer(faction, x, y);
-            else if (isNightElf) this.combatManager.spawnDryad(faction, x, y);
+            else if (isNightElf) this.combatManager.spawnBriarkin(faction, x, y);
             else this.combatManager.spawnHealer(faction, x, y);
         } else if (unitName === 'Cavalry') {
             if (isUndead) this.combatManager.spawnBoneDragon(faction, x, y);
-            else if (isNightElf) this.combatManager.spawnHuntress(faction, x, y);
+            else if (isNightElf) this.combatManager.spawnMoonstalker(faction, x, y);
             else this.combatManager.spawnCavalry(faction, x, y);
         } else if (unitName === 'Pikeman') {
             if (isUndead) this.combatManager.spawnZombie(faction, x, y);
             else this.combatManager.spawnPikeman(faction, x, y);
         } else if (unitName === 'Catapult') {
-            if (isUndead) this.combatManager.spawnMeatWagon(faction, x, y);
-            else if (isNightElf) this.combatManager.spawnGlaiveThrower(faction, x, y);
+            if (isUndead) this.combatManager.spawnCarrionCart(faction, x, y);
+            else if (isNightElf) this.combatManager.spawnBoughBallista(faction, x, y);
             else this.combatManager.spawnCatapult(faction, x, y);
         } else if (unitName === 'BatteringRam') {
             this.combatManager.spawnBatteringRam(faction, x, y);
-        } else if (unitName === 'Gryphon') {
-            this.combatManager.spawnGryphon(faction, x, y);
+        } else if (unitName === 'Stormwing') {
+            this.combatManager.spawnStormwing(faction, x, y);
         } else if (unitName === 'Mage') {
-            if (isUndead) this.combatManager.spawnLich(faction, x, y);
+            if (isUndead) this.combatManager.spawnRimecaller(faction, x, y);
             else this.combatManager.spawnMage(faction, x, y);
-        } else if (unitName === 'Lich') {
-            this.combatManager.spawnLich(faction, x, y);
+        } else if (unitName === 'Rimecaller') {
+            this.combatManager.spawnRimecaller(faction, x, y);
         } else if (unitName === 'Paladin') {
             this.combatManager.spawnPaladin(faction, x, y);
-        } else if (unitName === 'Farseer') {
-            this.combatManager.spawnFarseer(faction, x, y);
-        } else if (unitName === 'DeathKnight') {
-            this.combatManager.spawnDeathKnight(faction, x, y);
+        } else if (unitName === 'Stormseer') {
+            this.combatManager.spawnStormseer(faction, x, y);
+        } else if (unitName === 'GraveKnight') {
+            this.combatManager.spawnGraveKnight(faction, x, y);
         } else if (unitName === 'ForestAvatar') {
             this.combatManager.spawnForestAvatar(faction, x, y);
-        } else if (unitName === 'Brewmaster') {
-            this.combatManager.spawnBrewmaster(faction, x, y);
+        } else if (unitName === 'Caskwarden') {
+            this.combatManager.spawnCaskwarden(faction, x, y);
         } else if (unitName === 'AirTransport') {
             this.combatManager.spawnAirTransport(faction, x, y);
         } else if (unitName === 'Battleship') {
@@ -544,18 +544,18 @@ export class EntityPlacementManager {
             this.combatManager.spawnDragonTurtle(faction, x, y);
         } else if (unitName === 'GlaiveClipper') {
             this.combatManager.spawnGlaiveClipper(faction, x, y);
-        } else if (unitName === 'Gargoyle') {
-            this.combatManager.spawnGargoyle(faction, x, y);
-        } else if (unitName === 'FrostWyrm') {
-            this.combatManager.spawnFrostWyrm(faction, x, y);
-        } else if (unitName === 'WyvernRider') {
-            this.combatManager.spawnWyvernRider(faction, x, y);
-        } else if (unitName === 'FlyingMachine') {
-            this.combatManager.spawnFlyingMachine(faction, x, y);
-        } else if (unitName === 'HippogryphRider') {
-            this.combatManager.spawnHippogryphRider(faction, x, y);
-        } else if (unitName === 'Chimera') {
-            this.combatManager.spawnChimera(faction, x, y);
+        } else if (unitName === 'Stoneshrike') {
+            this.combatManager.spawnStoneshrike(faction, x, y);
+        } else if (unitName === 'RimeDrake') {
+            this.combatManager.spawnRimeDrake(faction, x, y);
+        } else if (unitName === 'AshwingRider') {
+            this.combatManager.spawnAshwingRider(faction, x, y);
+        } else if (unitName === 'AetherSkiff') {
+            this.combatManager.spawnAetherSkiff(faction, x, y);
+        } else if (unitName === 'ThornwingRider') {
+            this.combatManager.spawnThornwingRider(faction, x, y);
+        } else if (unitName === 'Twinmaw') {
+            this.combatManager.spawnTwinmaw(faction, x, y);
         } else if (unitName === 'GuardTower') {
             this.combatManager.spawnGuardTower(faction, x, y);
         } else if (unitName === 'CoastalCannon') {
@@ -598,8 +598,8 @@ export class EntityPlacementManager {
             this.combatManager.spawnFrostWolf(faction, x, y);
         } else if (unitName === 'DragonWhelp') {
             this.combatManager.spawnDragonWhelp(faction, x, y);
-        } else if (unitName === 'AbominationMarauder') {
-            this.combatManager.spawnAbominationMarauder(faction, x, y);
+        } else if (unitName === 'FleshhulkMarauder') {
+            this.combatManager.spawnFleshhulkMarauder(faction, x, y);
         } else if (unitName === 'SeaGiant') {
             this.combatManager.spawnSeaGiant(faction, x, y);
         } else if (unitName === 'MountainTitan') {
@@ -612,8 +612,8 @@ export class EntityPlacementManager {
             this.combatManager.spawnFountainOfHealth(x, y);
         } else if (unitName === 'FountainOfMana') {
             this.combatManager.spawnFountainOfMana(x, y);
-        } else if (unitName === 'GoblinMerchant') {
-            this.combatManager.spawnGoblinMerchant(x, y);
+        } else if (unitName === 'GearlingMerchant') {
+            this.combatManager.spawnGearlingMerchant(x, y);
         } else if (unitName === 'SkyCitadel') {
             this.combatManager.spawnSkyCitadel(faction, x, y);
         } else if (unitName === 'CarpetBomber') {
@@ -632,8 +632,8 @@ export class EntityPlacementManager {
             this.combatManager.spawnIronJuggernaut(faction, x, y);
         } else if (unitName === 'VoidSoulEater') {
             this.combatManager.spawnVoidSoulEater(faction, x, y);
-        } else if (unitName === 'PlagueAbomination') {
-            this.combatManager.spawnPlagueAbomination(faction, x, y);
+        } else if (unitName === 'PlagueFleshhulk') {
+            this.combatManager.spawnPlagueFleshhulk(faction, x, y);
         } else if (unitName === 'DreadKnight') {
             this.combatManager.spawnDreadKnight(faction, x, y);
         } else if (unitName === 'DruidOfTheWild') {
@@ -650,8 +650,8 @@ export class EntityPlacementManager {
             this.combatManager.spawnMasterSaboteur(faction, x, y);
         } else if (unitName === 'CentaurOutrider') {
             this.combatManager.spawnCentaurOutrider(faction, x, y);
-        } else if (unitName === 'GoblinRocketeer') {
-            this.combatManager.spawnGoblinRocketeer(faction, x, y);
+        } else if (unitName === 'GearlingRocketeer') {
+            this.combatManager.spawnGearlingRocketeer(faction, x, y);
         } else if (unitName === 'TrollIceBerserker') {
             this.combatManager.spawnTrollIceBerserker(faction, x, y);
         } else if (unitName === 'HeavyMortarTeam') {

@@ -115,7 +115,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     },
     185: {
         unitType: 185, faction: 'Undead', fromAge: 2, toAge: 3,
-        name: 'Abomination Flesh Works', icon: 'skull', color: 0x15803d,
+        name: 'Fleshhulk Flesh Works', icon: 'skull', color: 0x15803d,
         description: 'Produces colossal Flesh Golems with Cleave damage and +25% Max HP.',
         focus: 'Military', perkSummary: 'Colossal Flesh Golems with Cleave'
     },
@@ -154,7 +154,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     191: {
         unitType: 191, faction: 'NightElves', fromAge: 2, toAge: 3,
         name: 'Galewood Roost', icon: 'wind', color: 0x06b6d4,
-        description: 'Reduces Hippogryph Rider and Faerie Dragon aerial unit costs by 25%.',
+        description: 'Reduces Thornwing Rider and Faerie Dragon aerial unit costs by 25%.',
         focus: 'Military', perkSummary: '-25% Aerial Unit Training Cost'
     },
     192: {

@@ -14,7 +14,7 @@ export class StatusEffectManager {
         this.combatManager = combatManager;
     }
 
-    public toggleGargoyleStoneForm(id: number): void {
+    public toggleStoneshrikeStoneForm(id: number): void {
         if (UnitType[id] === 62) {
             if (StatusEffects.stoneForm[id] === 0) {
                 StatusEffects.stoneForm[id] = 1;
