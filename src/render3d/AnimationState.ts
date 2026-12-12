@@ -36,6 +36,7 @@ export interface AnimSample {
 }
 
 export type AttackListener = (entity: number, x: number, y: number) => void;
+export type DeathListener = (ghost: Ghost) => void;
 
 export class AnimationState {
     private readonly phase: Float32Array;
@@ -62,6 +63,8 @@ export class AnimationState {
     readonly ghosts: Ghost[] = [];
     private ghostPool: Ghost[] = [];
     onAttack: AttackListener | null = null;
+    /** Called once when a dead entity's ghost is spawned. */
+    onDeath: DeathListener | null = null;
 
     readonly capacity: number;
 
@@ -184,6 +187,7 @@ export class AnimationState {
         ghost.color = this.snapColor[i];
         ghost.seed = seedFor(i);
         ghost.t = 0;
+        if (this.onDeath) this.onDeath(ghost);
     }
 
     clear() {

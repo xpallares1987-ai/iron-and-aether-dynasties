@@ -543,6 +543,14 @@ export class RenderManager {
         });
     }
 
+    /** Routes legacy 2D particles into the 3D GPU particle system while 3D is on. */
+    private particleSink3D = (x: number, y: number, color: number, size: number, life: number, vx: number, vy: number): boolean => {
+        const r3d = this.renderer3d;
+        if (!r3d || !this.render3dWanted || !r3d.enabled) return false;
+        r3d.effects.emitFrom2D(x, y, color, size, life, vx, vy);
+        return true;
+    };
+
     private initRenderer3D() {
         const host = this.canvas.parentElement;
         if (!host) return;
@@ -578,6 +586,8 @@ export class RenderManager {
     /** Hide the flat 2D ground/props while the 3D scene draws them. */
     private apply2DLayerVisibility() {
         const show2D = !this.render3dWanted;
+        const fx = this.game.effectManager;
+        if (fx) fx.sink3D = show2D ? null : this.particleSink3D;
         this.mapContainer.visible = show2D;
         const terrain = this.game.mapManager?.terrainSpriteRef;
         if (terrain) terrain.visible = show2D;

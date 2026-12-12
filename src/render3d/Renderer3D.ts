@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { ObliqueCamera } from './ObliqueCamera';
 import { buildArchetypes, buildPropGeometries, classifyUnitType, TEAM, type ArchetypeId, type ModelSpec } from './Models';
 import { animUniforms, createAnimatedDepthMaterial, patchAnimatedMaterial } from './AnimationShader';
-import { AnimationState, seedFor, type AnimSample } from './AnimationState';
+import { AnimationState, seedFor, type AnimSample, type AttackListener, type DeathListener } from './AnimationState';
+import { Effects3D, isProjectileType } from './Effects3D';
 import { TileType } from '../map/MapGenerator';
-import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, Combat, MAX_ENTITIES } from '../ecs/Components';
+import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, Combat, Faction, MAX_ENTITIES } from '../ecs/Components';
 
 const TILE = 20;
 
@@ -245,6 +246,10 @@ export class Renderer3D {
     private sample: AnimSample = { walk: 0, phase: 0, attack: -1 };
     private isDead = (i: number) => Masks[i] === 0 && Combat.hp[i] <= 0;
     private hidden2D = new Set<EntityView['sprite']>();
+    public readonly effects: Effects3D;
+    /** Extra listeners (e.g. audio) for attack swings and deaths seen by the 3D view. */
+    public attackListener: AttackListener | null = null;
+    public deathListener: DeathListener | null = null;
     private tmpM = new THREE.Matrix4();
     private tmpQ = new THREE.Quaternion();
     private tmpP = new THREE.Vector3();
@@ -293,6 +298,16 @@ export class Renderer3D {
 
         this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
         this.canvas.addEventListener('webglcontextrestored', () => { this.contextLost = false; });
+
+        this.effects = new Effects3D(this.scene, MAX_ENTITIES, this.camera.k);
+        this.anim.onAttack = (i, x, y) => {
+            this.faceNearestEnemy(i, x, y);
+            this.attackListener?.(i, x, y);
+        };
+        this.anim.onDeath = (g) => {
+            this.effects.death(g.x, g.y, g.size);
+            this.deathListener?.(g);
+        };
 
         // Lighting: warm sun from the north-west, cool sky fill.
         const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a3b28, 1.25);
@@ -555,6 +570,7 @@ export class Renderer3D {
         this.updateSun(worldPos, scale, vw, vh);
 
         for (const id in this.batches) this.batches[id as ArchetypeId].begin();
+        this.effects.begin(dt, vw, vh, scale);
 
         const k = this.camera.k;
         const dense = ActiveEntities.dense;
@@ -566,6 +582,12 @@ export class Renderer3D {
             const view = entityGraphics[i] as EntityView | undefined;
             if (!view || !view.sprite) continue;
             const type = UnitType[i];
+            if (isProjectileType(type)) {
+                if (view.sprite.renderable) { view.sprite.renderable = false; this.hidden2D.add(view.sprite); }
+                if (!view.visible || !view.sprite.visible) continue;
+                this.drawProjectile(i, type, alpha, k);
+                continue;
+            }
             const flying = Flying[i] === 1 || (Transform.z[i] || 0) > 0;
             const arche = classifyUnitType(type, flying, Combat.attackRange[i], Combat.damageType[i]);
             if (!arche) {
@@ -629,7 +651,40 @@ export class Renderer3D {
         }
 
         for (const id in this.batches) this.batches[id as ArchetypeId].end();
+        this.effects.end();
         this.renderer.render(this.scene, this.camera);
+    }
+
+    private drawProjectile(i: number, type: number, alpha: number, k: number) {
+        const x = Transform.prevX[i] + (Transform.x[i] - Transform.prevX[i]) * alpha;
+        const y = Transform.prevY[i] + (Transform.y[i] - Transform.prevY[i]) * alpha;
+        const z = Transform.z[i] || 0;
+        // Naval shot is flat in the sim; give it a low skim height. Others follow their arc.
+        const h = type === 55 ? 7 : Math.max(2, z / k);
+        const vh = type === 55 ? 0 : (Velocity.z[i] || 0) / k;
+        this.effects.projectile(i, type, Combat.damageType[i], x, h, y, Velocity.x[i], vh, Velocity.y[i], 0);
+    }
+
+    /**
+     * The ECS keeps no attack target, so when an attack swing starts we turn the unit
+     * towards the nearest living enemy combatant within reach. Runs only on attack events.
+     */
+    private faceNearestEnemy(i: number, x: number, y: number) {
+        const reach = (Combat.attackRange[i] || 20) + 30;
+        let best = reach * reach;
+        let bx = 0, by = 0, found = false;
+        const me = Faction[i];
+        const dense = ActiveEntities.dense;
+        for (let n = 0; n < ActiveEntities.count; n++) {
+            const j = dense[n];
+            if (j === i || Faction[j] === me) continue;
+            if ((Masks[j] & ComponentMask.Combat) === 0 || Combat.hp[j] <= 0) continue;
+            if (isProjectileType(UnitType[j])) continue;
+            const dx = Transform.x[j] - x, dy = Transform.y[j] - y;
+            const d2 = dx * dx + dy * dy;
+            if (d2 < best) { best = d2; bx = dx; by = dy; found = true; }
+        }
+        if (found) this.yaw[i] = Math.atan2(bx, by);
     }
 
     private updateSun(worldPos: { x: number; y: number }, scale: number, vw: number, vh: number) {
@@ -649,11 +704,13 @@ export class Renderer3D {
     public restore2DSprites() {
         for (const s of this.hidden2D) if (s) s.renderable = true;
         this.hidden2D.clear();
+        this.effects.clear();
     }
 
     public dispose() {
         window.removeEventListener('resize', this.onResize);
         for (const id in this.batches) this.batches[id as ArchetypeId].dispose();
+        this.effects.dispose();
         this.detailTex.dispose();
         this.waterMat.dispose();
         this.renderer.dispose();
