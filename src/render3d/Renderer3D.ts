@@ -250,6 +250,7 @@ export class Renderer3D {
     private sun: THREE.DirectionalLight;
     private staticGroup = new THREE.Group();
     private batches: Record<ArchetypeId, ArchetypeBatch>;
+    private warmedUp = false;
     private waterMat: THREE.ShaderMaterial;
     private detailTex: THREE.CanvasTexture;
     private yaw = new Float32Array(MAX_ENTITIES);
@@ -572,6 +573,7 @@ export class Renderer3D {
      * Must run after renderSystem() so visibility (FOW, culling, stealth, layers) is current.
      */
     public render(dt: number, alpha: number, entityGraphics: ArrayLike<unknown>, view: View3D) {
+        if (!this.warmedUp) this.warmUpPrograms();
         if (!this._enabled || this.contextLost) return;
         this.time += dt;
         this.waterMat.uniforms.uTime.value = this.time;
@@ -667,6 +669,29 @@ export class Renderer3D {
         for (const id in this.batches) this.batches[id as ArchetypeId].end();
         this.effects.end();
         this.renderer.render(this.scene, this.camera);
+    }
+
+    /**
+     * Compile every shader program (colour + shadow depth) up front. Meshes with no instances
+     * are skipped by three.js, so without this each archetype/effect compiles the first time it
+     * appears mid-match, stalling that frame by 30-90 ms.
+     */
+    private warmUpPrograms() {
+        this.warmedUp = true;
+        const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+        const touched: { mesh: THREE.InstancedMesh; count: number; visible: boolean }[] = [];
+        this.scene.traverse(o => {
+            const m = o as THREE.InstancedMesh;
+            if (!m.isInstancedMesh || m.count > 0) return;
+            touched.push({ mesh: m, count: m.count, visible: m.visible });
+            m.setMatrixAt(0, zero);
+            m.instanceMatrix.needsUpdate = true;
+            m.count = 1;
+            m.visible = true;
+        });
+        this.renderer.shadowMap.needsUpdate = true;
+        this.renderer.render(this.scene, this.camera);
+        for (const t of touched) { t.mesh.count = t.count; t.mesh.visible = t.visible; }
     }
 
     private drawProjectile(i: number, type: number, alpha: number, k: number) {
