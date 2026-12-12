@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     RadarState, ActiveRadarBlips, ActiveSatelliteScans, Masks, ComponentMask, 
@@ -107,7 +108,7 @@ export class RadarManager {
             const rId = dense[k];
             if ((Masks[rId] & ComponentMask.Transform) === 0 || Faction[rId] !== 0 || Combat.hp[rId] <= 0) continue;
 
-            if (isFlicker && Math.random() < 0.45) continue; // Radar sonar blips sputter during brownout
+            if (isFlicker && simulationRandom() < 0.45) continue; // Radar sonar blips sputter during brownout
 
             const radius = RadarState.radarRadius[rId];
             if (radius <= 0) continue;

@@ -1,3 +1,4 @@
+import { simulationRandom } from './core/DeterministicRandom';
 import { ECS } from './ecs/ECS';
 import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
 import { workerSystem } from './ecs/systems/WorkerSystem';
@@ -382,7 +383,7 @@ export class Game {
             mapSize: { cols: this.cols, rows: this.rows },
             isCustomMap: !!customMap,
             customMapData: customMap || undefined,
-            randomSeed: Math.floor(Math.random() * 1000000) + 1,
+            randomSeed: Math.floor(simulationRandom() * 1000000) + 1,
             players: [
                 { name: 'Player 1', faction: this.playerFaction as any, heroType: 21, heroName: 'Commander', color: '#3b82f6', isHost: true },
                 { name: this.isMultiplayer ? 'Player 2' : 'AI Opponent', faction: this.aiFaction as any, heroType: 34, heroName: 'Opponent', color: '#ef4444', isHost: false }
@@ -501,7 +502,7 @@ export class Game {
         const docVetBonus = campaignManager.unlockedDoctrines.has('log_veteran_drill') ? 0.25 : 0;
         for (let i = 0; i < campaignManager.veterans.length; i++) {
             const vet = campaignManager.veterans[i];
-            const vx = px + (Math.random() - 0.5) * 80;
+            const vx = px + (simulationRandom() - 0.5) * 80;
             const vy = py + 60 + i * 20;
             const vId = this.combatManager.spawnFighter(0, vx, vy);
             if (vId !== -1) {
@@ -517,7 +518,7 @@ export class Game {
             for (let idx = 0; idx < battleMods.extraUnits.length; idx++) {
                 const uInfo = battleMods.extraUnits[idx];
                 for (let count = 0; count < uInfo.count; count++) {
-                    const ux = px + (Math.random() - 0.5) * 100;
+                    const ux = px + (simulationRandom() - 0.5) * 100;
                     const uy = py + 80 + idx * 24;
                     let uId = -1;
                     if (uInfo.unitType === 0) uId = this.combatManager.spawnFighter(0, ux, uy);
@@ -920,7 +921,7 @@ export class Game {
             if (this.aiResources < cost.gold || this.aiWood < cost.wood || this.aiStone < cost.stone || this.aiFood < cost.food) return false;
             this.aiResources -= cost.gold; this.aiWood -= cost.wood; this.aiStone -= cost.stone; this.aiFood -= cost.food;
         }
-        queue.push({ id: Math.random().toString(36).substring(2, 9), unitName, faction, trainTime: cost.trainTime, progress: 0, costs: cost });
+        queue.push({ id: simulationRandom().toString(36).substring(2, 9), unitName, faction, trainTime: cost.trainTime, progress: 0, costs: cost });
         return true;
     }
 
@@ -986,8 +987,8 @@ export class Game {
                 if (current.unitName === 'TownHallTier2' || current.unitName === 'TownHallTier3') {
                     this.combatManager.upgradeTownHall(buildingId);
                 } else {
-                    this.combatManager.spawnUnitByName(current.unitName, current.faction, bx + (Math.random() - 0.5) * 30, by);
-                    this.combatManager.spawnParticle(bx, by, 0x00ff00, 3, 0.6, (Math.random()-0.5)*40, -50);
+                    this.combatManager.spawnUnitByName(current.unitName, current.faction, bx + (simulationRandom() - 0.5) * 30, by);
+                    this.combatManager.spawnParticle(bx, by, 0x00ff00, 3, 0.6, (simulationRandom()-0.5)*40, -50);
                     this.audio.playSpatial('build', bx, by, (-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale);
                 }
                 queue.shift();

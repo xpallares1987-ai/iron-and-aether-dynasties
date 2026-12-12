@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -194,8 +195,8 @@ export class CityStateManager {
         const unitIds: number[] = [];
 
         for (let i = 0; i < 4; i++) {
-            const offsetX = (Math.random() - 0.5) * 40;
-            const offsetY = (Math.random() - 0.5) * 40;
+            const offsetX = (simulationRandom() - 0.5) * 40;
+            const offsetY = (simulationRandom() - 0.5) * 40;
             let uId = -1;
             if (cs.type === 'centaur') {
                 uId = this.spawnCentaurOutrider(faction, cs.x + offsetX, cs.y + offsetY);

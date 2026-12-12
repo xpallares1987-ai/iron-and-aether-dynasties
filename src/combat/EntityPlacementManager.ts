@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { Garrison, GarrisonedIn } from '../ecs/Components';
@@ -215,10 +216,10 @@ export class EntityPlacementManager {
         } else {
             // Default 5 workers each
             for (let i = 0; i < 5; i++) {
-                this.combatManager.spawnWorker(px + (Math.random() - 0.5) * 40, py + (Math.random() - 0.5) * 40, 0);
+                this.combatManager.spawnWorker(px + (simulationRandom() - 0.5) * 40, py + (simulationRandom() - 0.5) * 40, 0);
             }
             for (let i = 0; i < 5; i++) {
-                this.combatManager.spawnWorker(ex + (Math.random() - 0.5) * 40, ey + (Math.random() - 0.5) * 40, 1);
+                this.combatManager.spawnWorker(ex + (simulationRandom() - 0.5) * 40, ey + (simulationRandom() - 0.5) * 40, 1);
             }
 
             // Spawn Player Scenario Hero
@@ -296,10 +297,10 @@ export class EntityPlacementManager {
             this.combatManager.spawnAirTransport(0, px + 60, py + 40);
             
             for (let i = 0; i < 4; i++) {
-                this.combatManager.spawnFighter(0, px + (Math.random() - 0.5) * 60, py + 60);
+                this.combatManager.spawnFighter(0, px + (simulationRandom() - 0.5) * 60, py + 60);
             }
             for (let i = 0; i < 2; i++) {
-                this.combatManager.spawnArcher(0, px + (Math.random() - 0.5) * 60, py + 60);
+                this.combatManager.spawnArcher(0, px + (simulationRandom() - 0.5) * 60, py + 60);
             }
 
             this.combatManager.spawnMagicTower(1, ex - 120, ey - 60);

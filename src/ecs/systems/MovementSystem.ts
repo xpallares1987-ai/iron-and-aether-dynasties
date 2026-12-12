@@ -1,3 +1,4 @@
+import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities } from '../Components';
 import { isStaticStructure } from '../structureTypes';
@@ -577,7 +578,7 @@ export function movementSystem(ctx: GameContext) {
                     // Facing direction
                     Transform.rotation[i] = Math.atan2(vy, vx);
 
-                    if (Math.random() < 0.1) {
+                    if (simulationRandom() < 0.1) {
                         ctx.spawnParticle(Transform.x[i], Transform.y[i] + 5, 0xaaaaaa, 2, 0.4, 0, 0);
                     }
                 } else {

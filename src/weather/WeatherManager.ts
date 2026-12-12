@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { Masks, ComponentMask, Transform, Combat, UnitType, StatusEffects, MAX_ENTITIES } from '../ecs/Components';
 
@@ -91,7 +92,7 @@ export class WeatherManager {
     private pickRandomWeather(pool?: WeatherType[]): WeatherType {
         const choices: WeatherType[] = pool || ['Clear', 'Rain', 'Blizzard', 'Sandstorm', 'Thunderstorm'];
         const filtered = choices.filter(w => w !== this.currentWeather);
-        return filtered[Math.floor(Math.random() * filtered.length)] || 'Clear';
+        return filtered[Math.floor(simulationRandom() * filtered.length)] || 'Clear';
     }
 
     public setWeather(weather: WeatherType, duration: number = 75) {
@@ -157,7 +158,7 @@ export class WeatherManager {
         // 2. Weather Cycle Progression
         if (this.durationRemaining <= 0) {
             const next = this.nextWeather;
-            this.setWeather(next, Math.floor(Math.random() * 30 + 60)); // 60-90s duration
+            this.setWeather(next, Math.floor(simulationRandom() * 30 + 60)); // 60-90s duration
         }
 
         // 3. Heavy Rain Elemental Effects (Extinguish Fire)
@@ -174,7 +175,7 @@ export class WeatherManager {
         if (this.currentWeather === 'Thunderstorm') {
             this.lightningTimer -= dt;
             if (this.lightningTimer <= 0) {
-                this.lightningTimer = Math.random() * 6 + 6; // Every 6-12s
+                this.lightningTimer = simulationRandom() * 6 + 6; // Every 6-12s
                 this.lightningFlashAlpha = 0.85; // Screen flash
 
                 // Pick a target for the lightning strike
@@ -190,7 +191,7 @@ export class WeatherManager {
                 }
 
                 if (potentialTargets.length > 0) {
-                    const victim = potentialTargets[Math.floor(Math.random() * potentialTargets.length)];
+                    const victim = potentialTargets[Math.floor(simulationRandom() * potentialTargets.length)];
                     const vx = Transform.x[victim];
                     const vy = Transform.y[victim];
 
@@ -203,7 +204,7 @@ export class WeatherManager {
                     // Lightning explosion particles
                     for (let p = 0; p < 20; p++) {
                         const angle = (p / 20) * Math.PI * 2;
-                        const spd = Math.random() * 150 + 50;
+                        const spd = simulationRandom() * 150 + 50;
                         this.game.combatManager.spawnParticle(vx, vy, 0xc084fc, 4, 0.5, Math.cos(angle) * spd, Math.sin(angle) * spd);
                     }
                 }

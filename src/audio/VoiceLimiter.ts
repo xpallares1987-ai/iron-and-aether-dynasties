@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 /**
  * Voice budget for spatial SFX. Large battles fire hundreds of identical
  * events per second; without a cap zzfx stacks them into clipping noise.
@@ -75,6 +76,6 @@ export function spatialGain(dx: number, dy: number, scale: number, viewW: number
 }
 
 /** Random pitch multiplier in [1 - spread, 1 + spread]. */
-export function pitchJitter(spread = 0.08, rnd: () => number = Math.random): number {
+export function pitchJitter(spread = 0.08, rnd: () => number = simulationRandom): number {
     return 1 + (rnd() * 2 - 1) * spread;
 }

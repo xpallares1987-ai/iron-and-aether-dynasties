@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     MoraleState, OfficerCooldowns, Masks, ComponentMask, Transform, Velocity, 
@@ -282,7 +283,7 @@ export class MoraleManager {
             // Undead Faction Unstable Crumble (Takes damage when morale is 0 instead of running)
             if (Faction[i] === 2 && MoraleState.morale[i] <= 0) {
                 Combat.hp[i] -= 15.0 * dt;
-                if (Math.random() < 0.1) {
+                if (simulationRandom() < 0.1) {
                     this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], '💀 UNSTABLE CRUMBLE', false, 0x7e22ce);
                 }
                 continue;

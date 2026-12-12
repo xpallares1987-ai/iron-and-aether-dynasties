@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseNetworkPacket } from '../PacketGuard';
+import { isHostOnlyPacket, parseNetworkPacket } from '../PacketGuard';
 import { escapeHtml, safeColor, FALLBACK_COLOR } from '../sanitize';
 
 const slot = {
@@ -86,5 +86,15 @@ describe('parseNetworkPacket', () => {
             payload: { turn: 1, commands: [{ type: 'MOVE', playerIndex: 0, targetX: Infinity, timestamp: 1 }] },
         })).toBeNull();
         expect(parseNetworkPacket({ type: 'GAME_START', seed: 1.5, lobbyState: lobby })).toBeNull();
+    });
+
+    it('classifies host-only packets (guest must never send them)', () => {
+        expect(isHostOnlyPacket('GAME_START')).toBe(true);
+        expect(isHostOnlyPacket('LOBBY_STATE')).toBe(true);
+        expect(isHostOnlyPacket('MAP_DATA_TRANSFER')).toBe(true);
+        expect(isHostOnlyPacket('SLOT_UPDATE')).toBe(false);
+        expect(isHostOnlyPacket('CHAT_MESSAGE')).toBe(false);
+        expect(isHostOnlyPacket('LOCKSTEP_TURN')).toBe(false);
+        expect(isHostOnlyPacket('PING')).toBe(false);
     });
 });

@@ -3,6 +3,8 @@ import type { PeerConnection } from './PeerConnection';
 import type { NetworkCommand, LockstepTurnPayload, DesyncReportPayload } from './NetworkTypes';
 import type { ReplayManager } from '../replay/ReplayManager';
 import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES } from '../ecs/Components';
+import { GameConfig } from '../config/GameConfig';
+import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 
 export interface LockstepCallbacks {
     onDesync?: (report: DesyncReportPayload) => void;
@@ -46,12 +48,14 @@ export class LockstepController {
         this.remoteChecksums.clear();
         this.isWaitingForRemote = false;
 
-        // Seed game's PRNG for deterministic simulation
-        this.seedRandom(randomSeed);
+        // Seed the simulation PRNG for deterministic lockstep. Consumers
+        // import simulationRandom(); the global Math.random is not touched.
+        seedSimulationRandom(randomSeed);
     }
 
     public stopMultiplayer() {
         this.isMultiplayerActive = false;
+        resetSimulationRandom();
         this.peerConn = null;
         this.localCommandQueue.clear();
         this.remoteCommandQueue.clear();
@@ -80,7 +84,18 @@ export class LockstepController {
      */
     public handleRemoteTurnPacket(payload: LockstepTurnPayload) {
         const turn = payload.turn;
-        this.remoteCommandQueue.set(turn, payload.commands || []);
+        if (turn < this.currentTurn) return; // Already executed; can never be applied.
+        // The remote peer is exactly one player. Derive its index from our
+        // role instead of trusting the playerIndex claimed inside each
+        // command, so a modified guest cannot issue orders as the host
+        // (or vice versa).
+        const expectedRemoteIndex = this.localPlayerIndex === 0 ? 1 : 0;
+        const received = payload.commands || [];
+        const commands = received.filter(cmd => cmd.playerIndex === expectedRemoteIndex);
+        if (commands.length !== received.length) {
+            console.warn('[LockstepController] Dropped remote commands with spoofed playerIndex.');
+        }
+        this.remoteCommandQueue.set(turn, commands);
         if (payload.stateChecksum !== undefined) {
             this.remoteChecksums.set(turn, payload.stateChecksum);
         }
@@ -174,15 +189,45 @@ export class LockstepController {
         return true;
     }
 
+    /** True when the entity exists and belongs to the given player's faction. */
+    private isOwnedBy(entityId: number, playerIndex: number): boolean {
+        return entityId >= 0 && entityId < MAX_ENTITIES
+            && (Masks[entityId] & ComponentMask.Faction) !== 0
+            && Faction[entityId] === playerIndex;
+    }
+
+    /**
+     * Validates and deducts a command cost from the issuing player's resource
+     * pool (faction 0: player pool, faction 1: AI/guest pool, mirroring
+     * Game.queueUnit). Returns false without deducting when unaffordable.
+     */
+    private trySpend(playerIndex: number, cost: CommandCost): boolean {
+        const g = this.game;
+        if (playerIndex === 0) {
+            if (g.resources < cost.gold || g.wood < cost.wood || g.stone < cost.stone || g.food < cost.food) return false;
+            g.resources -= cost.gold; g.wood -= cost.wood; g.stone -= cost.stone; g.food -= cost.food;
+        } else {
+            if (g.aiResources < cost.gold || g.aiWood < cost.wood || g.aiStone < cost.stone || g.aiFood < cost.food) return false;
+            g.aiResources -= cost.gold; g.aiWood -= cost.wood; g.aiStone -= cost.stone; g.aiFood -= cost.food;
+        }
+        return true;
+    }
+
     /**
      * Dispatch deterministic network command to the ECS RTS engine.
+     *
+     * The issuing player is never trusted beyond its role: entity orders only
+     * affect entities of the issuer's faction, structure/hero creation is
+     * allowlisted and paid for, and hero spells cannot be triggered remotely
+     * (castHeroAbility acts on the locally selected hero).
      */
     public executeCommand(cmd: NetworkCommand) {
+        if (cmd.playerIndex !== 0 && cmd.playerIndex !== 1) return;
         switch (cmd.type) {
             case 'MOVE':
                 if (cmd.entityIds && cmd.targetX !== undefined && cmd.targetY !== undefined) {
                     for (const id of cmd.entityIds) {
-                        if (id >= 0 && id < MAX_ENTITIES && (Masks[id] & ComponentMask.Transform)) {
+                        if (this.isOwnedBy(id, cmd.playerIndex) && (Masks[id] & ComponentMask.Transform)) {
                             Transform.x[id] = cmd.targetX;
                             Transform.y[id] = cmd.targetY;
                         }
@@ -191,36 +236,47 @@ export class LockstepController {
                 break;
 
             case 'CAST_SPELL':
-                if (cmd.spellName) {
+                // castHeroAbility casts for the locally selected faction-0
+                // hero; a remote command must never trigger it. In replay /
+                // single-player there is no remote peer, so keep old behaviour.
+                if (cmd.spellName && (!this.isMultiplayerActive || cmd.playerIndex === this.localPlayerIndex)) {
                     this.game.combatManager.castHeroAbility(cmd.spellName as any);
                 }
                 break;
 
-            case 'BUILD_STRUCTURE':
-                if (cmd.buildingType && cmd.targetX !== undefined && cmd.targetY !== undefined) {
-                    this.game.combatManager.spawnPlacedEntity({
-                        type: cmd.buildingType,
-                        faction: cmd.playerIndex,
-                        x: cmd.targetX,
-                        y: cmd.targetY
-                    });
+            case 'BUILD_STRUCTURE': {
+                if (!cmd.buildingType || cmd.targetX === undefined || cmd.targetY === undefined) break;
+                const cost = buildingCommandCost(cmd.buildingType);
+                if (!cost) {
+                    console.warn('[LockstepController] Rejected BUILD_STRUCTURE with non-structure type:', cmd.buildingType);
+                    break;
                 }
+                if (!this.trySpend(cmd.playerIndex, cost)) break;
+                this.game.combatManager.spawnPlacedEntity({
+                    type: cmd.buildingType,
+                    faction: cmd.playerIndex,
+                    x: cmd.targetX,
+                    y: cmd.targetY
+                });
                 break;
+            }
 
-            case 'BUY_HERO':
-                if (cmd.unitType !== undefined && cmd.targetX !== undefined && cmd.targetY !== undefined) {
-                    this.game.combatManager.spawnPlacedEntity({
-                        type: 'Hero',
-                        unitTypeNumber: cmd.unitType,
-                        faction: cmd.playerIndex,
-                        x: cmd.targetX,
-                        y: cmd.targetY
-                    });
-                }
+            case 'BUY_HERO': {
+                if (cmd.unitType === undefined || cmd.targetX === undefined || cmd.targetY === undefined) break;
+                if (!this.trySpend(cmd.playerIndex, HERO_COMMAND_COST)) break;
+                this.game.combatManager.spawnPlacedEntity({
+                    type: 'Hero',
+                    unitTypeNumber: cmd.unitType,
+                    faction: cmd.playerIndex,
+                    x: cmd.targetX,
+                    y: cmd.targetY
+                });
                 break;
+            }
 
             case 'USE_ITEM':
-                if (cmd.slotIndex !== undefined && cmd.entityIds && cmd.entityIds[0] !== undefined) {
+                if (cmd.slotIndex !== undefined && cmd.entityIds && cmd.entityIds[0] !== undefined
+                    && this.isOwnedBy(cmd.entityIds[0], cmd.playerIndex)) {
                     this.game.heroManager.useItem(cmd.entityIds[0], cmd.slotIndex);
                 }
                 break;
@@ -264,12 +320,49 @@ export class LockstepController {
         return count;
     }
 
-    private seedRandom(seed: number) {
-        let s = seed % 2147483647;
-        if (s <= 0) s += 2147483646;
-        Math.random = () => {
-            s = (s * 16807) % 2147483647;
-            return (s - 1) / 2147483646;
-        };
-    }
+}
+
+interface CommandCost {
+    gold: number;
+    wood: number;
+    stone: number;
+    food: number;
+}
+
+type PartialCost = { gold?: number; wood?: number; stone?: number; food?: number };
+
+function normalizeCost(cost: PartialCost): CommandCost {
+    return {
+        gold: cost.gold ?? 0,
+        wood: cost.wood ?? 0,
+        stone: cost.stone ?? 0,
+        food: cost.food ?? 0,
+    };
+}
+
+/** Hero purchase price: the shared hero-tier entry (all heroes cost the same). */
+const HERO_COMMAND_COST: CommandCost = normalizeCost(GameConfig.costs.units.paladin);
+
+/**
+ * Allowlisted BUILD_STRUCTURE types (the `bld_*` cases of spawnPlacedEntity)
+ * mapped to their GameConfig building cost. Anything else — units, heroes,
+ * creeps, or strings that would fall into spawnPlacedEntity's substring
+ * default — is rejected, so a peer cannot spawn arbitrary entities for free.
+ * `bld_townhall` has no config entry; it is priced as a Keep (town-hall tier).
+ */
+const BUILDING_COST_ALIASES: Record<string, PartialCost> = {
+    bld_townhall: GameConfig.costs.buildings.keep,
+    bld_workshop: GameConfig.costs.buildings.siege_workshop,
+    bld_lumbermill: GameConfig.costs.buildings.lumber_mill,
+    bld_cannon_tower: GameConfig.costs.upgrades.cannonTower,
+    bld_magic_tower: GameConfig.costs.upgrades.magicTower,
+};
+
+function buildingCommandCost(buildingType: string): CommandCost | null {
+    const alias = BUILDING_COST_ALIASES[buildingType];
+    if (alias) return normalizeCost(alias);
+    if (!buildingType.startsWith('bld_')) return null;
+    const buildings = GameConfig.costs.buildings as Record<string, PartialCost>;
+    const cost = buildings[buildingType.slice('bld_'.length)];
+    return cost ? normalizeCost(cost) : null;
 }

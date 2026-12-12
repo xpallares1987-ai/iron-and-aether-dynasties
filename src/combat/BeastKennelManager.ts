@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -43,8 +44,8 @@ export class BeastKennelManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 20;
-        Transform.y[id] = y + (Math.random() - 0.5) * 20;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 20;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 20;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -70,8 +71,8 @@ export class BeastKennelManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 20;
-        Transform.y[id] = y + (Math.random() - 0.5) * 20;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 20;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 20;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -97,8 +98,8 @@ export class BeastKennelManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 20;
-        Transform.y[id] = y + (Math.random() - 0.5) * 20;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 20;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 20;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -124,8 +125,8 @@ export class BeastKennelManager {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 20;
-        Transform.y[id] = y + (Math.random() - 0.5) * 20;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 20;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 20;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -246,8 +247,8 @@ export class BeastKennelManager {
 
     public castWolfPounce(petId: number, targetId: number): boolean {
         if (Masks[petId] === 0 || Masks[targetId] === 0) return false;
-        Transform.x[petId] = Transform.x[targetId] + (Math.random() - 0.5) * 20;
-        Transform.y[petId] = Transform.y[targetId] + (Math.random() - 0.5) * 20;
+        Transform.x[petId] = Transform.x[targetId] + (simulationRandom() - 0.5) * 20;
+        Transform.y[petId] = Transform.y[targetId] + (simulationRandom() - 0.5) * 20;
         StatusEffects.rootTimer[targetId] = 2.0;
         Combat.hp[targetId] -= 35;
         HitFlashTimer[targetId] = 0.15;

@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { 
@@ -411,8 +412,8 @@ export class NavalManager {
             this.game.wood -= 20;
         }
 
-        const sx = Transform.x[shipId] + (Math.random() - 0.5) * 15;
-        const sy = Transform.y[shipId] + (Math.random() - 0.5) * 15;
+        const sx = Transform.x[shipId] + (simulationRandom() - 0.5) * 15;
+        const sy = Transform.y[shipId] + (simulationRandom() - 0.5) * 15;
         this.spawnNavalMine(fac, sx, sy);
         NavalCombatState.mineCooldown[shipId] = 10.0;
         return true;
@@ -518,8 +519,8 @@ export class NavalManager {
         for (let s = 0; s < 3; s++) {
             setTimeout(() => {
                 if (Masks[shipId] === 0) return;
-                const spreadX = targetX + (Math.random() - 0.5) * 40;
-                const spreadY = targetY + (Math.random() - 0.5) * 40;
+                const spreadX = targetX + (simulationRandom() - 0.5) * 40;
+                const spreadY = targetY + (simulationRandom() - 0.5) * 40;
                 const ndx = spreadX - sx;
                 const ndy = spreadY - sy;
                 const ndist = Math.sqrt(ndx * ndx + ndy * ndy);
@@ -647,8 +648,8 @@ export class NavalManager {
             // Orcs: Berserker Boarding Wave (Spawns 4 Orc Marines onto enemy ship or nearby water)
             NavalCombatState.flagshipAbilityCd[flagshipId] = 22.0;
             for (let b = 0; b < 4; b++) {
-                const ox = sx + (Math.random() - 0.5) * 50;
-                const oy = sy + (Math.random() - 0.5) * 50;
+                const ox = sx + (simulationRandom() - 0.5) * 50;
+                const oy = sy + (simulationRandom() - 0.5) * 50;
                 const marineId = this.game.combatManager.spawnFighter(Faction[flagshipId], ox, oy);
                 if (marineId !== -1) {
                     Combat.damage[marineId] = 35;
@@ -663,8 +664,8 @@ export class NavalManager {
             // Undead: Spectral Mist Cloaking & Phantom Pirates
             NavalCombatState.flagshipAbilityCd[flagshipId] = 24.0;
             for (let p = 0; p < 3; p++) {
-                const px = sx + (Math.random() - 0.5) * 60;
-                const py = sy + (Math.random() - 0.5) * 60;
+                const px = sx + (simulationRandom() - 0.5) * 60;
+                const py = sy + (simulationRandom() - 0.5) * 60;
                 this.game.combatManager.spawnSkeleton(Faction[flagshipId], px, py);
             }
             this.game.renderManager.spawnDamageText(sx, sy - 25, '👻 SPECTRAL MIST & PHANTOM CREW!', false, 0xa855f7);
@@ -751,7 +752,7 @@ export class NavalManager {
                             this.game.wood += 90;
                             // Random shard or gem
                             const dropPool = ['item_iron_shard', 'item_dragon_scale', 'gem_sapphire', 'gem_topaz', 'gem_ruby'];
-                            const reward = dropPool[Math.floor(Math.random() * dropPool.length)];
+                            const reward = dropPool[Math.floor(simulationRandom() * dropPool.length)];
                             if ((this.game as any).itemManager?.addItem) {
                                 (this.game as any).itemManager.addItem(reward);
                             }

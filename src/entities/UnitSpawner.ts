@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import {
     ComponentMask, Transform, Velocity, Render, Faction,
@@ -20,8 +21,8 @@ export class UnitSpawner {
             ComponentMask.Squad | ComponentMask.Selected | ComponentMask.WorkerState |
             ComponentMask.CarryAmount | ComponentMask.MineCooldown
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -45,8 +46,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -71,8 +72,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -98,8 +99,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -124,8 +125,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected | ComponentMask.HealAura
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -150,8 +151,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -176,8 +177,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -202,8 +203,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -226,8 +227,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -250,8 +251,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -275,8 +276,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -300,8 +301,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -325,8 +326,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -350,8 +351,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -375,8 +376,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -400,8 +401,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -425,8 +426,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -450,8 +451,8 @@ export class UnitSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -543,8 +544,8 @@ export class UnitSpawner {
 
     public spawnSkeleton(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -564,8 +565,8 @@ export class UnitSpawner {
 
     public spawnSkeletonArcher(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -585,8 +586,8 @@ export class UnitSpawner {
 
     public spawnZombie(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -606,8 +607,8 @@ export class UnitSpawner {
 
     public spawnGiantZombie(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -627,8 +628,8 @@ export class UnitSpawner {
 
     public spawnSpiritWolf(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;

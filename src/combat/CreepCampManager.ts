@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -61,8 +62,8 @@ export class CreepCampManager {
 
     public spawnGnollWarden(faction: number, x: number, y: number, tier: number = 0): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -79,8 +80,8 @@ export class CreepCampManager {
 
     public spawnForestKobold(faction: number, x: number, y: number, tier: number = 0): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -97,8 +98,8 @@ export class CreepCampManager {
 
     public spawnWildBoar(faction: number, x: number, y: number, tier: number = 0): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -115,8 +116,8 @@ export class CreepCampManager {
 
     public spawnOgreMageCreep(faction: number, x: number, y: number, tier: number = 1): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -133,8 +134,8 @@ export class CreepCampManager {
 
     public spawnRockGolem(faction: number, x: number, y: number, tier: number = 1): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -151,8 +152,8 @@ export class CreepCampManager {
 
     public spawnFrostWolf(faction: number, x: number, y: number, tier: number = 1): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -169,8 +170,8 @@ export class CreepCampManager {
 
     public spawnDragonWhelp(faction: number, x: number, y: number, tier: number = 2): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.z[id] = 25; // Flight
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
@@ -188,8 +189,8 @@ export class CreepCampManager {
 
     public spawnAbominationMarauder(faction: number, x: number, y: number, tier: number = 2): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
@@ -206,8 +207,8 @@ export class CreepCampManager {
 
     public spawnSeaGiant(faction: number, x: number, y: number, tier: number = 2): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 30;
-        Transform.y[id] = y + (Math.random() - 0.5) * 30;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 30;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 30;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;

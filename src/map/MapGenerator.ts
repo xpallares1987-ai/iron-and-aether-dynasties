@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { createNoise2D } from 'simplex-noise';
 
 export const TileType = {
@@ -96,7 +97,7 @@ export class MapGenerator {
                 if (dist < 4) {
                     this.grid[x][y] = TileType.Dirt;
                 }
-                if (dist >= 4 && dist < 7 && Math.random() > 0.5) {
+                if (dist >= 4 && dist < 7 && simulationRandom() > 0.5) {
                     this.grid[x][y] = TileType.Dirt;
                 }
             }

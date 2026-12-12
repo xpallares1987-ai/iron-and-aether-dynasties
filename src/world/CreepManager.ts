@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { Transform, Velocity, Render, Combat, Faction, UnitType, Masks, ComponentMask, NeutralCreep, MAX_ENTITIES } from '../ecs/Components';
 
@@ -213,33 +214,33 @@ export class CreepManager {
         this.game.heroManager.distributeKillXp(id, killerFaction);
 
         // Loot Drop Table
-        const dropRoll = Math.random();
+        const dropRoll = simulationRandom();
         let droppedItem: string | null = null;
 
         if (tier === 1) {
             if (dropRoll < 0.65) {
                 const pool = ['potion_health', 'potion_speed', 'claws_attack_6', 'boots_speed', 'item_iron_shard'];
-                droppedItem = pool[Math.floor(Math.random() * pool.length)];
+                droppedItem = pool[Math.floor(simulationRandom() * pool.length)];
             }
         } else if (tier === 2) {
             if (dropRoll < 0.85) {
                 const pool = ['potion_health', 'potion_mana', 'ring_protection', 'circlet_nobility', 'potion_invuln', 'item_iron_shard', 'item_dragon_scale', 'gem_ruby', 'gem_sapphire', 'gem_topaz'];
-                droppedItem = pool[Math.floor(Math.random() * pool.length)];
+                droppedItem = pool[Math.floor(simulationRandom() * pool.length)];
             }
         } else if (tier === 3) {
             // Boss 100% drop
             const pool = ['scroll_tp', 'claws_attack_12', 'pendant_vitality', 'orb_fire', 'tome_exp', 'tome_power', 'item_dragon_scale', 'item_arcane_core', 'gem_emerald', 'gem_amethyst'];
-            droppedItem = pool[Math.floor(Math.random() * pool.length)];
+            droppedItem = pool[Math.floor(simulationRandom() * pool.length)];
             // Boss bonus material drop (60% chance for extra gem/shard)
-            if (Math.random() < 0.6) {
+            if (simulationRandom() < 0.6) {
                 const matPool = ['item_iron_shard', 'item_dragon_scale', 'item_arcane_core', 'gem_ruby', 'gem_sapphire', 'gem_topaz', 'gem_emerald', 'gem_amethyst'];
-                const bonusMat = matPool[Math.floor(Math.random() * matPool.length)];
-                this.game.heroManager.spawnGroundItem(bonusMat, cx + (Math.random() - 0.5) * 30, cy + (Math.random() - 0.5) * 30);
+                const bonusMat = matPool[Math.floor(simulationRandom() * matPool.length)];
+                this.game.heroManager.spawnGroundItem(bonusMat, cx + (simulationRandom() - 0.5) * 30, cy + (simulationRandom() - 0.5) * 30);
             }
         }
 
         if (droppedItem) {
-            this.game.heroManager.spawnGroundItem(droppedItem, cx + (Math.random() - 0.5) * 15, cy + (Math.random() - 0.5) * 15);
+            this.game.heroManager.spawnGroundItem(droppedItem, cx + (simulationRandom() - 0.5) * 15, cy + (simulationRandom() - 0.5) * 15);
         }
 
         // Check if camp is cleared

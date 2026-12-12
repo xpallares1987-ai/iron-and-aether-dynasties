@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import { 
     ActiveEntities, Masks, ComponentMask, UnitType, Faction, Combat, Transform,
@@ -87,7 +88,7 @@ export class PowerManager {
                 // Electrical sparking during disable
                 GeneratorState.sparkTimer[i] -= dt;
                 if (GeneratorState.sparkTimer[i] <= 0) {
-                    GeneratorState.sparkTimer[i] = 0.4 + Math.random() * 0.4;
+                    GeneratorState.sparkTimer[i] = 0.4 + simulationRandom() * 0.4;
                     this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 25, '⚡ EMP SHORT', false, 0x38bdf8);
                 }
             }

@@ -4,6 +4,13 @@ import { CustomMapStorage } from '../editor/CustomMapStorage';
 import { PRESET_MAPS } from '../editor/PresetMaps';
 import { escapeHtml, safeColor } from './sanitize';
 
+/** Crypto-backed random int in [0, maxExclusive) for ids and match seeds. */
+function cryptoRandomInt(maxExclusive: number): number {
+    const bytes = new Uint32Array(1);
+    crypto.getRandomValues(bytes);
+    return bytes[0] % maxExclusive;
+}
+
 export interface LobbyCallbacks {
     onStartGame: (lobbyState: LobbyStatePayload, seed: number, isHost: boolean) => void;
     onExitToMenu: () => void;
@@ -27,8 +34,8 @@ export class LobbyUI {
         this.callbacks = callbacks;
 
         this.localSlot = {
-            id: 'p_' + Math.random().toString(36).substring(2, 6),
-            name: localStorage.getItem('rts_player_name') || 'Commander_' + Math.floor(Math.random() * 900 + 100),
+            id: 'p_' + cryptoRandomInt(36 ** 4).toString(36).padStart(4, '0'),
+            name: localStorage.getItem('rts_player_name') || 'Commander_' + (cryptoRandomInt(900) + 100),
             faction: 'Humans',
             heroType: 21,
             heroName: 'Paladin',
@@ -115,8 +122,8 @@ export class LobbyUI {
 
                     <div id="join-room-section" class="hidden" style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px; margin-top: 5px;">
                         <div class="form-group">
-                            <label>Enter 4-Letter Room Code</label>
-                            <input type="text" id="net-join-code" class="editor-input" placeholder="e.g. A7X9" style="text-transform: uppercase; font-size: 1.2rem; text-align: center; letter-spacing: 4px;" maxlength="6" />
+                            <label>Enter Room Code</label>
+                            <input type="text" id="net-join-code" class="editor-input" placeholder="e.g. A7X9K2MP" style="text-transform: uppercase; font-size: 1.2rem; text-align: center; letter-spacing: 4px;" maxlength="12" />
                         </div>
                         <button id="btn-confirm-join" class="editor-btn primary-glow" style="width: 100%; margin-top: 10px; padding: 10px; justify-content: center;">
                             Connect to Room
@@ -438,7 +445,7 @@ export class LobbyUI {
         this.container.querySelector('#btn-lobby-start-game')?.addEventListener('click', () => {
             if (!this.isHost || !this.remoteSlot || !this.remoteSlot.isReady || !this.localSlot.isReady) return;
 
-            const randomSeed = Math.floor(Math.random() * 1000000) + 1;
+            const randomSeed = cryptoRandomInt(1000000) + 1;
             this.peerConn.sendPacket({
                 type: 'GAME_START',
                 seed: randomSeed,

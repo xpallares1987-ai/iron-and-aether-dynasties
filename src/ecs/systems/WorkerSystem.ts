@@ -1,3 +1,4 @@
+import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, Combat } from '../Components';
 
@@ -90,8 +91,8 @@ export function workerSystem(ctx: GameContext) {
                                 const hpGain = (Combat.maxHp[target] * 0.05);
                                 Combat.hp[target] = Math.min(Combat.maxHp[target], Combat.hp[target] + hpGain);
                                 
-                                ctx.spawnParticle(Transform.x[target], Transform.y[target], 0xaaaaaa, 3, 0.5, (Math.random()-0.5)*50, -20);
-                                if (Math.random() < 0.2) ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                                ctx.spawnParticle(Transform.x[target], Transform.y[target], 0xaaaaaa, 3, 0.5, (simulationRandom()-0.5)*50, -20);
+                                if (simulationRandom() < 0.2) ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
                                 
                                 if (ConstructionProgress[target] >= 100) {
                                     ConstructionProgress[target] = 0; // Finished!
@@ -129,7 +130,7 @@ export function workerSystem(ctx: GameContext) {
                         const dy = Transform.y[i] - Transform.y[target];
                         if (dx * dx + dy * dy < 6400) { // Within 80px
                             MineCooldown[i] += ctx.dt;
-                            ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x14532d, 3, 0.5, (Math.random()-0.5)*50, -20);
+                            ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x14532d, 3, 0.5, (simulationRandom()-0.5)*50, -20);
                             
                             if (MineCooldown[i] > 1.0) { // Take 1 second to possess
                                 const targetType = CarryType[i]; // 0=Tree, 1=Stone, 2=Corpse
@@ -187,8 +188,8 @@ export function workerSystem(ctx: GameContext) {
                                 const repairSpeed = 35 * ctx.dt; // 35 HP per second
                                 Combat.hp[target] = Math.min(Combat.maxHp[target], Combat.hp[target] + repairSpeed);
                                 
-                                if (Math.random() < 0.25) {
-                                    ctx.spawnParticle(Transform.x[target] + (Math.random() - 0.5) * 20, Transform.y[target] + (Math.random() - 0.5) * 20, 0xffd700, 2, 0.4, (Math.random() - 0.5) * 40, -30);
+                                if (simulationRandom() < 0.25) {
+                                    ctx.spawnParticle(Transform.x[target] + (simulationRandom() - 0.5) * 20, Transform.y[target] + (simulationRandom() - 0.5) * 20, 0xffd700, 2, 0.4, (simulationRandom() - 0.5) * 40, -30);
                                     ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
                                 }
                             } else {
@@ -247,8 +248,8 @@ export function workerSystem(ctx: GameContext) {
                 const hpGain = (Combat.maxHp[i] * 0.1) * ctx.dt;
                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + hpGain);
                 
-                if (Math.random() < 0.1) {
-                    ctx.spawnParticle(Transform.x[i], Transform.y[i], isUndead ? 0x8a2be2 : 0x00ff00, 3, 0.5, (Math.random()-0.5)*50, -20);
+                if (simulationRandom() < 0.1) {
+                    ctx.spawnParticle(Transform.x[i], Transform.y[i], isUndead ? 0x8a2be2 : 0x00ff00, 3, 0.5, (simulationRandom()-0.5)*50, -20);
                 }
                 
                 if (ConstructionProgress[i] >= 100) {

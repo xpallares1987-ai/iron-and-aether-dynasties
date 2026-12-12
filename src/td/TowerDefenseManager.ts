@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     TowerDefenseState, TowerElementalData, Masks, ComponentMask, Transform, Velocity, 
@@ -326,8 +327,8 @@ export class TowerDefenseManager {
         );
         if (cid === -1) return;
 
-        Transform.x[cid] = TowerDefenseState.spawnPointX + (Math.random() - 0.5) * 16;
-        Transform.y[cid] = TowerDefenseState.spawnPointY + (Math.random() - 0.5) * 16;
+        Transform.x[cid] = TowerDefenseState.spawnPointX + (simulationRandom() - 0.5) * 16;
+        Transform.y[cid] = TowerDefenseState.spawnPointY + (simulationRandom() - 0.5) * 16;
         Faction[cid] = 1; // Enemy creep faction
         Render.radius[cid] = w.isBoss ? 28 : (w.isSwarm ? 9 : 14);
         Render.color[cid] = w.isBoss ? 0xdc2626 : (w.isFlying ? 0x9333ea : 0xef4444);

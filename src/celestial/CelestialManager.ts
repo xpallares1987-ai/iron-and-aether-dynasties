@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { Masks, ComponentMask, Transform, Combat, UnitType, StatusEffects, MAX_ENTITIES, GlobalCelestialState, Faction, StealthState } from '../ecs/Components';
 import type { SeasonType, CelestialEventType } from '../ecs/Components';
@@ -115,9 +116,9 @@ export class CelestialManager {
             }
         } else {
             // Chance to trigger a Celestial Event every ~2.5 to 4 minutes
-            if (Math.random() < 0.003 * dt * 60) {
+            if (simulationRandom() < 0.003 * dt * 60) {
                 const events: CelestialEventType[] = ['BloodMoon', 'SolarEclipse', 'LunarConjunction'];
-                const chosen = events[Math.floor(Math.random() * events.length)];
+                const chosen = events[Math.floor(simulationRandom() * events.length)];
                 this.triggerCelestialEvent(chosen, 35);
             }
         }
@@ -196,7 +197,7 @@ export class CelestialManager {
 
             // 1. Undead (Scourge) - Gravechill nocturnal speed surge (+20% move speed, +10% atk speed at night)
             if (facName === 'Undead' && isNight) {
-                if (Math.random() < 0.04) {
+                if (simulationRandom() < 0.04) {
                     this.game.combatManager.spawnParticle(Transform.x[i], Transform.y[i], 0xa855f7, 1, 0.3, 0, -10);
                 }
             }
@@ -204,7 +205,7 @@ export class CelestialManager {
             // 2. Humans (Alliance) - Sunlight Discipline (+2 HP/s regen in daylight)
             if (facName === 'Humans' && !isNight) {
                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 2.0 * dt);
-                if (Math.random() < 0.03) {
+                if (simulationRandom() < 0.03) {
                     this.game.combatManager.spawnParticle(Transform.x[i], Transform.y[i], 0xfde047, 1, 0.3, 0, -12);
                 }
             }
@@ -223,8 +224,8 @@ export class CelestialManager {
             }
 
             // 4. Blood Moon Global Lifesteal Aura
-            if (isBloodMoon && Math.random() < 0.05) {
-                this.game.combatManager.spawnParticle(Transform.x[i], Transform.y[i], 0xef4444, 1, 0.35, (Math.random()-0.5)*15, -15);
+            if (isBloodMoon && simulationRandom() < 0.05) {
+                this.game.combatManager.spawnParticle(Transform.x[i], Transform.y[i], 0xef4444, 1, 0.35, (simulationRandom()-0.5)*15, -15);
             }
         }
     }

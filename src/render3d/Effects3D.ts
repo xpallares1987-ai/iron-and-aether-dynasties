@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import * as THREE from 'three';
 
 /**
@@ -451,11 +452,11 @@ export class Effects3D {
     burst(kind: ParticleKind, x: number, h: number, y: number, count: number, speed: number,
         color: number, size: number, life: number, up = 0.5) {
         for (let n = 0; n < count; n++) {
-            const a = Math.random() * Math.PI * 2;
-            const s = speed * (0.35 + Math.random() * 0.65);
-            const vh = speed * up * (0.4 + Math.random() * 0.8);
+            const a = simulationRandom() * Math.PI * 2;
+            const s = speed * (0.35 + simulationRandom() * 0.65);
+            const vh = speed * up * (0.4 + simulationRandom() * 0.8);
             this.emit(kind, x, h, y, Math.cos(a) * s, vh, Math.sin(a) * s, color,
-                size * (0.7 + Math.random() * 0.6), life * (0.7 + Math.random() * 0.6));
+                size * (0.7 + simulationRandom() * 0.6), life * (0.7 + simulationRandom() * 0.6));
         }
     }
 
@@ -500,13 +501,13 @@ export class Effects3D {
             this.tmpS.set(7, 7, 7);
             this.tmpC.setHex(color || 0x8b7dff);
             batch = this.orbs;
-            if (Math.random() < 0.5) this.emit(ParticleKind.Magic, x, h, y, 0, 6, 0, color || 0x8b7dff, 5, 0.35);
+            if (simulationRandom() < 0.5) this.emit(ParticleKind.Magic, x, h, y, 0, 6, 0, color || 0x8b7dff, 5, 0.35);
         } else {
             const big = unitType === 55 ? 8 : 9;
             this.tmpS.set(big, big, big);
             this.tmpC.setHex(0x3a3633);
             batch = this.balls;
-            if (Math.random() < 0.6) this.emit(ParticleKind.Smoke, x, h, y, 0, 8, 0, 0x6b6560, 5, 0.6);
+            if (simulationRandom() < 0.6) this.emit(ParticleKind.Smoke, x, h, y, 0, 8, 0, 0x6b6560, 5, 0.6);
         }
         this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
         batch.push(this.tmpM, this.tmpC);

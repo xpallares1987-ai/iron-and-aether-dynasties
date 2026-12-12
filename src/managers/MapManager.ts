@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import * as PIXI from 'pixi.js';
 import { Game } from '../Game';
 import { MapGenerator, TileType } from '../map/MapGenerator';
@@ -386,9 +387,9 @@ export class MapManager {
         // Seed Natural Tall Brush Patches
         const numPatches = 28;
         for (let p = 0; p < numPatches; p++) {
-            const cx = Math.floor(Math.random() * (this.game.cols - 16)) + 8;
-            const cy = Math.floor(Math.random() * (this.game.rows - 16)) + 8;
-            const radius = Math.floor(Math.random() * 3) + 2; // 2 to 4 radius
+            const cx = Math.floor(simulationRandom() * (this.game.cols - 16)) + 8;
+            const cy = Math.floor(simulationRandom() * (this.game.rows - 16)) + 8;
+            const radius = Math.floor(simulationRandom() * 3) + 2; // 2 to 4 radius
             for (let dx = -radius; dx <= radius; dx++) {
                 for (let dy = -radius; dy <= radius; dy++) {
                     if (dx * dx + dy * dy <= radius * radius) {

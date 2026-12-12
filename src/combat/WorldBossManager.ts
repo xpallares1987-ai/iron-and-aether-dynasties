@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -276,7 +277,7 @@ export class WorldBossManager {
         // Guaranteed Artifact Forging Materials: Arcane Core & Elemental Gem
         this.game.heroManager.spawnGroundItem('item_arcane_core', bx - 30, by + 20);
         const bossGems = ['gem_ruby', 'gem_sapphire', 'gem_topaz', 'gem_emerald', 'gem_amethyst'];
-        const bossGem = bossGems[Math.floor(Math.random() * bossGems.length)];
+        const bossGem = bossGems[Math.floor(simulationRandom() * bossGems.length)];
         this.game.heroManager.spawnGroundItem(bossGem, bx + 30, by - 20);
 
         // 3. Cinematic FX & Audio

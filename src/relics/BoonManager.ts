@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import { refreshIcons } from '../main';
 import { Masks, ComponentMask, Faction, Combat, MAX_ENTITIES, UnitType } from '../ecs/Components';
@@ -127,7 +128,7 @@ export class BoonManager {
 
     /** Rolls a weighted random rarity: Common 60%, Rare 30%, Legendary 10% */
     private rollRarity(): BoonRarity {
-        const roll = Math.random();
+        const roll = simulationRandom();
         if (roll < 0.60) return 'common';
         if (roll < 0.90) return 'rare';
         return 'legendary';
@@ -145,7 +146,7 @@ export class BoonManager {
             }
             if (matching.length === 0) break;
 
-            const picked = matching[Math.floor(Math.random() * matching.length)];
+            const picked = matching[Math.floor(simulationRandom() * matching.length)];
             selected.push(picked);
         }
 

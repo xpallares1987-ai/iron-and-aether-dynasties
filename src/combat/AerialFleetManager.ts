@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -81,8 +82,8 @@ export class AerialFleetManager {
         AerialState.paratrooperCooldown[citadelId] = 60.0;
         const fac = Faction[citadelId];
         for (let i = 0; i < 4; i++) {
-            const ox = (Math.random() - 0.5) * 60;
-            const oy = (Math.random() - 0.5) * 60;
+            const ox = (simulationRandom() - 0.5) * 60;
+            const oy = (simulationRandom() - 0.5) * 60;
             this.spawnParatrooper(fac, targetX + ox, targetY + oy);
         }
         this.game.effectManager.addShockwave(targetX, targetY, 80, 0x38bdf8, 0.5, 4, 0.2);

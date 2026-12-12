@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, 
@@ -410,7 +411,7 @@ export class EconomyManager {
         }
 
         const contract: FuturesContract = {
-            id: `contract_${Date.now()}_${Math.random().toString(36).substr(2, 4)}`,
+            id: `contract_${Date.now()}_${simulationRandom().toString(36).substr(2, 4)}`,
             faction,
             type,
             commodity,

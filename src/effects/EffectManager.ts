@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import * as PIXI from 'pixi.js';
 import type { Game } from '../Game';
 
@@ -157,15 +158,15 @@ export class EffectManager {
 
         for (let i = 1; i < steps; i++) {
             const t = i / steps;
-            const jitter = (Math.random() - 0.5) * 30;
+            const jitter = (simulationRandom() - 0.5) * 30;
             const px = fromX + (toX - fromX) * t + nx * jitter;
             const py = fromY + (toY - fromY) * t + ny * jitter;
             points.push({ x: px, y: py });
 
             // Random side branch
-            if (Math.random() < 0.4) {
-                const bAngle = Math.random() * Math.PI * 2;
-                const bLen = 15 + Math.random() * 25;
+            if (simulationRandom() < 0.4) {
+                const bAngle = simulationRandom() * Math.PI * 2;
+                const bLen = 15 + simulationRandom() * 25;
                 branches.push({
                     x1: px,
                     y1: py,
@@ -216,7 +217,7 @@ export class EffectManager {
             life: duration,
             maxLife: duration,
             rotation: 0,
-            rotationSpeed: (Math.random() - 0.5) * 3,
+            rotationSpeed: (simulationRandom() - 0.5) * 3,
             runeType
         });
     }
@@ -291,33 +292,33 @@ export class EffectManager {
             if (g.type === 'Blizzard' && g.spawnTimer >= 0.05) {
                 g.spawnTimer = 0;
                 for (let k = 0; k < 3; k++) {
-                    const angle = Math.random() * Math.PI * 2;
-                    const r = Math.sqrt(Math.random()) * g.radius;
+                    const angle = simulationRandom() * Math.PI * 2;
+                    const r = Math.sqrt(simulationRandom()) * g.radius;
                     const px = g.x + Math.cos(angle) * r;
                     const py = g.y + Math.sin(angle) * r;
                     this.game.combatManager.spawnParticle(px + 40, py - 80, 0xbae6fd, 3, 0.4, -100, 200);
-                    this.game.combatManager.spawnParticle(px, py, 0x38bdf8, 2, 0.6, (Math.random() - 0.5) * 30, (Math.random() - 0.5) * 30);
+                    this.game.combatManager.spawnParticle(px, py, 0x38bdf8, 2, 0.6, (simulationRandom() - 0.5) * 30, (simulationRandom() - 0.5) * 30);
                 }
             } else if (g.type === 'DeathAndDecay' && g.spawnTimer >= 0.08) {
                 g.spawnTimer = 0;
                 for (let k = 0; k < 3; k++) {
-                    const angle = Math.random() * Math.PI * 2;
-                    const r = Math.sqrt(Math.random()) * g.radius;
+                    const angle = simulationRandom() * Math.PI * 2;
+                    const r = Math.sqrt(simulationRandom()) * g.radius;
                     const px = g.x + Math.cos(angle) * r;
                     const py = g.y + Math.sin(angle) * r;
-                    const soulColor = Math.random() < 0.6 ? 0x9333ea : 0x22c55e;
-                    this.game.combatManager.spawnParticle(px, py, soulColor, 3.5, 0.8, (Math.random() - 0.5) * 40, -40 - Math.random() * 50);
+                    const soulColor = simulationRandom() < 0.6 ? 0x9333ea : 0x22c55e;
+                    this.game.combatManager.spawnParticle(px, py, soulColor, 3.5, 0.8, (simulationRandom() - 0.5) * 40, -40 - simulationRandom() * 50);
                 }
             } else if (g.type === 'EntanglingRoots' && g.spawnTimer >= 0.1) {
                 g.spawnTimer = 0;
-                const angle = Math.random() * Math.PI * 2;
-                const r = Math.sqrt(Math.random()) * g.radius;
-                this.game.combatManager.spawnParticle(g.x + Math.cos(angle) * r, g.y + Math.sin(angle) * r, 0x15803d, 3, 0.5, (Math.random() - 0.5) * 20, -20);
+                const angle = simulationRandom() * Math.PI * 2;
+                const r = Math.sqrt(simulationRandom()) * g.radius;
+                this.game.combatManager.spawnParticle(g.x + Math.cos(angle) * r, g.y + Math.sin(angle) * r, 0x15803d, 3, 0.5, (simulationRandom() - 0.5) * 20, -20);
             } else if (g.type === 'MeteorCrater' && g.spawnTimer >= 0.08) {
                 g.spawnTimer = 0;
-                const angle = Math.random() * Math.PI * 2;
-                const r = Math.sqrt(Math.random()) * g.radius;
-                this.game.combatManager.spawnParticle(g.x + Math.cos(angle) * r, g.y + Math.sin(angle) * r, 0xf97316, 2.5, 0.7, (Math.random() - 0.5) * 30, -30 - Math.random() * 40);
+                const angle = simulationRandom() * Math.PI * 2;
+                const r = Math.sqrt(simulationRandom()) * g.radius;
+                this.game.combatManager.spawnParticle(g.x + Math.cos(angle) * r, g.y + Math.sin(angle) * r, 0xf97316, 2.5, 0.7, (simulationRandom() - 0.5) * 30, -30 - simulationRandom() * 40);
             }
 
             if (g.timer <= 0) this.groundEffects.splice(i, 1);
@@ -339,7 +340,7 @@ export class EffectManager {
                 p.x += (dx / dist) * moveStep;
                 p.y += (dy / dist) * moveStep;
                 // Emit trailing particles
-                this.spawnParticle(p.x, p.y, p.trailColor, p.size * 0.8, 0.3, (Math.random() - 0.5) * 40, (Math.random() - 0.5) * 40);
+                this.spawnParticle(p.x, p.y, p.trailColor, p.size * 0.8, 0.3, (simulationRandom() - 0.5) * 40, (simulationRandom() - 0.5) * 40);
             }
         }
 

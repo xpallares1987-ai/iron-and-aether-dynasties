@@ -1,4 +1,5 @@
-﻿import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
+﻿import { simulationRandom } from '../../core/DeterministicRandom';
+import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, ActiveEntities } from '../Components';
 
@@ -10,9 +11,9 @@ import { isStaticStructure } from '../structureTypes';
 export function combatSystem(ctx: GameContext) {
     const spawnExplosion = (x: number, y: number, color: number, count: number, size: number) => {
         for (let i = 0; i < count; i++) {
-            const angle = Math.random() * Math.PI * 2;
-            const speed = Math.random() * 200 + 50;
-            ctx.spawnParticle(x, y, color, size + Math.random() * 4, 0.5 + Math.random() * 0.5, Math.cos(angle) * speed, Math.sin(angle) * speed);
+            const angle = simulationRandom() * Math.PI * 2;
+            const speed = simulationRandom() * 200 + 50;
+            ctx.spawnParticle(x, y, color, size + simulationRandom() * 4, 0.5 + simulationRandom() * 0.5, Math.cos(angle) * speed, Math.sin(angle) * speed);
         }
         if (ctx.castleManager) {
             ctx.castleManager.checkFireIgnition(x, y, 60);
@@ -68,8 +69,8 @@ export function combatSystem(ctx: GameContext) {
             for (const p of passengers) {
                 GarrisonedIn[p] = -1;
                 Transform.z[p] = 0; // Drop to ground level
-                Transform.x[p] = dx + (Math.random() - 0.5) * 40;
-                Transform.y[p] = dy + (Math.random() - 0.5) * 40;
+                Transform.x[p] = dx + (simulationRandom() - 0.5) * 40;
+                Transform.y[p] = dy + (simulationRandom() - 0.5) * 40;
                 if (uType === 11) {
                     // Fall damage from collapsed wall
                     Combat.hp[p] = Math.max(1, Combat.hp[p] - 50);
@@ -87,24 +88,24 @@ export function combatSystem(ctx: GameContext) {
             const hm = (ctx as any).heroManager;
             if (uType === 83 || uType === 84 || uType === 85) { // Green Camp
                 const greenDrops = ['potion_health', 'potion_speed', 'claws_attack_6', 'ring_protection'];
-                if (Math.random() < 0.55) {
-                    const itm = greenDrops[Math.floor(Math.random() * greenDrops.length)];
+                if (simulationRandom() < 0.55) {
+                    const itm = greenDrops[Math.floor(simulationRandom() * greenDrops.length)];
                     hm.spawnGroundItem(itm, dx, dy);
                 }
             } else if (uType === 86 || uType === 87 || uType === 88) { // Orange Camp
                 const orangeDrops = ['potion_invuln', 'boots_speed', 'mask_vampirism', 'cloak_shadows', 'circlet_nobility', 'orb_frost', 'orb_fire', 'scroll_healing'];
-                if (Math.random() < 0.80) {
-                    const itm = orangeDrops[Math.floor(Math.random() * orangeDrops.length)];
+                if (simulationRandom() < 0.80) {
+                    const itm = orangeDrops[Math.floor(simulationRandom() * orangeDrops.length)];
                     hm.spawnGroundItem(itm, dx, dy);
                 }
             } else if (uType === 89 || uType === 90 || uType === 91) { // Red Camp
                 const redDrops = ['claws_attack_12', 'crown_kings', 'pendant_vitality', 'scroll_summon_golem', 'tome_exp'];
-                const itm = redDrops[Math.floor(Math.random() * redDrops.length)];
+                const itm = redDrops[Math.floor(simulationRandom() * redDrops.length)];
                 hm.spawnGroundItem(itm, dx, dy);
             } else if (uType === 92 || uType === 93 || uType === 94) { // Epic World Bosses
                 hm.spawnGroundItem('relic_shard', dx, dy);
                 const bossDrops = ['orb_fire', 'orb_frost', 'crown_kings', 'mask_vampirism', 'aegis_immortal'];
-                const itm = bossDrops[Math.floor(Math.random() * bossDrops.length)];
+                const itm = bossDrops[Math.floor(simulationRandom() * bossDrops.length)];
                 hm.spawnGroundItem(itm, dx + 20, dy + 10);
                 
                 // Global team resource bounty
@@ -218,8 +219,8 @@ export function combatSystem(ctx: GameContext) {
                         const idx = row * ctx.enemyFlowField.cols + col;
                         if (ctx.blightMap[idx] === 1) {
                             Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 15 * ctx.dt);
-                            if (Math.random() < 0.05) {
-                                ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x3d0c5f, 2, 0.5, (Math.random()-0.5)*10, -10 - Math.random()*10);
+                            if (simulationRandom() < 0.05) {
+                                ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x3d0c5f, 2, 0.5, (simulationRandom()-0.5)*10, -10 - simulationRandom()*10);
                             }
                         }
                     }
@@ -237,7 +238,7 @@ export function combatSystem(ctx: GameContext) {
                         ctx.destroyEntity(n);
                         AbilityCooldown[i] = 12.0; // 12 seconds cooldown
                         for(let p=0; p<15; p++) {
-                            ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x8a2be2, 3, 1.0, (Math.random()-0.5)*100, (Math.random()-0.5)*100 - 50);
+                            ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x8a2be2, 3, 1.0, (simulationRandom()-0.5)*100, (simulationRandom()-0.5)*100 - 50);
                         }
                         break;
                     }
@@ -277,7 +278,7 @@ export function combatSystem(ctx: GameContext) {
                     if (curCtrl !== 0) {
                         ObeliskState.channelingFaction[i] = 0;
                         ObeliskState.channelProgress[i] += ctx.dt;
-                        if (Math.random() < 0.15) ctx.spawnParticle(ox, oy, 0x22c55e, 3, 0.6, (Math.random() - 0.5) * 30, -35);
+                        if (simulationRandom() < 0.15) ctx.spawnParticle(ox, oy, 0x22c55e, 3, 0.6, (simulationRandom() - 0.5) * 30, -35);
                         if (ObeliskState.channelProgress[i] >= 10.0) {
                             ObeliskState.controllingFaction[i] = 0;
                             Faction[i] = 0;
@@ -290,7 +291,7 @@ export function combatSystem(ctx: GameContext) {
                     if (curCtrl !== 1) {
                         ObeliskState.channelingFaction[i] = 1;
                         ObeliskState.channelProgress[i] += ctx.dt;
-                        if (Math.random() < 0.15) ctx.spawnParticle(ox, oy, 0xef4444, 3, 0.6, (Math.random() - 0.5) * 30, -35);
+                        if (simulationRandom() < 0.15) ctx.spawnParticle(ox, oy, 0xef4444, 3, 0.6, (simulationRandom() - 0.5) * 30, -35);
                         if (ObeliskState.channelProgress[i] >= 10.0) {
                             ObeliskState.controllingFaction[i] = 1;
                             Faction[i] = 1;
@@ -327,10 +328,10 @@ export function combatSystem(ctx: GameContext) {
                     const fac = ObeliskState.controllingFaction[i];
 
                     if (oType === 1) { // Solar Meteor Shower
-                        if (Math.random() < 0.3) {
-                            const mx = tx + (Math.random() - 0.5) * 220;
-                            const my = ty + (Math.random() - 0.5) * 220;
-                            ctx.spawnParticle(mx, my, 0xf59e0b, 8, 0.8, (Math.random() - 0.5) * 60, -80);
+                        if (simulationRandom() < 0.3) {
+                            const mx = tx + (simulationRandom() - 0.5) * 220;
+                            const my = ty + (simulationRandom() - 0.5) * 220;
+                            ctx.spawnParticle(mx, my, 0xf59e0b, 8, 0.8, (simulationRandom() - 0.5) * 60, -80);
                             const enemies = ctx.grid.query(mx, my, 80);
                             for (const e of enemies) {
                                 if (Faction[e] !== fac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
@@ -343,14 +344,14 @@ export function combatSystem(ctx: GameContext) {
                     } else if (oType === 2) { // Total Eclipse
                         ctx.darkness = 0.65;
                     } else if (oType === 3) { // Thunder Tempest
-                        if (Math.random() < 0.25) {
+                        if (simulationRandom() < 0.25) {
                             const enemies = ctx.grid.query(tx, ty, 250);
                             for (const e of enemies) {
                                 if (Faction[e] !== fac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                                     Combat.hp[e] -= 40 * ctx.dt * 2;
                                     HitFlashTimer[e] = 0.1;
                                     StatusEffects.silenceTimer[e] = 1.0;
-                                    if (Math.random() < 0.1) ctx.spawnParticle(Transform.x[e], Transform.y[e], 0x06b6d4, 4, 0.3, 0, -20);
+                                    if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[e], Transform.y[e], 0x06b6d4, 4, 0.3, 0, -20);
                                 }
                             }
                         }
@@ -410,12 +411,12 @@ export function combatSystem(ctx: GameContext) {
             if (StatusEffects.poisonTimer[i] > 0) {
                 StatusEffects.poisonTimer[i] -= ctx.dt;
                 Combat.hp[i] -= 5 * ctx.dt; 
-                if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x00ff00, 3, 0.5, 0, -20);
+                if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x00ff00, 3, 0.5, 0, -20);
             }
             if (StatusEffects.burnTimer[i] > 0) {
                 StatusEffects.burnTimer[i] -= ctx.dt;
                 Combat.hp[i] -= 20 * ctx.dt; 
-                if (Math.random() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xff3300, 4, 0.5, 0, -30);
+                if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xff3300, 4, 0.5, 0, -30);
             }
             if (StatusEffects.slowTimer[i] > 0) {
                 StatusEffects.slowTimer[i] -= ctx.dt;
@@ -427,7 +428,7 @@ export function combatSystem(ctx: GameContext) {
                 StatusEffects.regenTimer[i] -= ctx.dt;
                 Combat.hp[i] += 15 * ctx.dt; 
                 if (Combat.hp[i] > Combat.maxHp[i]) Combat.hp[i] = Combat.maxHp[i];
-                if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x00ff00, 4, 0.5, 0, -30);
+                if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x00ff00, 4, 0.5, 0, -30);
             }
             
             // Troll Headhunter passive regen (out of combat)
@@ -441,14 +442,14 @@ export function combatSystem(ctx: GameContext) {
             }
             if (StatusEffects.freezeTimer[i] > 0) {
                 StatusEffects.freezeTimer[i] -= ctx.dt;
-                if (Math.random() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x38bdf8, 2, 0.3, 0, -20);
+                if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x38bdf8, 2, 0.3, 0, -20);
                 Combat.attackCooldown[i] = 1.0;
             }
             
             // Gargoyle Stone Form regeneration
             if (UnitType[i] === 62 && StatusEffects.stoneForm[i] === 1) {
                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 35 * ctx.dt);
-                if (Math.random() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x94a3b8, 3, 0.4, 0, -20);
+                if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x94a3b8, 3, 0.4, 0, -20);
                 Combat.attackCooldown[i] = 1.0;
             }
 
@@ -481,7 +482,7 @@ export function combatSystem(ctx: GameContext) {
                         if ((Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
                             if (Faction[n] === myFac) {
                                 Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 15 * ctx.dt);
-                                if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfbbf24, 2, 0.4, 0, -15);
+                                if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfbbf24, 2, 0.4, 0, -15);
                             } else {
                                 Combat.hp[n] -= 20 * ctx.dt;
                                 HitFlashTimer[n] = 0.05;
@@ -494,7 +495,7 @@ export function combatSystem(ctx: GameContext) {
                 if (uType === 34 && asc === 2) {
                     if (Combat.hp[i] < Combat.maxHp[i] * 0.4) {
                         Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 25 * ctx.dt);
-                        if (Math.random() < 0.08) ctx.spawnParticle(hx, hy, 0x22c55e, 3, 0.4, 0, -15);
+                        if (simulationRandom() < 0.08) ctx.spawnParticle(hx, hy, 0x22c55e, 3, 0.4, 0, -15);
                     }
                 }
 
@@ -543,8 +544,8 @@ export function combatSystem(ctx: GameContext) {
                             // Warp unit to destination layer
                             Transform.prevX[u] = tx;
                             Transform.prevY[u] = ty;
-                            Transform.x[u] = tx + (Math.random() - 0.5) * 20;
-                            Transform.y[u] = ty + (Math.random() - 0.5) * 20;
+                            Transform.x[u] = tx + (simulationRandom() - 0.5) * 20;
+                            Transform.y[u] = ty + (simulationRandom() - 0.5) * 20;
                             UnitLayer[u] = tLayer;
 
                             const warpCol = tLayer === 1 ? 0xa855f7 : 0x38bdf8;
@@ -568,8 +569,8 @@ export function combatSystem(ctx: GameContext) {
                 if (fac === 0 && ctx.addFavor) ctx.addFavor(fGain);
                 else if (fac === 1 && ctx.addFavorAI) ctx.addFavorAI(fGain);
 
-                if (Math.random() < 0.08) {
-                    ctx.spawnParticle(Transform.x[i], Transform.y[i] - 10, 0xfbbf24, 2, 0.5, (Math.random() - 0.5) * 10, -20);
+                if (simulationRandom() < 0.08) {
+                    ctx.spawnParticle(Transform.x[i], Transform.y[i] - 10, 0xfbbf24, 2, 0.5, (simulationRandom() - 0.5) * 10, -20);
                 }
             }
 
@@ -599,7 +600,7 @@ export function combatSystem(ctx: GameContext) {
                             if (Faction[n] === afac) {
                                 if (UnitType[i] === 124) { // Archangel: Holy Radiance heal +25 HP/s
                                     Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 25);
-                                    if (Math.random() < 0.2) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfef08a, 2, 0.4, 0, -15);
+                                    if (simulationRandom() < 0.2) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfef08a, 2, 0.4, 0, -15);
                                 } else if (UnitType[i] === 125) { // Blood God: Bloodfury (+50% atk speed & 25% lifesteal)
                                     BuffType[n] = 3;
                                     BuffTimer[n] = 2.0;
@@ -635,8 +636,8 @@ export function combatSystem(ctx: GameContext) {
                             const passengers = SiegeTowerState.passengers[i];
                             for (const p of passengers) {
                                 if (Masks[p] !== 0) {
-                                    Transform.x[p] = wx + (Math.random() - 0.5) * 15;
-                                    Transform.y[p] = wy + (Math.random() - 0.5) * 15;
+                                    Transform.x[p] = wx + (simulationRandom() - 0.5) * 15;
+                                    Transform.y[p] = wy + (simulationRandom() - 0.5) * 15;
                                     GarrisonedIn[p] = -1;
                                     BuffType[p] = 1; // Elevated rampart cover
                                     BuffTimer[p] = 60.0;
@@ -750,11 +751,11 @@ export function combatSystem(ctx: GameContext) {
                     Transform.y[gTarget] = Transform.y[i] + (Transform.y[gTarget] > Transform.y[i] ? 15 : -15);
                     
                     // Boarding crew assault (deal 25 deck damage / sec)
-                    if (Math.random() < 0.25) {
+                    if (simulationRandom() < 0.25) {
                         const boardDmg = 12;
                         Combat.hp[gTarget] -= boardDmg;
                         HitFlashTimer[gTarget] = 0.1;
-                        ctx.spawnParticle(Transform.x[gTarget], Transform.y[gTarget], 0xef4444, 3, 0.4, (Math.random() - 0.5) * 40, -20);
+                        ctx.spawnParticle(Transform.x[gTarget], Transform.y[gTarget], 0xef4444, 3, 0.4, (simulationRandom() - 0.5) * 40, -20);
                         
                         if (Combat.hp[gTarget] <= 0) {
                             // Captured Ship!
@@ -883,22 +884,22 @@ export function combatSystem(ctx: GameContext) {
 
                 // Mythic World Boss Relic Drops
                 if (uT === 92) { // Mountain Titan
-                    GroundItems.push({ id: Math.floor(Math.random() * 1000000), itemId: 'relic_titan_heart', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
+                    GroundItems.push({ id: Math.floor(simulationRandom() * 1000000), itemId: 'relic_titan_heart', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
                     ctx.spawnDamageText(uX, uY - 35, "❤️ TITAN'S HEART DROPPED!", false, 0xef4444);
                     if (ctx.effectManager) ctx.effectManager.addBeam(uX, uY - 300, uX, uY, 0xef4444, 0xffffff, 2.0, 45);
                     ctx.audio.playSpatial('alert', uX, uY, 0, 0);
                 } else if (uT === 93) { // Dragon Broodmother
-                    GroundItems.push({ id: Math.floor(Math.random() * 1000000), itemId: 'relic_broodmother_eye', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
+                    GroundItems.push({ id: Math.floor(simulationRandom() * 1000000), itemId: 'relic_broodmother_eye', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
                     ctx.spawnDamageText(uX, uY - 35, "👁️ BROODMOTHER'S EYE DROPPED!", false, 0xf97316);
                     if (ctx.effectManager) ctx.effectManager.addBeam(uX, uY - 300, uX, uY, 0xf97316, 0xffffff, 2.0, 45);
                     ctx.audio.playSpatial('alert', uX, uY, 0, 0);
                 } else if (uT === 94) { // Sea Leviathan
-                    GroundItems.push({ id: Math.floor(Math.random() * 1000000), itemId: 'relic_leviathan_trident', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
+                    GroundItems.push({ id: Math.floor(simulationRandom() * 1000000), itemId: 'relic_leviathan_trident', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
                     ctx.spawnDamageText(uX, uY - 35, "🔱 LEVIATHAN'S TRIDENT DROPPED!", false, 0x06b6d4);
                     if (ctx.effectManager) ctx.effectManager.addBeam(uX, uY - 300, uX, uY, 0x06b6d4, 0xffffff, 2.0, 45);
                     ctx.audio.playSpatial('alert', uX, uY, 0, 0);
                 } else if (uT === 89) { // Dragon Whelp / Phoenix
-                    GroundItems.push({ id: Math.floor(Math.random() * 1000000), itemId: 'relic_phoenix_core', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
+                    GroundItems.push({ id: Math.floor(simulationRandom() * 1000000), itemId: 'relic_phoenix_core', x: uX, y: uY, life: 300, maxLife: 300, bounceOffset: 0 });
                     ctx.spawnDamageText(uX, uY - 35, "🔥 PHOENIX ASH CORE DROPPED!", false, 0xf59e0b);
                     if (ctx.effectManager) ctx.effectManager.addBeam(uX, uY - 300, uX, uY, 0xf59e0b, 0xffffff, 2.0, 45);
                     ctx.audio.playSpatial('alert', uX, uY, 0, 0);
@@ -915,7 +916,7 @@ export function combatSystem(ctx: GameContext) {
                     }
                 }
 
-                if (hasPhoenixCore && (Masks[i] & ComponentMask.Hero) === 0 && uT !== 117 && uT !== 116 && Math.random() < 0.25) {
+                if (hasPhoenixCore && (Masks[i] & ComponentMask.Hero) === 0 && uT !== 117 && uT !== 116 && simulationRandom() < 0.25) {
                     Combat.hp[i] = Math.round(Combat.maxHp[i] * 0.5);
                     ctx.spawnDamageText(uX, uY - 25, '🔥 PHOENIX ASH REBIRTH!', false, 0xf59e0b);
                     if (ctx.effectManager) {
@@ -1010,8 +1011,8 @@ export function combatSystem(ctx: GameContext) {
                     WorldBossState.transitionTimer[i] = 12.0; // 12s untargetable phase
                     if ((ctx as any).combatManager) {
                         for (let s = 0; s < 4; s++) {
-                            const ox = (Math.random() - 0.5) * 80;
-                            const oy = (Math.random() - 0.5) * 80;
+                            const ox = (simulationRandom() - 0.5) * 80;
+                            const oy = (simulationRandom() - 0.5) * 80;
                             if (ut === 155) (ctx as any).combatManager.spawnFireWhelp(bx + ox, by + oy, i);
                             else if (ut === 156) (ctx as any).combatManager.spawnCrushingTentacle(bx + ox, by + oy, i);
                             else (ctx as any).combatManager.spawnVoidling(bx + ox, by + oy, i);
@@ -1178,7 +1179,7 @@ export function combatSystem(ctx: GameContext) {
                     for (const fn of fountainNeighbors) {
                         if ((Masks[fn] & ComponentMask.Combat) !== 0 && Combat.hp[fn] > 0 && Combat.hp[fn] < Combat.maxHp[fn]) {
                             Combat.hp[fn] = Math.min(Combat.maxHp[fn], Combat.hp[fn] + 25 * ctx.dt);
-                            if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[fn], Transform.y[fn], 0x22c55e, 2, 0.4, 0, -20);
+                            if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[fn], Transform.y[fn], 0x22c55e, 2, 0.4, 0, -20);
                         }
                     }
                 } else if (UnitType[i] === 96) { // Fountain of Mana (cooldown acceleration aura)
@@ -1193,11 +1194,11 @@ export function combatSystem(ctx: GameContext) {
                             if (HeroCooldowns.chainLightning[mn] > 0) HeroCooldowns.chainLightning[mn] -= 2.0 * ctx.dt;
                             if (HeroCooldowns.feralSpirit[mn] > 0) HeroCooldowns.feralSpirit[mn] -= 2.0 * ctx.dt;
                             if (HeroCooldowns.frostNova[mn] > 0) HeroCooldowns.frostNova[mn] -= 2.0 * ctx.dt;
-                            if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[mn], Transform.y[mn], 0x38bdf8, 2, 0.4, 0, -20);
+                            if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[mn], Transform.y[mn], 0x38bdf8, 2, 0.4, 0, -20);
                         }
                     }
                 } else if (UnitType[i] === 97) { // Goblin Merchant (ambient shop sparkles)
-                    if (Math.random() < 0.04) ctx.spawnParticle(Transform.x[i], Transform.y[i] - 10, 0xfbbf24, 2, 0.5, (Math.random()-0.5)*15, -15);
+                    if (simulationRandom() < 0.04) ctx.spawnParticle(Transform.x[i], Transform.y[i] - 10, 0xfbbf24, 2, 0.5, (simulationRandom()-0.5)*15, -15);
                 }
                 continue; // Landmarks never fight or take normal combat actions
             }
@@ -1236,13 +1237,13 @@ export function combatSystem(ctx: GameContext) {
                         Transform.x[i] += (ldx / ldist) * 90 * ctx.dt;
                         Transform.y[i] += (ldy / ldist) * 90 * ctx.dt;
                         Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 60 * ctx.dt);
-                        if (Math.random() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x22c55e, 2, 0.4, 0, -20);
+                        if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x22c55e, 2, 0.4, 0, -20);
                         continue; // Do not acquire targets while leashing back
                     }
                 }
 
                 if (CreepState.isSleeping[i] === 1 && Combat.hp[i] >= Combat.maxHp[i]) {
-                    if (Math.random() < 0.02) ctx.spawnParticle(Transform.x[i], Transform.y[i] - 15, 0x93c5fd, 2, 0.6, 5, -15);
+                    if (simulationRandom() < 0.02) ctx.spawnParticle(Transform.x[i], Transform.y[i] - 15, 0x93c5fd, 2, 0.6, 5, -15);
                     continue; // Sleeping creeps don't aggro
                 }
 
@@ -1312,7 +1313,7 @@ export function combatSystem(ctx: GameContext) {
                 Velocity.z[i] -= 400 * ctx.dt; // Apply gravity
 
                 // Basic particle trail
-                if (Math.random() < 0.3) {
+                if (simulationRandom() < 0.3) {
                     ctx.spawnParticle(Transform.x[i], Transform.y[i] - Transform.z[i], isExplosiveProjectile ? 0xffaa00 : 0xaaaaaa, 2, 0.5, 0, 0);
                 }
 
@@ -1355,7 +1356,7 @@ export function combatSystem(ctx: GameContext) {
                                             }
 
                                             // Tactical Weather Combat Modifiers
-                                            if (ctx.currentWeather === 'Sandstorm' && Math.random() < 0.15) {
+                                            if (ctx.currentWeather === 'Sandstorm' && simulationRandom() < 0.15) {
                                                 ctx.spawnDamageText(Transform.x[idToDamage], Transform.y[idToDamage] - 15, 'Miss! (Sandstorm)', false, 0xd97706);
                                                 return;
                                             }
@@ -1442,7 +1443,7 @@ export function combatSystem(ctx: GameContext) {
                                                     }
                                                 }
                                                 for (let p = 0; p < 12; p++) {
-                                                    ctx.spawnParticle(tx, ty, 0xff7700, 3, 0.4, (Math.random()-0.5)*120, (Math.random()-0.5)*120);
+                                                    ctx.spawnParticle(tx, ty, 0xff7700, 3, 0.4, (simulationRandom()-0.5)*120, (simulationRandom()-0.5)*120);
                                                 }
                                             }
 
@@ -1450,7 +1451,7 @@ export function combatSystem(ctx: GameContext) {
                                             if (Faction[i] === 0 && (ctx as any).boonManager?.hasBoon('chain_lightning')) {
                                                 const cStacks = (ctx as any).boonManager.getStack('chain_lightning');
                                                 const cChance = 0.25 + 0.15 * (cStacks - 1);
-                                                if (Math.random() < cChance) {
+                                                if (simulationRandom() < cChance) {
                                                     const tx = Transform.x[neighborId];
                                                     const ty = Transform.y[neighborId];
                                                     ctx.spawnDamageText(tx, ty - 20, '⚡ CHAIN LIGHTNING!', false, 0x38bdf8);
@@ -1461,7 +1462,7 @@ export function combatSystem(ctx: GameContext) {
                                                             Combat.hp[cn] -= 35;
                                                             HitFlashTimer[cn] = 0.1;
                                                             ctx.spawnDamageText(Transform.x[cn], Transform.y[cn], '35', Faction[cn] === 0, 0x38bdf8);
-                                                            for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (Math.random()-0.5)*50, (Math.random()-0.5)*50);
+                                                            for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (simulationRandom()-0.5)*50, (simulationRandom()-0.5)*50);
                                                             if (Combat.hp[cn] <= 0) handleEntityDeath(cn, 0);
                                                             zaps++;
                                                             if (zaps >= 3) break;
@@ -1476,7 +1477,7 @@ export function combatSystem(ctx: GameContext) {
                                         const pCount = isExplosive ? 40 : 5;
                                         const pColor = isExplosive ? 0xffaa00 : 0xffff00;
                                         for(let p = 0; p < pCount; p++) {
-                                            ctx.spawnParticle(Transform.x[i], Transform.y[i], pColor, isExplosive ? 4 : 2, isExplosive ? 0.6 : 0.3, (Math.random()-0.5)*(isExplosive ? 200 : 100), (Math.random()-0.5)*(isExplosive ? 200 : 100));
+                                            ctx.spawnParticle(Transform.x[i], Transform.y[i], pColor, isExplosive ? 4 : 2, isExplosive ? 0.6 : 0.3, (simulationRandom()-0.5)*(isExplosive ? 200 : 100), (simulationRandom()-0.5)*(isExplosive ? 200 : 100));
                                         }
                                         hit = true;
                                         break;
@@ -1509,7 +1510,7 @@ export function combatSystem(ctx: GameContext) {
                         const pCount = 40;
                         const pColor = 0xffaa00;
                         for(let p = 0; p < pCount; p++) {
-                            ctx.spawnParticle(Transform.x[i], Transform.y[i], pColor, 4, 0.6, (Math.random()-0.5)*200, (Math.random()-0.5)*200);
+                            ctx.spawnParticle(Transform.x[i], Transform.y[i], pColor, 4, 0.6, (simulationRandom()-0.5)*200, (simulationRandom()-0.5)*200);
                         }
                         ctx.audio.playSpatial('hit', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
                     }
@@ -1627,7 +1628,7 @@ export function combatSystem(ctx: GameContext) {
                             if (BuffType[i] === 2 && BuffTimer[i] > 0) dmg *= 1.5; // Frenzy
 
                             // Spirit Wolf Critical Strike
-                            if (UnitType[i] === 35 && Math.random() < 0.20) {
+                            if (UnitType[i] === 35 && simulationRandom() < 0.20) {
                                 dmg *= 2.0;
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Critical!', false, 0xff0000);
                             }
@@ -1642,7 +1643,7 @@ export function combatSystem(ctx: GameContext) {
                                 dmg *= 0.75; // -25% arrow damage in heavy downpour
                             }
                             if (ctx.currentWeather === 'Sandstorm' && (UnitType[targetEnemy] === 1 || UnitType[targetEnemy] === 2 || UnitType[targetEnemy] === 41 || UnitType[targetEnemy] === 43)) {
-                                if (Math.random() < 0.15) {
+                                if (simulationRandom() < 0.15) {
                                     ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Miss (Sandstorm)', false, 0xd97706);
                                     dmg = 0;
                                 }
@@ -1674,12 +1675,12 @@ export function combatSystem(ctx: GameContext) {
                                 if (lifestealPct > 0) {
                                     const healAmt = dmg * lifestealPct;
                                     Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + healAmt);
-                                    if (Math.random() < 0.3) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x991b1b, 2, 0.4, 0, -15);
+                                    if (simulationRandom() < 0.3) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x991b1b, 2, 0.4, 0, -15);
                                 }
                             }
 
                             // Abilities
-                            if (UnitType[i] === 0 && AbilityCooldown[i] <= 0 && Math.random() < 0.2) {
+                            if (UnitType[i] === 0 && AbilityCooldown[i] <= 0 && simulationRandom() < 0.2) {
                                 if (isOrc) {
                                     BuffType[i] = 2; BuffTimer[i] = 3.0; AbilityCooldown[i] = 10.0;
                                     ctx.spawnDamageText(Transform.x[i], Transform.y[i], 'Frenzy!', false, 0xff0000);
@@ -1693,7 +1694,7 @@ export function combatSystem(ctx: GameContext) {
                                 AbilityCooldown[i] = 5.0;
                                 ctx.spawnDamageText(Transform.x[i], Transform.y[i], 'Charge!', false, 0xffff00);
                             }
-                            if (UnitType[i] === 12 && isOrc && Math.random() < 0.25 && AbilityCooldown[i] <= 0) {
+                            if (UnitType[i] === 12 && isOrc && simulationRandom() < 0.25 && AbilityCooldown[i] <= 0) {
                                 BuffType[targetEnemy] = 4; BuffTimer[targetEnemy] = 2.0; AbilityCooldown[i] = 5.0;
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Stunned!', false, 0x888888);
                             }
@@ -1714,7 +1715,7 @@ export function combatSystem(ctx: GameContext) {
                             // Death Knight Blood Reaver (15, Path 1): 30% Vampiric Lifesteal
                             if (UnitType[i] === 15 && HeroProgression.ascendancyPath[i] === 1) {
                                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + dmg * 0.3);
-                                if (Math.random() < 0.15) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xef4444, 3, 0.4, 0, -20);
+                                if (simulationRandom() < 0.15) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xef4444, 3, 0.4, 0, -20);
                             }
 
                             // Faction Doctrine Combat Passives
@@ -1729,7 +1730,7 @@ export function combatSystem(ctx: GameContext) {
                                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + dmg * 0.25); // +25% vampiric lifesteal
                             } else if (myDoctrine === 'CultOfTheDamned') {
                                 StatusEffects.poisonTimer[targetEnemy] = 6.0;
-                            } else if (myDoctrine === 'DruidicConclave' && Math.random() < 0.15) {
+                            } else if (myDoctrine === 'DruidicConclave' && simulationRandom() < 0.15) {
                                 StatusEffects.slowTimer[targetEnemy] = 3.0; // Entangling Roots
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 15, '🌿 Entangled!', false, 0x16a34a);
                             }
@@ -1741,14 +1742,14 @@ export function combatSystem(ctx: GameContext) {
                             // --- HERO TALENT PROGRESSION PASSIVES (Attacker) ---
                             const heroTalents = HeroProgression.talentBitmask[i];
                             // Branch 1 Node 2 (Bit 1): Critical Strike (25% chance for 2.2x damage)
-                            if ((heroTalents & (1 << 1)) !== 0 && Math.random() < 0.25) {
+                            if ((heroTalents & (1 << 1)) !== 0 && simulationRandom() < 0.25) {
                                 dmg *= 2.2;
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 25, '💥 CRITICAL STRIKE! (2.2x)', false, 0xf59e0b);
-                                for (let p = 0; p < 8; p++) ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0xf59e0b, 3, 0.4, (Math.random() - 0.5) * 80, -40);
+                                for (let p = 0; p < 8; p++) ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0xf59e0b, 3, 0.4, (simulationRandom() - 0.5) * 80, -40);
                             }
 
                             // Tactical Weather Sandstorm Evasion (15% chance to miss)
-                            if (ctx.currentWeather === 'Sandstorm' && Math.random() < 0.15) {
+                            if (ctx.currentWeather === 'Sandstorm' && simulationRandom() < 0.15) {
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 15, 'Miss! (Sandstorm)', false, 0xd97706);
                                 return;
                             }
@@ -1819,7 +1820,7 @@ export function combatSystem(ctx: GameContext) {
                             if ((heroTalents & (1 << 3)) !== 0 && dmg > 0) {
                                 const lifestealAmt = Math.round(dmg * 0.25);
                                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + lifestealAmt);
-                                if (Math.random() < 0.3) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xef4444, 3, 0.4, 0, -20);
+                                if (simulationRandom() < 0.3) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xef4444, 3, 0.4, 0, -20);
                             }
 
                             // --- HERO 3-SOCKET ELEMENTAL GEM SET BONUSES ---
@@ -1838,11 +1839,11 @@ export function combatSystem(ctx: GameContext) {
                                                 if (Combat.hp[sp] <= 0) handleEntityDeath(sp, Faction[i]);
                                             }
                                         }
-                                        for (let p = 0; p < 10; p++) ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0xef4444, 4, 0.5, (Math.random() - 0.5) * 80, (Math.random() - 0.5) * 80);
+                                        for (let p = 0; p < 10; p++) ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0xef4444, 4, 0.5, (simulationRandom() - 0.5) * 80, (simulationRandom() - 0.5) * 80);
                                     }
                                 } else if (heroSetBonus === 3 || heroSetBonus === 4) { // Ice
                                     StatusEffects.slowTimer[targetEnemy] = 3.0;
-                                    if (heroSetBonus === 4 && Math.random() < 0.25) {
+                                    if (heroSetBonus === 4 && simulationRandom() < 0.25) {
                                         StatusEffects.stunTimer[targetEnemy] = 2.0;
                                         ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 20, '❄️ FROZEN SOLID!', false, 0x38bdf8);
                                     }
@@ -1867,7 +1868,7 @@ export function combatSystem(ctx: GameContext) {
                                 } else if (heroSetBonus === 9 || heroSetBonus === 10) { // Void
                                     Combat.hp[targetEnemy] -= 25;
                                     ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 15, '25 🌌', false, 0xa855f7);
-                                    if (heroSetBonus === 10 && Math.random() < 0.20) {
+                                    if (heroSetBonus === 10 && simulationRandom() < 0.20) {
                                         ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 30, '🕳️ VOID SINGULARITY! -80', false, 0x7c3aed);
                                         const singTargets = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 100);
                                         for (const st of singTargets) {
@@ -1894,7 +1895,7 @@ export function combatSystem(ctx: GameContext) {
                                 if (wRune === 1) { // Fire Rune: Splash & Burn
                                     StatusEffects.burnTimer[targetEnemy] = 3.0;
                                     ctx.spawnDamageText(tx, ty - 15, '🔥 FIRE CLEAVE! +15', false, 0xef4444);
-                                    for (let p = 0; p < 8; p++) ctx.spawnParticle(tx, ty, 0xef4444, 3, 0.5, (Math.random()-0.5)*60, -30);
+                                    for (let p = 0; p < 8; p++) ctx.spawnParticle(tx, ty, 0xef4444, 3, 0.5, (simulationRandom()-0.5)*60, -30);
                                     const splashNeighbors = ctx.grid.query(tx, ty, 60);
                                     for (const sn of splashNeighbors) {
                                         if (sn !== targetEnemy && sn !== i && (Masks[sn] & ComponentMask.Combat) !== 0 && Faction[sn] === Faction[targetEnemy]) {
@@ -1905,15 +1906,15 @@ export function combatSystem(ctx: GameContext) {
                                     }
                                 } else if (wRune === 2) { // Frost Rune: Slow & Frost Nova
                                     StatusEffects.slowTimer[targetEnemy] = 3.0;
-                                    if (Math.random() < 0.2) {
+                                    if (simulationRandom() < 0.2) {
                                         StatusEffects.rootTimer[targetEnemy] = 1.5;
                                         ctx.spawnDamageText(tx, ty - 15, '❄️ FROST NOVA!', false, 0x38bdf8);
-                                        for (let p = 0; p < 10; p++) ctx.spawnParticle(tx, ty, 0x38bdf8, 3, 0.6, (Math.random()-0.5)*80, -40);
+                                        for (let p = 0; p < 10; p++) ctx.spawnParticle(tx, ty, 0x38bdf8, 3, 0.6, (simulationRandom()-0.5)*80, -40);
                                     }
                                 } else if (wRune === 3) { // Storm Rune: Chain Lightning
-                                    if (Math.random() < 0.25) {
+                                    if (simulationRandom() < 0.25) {
                                         ctx.spawnDamageText(tx, ty - 15, '⚡ CHAIN LIGHTNING! -45', false, 0xfacc15);
-                                        for (let p = 0; p < 12; p++) ctx.spawnParticle(tx, ty, 0xfacc15, 3, 0.5, (Math.random()-0.5)*100, -50);
+                                        for (let p = 0; p < 12; p++) ctx.spawnParticle(tx, ty, 0xfacc15, 3, 0.5, (simulationRandom()-0.5)*100, -50);
                                         const arcTargets = ctx.grid.query(tx, ty, 120);
                                         let arcs = 0;
                                         for (const at of arcTargets) {
@@ -1930,18 +1931,18 @@ export function combatSystem(ctx: GameContext) {
                                     Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + healAmt);
                                     Combat.hp[targetEnemy] -= 20; // Extra Void Armor-Piercing damage
                                     ctx.spawnDamageText(tx, ty - 15, `🩸 VOID DRAIN! +${healAmt} HP (-20 Void)`, false, 0xa855f7);
-                                    for (let p = 0; p < 8; p++) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xa855f7, 3, 0.5, (Math.random()-0.5)*50, -30);
+                                    for (let p = 0; p < 8; p++) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xa855f7, 3, 0.5, (simulationRandom()-0.5)*50, -30);
                                 }
                             }
 
                             // --- HERO ELEMENTAL ARMOR RUNES (Defender Retaliation) ---
                             const aRune = HeroRunes.armorRune[targetEnemy];
-                            if (aRune === 5 && Math.random() < 0.20) { // Earth Rune: Granite Shockwave
+                            if (aRune === 5 && simulationRandom() < 0.20) { // Earth Rune: Granite Shockwave
                                 StatusEffects.stunTimer[i] = 1.0;
                                 BuffType[i] = 4;
                                 BuffTimer[i] = 1.0;
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 20, '🛡️ GRANITE SHOCKWAVE!', false, 0x22c55e);
-                                for (let p = 0; p < 12; p++) ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0x22c55e, 4, 0.6, (Math.random()-0.5)*90, -40);
+                                for (let p = 0; p < 12; p++) ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0x22c55e, 4, 0.6, (simulationRandom()-0.5)*90, -40);
                             }
 
                             // Roguelike Boon: Holy Radiance (Melee Lifesteal & Paladin Pulse)
@@ -1952,7 +1953,7 @@ export function combatSystem(ctx: GameContext) {
                                 if (healAmt > 0 && Combat.hp[i] < Combat.maxHp[i]) {
                                     Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + healAmt);
                                     ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 15, `+${healAmt}`, false, 0x22c55e);
-                                    for (let p = 0; p < 4; p++) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x22c55e, 3, 0.4, (Math.random()-0.5)*30, -25);
+                                    for (let p = 0; p < 4; p++) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x22c55e, 3, 0.4, (simulationRandom()-0.5)*30, -25);
                                 }
                             }
 
@@ -1960,7 +1961,7 @@ export function combatSystem(ctx: GameContext) {
                             if (Faction[i] === 0 && (ctx as any).boonManager?.hasBoon('chain_lightning')) {
                                 const stacks = (ctx as any).boonManager.getStack('chain_lightning');
                                 const chance = 0.25 + 0.15 * (stacks - 1);
-                                if (Math.random() < chance) {
+                                if (simulationRandom() < chance) {
                                     const tx = Transform.x[targetEnemy];
                                     const ty = Transform.y[targetEnemy];
                                     ctx.spawnDamageText(tx, ty - 20, '⚡ CHAIN LIGHTNING!', false, 0x38bdf8);
@@ -1971,7 +1972,7 @@ export function combatSystem(ctx: GameContext) {
                                             Combat.hp[cn] -= 35;
                                             HitFlashTimer[cn] = 0.1;
                                             ctx.spawnDamageText(Transform.x[cn], Transform.y[cn], '35', Faction[cn] === 0, 0x38bdf8);
-                                            for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (Math.random()-0.5)*50, (Math.random()-0.5)*50);
+                                            for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (simulationRandom()-0.5)*50, (simulationRandom()-0.5)*50);
                                             if (Combat.hp[cn] <= 0) handleEntityDeath(cn, 0);
                                             zaps++;
                                             if (zaps >= 3) break;
@@ -2010,7 +2011,7 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             // Ensnare (Wolf Rider)
-                            if (UnitType[i] === 8 && isOrc && ctx.upgradeOrcEnsnare && Math.random() < 0.15) {
+                            if (UnitType[i] === 8 && isOrc && ctx.upgradeOrcEnsnare && simulationRandom() < 0.15) {
                                 StatusEffects.rootTimer[targetEnemy] = 2.0;
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Ensnared!', false, 0xaaaaaa);
                             }
@@ -2033,7 +2034,7 @@ export function combatSystem(ctx: GameContext) {
                                     Transform.x[targetEnemy] += (dx / dist) * 40;
                                     Transform.y[targetEnemy] += (dy / dist) * 40;
                                     for(let p = 0; p < 10; p++) {
-                                        ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0xffffff, 4, 0.5, (dx/dist)*100 + (Math.random()-0.5)*50, (dy/dist)*100 + (Math.random()-0.5)*50);
+                                        ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0xffffff, 4, 0.5, (dx/dist)*100 + (simulationRandom()-0.5)*50, (dy/dist)*100 + (simulationRandom()-0.5)*50);
                                     }
                                 } else {
                                     Transform.x[targetEnemy] -= (dx / dist) * 10;
@@ -2171,8 +2172,8 @@ export function combatSystem(ctx: GameContext) {
                             ctx.spawnProjectile(Transform.x[i], Transform.y[i], vx, vy, rangedDmg, Faction[i], isExplosive, Combat.damageType[i], dist);
                             
                             // Garrison / Guard Tower double arrow volley
-                            if ((UnitType[i] === 45 || (Garrison.has(i) && Garrison.get(i)!.length > 1)) && Math.random() < 0.7) {
-                                const spreadAngle = (Math.random() - 0.5) * 0.15;
+                            if ((UnitType[i] === 45 || (Garrison.has(i) && Garrison.get(i)!.length > 1)) && simulationRandom() < 0.7) {
+                                const spreadAngle = (simulationRandom() - 0.5) * 0.15;
                                 const svx = vx * Math.cos(spreadAngle) - vy * Math.sin(spreadAngle);
                                 const svy = vx * Math.sin(spreadAngle) + vy * Math.cos(spreadAngle);
                                 ctx.spawnProjectile(Transform.x[i], Transform.y[i], svx, svy, rangedDmg * 0.8, Faction[i], false, Combat.damageType[i], dist);
@@ -2310,7 +2311,7 @@ export function combatSystem(ctx: GameContext) {
                             if (dx * dx + dy * dy <= 22500) {
                                 StatusEffects.speedTimer[n] = 1.2;
                                 StatusEffects.regenTimer[n] = 1.2;
-                                if (Math.random() < 0.3) {
+                                if (simulationRandom() < 0.3) {
                                     ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7e22ce, 1, 0.5, 0, -30);
                                 }
                             }
@@ -2325,7 +2326,7 @@ export function combatSystem(ctx: GameContext) {
                 for (const n of drumsNeighbors) {
                     if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
                         if (Combat.attackCooldown[n] > 0) Combat.attackCooldown[n] -= ctx.dt * 0.15;
-                        if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xea580c, 1, 0.3, 0, -15);
+                        if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xea580c, 1, 0.3, 0, -15);
                     }
                 }
             } else if (UnitType[i] === 79) { // Scourge Black Citadel - Blight Surge (+15 HP/s)
@@ -2333,7 +2334,7 @@ export function combatSystem(ctx: GameContext) {
                 for (const n of blightNeighbors) {
                     if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
                         Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 15 * ctx.dt);
-                        if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7c3aed, 1, 0.3, 0, -15);
+                        if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7c3aed, 1, 0.3, 0, -15);
                     }
                 }
             } else if (UnitType[i] === 81) { // Sentinels Tree of Eternity - Wellspring Aura (+12 HP/s)
@@ -2341,7 +2342,7 @@ export function combatSystem(ctx: GameContext) {
                 for (const n of wellNeighbors) {
                     if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
                         Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 12 * ctx.dt);
-                        if (Math.random() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x10b981, 1, 0.3, 0, -15);
+                        if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x10b981, 1, 0.3, 0, -15);
                     }
                 }
             }
@@ -2355,7 +2356,7 @@ export function combatSystem(ctx: GameContext) {
                 for (const n of aeroNeighbors) {
                     if (Faction[n] === Faction[i] && Flying[n] === 1 && (Masks[n] & ComponentMask.Combat) !== 0) {
                         Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 30 * ctx.dt);
-                        if (Math.random() < 0.08) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x38bdf8, 1, 0.4, 0, -20);
+                        if (simulationRandom() < 0.08) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x38bdf8, 1, 0.4, 0, -20);
                     }
                 }
             }
@@ -2371,7 +2372,7 @@ export function combatSystem(ctx: GameContext) {
                         HeroProgression.barrierHp[i] = 350;
                         HeroProgression.barrierTimer[i] = 15.0;
                         ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 25, '🛡️ Cleansing Barrier (350 HP)', false, 0x38bdf8);
-                        for (let p = 0; p < 8; p++) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x38bdf8, 2, 0.4, (Math.random() - 0.5) * 40, -20);
+                        for (let p = 0; p < 8; p++) ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x38bdf8, 2, 0.4, (simulationRandom() - 0.5) * 40, -20);
                     }
                 }
 
@@ -2388,7 +2389,7 @@ export function combatSystem(ctx: GameContext) {
                         for (const a of allies) {
                             if (Faction[a] === Faction[i] && (Masks[a] & ComponentMask.Combat) !== 0) {
                                 StatusEffects.speedTimer[a] = Math.max(StatusEffects.speedTimer[a], 1.2);
-                                if (Math.random() < 0.1) ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x38bdf8, 1, 0.3, 0, -10);
+                                if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x38bdf8, 1, 0.3, 0, -10);
                             }
                         }
                     }
@@ -2404,8 +2405,8 @@ export function combatSystem(ctx: GameContext) {
                                 if (Combat.hp[f] <= 0) handleEntityDeath(f, Faction[i]);
                             }
                         }
-                        if (Math.random() < 0.3) {
-                            for (let p = 0; p < 6; p++) ctx.spawnParticle(hx, hy, 0xf59e0b, 2, 0.4, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60);
+                        if (simulationRandom() < 0.3) {
+                            for (let p = 0; p < 6; p++) ctx.spawnParticle(hx, hy, 0xf59e0b, 2, 0.4, (simulationRandom() - 0.5) * 60, (simulationRandom() - 0.5) * 60);
                         }
                     }
 
@@ -2451,12 +2452,12 @@ export function combatSystem(ctx: GameContext) {
                             if (Faction[v] !== fac && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
                                 Combat.hp[v] -= 120;
                                 HitFlashTimer[v] = 0.2;
-                                ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xf59e0b, 3, 0.5, (Math.random()-0.5)*40, -40);
+                                ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xf59e0b, 3, 0.5, (simulationRandom()-0.5)*40, -40);
                             }
                         }
                         if (ctx.effectManager) ctx.effectManager.addShockwave(bx, by, 65, 0xf59e0b, 0.4, 4, 0.2);
                         ctx.audio.playSpatial('hit', bx, by, 0, 0);
-                        ctx.spawnParticle(bx, by, 0xef4444, 4, 0.6, (Math.random()-0.5)*50, -30);
+                        ctx.spawnParticle(bx, by, 0xef4444, 4, 0.6, (simulationRandom()-0.5)*50, -30);
                     }
                 } else {
                     AerialState.isBombingRun[i] = 0;
@@ -2470,8 +2471,8 @@ export function combatSystem(ctx: GameContext) {
                     if (Faction[e] !== Faction[i] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                         Combat.attackCooldown[i] = 1.6;
                         ActiveFlakClouds.push({
-                            x: Transform.x[e] + (Math.random() - 0.5) * 20,
-                            y: Transform.y[e] + (Math.random() - 0.5) * 20,
+                            x: Transform.x[e] + (simulationRandom() - 0.5) * 20,
+                            y: Transform.y[e] + (simulationRandom() - 0.5) * 20,
                             life: 3.0,
                             maxLife: 3.0,
                             radius: 70,
@@ -2493,8 +2494,8 @@ export function combatSystem(ctx: GameContext) {
                 if (TunnelBorerState.tubeCooldown[i] > 0) TunnelBorerState.tubeCooldown[i] -= ctx.dt;
                 if (TunnelBorerState.isBurrowed[i] === 1) {
                     StealthState.isStealthed[i] = 1;
-                    if (Math.random() < 0.15) {
-                        ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x78350f, 2, 0.3, (Math.random()-0.5)*20, -10);
+                    if (simulationRandom() < 0.15) {
+                        ctx.spawnParticle(Transform.x[i], Transform.y[i], 0x78350f, 2, 0.3, (simulationRandom()-0.5)*20, -10);
                     }
                 }
                 // Continuous Rock-Grinder vs nearby walls/structures
@@ -2505,8 +2506,8 @@ export function combatSystem(ctx: GameContext) {
                         const isStruct = ut === 11 || ut === 32 || ut === 4 || ut === 5 || ut === 7 || ut === 9 || ut === 10 || ut === 22 || ut === 23 || ut === 29 || ut === 30 || ut === 31 || ut === 39 || ut === 45 || ut === 129 || ut === 130 || ut === 141 || ut === 145;
                         if (isStruct) {
                             Combat.hp[n] -= 180 * ctx.dt;
-                            if (Math.random() < 0.25) {
-                                ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x78716c, 2, 0.3, (Math.random()-0.5)*30, -15);
+                            if (simulationRandom() < 0.25) {
+                                ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x78716c, 2, 0.3, (simulationRandom()-0.5)*30, -15);
                             }
                         }
                     }
@@ -2524,8 +2525,8 @@ export function combatSystem(ctx: GameContext) {
                         const isStruct = ut === 11 || ut === 32 || ut === 4 || ut === 5 || ut === 7 || ut === 9 || ut === 10 || ut === 22 || ut === 23 || ut === 29 || ut === 30 || ut === 31 || ut === 39 || ut === 45 || ut === 129 || ut === 130 || ut === 141 || ut === 145;
                         if (isStruct) {
                             Combat.hp[n] -= 25 * ctx.dt;
-                            if (Math.random() < 0.1) {
-                                ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xd97706, 2, 0.3, (Math.random()-0.5)*20, -10);
+                            if (simulationRandom() < 0.1) {
+                                ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xd97706, 2, 0.3, (simulationRandom()-0.5)*20, -10);
                             }
                         }
                     }
@@ -2617,8 +2618,8 @@ export function combatSystem(ctx: GameContext) {
                 if (Faction[a] !== cloud.faction && Flying[a] === 1 && (Masks[a] & ComponentMask.Combat) !== 0 && Combat.hp[a] > 0) {
                     Combat.hp[a] -= 25 * ctx.dt;
                     StatusEffects.slowTimer[a] = 1.0;
-                    if (Math.random() < 0.1) {
-                        ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x475569, 1, 0.4, (Math.random()-0.5)*20, -10);
+                    if (simulationRandom() < 0.1) {
+                        ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x475569, 1, 0.4, (simulationRandom()-0.5)*20, -10);
                     }
                 }
             }
@@ -2643,8 +2644,8 @@ export function combatSystem(ctx: GameContext) {
                     if (Faction[w] !== charge.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
                         charge.isBeingDefused = true;
                         charge.defuseProgress += ctx.dt;
-                        if (Math.random() < 0.2) {
-                            ctx.spawnParticle(charge.x, charge.y, 0x38bdf8, 2, 0.4, (Math.random() - 0.5) * 30, -20);
+                        if (simulationRandom() < 0.2) {
+                            ctx.spawnParticle(charge.x, charge.y, 0x38bdf8, 2, 0.4, (simulationRandom() - 0.5) * 30, -20);
                         }
                         if (charge.defuseProgress >= 2.5) {
                             ActiveSatchelCharges.splice(idx, 1);
@@ -2666,7 +2667,7 @@ export function combatSystem(ctx: GameContext) {
                         if (Faction[v] !== charge.faction && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
                             Combat.hp[v] -= charge.damage;
                             HitFlashTimer[v] = 0.4;
-                            ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xef4444, 4, 0.6, (Math.random()-0.5)*60, -40);
+                            ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xef4444, 4, 0.6, (simulationRandom()-0.5)*60, -40);
                         }
                     }
                     if (ctx.effectManager) ctx.effectManager.addShockwave(charge.x, charge.y, charge.radius, 0xf97316, 0.7, 7, 0.3);
@@ -2687,8 +2688,8 @@ export function combatSystem(ctx: GameContext) {
             }
 
             const bx = Transform.x[pb.entityId]; const by = Transform.y[pb.entityId];
-            if (Math.random() < 0.2) {
-                ctx.spawnParticle(bx, by, 0x22c55e, 3, 0.6, (Math.random() - 0.5) * 30, -30);
+            if (simulationRandom() < 0.2) {
+                ctx.spawnParticle(bx, by, 0x22c55e, 3, 0.6, (simulationRandom() - 0.5) * 30, -30);
             }
 
             // Poison any enemy workers delivering resources in 80px

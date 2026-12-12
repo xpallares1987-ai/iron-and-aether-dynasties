@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -72,7 +73,7 @@ export class SubterraneanManager {
 
         // Dirt excavation burst
         for (let p = 0; p < 15; p++) {
-            this.game.effectManager.spawnParticle(bx, by, 0x78350f, 3, 0.4, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 60);
+            this.game.effectManager.spawnParticle(bx, by, 0x78350f, 3, 0.4, (simulationRandom() - 0.5) * 60, (simulationRandom() - 0.5) * 60);
         }
         this.game.audio.playSpatial('build', bx, by, 0, 0);
         const msg = wasBurrowed ? '⬆️ Borer Surfaced' : '⬇️ Borer Subterranean Burrowed';
@@ -128,7 +129,7 @@ export class SubterraneanManager {
             life: 6.0,
             maxLife: 6.0,
             radius: 250,
-            angle: Math.random() * Math.PI
+            angle: simulationRandom() * Math.PI
         });
 
         this.game.cameraShake = 22;

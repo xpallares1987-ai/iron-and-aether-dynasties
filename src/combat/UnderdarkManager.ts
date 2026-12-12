@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -241,8 +242,8 @@ export class UnderdarkManager {
         const passengers = SiegeTowerState.passengers[towerId];
         for (const p of passengers) {
             if (Masks[p] !== 0) {
-                Transform.x[p] = wx + (Math.random() - 0.5) * 15;
-                Transform.y[p] = wy + (Math.random() - 0.5) * 15;
+                Transform.x[p] = wx + (simulationRandom() - 0.5) * 15;
+                Transform.y[p] = wy + (simulationRandom() - 0.5) * 15;
                 GarrisonedIn[p] = -1;
                 BuffType[p] = 1; // Elevation / Fortified Cover (+50% range & armor)
                 BuffTimer[p] = 60.0;

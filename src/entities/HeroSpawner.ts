@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import {
     ComponentMask, Transform, Velocity, Render, Faction,
@@ -68,8 +69,8 @@ export class HeroSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected | ComponentMask.Hero | ComponentMask.HealAura
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -94,8 +95,8 @@ export class HeroSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected | ComponentMask.Hero
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Velocity.x[id] = 0;
         Velocity.y[id] = 0;
         Render.color[id] = faction === 0 ? 0x00ff00 : 0xff0000;
@@ -120,8 +121,8 @@ export class HeroSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected | ComponentMask.Hero
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Velocity.x[id] = 0;
         Velocity.y[id] = 0;
         Render.radius[id] = 12;
@@ -145,8 +146,8 @@ export class HeroSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected | ComponentMask.Hero | ComponentMask.UnholyAura
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 50;
-        Transform.y[id] = y + (Math.random() - 0.5) * 50;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 50;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 50;
         Velocity.x[id] = 0;
         Velocity.y[id] = 0;
         Render.color[id] = faction === 0 ? 0x7e22ce : 0xff0000;

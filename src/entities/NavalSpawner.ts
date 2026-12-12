@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import {
     ComponentMask, Transform, Velocity, Render, Faction,
@@ -40,8 +41,8 @@ export class NavalSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -67,8 +68,8 @@ export class NavalSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -94,8 +95,8 @@ export class NavalSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -119,8 +120,8 @@ export class NavalSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -145,8 +146,8 @@ export class NavalSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -171,8 +172,8 @@ export class NavalSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -197,8 +198,8 @@ export class NavalSpawner {
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
             ComponentMask.Squad | ComponentMask.Selected
         );
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0;
@@ -258,8 +259,8 @@ export class NavalSpawner {
 
     public spawnAirTransport(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
-        Transform.x[id] = x + (Math.random() - 0.5) * 40;
-        Transform.y[id] = y + (Math.random() - 0.5) * 40;
+        Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
+        Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
         Transform.z[id] = 30; // Elevated altitude!
         Transform.prevX[id] = Transform.x[id];
         Transform.prevY[id] = Transform.y[id];

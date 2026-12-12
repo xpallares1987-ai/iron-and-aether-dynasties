@@ -1,3 +1,4 @@
+import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     HeroProgression, HeroInventory, GroundItems, Masks, ComponentMask, Transform, 
@@ -533,7 +534,7 @@ export class HeroManager {
         this.game.renderManager.spawnDamageText(hx, hy - 25, `LEVEL UP! (Lv ${newLevel})`, false, 0xffd700);
 
         for (let p = 0; p < 30; p++) {
-            this.game.combatManager.spawnParticle(hx, hy, 0xfbbf24, 4, 1.2, (Math.random() - 0.5) * 160, -50 - Math.random() * 80);
+            this.game.combatManager.spawnParticle(hx, hy, 0xfbbf24, 4, 1.2, (simulationRandom() - 0.5) * 160, -50 - simulationRandom() * 80);
         }
 
         this.game.audio.playSpatial('alert', hx, hy, 0, 0);
@@ -576,7 +577,7 @@ export class HeroManager {
         this.game.renderManager.spawnDamageText(hx, hy - 35, `✨ ASCENDED: [${title.toUpperCase()}]!`, false, path === 1 ? 0xfbbf24 : 0xa855f7);
 
         for (let p = 0; p < 45; p++) {
-            this.game.combatManager.spawnParticle(hx, hy, path === 1 ? 0xfbbf24 : 0xa855f7, 4.5, 1.4, (Math.random() - 0.5) * 200, -70 - Math.random() * 100);
+            this.game.combatManager.spawnParticle(hx, hy, path === 1 ? 0xfbbf24 : 0xa855f7, 4.5, 1.4, (simulationRandom() - 0.5) * 200, -70 - simulationRandom() * 100);
         }
 
         this.game.audio.playHeroSpellSound('HolyLight', hx, hy, this.game.camera.x, this.game.camera.y);
@@ -724,7 +725,7 @@ export class HeroManager {
         this.game.renderManager.spawnDamageText(hx, hy - 40, `✨ MYTHIC ASCENSION: [DEMIGOD ${hName.toUpperCase()}]!`, false, 0xffd700);
 
         for (let p = 0; p < 60; p++) {
-            this.game.combatManager.spawnParticle(hx, hy, 0xffd700, 5, 1.8, (Math.random() - 0.5) * 250, -80 - Math.random() * 120);
+            this.game.combatManager.spawnParticle(hx, hy, 0xffd700, 5, 1.8, (simulationRandom() - 0.5) * 250, -80 - simulationRandom() * 120);
         }
 
         this.game.audio.playSpatial('heal', hx, hy, 0, 0);
@@ -820,7 +821,7 @@ export class HeroManager {
 
         const hx = Transform.x[heroId];
         const hy = Transform.y[heroId];
-        this.spawnGroundItem(slot.itemId, hx + (Math.random() - 0.5) * 30, hy + (Math.random() - 0.5) * 30);
+        this.spawnGroundItem(slot.itemId, hx + (simulationRandom() - 0.5) * 30, hy + (simulationRandom() - 0.5) * 30);
         inv[slotIdx] = null;
         this.recalculateHeroStats(heroId);
         return true;
@@ -955,8 +956,8 @@ export class HeroManager {
                     if (fallen.altarId !== -1 && (Masks[fallen.altarId] & ComponentMask.Transform) !== 0) {
                         const ax = Transform.x[fallen.altarId];
                         const ay = Transform.y[fallen.altarId];
-                        if (Math.random() < 0.25) {
-                            this.game.combatManager.spawnParticle(ax + (Math.random() - 0.5) * 30, ay + (Math.random() - 0.5) * 30, 0xfbbf24, 3, 0.8, 0, -30);
+                        if (simulationRandom() < 0.25) {
+                            this.game.combatManager.spawnParticle(ax + (simulationRandom() - 0.5) * 30, ay + (simulationRandom() - 0.5) * 30, 0xfbbf24, 3, 0.8, 0, -30);
                         }
                     }
 
