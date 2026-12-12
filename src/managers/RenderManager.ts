@@ -4,7 +4,7 @@ import type { GameContext } from '../ecs/Systems';
 import { renderSystem } from '../ecs/systems/RenderSystem';
 import { Transform, Masks, ComponentMask, Combat } from '../ecs/Components';
 import { Renderer3D } from '../render3d/Renderer3D';
-import { isIdentityRig, viewCenter, viewCorners, worldToScreenMatrix, type Affine2D } from '../core/CameraView';
+import { isIdentityRig, uprightMatrix, viewCenter, viewCorners, worldToScreenMatrix, type Affine2D } from '../core/CameraView';
 
 export const RENDER3D_STORAGE_KEY = 'iad_render3d';
 
@@ -77,7 +77,9 @@ export class RenderManager {
     private weatherParticles: { x: number; y: number; vx: number; vy: number; len: number; alpha: number; wobble: number }[] = [];
 
     public loadedTextures: { [key: string]: PIXI.Texture } = {};
-    public damageTexts: { text: PIXI.Text, life: number, maxLife: number }[] = [];
+    public damageTexts: { text: PIXI.Text, life: number, maxLife: number, wx: number, wy: number }[] = [];
+    private readonly textUpright: Affine2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+    private readonly textMatrix = new PIXI.Matrix();
     public textPool: PIXI.Text[] = [];
     public speechBubbles: { container: PIXI.Container, life: number, maxLife: number, entityId: number, baseX: number, baseY: number }[] = [];
 
@@ -492,10 +494,12 @@ export class RenderManager {
             text.alpha = 1.0;
         }
 
-        text.x = x + (Math.random() - 0.5) * 15;
-        text.y = y - 10 + (Math.random() - 0.5) * 10;
-        
-        this.damageTexts.push({ text, life: 1.1, maxLife: 1.1 });
+        const wx = x + (Math.random() - 0.5) * 15;
+        const wy = y - 10 + (Math.random() - 0.5) * 10;
+        text.x = wx;
+        text.y = wy;
+
+        this.damageTexts.push({ text, life: 1.1, maxLife: 1.1, wx, wy });
     }
 
     public spawnSpeechBubble(x: number, y: number, message: string, strokeColor: number = 0xfbbf24, entityId: number = -1) {
@@ -800,7 +804,9 @@ export class RenderManager {
         // Maelstrom Whirlpool Vortex Rendering
         this.updateMaelstromVFX(dt);
 
-        // Damage floating texts (Zero-GC Recycled Text Pool)
+        // Damage floating texts (Zero-GC Recycled Text Pool). They counter the camera rig so
+        // they read upright and drift towards the top of the screen whatever the yaw/tilt.
+        const up = uprightMatrix(this.game.activeCameraRig, this.textUpright);
         for (let i = this.damageTexts.length - 1; i >= 0; i--) {
             const dtObj = this.damageTexts[i];
             dtObj.life -= dt;
@@ -809,8 +815,11 @@ export class RenderManager {
                 this.textPool.push(dtObj.text);
                 this.damageTexts.splice(i, 1);
             } else {
-                dtObj.text.y -= 20 * dt; 
-                dtObj.text.alpha = dtObj.life / dtObj.maxLife; 
+                dtObj.wx -= up.c * 20 * dt;
+                dtObj.wy -= up.d * 20 * dt;
+                this.textMatrix.set(up.a, up.b, up.c, up.d, dtObj.wx, dtObj.wy);
+                dtObj.text.setFromMatrix(this.textMatrix);
+                dtObj.text.alpha = dtObj.life / dtObj.maxLife;
             }
         }
 

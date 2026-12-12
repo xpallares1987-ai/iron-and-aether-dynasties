@@ -1,4 +1,4 @@
-import { IDENTITY_RIG, isIdentityRig, screenToWorld, viewBounds, worldToScreen } from '../../core/CameraView';
+import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, worldToScreen } from '../../core/CameraView';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
 import * as PIXI from 'pixi.js';
@@ -6,6 +6,9 @@ import * as PIXI from 'pixi.js';
 // Base (texture-normalising) scale captured right after a sprite is sized via width/height.
 // Animations multiply this instead of overwriting scale with absolute 1.0, which would blow
 // high-resolution textures (e.g. 1024px) up to their raw size.
+const UI_UPRIGHT = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+const UI_MATRIX = new PIXI.Matrix();
+const IDENTITY_UI_KEY = IDENTITY_RIG.yaw * 1000 + IDENTITY_RIG.tilt;
 const baseScaleCache = new WeakMap<PIXI.Sprite, { tex: PIXI.Texture; x: number; y: number }>();
 function baseSpriteScale(sprite: PIXI.Sprite): { x: number; y: number } {
     const c = baseScaleCache.get(sprite);
@@ -109,6 +112,9 @@ export function renderSystem(gameCtx: GameContext) {
         viewLeft = vb.minX; viewRight = vb.maxX; viewTop = vb.minY; viewBottom = vb.maxY;
     }
     const padding = 30 / camScale;
+    // Billboards (bars, badges) cancel the rig's yaw/tilt so they stay upright on screen.
+    const uiUpright = uprightMatrix(camRig, UI_UPRIGHT);
+    const uiRigKey = camRig.yaw * 1000 + camRig.tilt;
 
     const shouldUpdateFow = gameCtx.fowEnabled && gameCtx.fowNeedsUpdate !== false;
     let hasNewExplored = false;
@@ -185,6 +191,12 @@ export function renderSystem(gameCtx: GameContext) {
                 g.ui = ui;
                 gameCtx.entityLayer.addChild(g);
                 entityGraphics[i] = g as any;
+            }
+            // Untouched graphics already carry the identity transform (key of the identity rig).
+            if ((g.uiRigKey ?? IDENTITY_UI_KEY) !== uiRigKey) {
+                g.uiRigKey = uiRigKey;
+                UI_MATRIX.set(uiUpright.a, uiUpright.b, uiUpright.c, uiUpright.d, 0, 0);
+                g.ui.setFromMatrix(UI_MATRIX);
             }
             // Calculate interpolation
             const alpha = gameCtx.alpha;

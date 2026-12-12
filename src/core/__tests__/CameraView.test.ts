@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     IDENTITY_RIG, clampTilt, isIdentityRig, pannedCamera, screenToWorld, viewBounds,
-    viewCenter, worldToScreen, worldToScreenMatrix, wrapYaw, zoomCameraAt, type CameraRig,
+    uprightMatrix, viewCenter, worldToScreen, worldToScreenMatrix, wrapYaw, zoomCameraAt, type CameraRig,
 } from '../CameraView';
 
 const W = 1600, H = 900;
@@ -75,5 +75,19 @@ describe('CameraView', () => {
         expect(wrapYaw(-Math.PI * 1.5)).toBeCloseTo(Math.PI / 2);
         expect(isIdentityRig({ yaw: 0, tilt: 1 })).toBe(true);
         expect(isIdentityRig({ yaw: 0.1, tilt: 1 })).toBe(false);
+    });
+    it('uprightMatrix cancels yaw and tilt so billboards only keep the zoom', () => {
+        const cam = { x: 40, y: -60, scale: 1.3 };
+        const rig: CameraRig = { yaw: -2.1, tilt: 0.62 };
+        const m = worldToScreenMatrix(cam, rig, W, H);
+        const u = uprightMatrix(rig);
+        // (world linear) * (upright) must equal scale * identity.
+        expect(m.a * u.a + m.c * u.b).toBeCloseTo(cam.scale);
+        expect(m.a * u.c + m.c * u.d).toBeCloseTo(0);
+        expect(m.b * u.a + m.d * u.b).toBeCloseTo(0);
+        expect(m.b * u.c + m.d * u.d).toBeCloseTo(cam.scale);
+        const id = uprightMatrix(IDENTITY_RIG);
+        expect(id.a).toBeCloseTo(1); expect(id.d).toBeCloseTo(1);
+        expect(id.b).toBeCloseTo(0); expect(id.c).toBeCloseTo(0);
     });
 });

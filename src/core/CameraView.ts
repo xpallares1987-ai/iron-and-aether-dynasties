@@ -47,6 +47,19 @@ export function wrapYaw(a: number): number {
     return r;
 }
 
+/**
+ * Linear transform (no translation) that cancels the rig's yaw and tilt for a child of the
+ * world container: billboards (health bars, badges, floating text) drawn with it stay upright
+ * and undistorted on screen while still scaling with the camera zoom.
+ */
+export function uprightMatrix(rig: CameraRig, out: Affine2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 }): Affine2D {
+    const cos = Math.cos(rig.yaw), sin = Math.sin(rig.yaw);
+    const t = rig.tilt || 1;
+    out.a = cos; out.b = -sin; out.c = sin / t; out.d = cos / t;
+    out.tx = 0; out.ty = 0;
+    return out;
+}
+
 export function viewCenter(cam: CameraState, vw: number, vh: number): { x: number; y: number } {
     const s = cam.scale || 1;
     return { x: (vw / 2 - cam.x) / s, y: (vh / 2 - cam.y) / s };
