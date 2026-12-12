@@ -400,7 +400,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.blendMode = 'multiply';
                     g.sprite.width = 40;
                     g.sprite.height = 40;
-                                } else if (isCastle) {
+                } else if (isCastle) {
                     g.sprite.texture = gameCtx.textures.castle;
                     g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
                     g.sprite.blendMode = 'multiply';
@@ -490,799 +490,799 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.width = 64;
                     g.sprite.height = 64;
                 } else if (isNecromancer) {
-                g.sprite.texture = gameCtx.textures.necromancer;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
-            } else if (isGryphon) {
-                g.sprite.texture = gameCtx.textures.gryphon;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
-            } else if (isBoneDragon) {
-                g.sprite.texture = gameCtx.textures.bone_dragon;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
-            } else if (isRam) {
-                g.sprite.texture = gameCtx.textures.catapult; // Reuse catapult sprite due to quota
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = 0x8b4513; // Dark wood tint
-            } else if (isMeatWagon) {
-                g.sprite.texture = gameCtx.textures.catapult; // Reuse catapult sprite
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = 0xffaaaa; // Bone/flesh tint
-            } else if (isMage) {
-                g.sprite.texture = gameCtx.textures.mage;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
-                g.sprite.width = 32;
-                g.sprite.height = 32;
-            } else if (isSiegeWorkshop) {
-                g.sprite.texture = gameCtx.textures.siege_workshop;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 120;
-                g.sprite.height = 120;
-            } else if (isLumberMill) {
-                g.sprite.texture = gameCtx.textures.lumber_mill;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 100;
-                g.sprite.height = 100;
-            } else if (isGoldMine) {
-                g.sprite.texture = gameCtx.textures.gold_mine;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 100;
-                g.sprite.height = 100;
-            } else if (isEntangledGoldMine) {
-                g.sprite.texture = gameCtx.textures.gold_mine;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = 0x88ff88; // Tinted green for Entangled
-                g.sprite.width = 100;
-                g.sprite.height = 100;
-            } else if (isAltar) {
-                g.sprite.texture = gameCtx.textures.castle;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0xfbbf24 : 0xef4444; // Golden altar glow
-                g.sprite.width = 65;
-                g.sprite.height = 65;
-            } else if (isTavern) {
-                g.sprite.texture = gameCtx.textures.siege_workshop;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = 0xf59e0b; // Amber neutral tavern
-                g.sprite.width = 70;
-                g.sprite.height = 70;
-            } else if (isBrewmaster) {
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = 0xd97706; // Amber panda
-                g.sprite.width = 36;
-                g.sprite.height = 36;
-            } else if (isDarkRanger) {
-                g.sprite.texture = gameCtx.textures.archer;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = 0x7c3aed; // Purple dark ranger
-                g.sprite.width = 32;
-                g.sprite.height = 32;
-            } else if (isCorpse) {
-                g.sprite.texture = PIXI.Texture.WHITE;
-                g.sprite.blendMode = 'normal';
-                g.sprite.tint = 0x4a0e4e; // Dark purple/blood
-                g.sprite.width = 16;
-                g.sprite.height = 16;
-            } else if (isGuardTower) {
-                g.sprite.texture = gameCtx.textures.cannonTower || gameCtx.textures.tower;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x60a5fa : 0xf87171;
-                g.sprite.width = 44;
-                g.sprite.height = 44;
-            } else if (isCoastalCannon) {
-                g.sprite.texture = gameCtx.textures.cannonTower || gameCtx.textures.tower;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x0284c7 : 0xd97706;
-                g.sprite.width = 50;
-                g.sprite.height = 50;
-            } else if (isSunkenShipwreck) {
-                g.sprite.texture = gameCtx.textures.catapult;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = 0x78350f;
-                g.sprite.alpha = 0.75;
-                g.sprite.width = 46;
-                g.sprite.height = 32;
-            } else if (isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage) {
-                g.sprite.texture = gameCtx.textures.siege_workshop;
-                g.sprite.blendMode = 'multiply';
-                const dockTint = isCursedDock ? 0x581c87 : (isOrcShipyard ? 0xb91c1c : (isElvenAnchorage ? 0x0d9488 : (curFac === 0 ? 0x0284c7 : 0xb91c1c)));
-                g.sprite.tint = dockTint;
-                g.sprite.width = 90;
-                g.sprite.height = 90;
-            } else if (isAviary || isBestiary || isBoneyard || isAncientOfWind) {
-                g.sprite.texture = gameCtx.textures.siege_workshop;
-                g.sprite.blendMode = 'multiply';
-                const airTint = isBoneyard ? 0x581c87 : (isBestiary ? 0xb45309 : (isAncientOfWind ? 0x059669 : (curFac === 0 ? 0x3b82f6 : 0xef4444)));
-                g.sprite.tint = airTint;
-                g.sprite.width = 90;
-                g.sprite.height = 90;
-            } else if (isBoneGalleon) {
-                g.sprite.texture = gameCtx.textures.catapult;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x581c87 : 0x3b0764;
-                g.sprite.width = 56;
-                g.sprite.height = 38;
-            } else if (isWraithRaider) {
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x7e22ce : 0x581c87;
-                g.sprite.width = 42;
-                g.sprite.height = 28;
-                g.sprite.alpha = 0.85;
-            } else if (isOrcJuggernaut) {
-                g.sprite.texture = gameCtx.textures.catapult;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0xb91c1c : 0x7f1d1d;
-                g.sprite.width = 58;
-                g.sprite.height = 40;
-            } else if (isRaiderSkiff) {
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0xd97706 : 0x9a3412;
-                g.sprite.width = 38;
-                g.sprite.height = 26;
-            } else if (isDragonTurtle) {
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x059669 : 0x065f46;
-                g.sprite.width = 50;
-                g.sprite.height = 44;
-                if (StatusEffects.submerged[i] === 1) g.sprite.alpha = 0.4;
-            } else if (isGlaiveClipper) {
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x0d9488 : 0x115e59;
-                g.sprite.width = 44;
-                g.sprite.height = 28;
-            } else if (isGargoyle) {
-                g.sprite.texture = gameCtx.textures.gryphon;
-                g.sprite.blendMode = 'multiply';
-                const isStone = StatusEffects.stoneForm[i] === 1;
-                g.sprite.tint = isStone ? 0x94a3b8 : (curFac === 0 ? 0x475569 : 0x1e293b);
-                g.sprite.width = 32;
-                g.sprite.height = 32;
-            } else if (isFrostWyrm) {
-                g.sprite.texture = gameCtx.textures.bone_dragon;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0x0284c7;
-                g.sprite.width = 56;
-                g.sprite.height = 56;
-            } else if (isWyvernRider) {
-                g.sprite.texture = gameCtx.textures.gryphon;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0xeab308 : 0xca8a04;
-                g.sprite.width = 38;
-                g.sprite.height = 38;
-            } else if (isFlyingMachine) {
-                g.sprite.texture = gameCtx.textures.catapult;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x3b82f6 : 0x1d4ed8;
-                g.sprite.width = 32;
-                g.sprite.height = 32;
-            } else if (isHippogryphRider) {
-                g.sprite.texture = gameCtx.textures.gryphon;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x8b5cf6 : 0x6d28d9;
-                g.sprite.width = 36;
-                g.sprite.height = 36;
-            } else if (isChimera) {
-                g.sprite.texture = gameCtx.textures.bone_dragon;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x10b981 : 0x047857;
-                g.sprite.width = 52;
-                g.sprite.height = 52;
-            } else if (isBattleship) {
-                g.sprite.texture = gameCtx.textures.catapult;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x1e40af : 0x991b1b;
-                g.sprite.width = 54;
-                g.sprite.height = 36;
-            } else if (isFrigate) {
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0xf87171;
-                g.sprite.width = 40;
-                g.sprite.height = 26;
-            } else if (isTransportShip) {
-                g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.catapult;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0x0ea5e9 : 0xef4444;
-                g.sprite.width = 46;
-                g.sprite.height = 30;
-            } else if (isAirTransport) {
-                g.sprite.texture = gameCtx.textures.gryphon;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xd97706;
-                g.sprite.width = 48;
-                g.sprite.height = 48;
-            } else if (curType === 98) { // Sea Mine
-                g.sprite.texture = PIXI.Texture.WHITE;
-                const blink = Math.sin(Date.now() * 0.008) > 0;
-                g.sprite.tint = blink ? 0xef4444 : 0x475569;
-                g.sprite.width = 12;
-                g.sprite.height = 12;
-            } else if (isNavalProjectile) {
-                g.sprite.texture = PIXI.Texture.WHITE;
-                g.sprite.tint = 0xff4500;
-                g.sprite.width = 10;
-                g.sprite.height = 10;
-            } else if (isProjectile) {
-                g.sprite.texture = PIXI.Texture.WHITE;
-                g.sprite.tint = curFac === 0 ? playerColor : 0xf87171;
-                g.sprite.width = 8;
-                g.sprite.height = 8;
-            } else if (isKeep) {
-                g.sprite.texture = gameCtx.textures.castle;
-                g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 68;
-                g.sprite.height = 68;
-            } else if (isStronghold) {
-                g.sprite.texture = gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0xea580c : 0xef4444;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 66;
-                g.sprite.height = 66;
-            } else if (isFortress) {
-                g.sprite.texture = gameCtx.textures.castle;
-                g.sprite.tint = curFac === 0 ? 0xdc2626 : 0x991b1b;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 80;
-                g.sprite.height = 80;
-            } else if (isHallsOfTheDead) {
-                g.sprite.texture = gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x6d28d9 : 0x4c1d95;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 66;
-                g.sprite.height = 66;
-            } else if (isBlackCitadel) {
-                g.sprite.texture = gameCtx.textures.castle;
-                g.sprite.tint = curFac === 0 ? 0x312e81 : 0x1e1b4b;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 80;
-                g.sprite.height = 80;
-            } else if (isTreeOfAges) {
-                g.sprite.texture = gameCtx.textures.tree;
-                g.sprite.tint = curFac === 0 ? 0x16a34a : 0x15803d;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 68;
-                g.sprite.height = 68;
-            } else if (isTreeOfEternity) {
-                g.sprite.texture = gameCtx.textures.tree;
-                g.sprite.tint = curFac === 0 ? 0x059669 : 0x047857;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 82;
-                g.sprite.height = 82;
-            } else if (isMilitia) {
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0xef4444;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 28;
-                g.sprite.height = 28;
-            } else if (isGnollWarden) {
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.tint = 0xa16207;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 30;
-                g.sprite.height = 30;
-            } else if (isForestKobold) {
-                g.sprite.texture = gameCtx.textures.archer;
-                g.sprite.tint = 0x65a30d;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 26;
-                g.sprite.height = 26;
-            } else if (isWildBoar) {
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.tint = 0x78350f;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 28;
-                g.sprite.height = 28;
-            } else if (isOgreMage) {
-                g.sprite.texture = gameCtx.textures.mage;
-                g.sprite.tint = 0x3b82f6;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 40;
-                g.sprite.height = 40;
-            } else if (isRockGolem) {
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.tint = 0x64748b;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 44;
-                g.sprite.height = 44;
-            } else if (isFrostWolf) {
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.tint = 0x38bdf8;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 36;
-                g.sprite.height = 36;
-            } else if (isDragonWhelp) {
-                g.sprite.texture = gameCtx.textures.gryphon;
-                g.sprite.tint = 0xef4444;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 42;
-                g.sprite.height = 42;
-            } else if (isAbominationMarauder) {
-                g.sprite.texture = gameCtx.textures.giant_zombie;
-                g.sprite.tint = 0x84cc16;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 54;
-                g.sprite.height = 54;
-            } else if (isSeaGiant) {
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.tint = 0x0d9488;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 50;
-                g.sprite.height = 50;
-            } else if (isMountainTitan) {
-                g.sprite.texture = gameCtx.textures.giant_zombie;
-                g.sprite.tint = 0xd97706;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 76;
-                g.sprite.height = 76;
-            } else if (isDragonBroodmother) {
-                g.sprite.texture = gameCtx.textures.bone_dragon;
-                g.sprite.tint = 0xb91c1c;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 84;
-                g.sprite.height = 84;
-            } else if (isSeaLeviathan) {
-                g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.catapult;
-                g.sprite.tint = 0x0f766e;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 80;
-                g.sprite.height = 80;
-            } else if (isFountainOfHealth) {
-                g.sprite.texture = gameCtx.textures.gold_mine;
-                g.sprite.tint = 0x22c55e;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 60;
-                g.sprite.height = 60;
-            } else if (isFountainOfMana) {
-                g.sprite.texture = gameCtx.textures.gold_mine;
-                g.sprite.tint = 0x38bdf8;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 60;
-                g.sprite.height = 60;
-            } else if (isGoblinMerchant) {
-                g.sprite.texture = gameCtx.textures.siege_workshop;
-                g.sprite.tint = 0xfbbf24;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 60;
-                g.sprite.height = 60;
-            } else if (curType === 99) { // Naga Myrmidon
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.tint = curFac === 0 ? 0x059669 : 0x047857;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 40;
-                g.sprite.height = 34;
-            } else if (curType === 100) { // Ogre Mage
-                g.sprite.texture = gameCtx.textures.mage;
-                g.sprite.tint = curFac === 0 ? 0x3b82f6 : 0x1d4ed8;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 44;
-                g.sprite.height = 44;
-            } else if (curType === 101) { // Goblin Sapper
-                g.sprite.texture = gameCtx.textures.catapult;
-                g.sprite.tint = curFac === 0 ? 0xea580c : 0xc2410c;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 28;
-                g.sprite.height = 28;
-            } else if (curType === 102) { // Goblin Shredder
-                g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.catapult;
-                g.sprite.tint = curFac === 0 ? 0xd97706 : 0xb45309;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 44;
-                g.sprite.height = 44;
-            } else if (curType === 103) { // Mercenary Camp
-                g.sprite.texture = gameCtx.textures.barracks;
-                g.sprite.tint = 0x059669; // Emerald Camp
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 64;
-                g.sprite.height = 64;
-            } else if (curType === 104) { // Goblin Laboratory
-                g.sprite.texture = gameCtx.textures.siege_workshop;
-                g.sprite.tint = 0xd97706; // Amber Lab
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 60;
-                g.sprite.height = 60;
-            } else if (curType === 105) { // Clockwork Drone
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.tint = curFac === 0 ? 0x94a3b8 : 0x64748b;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 18;
-                g.sprite.height = 18;
-            } else if (curType === 106) { // Capturable Outpost
-                g.sprite.texture = gameCtx.textures.tower;
-                const ctrlFac = OutpostState.controllingFaction[i];
-                g.sprite.tint = ctrlFac === 0 ? playerColor : (ctrlFac === 1 ? 0xef4444 : 0xfbbf24);
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 56;
-                g.sprite.height = 56;
-            } else if (curType === 107) { // Marketplace
-                g.sprite.texture = gameCtx.textures.siege_workshop;
-                g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xd97706;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 58;
-                g.sprite.height = 58;
-            } else if (curType === 108) { // Trade Caravan / Pack Mule
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.tint = curFac === 0 ? 0xfbbf24 : 0xea580c;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 30;
-                g.sprite.height = 24;
-            } else if (curType === 109) { // Mystic Runeforge
-                g.sprite.texture = gameCtx.textures.blacksmith;
-                g.sprite.tint = 0x8b5cf6;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 60;
-                g.sprite.height = 60;
-            } else if (curType === 110) { // Beast Kennel
-                g.sprite.texture = gameCtx.textures.barracks;
-                g.sprite.tint = 0x15803d;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 56;
-                g.sprite.height = 56;
-            } else if (curType === 111) { // Dire Wolf
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.tint = 0x94a3b8;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 24;
-                g.sprite.height = 20;
-            } else if (curType === 112) { // Armored Bear
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.tint = 0x78350f;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 32;
-                g.sprite.height = 28;
-            } else if (curType === 113) { // Frost Hawk
-                g.sprite.texture = gameCtx.textures.fighter;
-                g.sprite.tint = 0x38bdf8;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 20;
-                g.sprite.height = 18;
-            } else if (curType === 114) { // Shadow Panther
-                g.sprite.texture = gameCtx.textures.cavalry;
-                g.sprite.tint = 0x1e1b4b;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 26;
-                g.sprite.height = 22;
-            } else if (curType === 115) { // Sentry Ward
-                g.sprite.texture = gameCtx.textures.tower;
-                g.sprite.tint = 0x38bdf8;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 20;
-                g.sprite.height = 26;
-            } else if (curType === 116) { // Ancient Obelisk
-                const oType = ObeliskState.obeliskType[i];
-                const oColors = [0xffffff, 0xf59e0b, 0x818cf8, 0x06b6d4, 0x10b981];
-                g.sprite.texture = gameCtx.textures.base;
-                g.sprite.tint = oColors[oType] || 0xf59e0b;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 36;
-                g.sprite.height = 54;
-            } else if (curType === 117) { // Faction Relic Vault
-                g.sprite.texture = gameCtx.textures.base;
-                g.sprite.tint = 0xfef08a; // Sanctum marble gold
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 52;
-                g.sprite.height = 52;
-            } else if (curType === 118) { // Cave Entrance / Underdark Portal
-                g.sprite.texture = gameCtx.textures.base;
-                g.sprite.tint = 0x8b5cf6; // Void violet portal arch
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 48;
-                g.sprite.height = 48;
-            } else if (curType === 119) { // Tunnel Shaft
-                g.sprite.texture = gameCtx.textures.base;
-                g.sprite.tint = 0xd97706; // Goblin brass driller
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 40;
-                g.sprite.height = 40;
-            } else if (curType === 120) { // Glow-Crystal Mineral Node
-                g.sprite.texture = gameCtx.textures.stone;
-                g.sprite.tint = 0x22d3ee; // Luminous cyan
-                g.sprite.blendMode = 'screen';
-                g.sprite.width = 36;
-                g.sprite.height = 36;
-            } else if (curType === 121) { // Cave Crawler
-                g.sprite.texture = gameCtx.textures.spider || gameCtx.textures.base;
-                g.sprite.tint = 0xa855f7; // Underdark purple
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 24;
-                g.sprite.height = 24;
-            } else if (curType === 122) { // Shadow Beholder
-                g.sprite.texture = gameCtx.textures.gargoyle || gameCtx.textures.base;
-                g.sprite.tint = 0x6366f1; // Deep shadow indigo
-                g.sprite.blendMode = 'screen';
-                g.sprite.width = 32;
-                g.sprite.height = 32;
-            } else if (curType === 123) { // Magma Wurm Underdark Boss
-                g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.base;
-                g.sprite.tint = 0xef4444; // Volcanic crimson
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 64;
-                g.sprite.height = 64;
-            } else if (curType === 124) { // Archangel of Light
-                g.sprite.texture = gameCtx.textures.paladin || gameCtx.textures.base;
-                g.sprite.tint = 0xfef08a; // Celestial gold
-                g.sprite.blendMode = 'screen';
-                g.sprite.width = 48;
-                g.sprite.height = 48;
-            } else if (curType === 125) { // Avatar of the Blood God
-                g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = 0xdc2626; // Blood red
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 52;
-                g.sprite.height = 52;
-            } else if (curType === 126) { // Frost Harbinger
-                g.sprite.texture = gameCtx.textures.lich || gameCtx.textures.base;
-                g.sprite.tint = 0x38bdf8; // Glacial cyan
-                g.sprite.blendMode = 'screen';
-                g.sprite.width = 50;
-                g.sprite.height = 50;
-            } else if (curType === 127) { // Avatar of Elune
-                g.sprite.texture = gameCtx.textures.forest_avatar || gameCtx.textures.base;
-                g.sprite.tint = 0xc084fc; // Moonlit violet
-                g.sprite.blendMode = 'screen';
-                g.sprite.width = 48;
-                g.sprite.height = 48;
-            } else if (curType === 128) { // Siege Tower
-                g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.tower || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x94a3b8 : 0xef4444;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 44;
-                g.sprite.height = 50;
-            } else if (curType === 129) { // River Bridge
-                g.sprite.texture = gameCtx.textures.wall || gameCtx.textures.base;
-                g.sprite.tint = DestructibleTerrainState.isCollapsed[i] === 1 ? 0x475569 : 0xb45309;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 52;
-                g.sprite.height = 36;
-            } else if (curType === 130) { // Cliff Crag
-                g.sprite.texture = gameCtx.textures.tower || gameCtx.textures.gold || gameCtx.textures.base;
-                g.sprite.tint = 0x57534e; // Dark cliff stone
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 48;
-                g.sprite.height = 48;
-            } else if (curType === 131) { // Scarlet Inquisitor
-                g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = 0xdc2626;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 34; g.sprite.height = 34;
-            } else if (curType === 132) { // Arcane Golem
-                g.sprite.texture = gameCtx.textures.tower || gameCtx.textures.mine || gameCtx.textures.base;
-                g.sprite.tint = 0x818cf8;
-                g.sprite.blendMode = 'screen';
-                g.sprite.width = 38; g.sprite.height = 38;
-            } else if (curType === 133) { // Iron Juggernaut
-                g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.battering_ram || gameCtx.textures.base;
-                g.sprite.tint = 0xb45309;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 38; g.sprite.height = 38;
-            } else if (curType === 134) { // Void Soul-Eater
-                g.sprite.texture = gameCtx.textures.necromancer || gameCtx.textures.healer || gameCtx.textures.base;
-                g.sprite.tint = 0x7e22ce;
-                g.sprite.blendMode = 'screen';
-                g.sprite.width = 32; g.sprite.height = 32;
-            } else if (curType === 135) { // Plague Abomination
-                g.sprite.texture = gameCtx.textures.giant_zombie || gameCtx.textures.zombie || gameCtx.textures.base;
-                g.sprite.tint = 0x84cc16;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 42; g.sprite.height = 42;
-            } else if (curType === 136) { // Dread Knight
-                g.sprite.texture = gameCtx.textures.cavalry || gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = 0x475569;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 38; g.sprite.height = 38;
-            } else if (curType === 137) { // Druid of the Wild
-                g.sprite.texture = gameCtx.textures.healer || gameCtx.textures.forest_avatar || gameCtx.textures.base;
-                g.sprite.tint = 0x16a34a;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 34; g.sprite.height = 34;
-            } else if (curType === 138) { // Shadow Warden
-                g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = 0x065f46;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 32; g.sprite.height = 32;
-            } else if (curType === 139) { // Floating Sky Citadel
-                g.sprite.texture = gameCtx.textures.battleship || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0xef4444;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 68; g.sprite.height = 68;
-            } else if (curType === 140) { // Goblin Carpet Bomber
-                g.sprite.texture = gameCtx.textures.air_transport || gameCtx.textures.flying_machine || gameCtx.textures.base;
-                g.sprite.tint = 0xf59e0b;
-                g.sprite.blendMode = 'multiply';
-                g.sprite.width = 44; g.sprite.height = 36;
-            } else if (curType === 141) { // Anti-Air Flak Cannon
-                g.sprite.texture = gameCtx.textures.cannon_tower || gameCtx.textures.tower || gameCtx.textures.base;
-                g.sprite.tint = 0x64748b;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 40; g.sprite.height = 54;
-            } else if (curType === 142) { // Paratrooper Commando
-                g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x60a5fa : 0xf87171;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 24; g.sprite.height = 24;
-            } else if (curType === 143) { // Dwarven Tunnel-Borer
-                g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.catapult || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0xd97706 : 0xb91c1c;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 38; g.sprite.height = 38;
-            } else if (curType === 144) { // Earth Shaker Elemental
-                g.sprite.texture = gameCtx.textures.tree || gameCtx.textures.forest_avatar || gameCtx.textures.base;
-                g.sprite.tint = 0x78350f;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 44; g.sprite.height = 44;
-            } else if (curType === 145) { // Subterranean Transit Tube Node
-                g.sprite.texture = gameCtx.textures.gold_mine || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x0284c7 : 0x991b1b;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 48; g.sprite.height = 48;
-            } else if (curType === 146) { // Shadow Infiltrator
-                if (EspionageState.isDisguised[i] === 1 && EspionageState.isUnmasked[i] === 0) {
-                    g.sprite.texture = gameCtx.textures.worker || gameCtx.textures.base;
-                    const disFac = EspionageState.disguiseFaction[i];
-                    g.sprite.tint = disFac === 0 ? playerColor : 0xef4444;
-                    g.sprite.width = 18; g.sprite.height = 18;
-                } else {
+                    g.sprite.texture = gameCtx.textures.necromancer;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
+                } else if (isGryphon) {
+                    g.sprite.texture = gameCtx.textures.gryphon;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
+                } else if (isBoneDragon) {
+                    g.sprite.texture = gameCtx.textures.bone_dragon;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
+                } else if (isRam) {
+                    g.sprite.texture = gameCtx.textures.catapult; // Reuse catapult sprite due to quota
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = 0x8b4513; // Dark wood tint
+                } else if (isMeatWagon) {
+                    g.sprite.texture = gameCtx.textures.catapult; // Reuse catapult sprite
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = 0xffaaaa; // Bone/flesh tint
+                } else if (isMage) {
+                    g.sprite.texture = gameCtx.textures.mage;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
+                    g.sprite.width = 32;
+                    g.sprite.height = 32;
+                } else if (isSiegeWorkshop) {
+                    g.sprite.texture = gameCtx.textures.siege_workshop;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 120;
+                    g.sprite.height = 120;
+                } else if (isLumberMill) {
+                    g.sprite.texture = gameCtx.textures.lumber_mill;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 100;
+                    g.sprite.height = 100;
+                } else if (isGoldMine) {
+                    g.sprite.texture = gameCtx.textures.gold_mine;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 100;
+                    g.sprite.height = 100;
+                } else if (isEntangledGoldMine) {
+                    g.sprite.texture = gameCtx.textures.gold_mine;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = 0x88ff88; // Tinted green for Entangled
+                    g.sprite.width = 100;
+                    g.sprite.height = 100;
+                } else if (isAltar) {
+                    g.sprite.texture = gameCtx.textures.castle;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0xfbbf24 : 0xef4444; // Golden altar glow
+                    g.sprite.width = 65;
+                    g.sprite.height = 65;
+                } else if (isTavern) {
+                    g.sprite.texture = gameCtx.textures.siege_workshop;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = 0xf59e0b; // Amber neutral tavern
+                    g.sprite.width = 70;
+                    g.sprite.height = 70;
+                } else if (isBrewmaster) {
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = 0xd97706; // Amber panda
+                    g.sprite.width = 36;
+                    g.sprite.height = 36;
+                } else if (isDarkRanger) {
+                    g.sprite.texture = gameCtx.textures.archer;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = 0x7c3aed; // Purple dark ranger
+                    g.sprite.width = 32;
+                    g.sprite.height = 32;
+                } else if (isCorpse) {
+                    g.sprite.texture = PIXI.Texture.WHITE;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.tint = 0x4a0e4e; // Dark purple/blood
+                    g.sprite.width = 16;
+                    g.sprite.height = 16;
+                } else if (isGuardTower) {
+                    g.sprite.texture = gameCtx.textures.cannonTower || gameCtx.textures.tower;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x60a5fa : 0xf87171;
+                    g.sprite.width = 44;
+                    g.sprite.height = 44;
+                } else if (isCoastalCannon) {
+                    g.sprite.texture = gameCtx.textures.cannonTower || gameCtx.textures.tower;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x0284c7 : 0xd97706;
+                    g.sprite.width = 50;
+                    g.sprite.height = 50;
+                } else if (isSunkenShipwreck) {
+                    g.sprite.texture = gameCtx.textures.catapult;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = 0x78350f;
+                    g.sprite.alpha = 0.75;
+                    g.sprite.width = 46;
+                    g.sprite.height = 32;
+                } else if (isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage) {
+                    g.sprite.texture = gameCtx.textures.siege_workshop;
+                    g.sprite.blendMode = 'multiply';
+                    const dockTint = isCursedDock ? 0x581c87 : (isOrcShipyard ? 0xb91c1c : (isElvenAnchorage ? 0x0d9488 : (curFac === 0 ? 0x0284c7 : 0xb91c1c)));
+                    g.sprite.tint = dockTint;
+                    g.sprite.width = 90;
+                    g.sprite.height = 90;
+                } else if (isAviary || isBestiary || isBoneyard || isAncientOfWind) {
+                    g.sprite.texture = gameCtx.textures.siege_workshop;
+                    g.sprite.blendMode = 'multiply';
+                    const airTint = isBoneyard ? 0x581c87 : (isBestiary ? 0xb45309 : (isAncientOfWind ? 0x059669 : (curFac === 0 ? 0x3b82f6 : 0xef4444)));
+                    g.sprite.tint = airTint;
+                    g.sprite.width = 90;
+                    g.sprite.height = 90;
+                } else if (isBoneGalleon) {
+                    g.sprite.texture = gameCtx.textures.catapult;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x581c87 : 0x3b0764;
+                    g.sprite.width = 56;
+                    g.sprite.height = 38;
+                } else if (isWraithRaider) {
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x7e22ce : 0x581c87;
+                    g.sprite.width = 42;
+                    g.sprite.height = 28;
+                    g.sprite.alpha = 0.85;
+                } else if (isOrcJuggernaut) {
+                    g.sprite.texture = gameCtx.textures.catapult;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0xb91c1c : 0x7f1d1d;
+                    g.sprite.width = 58;
+                    g.sprite.height = 40;
+                } else if (isRaiderSkiff) {
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0xd97706 : 0x9a3412;
+                    g.sprite.width = 38;
+                    g.sprite.height = 26;
+                } else if (isDragonTurtle) {
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x059669 : 0x065f46;
+                    g.sprite.width = 50;
+                    g.sprite.height = 44;
+                    if (StatusEffects.submerged[i] === 1) g.sprite.alpha = 0.4;
+                } else if (isGlaiveClipper) {
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x0d9488 : 0x115e59;
+                    g.sprite.width = 44;
+                    g.sprite.height = 28;
+                } else if (isGargoyle) {
+                    g.sprite.texture = gameCtx.textures.gryphon;
+                    g.sprite.blendMode = 'multiply';
+                    const isStone = StatusEffects.stoneForm[i] === 1;
+                    g.sprite.tint = isStone ? 0x94a3b8 : (curFac === 0 ? 0x475569 : 0x1e293b);
+                    g.sprite.width = 32;
+                    g.sprite.height = 32;
+                } else if (isFrostWyrm) {
+                    g.sprite.texture = gameCtx.textures.bone_dragon;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0x0284c7;
+                    g.sprite.width = 56;
+                    g.sprite.height = 56;
+                } else if (isWyvernRider) {
+                    g.sprite.texture = gameCtx.textures.gryphon;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0xeab308 : 0xca8a04;
+                    g.sprite.width = 38;
+                    g.sprite.height = 38;
+                } else if (isFlyingMachine) {
+                    g.sprite.texture = gameCtx.textures.catapult;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x3b82f6 : 0x1d4ed8;
+                    g.sprite.width = 32;
+                    g.sprite.height = 32;
+                } else if (isHippogryphRider) {
+                    g.sprite.texture = gameCtx.textures.gryphon;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x8b5cf6 : 0x6d28d9;
+                    g.sprite.width = 36;
+                    g.sprite.height = 36;
+                } else if (isChimera) {
+                    g.sprite.texture = gameCtx.textures.bone_dragon;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x10b981 : 0x047857;
+                    g.sprite.width = 52;
+                    g.sprite.height = 52;
+                } else if (isBattleship) {
+                    g.sprite.texture = gameCtx.textures.catapult;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x1e40af : 0x991b1b;
+                    g.sprite.width = 54;
+                    g.sprite.height = 36;
+                } else if (isFrigate) {
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0xf87171;
+                    g.sprite.width = 40;
+                    g.sprite.height = 26;
+                } else if (isTransportShip) {
+                    g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.catapult;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0x0ea5e9 : 0xef4444;
+                    g.sprite.width = 46;
+                    g.sprite.height = 30;
+                } else if (isAirTransport) {
+                    g.sprite.texture = gameCtx.textures.gryphon;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xd97706;
+                    g.sprite.width = 48;
+                    g.sprite.height = 48;
+                } else if (curType === 98) { // Sea Mine
+                    g.sprite.texture = PIXI.Texture.WHITE;
+                    const blink = Math.sin(Date.now() * 0.008) > 0;
+                    g.sprite.tint = blink ? 0xef4444 : 0x475569;
+                    g.sprite.width = 12;
+                    g.sprite.height = 12;
+                } else if (isNavalProjectile) {
+                    g.sprite.texture = PIXI.Texture.WHITE;
+                    g.sprite.tint = 0xff4500;
+                    g.sprite.width = 10;
+                    g.sprite.height = 10;
+                } else if (isProjectile) {
+                    g.sprite.texture = PIXI.Texture.WHITE;
+                    g.sprite.tint = curFac === 0 ? playerColor : 0xf87171;
+                    g.sprite.width = 8;
+                    g.sprite.height = 8;
+                } else if (isKeep) {
+                    g.sprite.texture = gameCtx.textures.castle;
+                    g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 68;
+                    g.sprite.height = 68;
+                } else if (isStronghold) {
+                    g.sprite.texture = gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0xea580c : 0xef4444;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 66;
+                    g.sprite.height = 66;
+                } else if (isFortress) {
+                    g.sprite.texture = gameCtx.textures.castle;
+                    g.sprite.tint = curFac === 0 ? 0xdc2626 : 0x991b1b;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 80;
+                    g.sprite.height = 80;
+                } else if (isHallsOfTheDead) {
+                    g.sprite.texture = gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x6d28d9 : 0x4c1d95;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 66;
+                    g.sprite.height = 66;
+                } else if (isBlackCitadel) {
+                    g.sprite.texture = gameCtx.textures.castle;
+                    g.sprite.tint = curFac === 0 ? 0x312e81 : 0x1e1b4b;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 80;
+                    g.sprite.height = 80;
+                } else if (isTreeOfAges) {
+                    g.sprite.texture = gameCtx.textures.tree;
+                    g.sprite.tint = curFac === 0 ? 0x16a34a : 0x15803d;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 68;
+                    g.sprite.height = 68;
+                } else if (isTreeOfEternity) {
+                    g.sprite.texture = gameCtx.textures.tree;
+                    g.sprite.tint = curFac === 0 ? 0x059669 : 0x047857;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 82;
+                    g.sprite.height = 82;
+                } else if (isMilitia) {
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0xef4444;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 28;
+                    g.sprite.height = 28;
+                } else if (isGnollWarden) {
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.tint = 0xa16207;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 30;
+                    g.sprite.height = 30;
+                } else if (isForestKobold) {
+                    g.sprite.texture = gameCtx.textures.archer;
+                    g.sprite.tint = 0x65a30d;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 26;
+                    g.sprite.height = 26;
+                } else if (isWildBoar) {
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.tint = 0x78350f;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 28;
+                    g.sprite.height = 28;
+                } else if (isOgreMage) {
+                    g.sprite.texture = gameCtx.textures.mage;
+                    g.sprite.tint = 0x3b82f6;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 40;
+                    g.sprite.height = 40;
+                } else if (isRockGolem) {
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.tint = 0x64748b;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 44;
+                    g.sprite.height = 44;
+                } else if (isFrostWolf) {
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.tint = 0x38bdf8;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 36;
+                    g.sprite.height = 36;
+                } else if (isDragonWhelp) {
+                    g.sprite.texture = gameCtx.textures.gryphon;
+                    g.sprite.tint = 0xef4444;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 42;
+                    g.sprite.height = 42;
+                } else if (isAbominationMarauder) {
+                    g.sprite.texture = gameCtx.textures.giant_zombie;
+                    g.sprite.tint = 0x84cc16;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 54;
+                    g.sprite.height = 54;
+                } else if (isSeaGiant) {
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.tint = 0x0d9488;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 50;
+                    g.sprite.height = 50;
+                } else if (isMountainTitan) {
+                    g.sprite.texture = gameCtx.textures.giant_zombie;
+                    g.sprite.tint = 0xd97706;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 76;
+                    g.sprite.height = 76;
+                } else if (isDragonBroodmother) {
+                    g.sprite.texture = gameCtx.textures.bone_dragon;
+                    g.sprite.tint = 0xb91c1c;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 84;
+                    g.sprite.height = 84;
+                } else if (isSeaLeviathan) {
+                    g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.catapult;
+                    g.sprite.tint = 0x0f766e;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 80;
+                    g.sprite.height = 80;
+                } else if (isFountainOfHealth) {
+                    g.sprite.texture = gameCtx.textures.gold_mine;
+                    g.sprite.tint = 0x22c55e;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 60;
+                    g.sprite.height = 60;
+                } else if (isFountainOfMana) {
+                    g.sprite.texture = gameCtx.textures.gold_mine;
+                    g.sprite.tint = 0x38bdf8;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 60;
+                    g.sprite.height = 60;
+                } else if (isGoblinMerchant) {
+                    g.sprite.texture = gameCtx.textures.siege_workshop;
+                    g.sprite.tint = 0xfbbf24;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 60;
+                    g.sprite.height = 60;
+                } else if (curType === 99) { // Naga Myrmidon
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.tint = curFac === 0 ? 0x059669 : 0x047857;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 40;
+                    g.sprite.height = 34;
+                } else if (curType === 100) { // Ogre Mage
+                    g.sprite.texture = gameCtx.textures.mage;
+                    g.sprite.tint = curFac === 0 ? 0x3b82f6 : 0x1d4ed8;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 44;
+                    g.sprite.height = 44;
+                } else if (curType === 101) { // Goblin Sapper
+                    g.sprite.texture = gameCtx.textures.catapult;
+                    g.sprite.tint = curFac === 0 ? 0xea580c : 0xc2410c;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 28;
+                    g.sprite.height = 28;
+                } else if (curType === 102) { // Goblin Shredder
+                    g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.catapult;
+                    g.sprite.tint = curFac === 0 ? 0xd97706 : 0xb45309;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 44;
+                    g.sprite.height = 44;
+                } else if (curType === 103) { // Mercenary Camp
+                    g.sprite.texture = gameCtx.textures.barracks;
+                    g.sprite.tint = 0x059669; // Emerald Camp
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 64;
+                    g.sprite.height = 64;
+                } else if (curType === 104) { // Goblin Laboratory
+                    g.sprite.texture = gameCtx.textures.siege_workshop;
+                    g.sprite.tint = 0xd97706; // Amber Lab
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 60;
+                    g.sprite.height = 60;
+                } else if (curType === 105) { // Clockwork Drone
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.tint = curFac === 0 ? 0x94a3b8 : 0x64748b;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 18;
+                    g.sprite.height = 18;
+                } else if (curType === 106) { // Capturable Outpost
+                    g.sprite.texture = gameCtx.textures.tower;
+                    const ctrlFac = OutpostState.controllingFaction[i];
+                    g.sprite.tint = ctrlFac === 0 ? playerColor : (ctrlFac === 1 ? 0xef4444 : 0xfbbf24);
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 56;
+                    g.sprite.height = 56;
+                } else if (curType === 107) { // Marketplace
+                    g.sprite.texture = gameCtx.textures.siege_workshop;
+                    g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xd97706;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 58;
+                    g.sprite.height = 58;
+                } else if (curType === 108) { // Trade Caravan / Pack Mule
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.tint = curFac === 0 ? 0xfbbf24 : 0xea580c;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 30;
+                    g.sprite.height = 24;
+                } else if (curType === 109) { // Mystic Runeforge
+                    g.sprite.texture = gameCtx.textures.blacksmith;
+                    g.sprite.tint = 0x8b5cf6;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 60;
+                    g.sprite.height = 60;
+                } else if (curType === 110) { // Beast Kennel
+                    g.sprite.texture = gameCtx.textures.barracks;
+                    g.sprite.tint = 0x15803d;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 56;
+                    g.sprite.height = 56;
+                } else if (curType === 111) { // Dire Wolf
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.tint = 0x94a3b8;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 24;
+                    g.sprite.height = 20;
+                } else if (curType === 112) { // Armored Bear
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.tint = 0x78350f;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 32;
+                    g.sprite.height = 28;
+                } else if (curType === 113) { // Frost Hawk
+                    g.sprite.texture = gameCtx.textures.fighter;
+                    g.sprite.tint = 0x38bdf8;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 20;
+                    g.sprite.height = 18;
+                } else if (curType === 114) { // Shadow Panther
+                    g.sprite.texture = gameCtx.textures.cavalry;
+                    g.sprite.tint = 0x1e1b4b;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 26;
+                    g.sprite.height = 22;
+                } else if (curType === 115) { // Sentry Ward
+                    g.sprite.texture = gameCtx.textures.tower;
+                    g.sprite.tint = 0x38bdf8;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 20;
+                    g.sprite.height = 26;
+                } else if (curType === 116) { // Ancient Obelisk
+                    const oType = ObeliskState.obeliskType[i];
+                    const oColors = [0xffffff, 0xf59e0b, 0x818cf8, 0x06b6d4, 0x10b981];
+                    g.sprite.texture = gameCtx.textures.base;
+                    g.sprite.tint = oColors[oType] || 0xf59e0b;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 36;
+                    g.sprite.height = 54;
+                } else if (curType === 117) { // Faction Relic Vault
+                    g.sprite.texture = gameCtx.textures.base;
+                    g.sprite.tint = 0xfef08a; // Sanctum marble gold
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 52;
+                    g.sprite.height = 52;
+                } else if (curType === 118) { // Cave Entrance / Underdark Portal
+                    g.sprite.texture = gameCtx.textures.base;
+                    g.sprite.tint = 0x8b5cf6; // Void violet portal arch
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 48;
+                    g.sprite.height = 48;
+                } else if (curType === 119) { // Tunnel Shaft
+                    g.sprite.texture = gameCtx.textures.base;
+                    g.sprite.tint = 0xd97706; // Goblin brass driller
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 40;
+                    g.sprite.height = 40;
+                } else if (curType === 120) { // Glow-Crystal Mineral Node
+                    g.sprite.texture = gameCtx.textures.stone;
+                    g.sprite.tint = 0x22d3ee; // Luminous cyan
+                    g.sprite.blendMode = 'screen';
+                    g.sprite.width = 36;
+                    g.sprite.height = 36;
+                } else if (curType === 121) { // Cave Crawler
+                    g.sprite.texture = gameCtx.textures.spider || gameCtx.textures.base;
+                    g.sprite.tint = 0xa855f7; // Underdark purple
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 24;
+                    g.sprite.height = 24;
+                } else if (curType === 122) { // Shadow Beholder
+                    g.sprite.texture = gameCtx.textures.gargoyle || gameCtx.textures.base;
+                    g.sprite.tint = 0x6366f1; // Deep shadow indigo
+                    g.sprite.blendMode = 'screen';
+                    g.sprite.width = 32;
+                    g.sprite.height = 32;
+                } else if (curType === 123) { // Magma Wurm Underdark Boss
+                    g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.base;
+                    g.sprite.tint = 0xef4444; // Volcanic crimson
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 64;
+                    g.sprite.height = 64;
+                } else if (curType === 124) { // Archangel of Light
+                    g.sprite.texture = gameCtx.textures.paladin || gameCtx.textures.base;
+                    g.sprite.tint = 0xfef08a; // Celestial gold
+                    g.sprite.blendMode = 'screen';
+                    g.sprite.width = 48;
+                    g.sprite.height = 48;
+                } else if (curType === 125) { // Avatar of the Blood God
+                    g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = 0xdc2626; // Blood red
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 52;
+                    g.sprite.height = 52;
+                } else if (curType === 126) { // Frost Harbinger
+                    g.sprite.texture = gameCtx.textures.lich || gameCtx.textures.base;
+                    g.sprite.tint = 0x38bdf8; // Glacial cyan
+                    g.sprite.blendMode = 'screen';
+                    g.sprite.width = 50;
+                    g.sprite.height = 50;
+                } else if (curType === 127) { // Avatar of Elune
+                    g.sprite.texture = gameCtx.textures.forest_avatar || gameCtx.textures.base;
+                    g.sprite.tint = 0xc084fc; // Moonlit violet
+                    g.sprite.blendMode = 'screen';
+                    g.sprite.width = 48;
+                    g.sprite.height = 48;
+                } else if (curType === 128) { // Siege Tower
+                    g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.tower || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x94a3b8 : 0xef4444;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 44;
+                    g.sprite.height = 50;
+                } else if (curType === 129) { // River Bridge
+                    g.sprite.texture = gameCtx.textures.wall || gameCtx.textures.base;
+                    g.sprite.tint = DestructibleTerrainState.isCollapsed[i] === 1 ? 0x475569 : 0xb45309;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 52;
+                    g.sprite.height = 36;
+                } else if (curType === 130) { // Cliff Crag
+                    g.sprite.texture = gameCtx.textures.tower || gameCtx.textures.gold || gameCtx.textures.base;
+                    g.sprite.tint = 0x57534e; // Dark cliff stone
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 48;
+                    g.sprite.height = 48;
+                } else if (curType === 131) { // Scarlet Inquisitor
+                    g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = 0xdc2626;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 34; g.sprite.height = 34;
+                } else if (curType === 132) { // Arcane Golem
+                    g.sprite.texture = gameCtx.textures.tower || gameCtx.textures.mine || gameCtx.textures.base;
+                    g.sprite.tint = 0x818cf8;
+                    g.sprite.blendMode = 'screen';
+                    g.sprite.width = 38; g.sprite.height = 38;
+                } else if (curType === 133) { // Iron Juggernaut
+                    g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.battering_ram || gameCtx.textures.base;
+                    g.sprite.tint = 0xb45309;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 38; g.sprite.height = 38;
+                } else if (curType === 134) { // Void Soul-Eater
+                    g.sprite.texture = gameCtx.textures.necromancer || gameCtx.textures.healer || gameCtx.textures.base;
+                    g.sprite.tint = 0x7e22ce;
+                    g.sprite.blendMode = 'screen';
+                    g.sprite.width = 32; g.sprite.height = 32;
+                } else if (curType === 135) { // Plague Abomination
+                    g.sprite.texture = gameCtx.textures.giant_zombie || gameCtx.textures.zombie || gameCtx.textures.base;
+                    g.sprite.tint = 0x84cc16;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 42; g.sprite.height = 42;
+                } else if (curType === 136) { // Dread Knight
+                    g.sprite.texture = gameCtx.textures.cavalry || gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = 0x475569;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 38; g.sprite.height = 38;
+                } else if (curType === 137) { // Druid of the Wild
+                    g.sprite.texture = gameCtx.textures.healer || gameCtx.textures.forest_avatar || gameCtx.textures.base;
+                    g.sprite.tint = 0x16a34a;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 34; g.sprite.height = 34;
+                } else if (curType === 138) { // Shadow Warden
                     g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.fighter || gameCtx.textures.base;
-                    g.sprite.tint = curFac === 0 ? 0x64748b : 0x475569;
-                    g.sprite.width = 22; g.sprite.height = 22;
-                }
-                if (EspionageState.isUnmasked[i] === 1) {
-                    const pulse = (Math.sin(Date.now() * 0.008) + 1) * 0.5;
-                    g.ui.circle(0, 0, 18 + pulse * 4).stroke({ width: 2, color: 0xef4444, alpha: 0.9 });
-                }
-            } else if (curType === 147) { // Master Saboteur
-                g.sprite.texture = gameCtx.textures.catapult || gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xd97706;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 24; g.sprite.height = 24;
-            } else if (curType === 148) { // Shadow Guild
-                g.sprite.texture = gameCtx.textures.blacksmith || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x475569 : 0x334155;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 56; g.sprite.height = 56;
-            } else if (curType === 149) { // Centaur Clan Stronghold
-                g.sprite.texture = gameCtx.textures.stronghold || gameCtx.textures.base;
-                g.sprite.tint = 0xd97706; // Amber
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 64; g.sprite.height = 64;
-                const cs = CityStates.find(c => c.id === i);
-                if (cs && !cs.isRazed) {
-                    const crownColor = cs.suzerain === 0 ? 0x3b82f6 : (cs.suzerain === 1 ? 0xef4444 : 0xe2e8f0);
-                    g.ui.circle(0, -38, 7).fill({ color: crownColor });
-                    g.ui.rect(-20, -48, 40, 4).fill({ color: 0x334155 });
-                    g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
-                    g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
-                }
-            } else if (curType === 150) { // Goblin Free-City of Bilgewater
-                g.sprite.texture = gameCtx.textures.blacksmith || gameCtx.textures.base;
-                g.sprite.tint = 0x84cc16; // Lime Goblin
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 64; g.sprite.height = 64;
-                const cs = CityStates.find(c => c.id === i);
-                if (cs && !cs.isRazed) {
-                    const crownColor = cs.suzerain === 0 ? 0x3b82f6 : (cs.suzerain === 1 ? 0xef4444 : 0xe2e8f0);
-                    g.ui.circle(0, -38, 7).fill({ color: crownColor });
-                    g.ui.rect(-20, -48, 40, 4).fill({ color: 0x334155 });
-                    g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
-                    g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
-                }
-            } else if (curType === 151) { // Dun Algaz Frost Troll Enclave
-                g.sprite.texture = gameCtx.textures.keep || gameCtx.textures.base;
-                g.sprite.tint = 0x38bdf8; // Sky Blue
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 64; g.sprite.height = 64;
-                const cs = CityStates.find(c => c.id === i);
-                if (cs && !cs.isRazed) {
-                    const crownColor = cs.suzerain === 0 ? 0x3b82f6 : (cs.suzerain === 1 ? 0xef4444 : 0xe2e8f0);
-                    g.ui.circle(0, -38, 7).fill({ color: crownColor });
-                    g.ui.rect(-20, -48, 40, 4).fill({ color: 0x334155 });
-                    g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
-                    g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
-                }
-            } else if (curType === 152) { // Centaur Outrider
-                g.sprite.texture = gameCtx.textures.cavalry || gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xb45309;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 28; g.sprite.height = 28;
-            } else if (curType === 153) { // Goblin Rocketeer
-                g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.catapult || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x84cc16 : 0x4d7c0f;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 22; g.sprite.height = 22;
-            } else if (curType === 154) { // Troll Ice-Berserker
-                g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0x0284c7;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 26; g.sprite.height = 26;
-            } else if (curType === 155) { // Pyre-Lord Ignis
-                g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.gryphon || gameCtx.textures.base;
-                g.sprite.tint = 0xef4444; // Fiery crimson
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 72; g.sprite.height = 72;
-                if (WorldBossState.transitionTimer[i] > 0) g.sprite.alpha = 0.5; // Airborne flight
-            } else if (curType === 156) { // Abyssal Kraken
-                g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.catapult || gameCtx.textures.base;
-                g.sprite.tint = 0x06b6d4; // Ocean cyan
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 76; g.sprite.height = 76;
-                if (WorldBossState.transitionTimer[i] > 0) g.sprite.alpha = 0.4; // Submerged
-            } else if (curType === 157) { // Xal'Keth the Void Sovereign
-                g.sprite.texture = gameCtx.textures.lich || gameCtx.textures.forest_avatar || gameCtx.textures.base;
-                g.sprite.tint = 0xa855f7; // Void purple
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 80; g.sprite.height = 80;
-                if (WorldBossState.transitionTimer[i] > 0) g.sprite.alpha = 0.4; // Void shift
-            } else if (curType === 158) { // Crushing Tentacle
-                g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
-                g.sprite.tint = 0x0891b2;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 24; g.sprite.height = 36;
-            } else if (curType === 159) { // Voidling
-                g.sprite.texture = gameCtx.textures.worker || gameCtx.textures.base;
-                g.sprite.tint = 0x9333ea;
-                g.sprite.blendMode = 'normal';
-                g.sprite.width = 16; g.sprite.height = 16;
-            }
-
-            // World Boss Overhead Phase & Telegraph Banners
-            if (WorldBossState.isWorldBoss[i] === 1 && curHp > 0) {
-                const bossPhase = WorldBossState.phase[i];
-                const isEnraged = WorldBossState.isEnraged[i] === 1;
-                const isTrans = WorldBossState.transitionTimer[i] > 0;
-                const bMaxHp = Combat.maxHp[i] || 1;
-                
-                // Draw Large Boss Health Bar
-                g.ui.rect(-35, -45, 70, 7).fill({ color: 0x1e293b });
-                const hpRatio = Math.max(0, curHp / bMaxHp);
-                const barCol = isEnraged ? 0xdc2626 : (bossPhase === 2 ? 0xf59e0b : 0xef4444);
-                g.ui.rect(-34, -44, 68 * hpRatio, 5).fill({ color: barCol });
-                g.ui.rect(-35, -45, 70, 7).stroke({ color: 0xfbbf24, width: 1.5 });
-
-                // Phase Markers
-                g.ui.rect(-35 + 68 * 0.33, -45, 1, 7).fill({ color: 0xffffff });
-                g.ui.rect(-35 + 68 * 0.66, -45, 1, 7).fill({ color: 0xffffff });
-
-                if (isTrans) {
-                    g.ui.roundRect(-30, -58, 60, 10, 3).fill({ color: 0x3b82f6 }).stroke({ color: 0xffffff, width: 1 });
-                } else if (isEnraged) {
-                    const pulse = (Math.sin(Date.now() * 0.01) + 1) * 0.5;
-                    g.ui.circle(0, -52, 6 + pulse * 2).fill({ color: 0xef4444 });
-                }
-            }
-
-            // Tactical Stealth & True Sight Visibility
-            if (StealthState.isStealthed[i] === 1) {
-                if (curFac === 0) {
-                    g.sprite.alpha = 0.45;
-                } else {
-                    if (StealthState.isDetected[i] === 1) {
-                        g.sprite.visible = true;
-                        g.sprite.alpha = 0.80;
+                    g.sprite.tint = 0x065f46;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 32; g.sprite.height = 32;
+                } else if (curType === 139) { // Floating Sky Citadel
+                    g.sprite.texture = gameCtx.textures.battleship || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0xef4444;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 68; g.sprite.height = 68;
+                } else if (curType === 140) { // Goblin Carpet Bomber
+                    g.sprite.texture = gameCtx.textures.air_transport || gameCtx.textures.flying_machine || gameCtx.textures.base;
+                    g.sprite.tint = 0xf59e0b;
+                    g.sprite.blendMode = 'multiply';
+                    g.sprite.width = 44; g.sprite.height = 36;
+                } else if (curType === 141) { // Anti-Air Flak Cannon
+                    g.sprite.texture = gameCtx.textures.cannon_tower || gameCtx.textures.tower || gameCtx.textures.base;
+                    g.sprite.tint = 0x64748b;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 40; g.sprite.height = 54;
+                } else if (curType === 142) { // Paratrooper Commando
+                    g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x60a5fa : 0xf87171;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 24; g.sprite.height = 24;
+                } else if (curType === 143) { // Dwarven Tunnel-Borer
+                    g.sprite.texture = gameCtx.textures.battering_ram || gameCtx.textures.catapult || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0xd97706 : 0xb91c1c;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 38; g.sprite.height = 38;
+                } else if (curType === 144) { // Earth Shaker Elemental
+                    g.sprite.texture = gameCtx.textures.tree || gameCtx.textures.forest_avatar || gameCtx.textures.base;
+                    g.sprite.tint = 0x78350f;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 44; g.sprite.height = 44;
+                } else if (curType === 145) { // Subterranean Transit Tube Node
+                    g.sprite.texture = gameCtx.textures.gold_mine || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x0284c7 : 0x991b1b;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 48; g.sprite.height = 48;
+                } else if (curType === 146) { // Shadow Infiltrator
+                    if (EspionageState.isDisguised[i] === 1 && EspionageState.isUnmasked[i] === 0) {
+                        g.sprite.texture = gameCtx.textures.worker || gameCtx.textures.base;
+                        const disFac = EspionageState.disguiseFaction[i];
+                        g.sprite.tint = disFac === 0 ? playerColor : 0xef4444;
+                        g.sprite.width = 18; g.sprite.height = 18;
                     } else {
-                        g.sprite.visible = false;
-                        g.ui.visible = false;
+                        g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.fighter || gameCtx.textures.base;
+                        g.sprite.tint = curFac === 0 ? 0x64748b : 0x475569;
+                        g.sprite.width = 22; g.sprite.height = 22;
+                    }
+                    if (EspionageState.isUnmasked[i] === 1) {
+                        const pulse = (Math.sin(Date.now() * 0.008) + 1) * 0.5;
+                        g.ui.circle(0, 0, 18 + pulse * 4).stroke({ width: 2, color: 0xef4444, alpha: 0.9 });
+                    }
+                } else if (curType === 147) { // Master Saboteur
+                    g.sprite.texture = gameCtx.textures.catapult || gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xd97706;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 24; g.sprite.height = 24;
+                } else if (curType === 148) { // Shadow Guild
+                    g.sprite.texture = gameCtx.textures.blacksmith || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x475569 : 0x334155;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 56; g.sprite.height = 56;
+                } else if (curType === 149) { // Centaur Clan Stronghold
+                    g.sprite.texture = gameCtx.textures.stronghold || gameCtx.textures.base;
+                    g.sprite.tint = 0xd97706; // Amber
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 64; g.sprite.height = 64;
+                    const cs = CityStates.find(c => c.id === i);
+                    if (cs && !cs.isRazed) {
+                        const crownColor = cs.suzerain === 0 ? 0x3b82f6 : (cs.suzerain === 1 ? 0xef4444 : 0xe2e8f0);
+                        g.ui.circle(0, -38, 7).fill({ color: crownColor });
+                        g.ui.rect(-20, -48, 40, 4).fill({ color: 0x334155 });
+                        g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
+                        g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
+                    }
+                } else if (curType === 150) { // Goblin Free-City of Bilgewater
+                    g.sprite.texture = gameCtx.textures.blacksmith || gameCtx.textures.base;
+                    g.sprite.tint = 0x84cc16; // Lime Goblin
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 64; g.sprite.height = 64;
+                    const cs = CityStates.find(c => c.id === i);
+                    if (cs && !cs.isRazed) {
+                        const crownColor = cs.suzerain === 0 ? 0x3b82f6 : (cs.suzerain === 1 ? 0xef4444 : 0xe2e8f0);
+                        g.ui.circle(0, -38, 7).fill({ color: crownColor });
+                        g.ui.rect(-20, -48, 40, 4).fill({ color: 0x334155 });
+                        g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
+                        g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
+                    }
+                } else if (curType === 151) { // Dun Algaz Frost Troll Enclave
+                    g.sprite.texture = gameCtx.textures.keep || gameCtx.textures.base;
+                    g.sprite.tint = 0x38bdf8; // Sky Blue
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 64; g.sprite.height = 64;
+                    const cs = CityStates.find(c => c.id === i);
+                    if (cs && !cs.isRazed) {
+                        const crownColor = cs.suzerain === 0 ? 0x3b82f6 : (cs.suzerain === 1 ? 0xef4444 : 0xe2e8f0);
+                        g.ui.circle(0, -38, 7).fill({ color: crownColor });
+                        g.ui.rect(-20, -48, 40, 4).fill({ color: 0x334155 });
+                        g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
+                        g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
+                    }
+                } else if (curType === 152) { // Centaur Outrider
+                    g.sprite.texture = gameCtx.textures.cavalry || gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0xf59e0b : 0xb45309;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 28; g.sprite.height = 28;
+                } else if (curType === 153) { // Goblin Rocketeer
+                    g.sprite.texture = gameCtx.textures.archer || gameCtx.textures.catapult || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x84cc16 : 0x4d7c0f;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 22; g.sprite.height = 22;
+                } else if (curType === 154) { // Troll Ice-Berserker
+                    g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0x0284c7;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 26; g.sprite.height = 26;
+                } else if (curType === 155) { // Pyre-Lord Ignis
+                    g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.gryphon || gameCtx.textures.base;
+                    g.sprite.tint = 0xef4444; // Fiery crimson
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 72; g.sprite.height = 72;
+                    if (WorldBossState.transitionTimer[i] > 0) g.sprite.alpha = 0.5; // Airborne flight
+                } else if (curType === 156) { // Abyssal Kraken
+                    g.sprite.texture = gameCtx.textures.bone_dragon || gameCtx.textures.catapult || gameCtx.textures.base;
+                    g.sprite.tint = 0x06b6d4; // Ocean cyan
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 76; g.sprite.height = 76;
+                    if (WorldBossState.transitionTimer[i] > 0) g.sprite.alpha = 0.4; // Submerged
+                } else if (curType === 157) { // Xal'Keth the Void Sovereign
+                    g.sprite.texture = gameCtx.textures.lich || gameCtx.textures.forest_avatar || gameCtx.textures.base;
+                    g.sprite.tint = 0xa855f7; // Void purple
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 80; g.sprite.height = 80;
+                    if (WorldBossState.transitionTimer[i] > 0) g.sprite.alpha = 0.4; // Void shift
+                } else if (curType === 158) { // Crushing Tentacle
+                    g.sprite.texture = gameCtx.textures.fighter || gameCtx.textures.base;
+                    g.sprite.tint = 0x0891b2;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 24; g.sprite.height = 36;
+                } else if (curType === 159) { // Voidling
+                    g.sprite.texture = gameCtx.textures.worker || gameCtx.textures.base;
+                    g.sprite.tint = 0x9333ea;
+                    g.sprite.blendMode = 'normal';
+                    g.sprite.width = 16; g.sprite.height = 16;
+                }
+
+                // World Boss Overhead Phase & Telegraph Banners
+                if (WorldBossState.isWorldBoss[i] === 1 && curHp > 0) {
+                    const bossPhase = WorldBossState.phase[i];
+                    const isEnraged = WorldBossState.isEnraged[i] === 1;
+                    const isTrans = WorldBossState.transitionTimer[i] > 0;
+                    const bMaxHp = Combat.maxHp[i] || 1;
+                
+                    // Draw Large Boss Health Bar
+                    g.ui.rect(-35, -45, 70, 7).fill({ color: 0x1e293b });
+                    const hpRatio = Math.max(0, curHp / bMaxHp);
+                    const barCol = isEnraged ? 0xdc2626 : (bossPhase === 2 ? 0xf59e0b : 0xef4444);
+                    g.ui.rect(-34, -44, 68 * hpRatio, 5).fill({ color: barCol });
+                    g.ui.rect(-35, -45, 70, 7).stroke({ color: 0xfbbf24, width: 1.5 });
+
+                    // Phase Markers
+                    g.ui.rect(-35 + 68 * 0.33, -45, 1, 7).fill({ color: 0xffffff });
+                    g.ui.rect(-35 + 68 * 0.66, -45, 1, 7).fill({ color: 0xffffff });
+
+                    if (isTrans) {
+                        g.ui.roundRect(-30, -58, 60, 10, 3).fill({ color: 0x3b82f6 }).stroke({ color: 0xffffff, width: 1 });
+                    } else if (isEnraged) {
+                        const pulse = (Math.sin(Date.now() * 0.01) + 1) * 0.5;
+                        g.ui.circle(0, -52, 6 + pulse * 2).fill({ color: 0xef4444 });
                     }
                 }
-            } else {
-                if (curFac !== 0) g.sprite.visible = true;
-                g.sprite.alpha = 1.0;
-            }
 
-            if (curSel === 1) {
-                const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isEntangledGoldMine || isAltar || isTavern || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan || isFountainOfHealth || isFountainOfMana || isGoblinMerchant || curType === 148;
-                const isMedium = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBrewmaster || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isFrostWyrm || isChimera || isWraithRaider || isRaiderSkiff || isGargoyle || isWyvernRider || isFlyingMachine || isHippogryphRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isAbominationMarauder || isSeaGiant;
-                const radiusX = isBig ? 45 : (isMedium ? 25 : 16);
-                const radiusY = radiusX * 0.6;
-                const color = curFac === 0 ? playerColor : (curFac === 2 ? 0xf59e0b : (curFac === 3 ? 0x10b981 : 0xef4444));
-                g.ui.ellipse(0, radiusY * 0.5, radiusX, radiusY).stroke({ width: 2, color: color });
-            }
+                // Tactical Stealth & True Sight Visibility
+                if (StealthState.isStealthed[i] === 1) {
+                    if (curFac === 0) {
+                        g.sprite.alpha = 0.45;
+                    } else {
+                        if (StealthState.isDetected[i] === 1) {
+                            g.sprite.visible = true;
+                            g.sprite.alpha = 0.80;
+                        } else {
+                            g.sprite.visible = false;
+                            g.ui.visible = false;
+                        }
+                    }
+                } else {
+                    if (curFac !== 0) g.sprite.visible = true;
+                    g.sprite.alpha = 1.0;
+                }
+
+                if (curSel === 1) {
+                    const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isEntangledGoldMine || isAltar || isTavern || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan || isFountainOfHealth || isFountainOfMana || isGoblinMerchant || curType === 148;
+                    const isMedium = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBrewmaster || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isFrostWyrm || isChimera || isWraithRaider || isRaiderSkiff || isGargoyle || isWyvernRider || isFlyingMachine || isHippogryphRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isAbominationMarauder || isSeaGiant;
+                    const radiusX = isBig ? 45 : (isMedium ? 25 : 16);
+                    const radiusY = radiusX * 0.6;
+                    const color = curFac === 0 ? playerColor : (curFac === 2 ? 0xf59e0b : (curFac === 3 ? 0x10b981 : 0xef4444));
+                    g.ui.ellipse(0, radiusY * 0.5, radiusX, radiusY).stroke({ width: 2, color: color });
+                }
 
                 if (curBuff > 0) {
                     const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isEntangledGoldMine || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan;
