@@ -1,5 +1,6 @@
 import type { ReplayData } from './ReplayTypes';
 import { ReplayManager } from './ReplayManager';
+import { escapeHtml } from '../network/sanitize';
 import type { Game } from '../Game';
 
 export interface ReplayViewerCallbacks {
@@ -137,23 +138,23 @@ export class ReplayViewer {
                     ` : `
                         <div class="custom-maps-catalog-grid">
                             ${replays.map(r => `
-                                <div class="custom-map-card" data-id="${r.id}">
+                                <div class="custom-map-card" data-id="${escapeHtml(r.id)}">
                                     <div class="cm-header">
-                                        <h4 class="cm-title">${r.title || 'Recorded Match'}</h4>
-                                        <span class="cm-badge">${this.formatDuration(r.durationSecs)}</span>
+                                        <h4 class="cm-title">${escapeHtml(r.title || 'Recorded Match')}</h4>
+                                        <span class="cm-badge">${escapeHtml(this.formatDuration(r.durationSecs))}</span>
                                     </div>
                                     <div class="cm-desc" style="font-size: 0.78rem;">
-                                        Map: <strong>${r.mapName}</strong><br/>
-                                        Players: <strong style="color:#60a5fa;">${r.players[0]?.name || 'P1'} (${r.players[0]?.faction || 'Humans'})</strong> vs <strong style="color:#f87171;">${r.players[1]?.name || 'AI/P2'} (${r.players[1]?.faction || 'Orcs'})</strong>
+                                        Map: <strong>${escapeHtml(r.mapName)}</strong><br/>
+                                        Players: <strong style="color:#60a5fa;">${escapeHtml(r.players?.[0]?.name || 'P1')} (${escapeHtml(r.players?.[0]?.faction || 'Humans')})</strong> vs <strong style="color:#f87171;">${escapeHtml(r.players?.[1]?.name || 'AI/P2')} (${escapeHtml(r.players?.[1]?.faction || 'Orcs')})</strong>
                                     </div>
                                     <div class="cm-meta">
-                                        <span>${new Date(r.dateRecorded).toLocaleDateString()} ${new Date(r.dateRecorded).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                                        ${r.winnerFaction ? `<span style="color:#fbbf24; font-weight:bold;">🏆 ${r.winnerFaction} Win</span>` : ''}
+                                        <span>${escapeHtml(new Date(r.dateRecorded).toLocaleDateString())} ${escapeHtml(new Date(r.dateRecorded).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
+                                        ${r.winnerFaction ? `<span style="color:#fbbf24; font-weight:bold;">🏆 ${escapeHtml(r.winnerFaction)} Win</span>` : ''}
                                     </div>
                                     <div class="cm-actions">
-                                        <button class="editor-btn primary-glow btn-play-rep" data-id="${r.id}" style="flex:1;">▶️ Watch</button>
-                                        <button class="editor-btn btn-export-rep" data-id="${r.id}">📤</button>
-                                        <button class="editor-btn danger btn-del-rep" data-id="${r.id}">🗑️</button>
+                                        <button class="editor-btn primary-glow btn-play-rep" data-id="${escapeHtml(r.id)}" style="flex:1;">▶️ Watch</button>
+                                        <button class="editor-btn btn-export-rep" data-id="${escapeHtml(r.id)}">📤</button>
+                                        <button class="editor-btn danger btn-del-rep" data-id="${escapeHtml(r.id)}">🗑️</button>
                                     </div>
                                 </div>
                             `).join('')}
