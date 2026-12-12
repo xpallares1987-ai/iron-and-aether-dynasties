@@ -209,7 +209,7 @@ if (factionToggleBtn) {
             if (mainMenu) mainMenu.style.borderColor = '#7e22ce';
         } else if (game.playerFaction === 'Undead') {
             game.playerFaction = 'NightElves';
-            factionToggleBtn.textContent = 'Night Elves';
+            factionToggleBtn.textContent = 'Verdant Wardens';
             factionToggleBtn.style.backgroundColor = '#15803d';
             if (mainMenu) mainMenu.style.borderColor = '#15803d';
         } else {
@@ -1681,8 +1681,8 @@ const unitTypeNames = [
     'Corpse', 'Entangled Gold Mine', 'Forest Avatar', 'Huntress', 'Sylvan Archer', 'Dryad', 'Glaive Thrower',
     'Guard Tower', 'Shipyard', 'Battleship', 'Frigate', 'Transport Ship', 'Air Transport', 'Neutral Tavern', 'Hero Altar', 'Ironpaw Brewmaster', 'Shadow Ranger', 'Naval Cannonball',
     'Bone Galleon', 'Wraith Raider', 'Orc Juggernaut', 'Raider Skiff', 'Dragon Turtle', 'Glaive Clipper', 'Gargoyle', 'Frost Wyrm', 'Wyvern Rider', 'Flying Machine', 'Hippogryph Rider', 'Chimera',
-    'Gryphon Aviary', 'Bestiary', 'Boneyard', 'Ancient of Wind', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
-    'Keep', 'Stronghold', 'Fortress', 'Halls of the Dead', 'Black Citadel', 'Tree of Ages', 'Tree of Eternity', 'Militia',
+    'Gryphon Aviary', 'Bestiary', 'Boneyard', 'Galewood Roost', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
+    'Keep', 'Stronghold', 'Fortress', 'Ossuary Halls', 'Ebon Sepulchre', 'Elder Bough', 'Evergrove Crown', 'Militia',
     'Jackalkin Warden', 'Forest Kobold', 'Wild Boar', 'Ogre Mage Creep', 'Rock Golem', 'Frost Wolf', 'Dragon Whelp', 'Abomination Marauder', 'Sea Giant',
     'Mountain Titan', 'Dragon Broodmother', 'Sea Leviathan', 'Fountain of Health', 'Fountain of Mana', 'Goblin Merchant', 'Floating Sea Mine',
     'Naga Myrmidon', 'Ogre Mage', 'Goblin Sapper', 'Goblin Shredder', 'Mercenary Camp', 'Goblin Laboratory', 'Clockwork Drone', 'Strategic Outpost',
@@ -1861,17 +1861,17 @@ const UNIT_COLORS: Record<number, string> = {
     68: '#38bdf8', // Aviary
     69: '#f97316', // Bestiary
     70: '#7c3aed', // Boneyard
-    71: '#10b981', // Ancient of Wind
+    71: '#10b981', // Galewood Roost
     72: '#64748b', // Cursed Dock
     73: '#dc2626', // Orc Shipyard
     74: '#059669', // Elven Anchorage
     75: '#3b82f6', // Keep
     76: '#ea580c', // Stronghold
     77: '#dc2626', // Fortress
-    78: '#6d28d9', // Halls of the Dead
-    79: '#312e81', // Black Citadel
-    80: '#16a34a', // Tree of Ages
-    81: '#059669', // Tree of Eternity
+    78: '#6d28d9', // Ossuary Halls
+    79: '#312e81', // Ebon Sepulchre
+    80: '#16a34a', // Elder Bough
+    81: '#059669', // Evergrove Crown
     82: '#38bdf8', // Militia
     99: '#059669', // Naga Myrmidon
     100: '#3b82f6', // Ogre Mage

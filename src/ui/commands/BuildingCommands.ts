@@ -41,8 +41,8 @@ export class BuildingCommands {
                     const tierNum = isT3 ? 3 : (isT2 ? 2 : 1);
         
                     let title: string;
-                    if (isNE) title = isT3 ? 'Tree of Eternity' : (isT2 ? 'Tree of Ages' : 'Tree of Life');
-                    else if (isU) title = isT3 ? 'Black Citadel' : (isT2 ? 'Halls of the Dead' : 'Necropolis');
+                    if (isNE) title = isT3 ? 'Evergrove Crown' : (isT2 ? 'Elder Bough' : 'Tree of Life');
+                    else if (isU) title = isT3 ? 'Ebon Sepulchre' : (isT2 ? 'Ossuary Halls' : 'Necropolis');
                     else if (isOrc) title = isT3 ? 'Fortress' : (isT2 ? 'Stronghold' : 'Great Hall');
                     else title = isT3 ? 'Castle' : (isT2 ? 'Keep' : 'Town Hall');
         
@@ -61,7 +61,7 @@ export class BuildingCommands {
         
                     // Slot 1: Town Hall Upgrade / Tier 3 Mastered
                     if (isT1) {
-                        const nextName = isNE ? 'Tree of Ages' : (isU ? 'Halls of the Dead' : (isOrc ? 'Stronghold' : 'Keep'));
+                        const nextName = isNE ? 'Elder Bough' : (isU ? 'Ossuary Halls' : (isOrc ? 'Stronghold' : 'Keep'));
                         commandSlots[1] = { 
                             label: `Upgrade: ${nextName} [220g,160w]`, 
                             icon: 'hammer', 
@@ -71,7 +71,7 @@ export class BuildingCommands {
                             tooltip: { title: `Upgrade to ${nextName} (Tier 2)`, desc: 'Upgrades Town Hall to Tier 2, unlocking Spellcasters, Heavy Cavalry, Siege Workshops, Air Wings, and Tier 2 Tech.', cost: { gold: 220, wood: 160 } } 
                         };
                     } else if (isT2) {
-                        const nextName = isNE ? 'Tree of Eternity' : (isU ? 'Black Citadel' : (isOrc ? 'Fortress' : 'Castle'));
+                        const nextName = isNE ? 'Evergrove Crown' : (isU ? 'Ebon Sepulchre' : (isOrc ? 'Fortress' : 'Castle'));
                         commandSlots[1] = { 
                             label: `Upgrade: ${nextName} [350g,250w,100s]`, 
                             icon: 'crown', 
@@ -244,7 +244,7 @@ export class BuildingCommands {
                         tooltip: { title: '👑 Legendary Faction Flagship (Tier 4)', desc: reqT3 ? 'Requires Tier 3 Capital Fortress' : 'Colossal armada flagship with active flagship ultimate abilities & heavy broadsides.', cost: { gold: 500, wood: 450, stone: 200 } } 
                     };
                 } else if (primaryType === 68 || primaryType === 69 || primaryType === 70 || primaryType === 71) { // Aviary / Bestiary / Boneyard / AncientOfWind
-                    const airNames: Record<number, string> = { 68: 'Gryphon Aviary', 69: 'Bestiary', 70: 'Boneyard', 71: 'Ancient of Wind' };
+                    const airNames: Record<number, string> = { 68: 'Gryphon Aviary', 69: 'Bestiary', 70: 'Boneyard', 71: 'Galewood Roost' };
                     const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> ${airNames[primaryType] || 'Aviary'}`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
         
@@ -259,8 +259,8 @@ export class BuildingCommands {
                     } else if (primaryType === 70) { // Boneyard (Pale Dominion)
                         commandSlots[0] = { label: 'Gargoyle [180g,50w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'Gargoyle'; }, isActive: game.spawnMode === 'Gargoyle', tooltip: { title: 'Gargoyle', desc: 'Fast air-to-air shredder. Stone Form: land & regen HP.', cost: { gold: 180, wood: 50 } } };
                         commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Frost Wyrm [400g,150w]', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'FrostWyrm'; }, isActive: game.spawnMode === 'FrostWyrm', disabled: reqT3, tooltip: { title: 'Frost Wyrm', desc: reqT3 ? 'Requires Black Citadel (Tier 3)' : 'Undead flying siege. Freezing Breath freezes buildings.', cost: { gold: 400, wood: 150 } } };
-                    } else if (primaryType === 71) { // Ancient of Wind (Verdant Wardens)
-                        commandSlots[0] = { label: 'Hippogryph Rider [240g,80w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'HippogryphRider'; }, isActive: game.spawnMode === 'HippogryphRider', tooltip: { title: 'Hippogryph Rider', desc: 'Night Elf flying interceptor with Air Superiority.', cost: { gold: 240, wood: 80 } } };
+                    } else if (primaryType === 71) { // Galewood Roost (Verdant Wardens)
+                        commandSlots[0] = { label: 'Hippogryph Rider [240g,80w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'HippogryphRider'; }, isActive: game.spawnMode === 'HippogryphRider', tooltip: { title: 'Hippogryph Rider', desc: 'Verdant Wardens flying interceptor with Air Superiority.', cost: { gold: 240, wood: 80 } } };
                         commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Chimera [380g,120w]', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'Chimera'; }, isActive: game.spawnMode === 'Chimera', disabled: reqT3, tooltip: { title: 'Chimera', desc: reqT3 ? 'Requires Tree of Eternity (Tier 3)' : 'Flying siege beast with Corrosive Acid Breath (2x vs buildings).', cost: { gold: 380, wood: 120 } } };
                     }
         

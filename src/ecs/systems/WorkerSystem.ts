@@ -213,7 +213,7 @@ export function workerSystem(ctx: GameContext) {
         }
     }
 
-    // Auto-build logic for Undead and Night Elves, and Entangled Mine Gold Generation
+    // Auto-build logic for Undead and Verdant Wardens, and Entangled Mine Gold Generation
     for (let i = 0; i < MAX_ENTITIES; i++) {
         if ((Masks[i] & ComponentMask.Transform) !== 0) {
             

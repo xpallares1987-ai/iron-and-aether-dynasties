@@ -241,7 +241,7 @@ export class VoiceManager {
             gold: "More gold is required!",
             heroDown: "Our champion has fallen!"
         },
-        3: { // Night Elves
+        3: { // Verdant Wardens
             attack: "The sacred grove is attacked!",
             supply: "Grow more moon wells!",
             gold: "Nature lacks gold!",
@@ -377,7 +377,7 @@ export class VoiceManager {
             } else if (faction === 2) { // Undead: hollow, eerie, raspy
                 utterance.pitch = 0.75;
                 utterance.rate = 0.85;
-            } else if (faction === 3) { // Night Elves: melodic, mystical, higher
+            } else if (faction === 3) { // Verdant Wardens: melodic, mystical, higher
                 utterance.pitch = 1.25;
                 utterance.rate = 1.0;
             }

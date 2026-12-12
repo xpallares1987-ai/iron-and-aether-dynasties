@@ -43,7 +43,7 @@ export class CelestialManager {
                 this.game.renderManager.spawnDamageText(px, py - 40, `🌅 DAWN RISES (Day ${GlobalCelestialState.dayCount}) - Humans gain Sunlight Aura`, false, 0xfef08a);
                 this.game.audio.playSpatial('build', px, py, 0, 0);
             } else {
-                this.game.renderManager.spawnDamageText(px, py - 40, `🌙 NIGHT FALLS - Undead Gravechill & Night Elf Shadowmeld Active!`, false, 0xa855f7);
+                this.game.renderManager.spawnDamageText(px, py - 40, `🌙 NIGHT FALLS - Pale Dominion Gravechill & Verdant Wardens Shade-veil Active!`, false, 0xa855f7);
                 this.game.audio.playSpatial('hit', px, py, 0, 0);
             }
         }
@@ -195,14 +195,14 @@ export class CelestialManager {
             const fac = Faction[i];
             const facName = fac === 0 ? this.game.playerFaction : this.game.aiFaction;
 
-            // 1. Undead (Scourge) - Gravechill nocturnal speed surge (+20% move speed, +10% atk speed at night)
+            // 1. Undead (Pale Dominion) - Gravechill nocturnal speed surge (+20% move speed, +10% atk speed at night)
             if (facName === 'Undead' && isNight) {
                 if (simulationRandom() < 0.04) {
                     this.game.combatManager.spawnParticle(Transform.x[i], Transform.y[i], 0xa855f7, 1, 0.3, 0, -10);
                 }
             }
 
-            // 2. Humans (Alliance) - Sunlight Discipline (+2 HP/s regen in daylight)
+            // 2. Humans (Iron Concord) - Sunlight Discipline (+2 HP/s regen in daylight)
             if (facName === 'Humans' && !isNight) {
                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 2.0 * dt);
                 if (simulationRandom() < 0.03) {
@@ -210,7 +210,7 @@ export class CelestialManager {
                 }
             }
 
-            // 3. Night Elves (Sentinels) - Shadowmeld (Invisibility while stationary at night)
+            // 3. Verdant Wardens - Shade-veil (Invisibility while stationary at night)
             if (facName === 'NightElves' && isNight) {
                 const isMoving = Math.hypot(Transform.x[i] - Transform.prevX[i], Transform.y[i] - Transform.prevY[i]) > 0.1;
                 const isUnit = UnitType[i] === 0 || UnitType[i] === 2 || UnitType[i] === 41 || UnitType[i] === 42 || UnitType[i] === 43 || UnitType[i] === 138;

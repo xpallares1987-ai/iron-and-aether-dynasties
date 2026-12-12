@@ -221,7 +221,7 @@ export class FactionRecruitManager {
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
         Render.radius[id] = 6;
-        Render.color[id] = 0x3b82f6; // Alliance Blue Gyrocopter
+        Render.color[id] = 0x3b82f6; // Iron Concord Blue Gyrocopter
         Faction[id] = faction;
         UnitType[id] = 65; // Flying Machine (Gyrocopter)
         this.combatManager.initCombatTypes(id, UnitType[id]);
@@ -457,14 +457,14 @@ export class FactionRecruitManager {
         if (u === 5) { // Tier 1 -> Tier 2
             if (fac === 'Humans') nextType = 75; // Keep
             else if (fac === 'Orcs') nextType = 76; // Stronghold
-            else if (fac === 'Undead') nextType = 78; // Halls of the Dead
-            else if (fac === 'NightElves') nextType = 80; // Tree of Ages
+            else if (fac === 'Undead') nextType = 78; // Ossuary Halls
+            else if (fac === 'NightElves') nextType = 80; // Elder Bough
         } else if (u === 75 || u === 76 || u === 78 || u === 80) { // Tier 2 -> Tier 3
             hpGain = 1200;
             if (fac === 'Humans') nextType = 10; // Castle
             else if (fac === 'Orcs') nextType = 77; // Fortress
-            else if (fac === 'Undead') nextType = 79; // Black Citadel
-            else if (fac === 'NightElves') nextType = 81; // Tree of Eternity
+            else if (fac === 'Undead') nextType = 79; // Ebon Sepulchre
+            else if (fac === 'NightElves') nextType = 81; // Evergrove Crown
         }
 
         if (nextType !== -1) {
@@ -472,11 +472,11 @@ export class FactionRecruitManager {
             this.combatManager.initCombatTypes(id, nextType);
             Combat.maxHp[id] += hpGain;
             Combat.hp[id] += hpGain;
-            if (nextType === 78) { // Halls of the Dead frost attack
+            if (nextType === 78) { // Ossuary Halls frost attack
                 Combat.damage[id] = 18;
                 Combat.attackRange[id] = 140;
                 Combat.attackCooldown[id] = 1.2;
-            } else if (nextType === 79) { // Black Citadel heavy frost blast
+            } else if (nextType === 79) { // Ebon Sepulchre heavy frost blast
                 Combat.damage[id] = 32;
                 Combat.attackRange[id] = 160;
                 Combat.attackCooldown[id] = 1.0;

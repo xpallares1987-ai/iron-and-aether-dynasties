@@ -186,7 +186,7 @@ export class MapManager {
                         if (y >= 45 && y <= 65) {
                             this.grid[x][y] = TileType.Water; // Impassable abyss
                         } else if (y < 45) {
-                            this.grid[x][y] = TileType.Blight; // Scourge northern mesa
+                            this.grid[x][y] = TileType.Blight; // Pale Dominion northern mesa
                         } else {
                             this.grid[x][y] = TileType.Grass;
                         }

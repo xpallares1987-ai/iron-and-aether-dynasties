@@ -20,12 +20,12 @@ La verdad, que se descubre en el Acto III, es que el Motor no muere: **alguien l
 
 | Facción (id interno) | Dinastía | Sede | Por qué lucha |
 | --- | --- | --- | --- |
-| `Humans` | **La Corona del Alba** | Gran Ciudadela del Alba | Su reino se sostiene con hierro templado en Éter. Sin él, sus murallas caen. Luchan por **proteger** a su pueblo. |
-| `Orcs` | **Los Clanes Cenicientos** | Cañón de Bloodgorge | Los dejaron fuera de la Concordia y los desterraron a las tierras de ceniza. Luchan por **reparar** una injusticia antigua. |
-| `Undead` | **El Sínodo Pálido** | Necrópolis de Obsidiana | Sus muertos siguen en pie gracias al Éter. Si se apaga, sus antepasados se deshacen en polvo. Luchan por **no desaparecer**. |
-| `NightElves` | **Los Guardianes de la Luna** | Fuente de Aurelia | Creen que el Motor es una herida en el mundo. Luchan por **apagarlo** y dejar que el Éter sane. |
+| `Humans` | **La Concordia de Hierro** (*Iron Concord*) | Gran Ciudadela del Alba | Su reino se sostiene con hierro templado en Éter. Sin él, sus murallas caen. Luchan por **proteger** a su pueblo. |
+| `Orcs` | **Los Clanes Cenicientos** (*Ashen Clans*) | Cañón de Bloodgorge | Los dejaron fuera de la Concordia y los desterraron a las tierras de ceniza. Luchan por **reparar** una injusticia antigua. |
+| `Undead` | **El Dominio Pálido** (*Pale Dominion*) | Necrópolis de Obsidiana | Sus muertos siguen en pie gracias al Éter. Si se apaga, sus antepasados se deshacen en polvo. Luchan por **no desaparecer**. |
+| `NightElves` | **Los Guardianes Verdes** (*Verdant Wardens*) | Fuente de Aurelia | Creen que el Motor es una herida en el mundo. Luchan por **apagarlo** y dejar que el Éter sane. |
 
-Con la configuración actual, el enemigo es el **Sínodo Pálido**. Si el jugador elige el Sínodo, el enemigo pasa a ser la **Corona del Alba**. La historia funciona en los dos casos porque el Trono Hueco está bajo la ciudadela final, sea quien sea su dueño.
+Con la configuración actual, el enemigo es el **Dominio Pálido**. Si el jugador elige el Dominio, el enemigo pasa a ser la **Concordia de Hierro**. La historia funciona en los dos casos porque el Trono Hueco está bajo la ciudadela final, sea quien sea su dueño.
 
 ## 4. Personajes recurrentes
 
@@ -36,8 +36,8 @@ Con la configuración actual, el enemigo es el **Sínodo Pálido**. Si el jugado
   - *Archmage Vessaran*: el estudioso que comprende el Motor.
   - *Farseer Korvath*: el visionario que vio la Atenuación en sueños.
 - **El soberano enemigo**, que solo aparece en cartas y apariciones hasta el final:
-  - **Hierarca Morvane del Sínodo Pálido**, si el enemigo es el Sínodo. Fue el último firmante vivo de la Concordia y se niega a morir dos veces.
-  - **Reina Regente Ilsabet de la Corona del Alba**, si el enemigo es la Corona. Decidió que, para salvar a su pueblo, el resto del mundo puede secarse.
+  - **Hierarca Morvane del Dominio Pálido**, si el enemigo es el Dominio. Fue el último firmante vivo de la Concordia y se niega a morir dos veces.
+  - **Reina Regente Ilsabet de la Concordia de Hierro**, si el enemigo es la Concordia. Decidió que, para salvar a su pueblo, el resto del mundo puede secarse.
 - **Tavan Greaves, capitán mercenario.** Vende su espada al mejor postor. Enlaza con el dilema existente *Rogue Mercenary Enclave*. Puede ser aliado o traidor según las decisiones del jugador.
 
 ## 5. Estructura en tres actos
@@ -73,6 +73,41 @@ El asedio final. El soberano enemigo habla por fin con el jugador y le ofrece co
 
 ## 7. Pendiente para los siguientes pasos
 
-- **Punto 2 (ritmo):** turnos objetivo por acto y reducción de ingresos.
+- **Punto 2 (ritmo):** hecho. Ver la sección 8.
 - **Punto 3 (presentación):** pantallas de crónica entre turnos, prólogo por dinastía, la decisión final como dilema, y presagios reescritos con el lenguaje de la Atenuación.
-- **Revisión de nombres heredados:** algunos nombres que ya existen en el código se parecen demasiado a los de otro juego conocido. Son *Sunstrider* (provincia), *Ancient of Wind*, *Halls of the Dead*, *Tree of Ages*, *Tree of Eternity*, y *Night Elves* como etiqueta visible. Conviene cambiarlos por nombres propios del Vael. Los ids internos (`NightElves`, etc.) pueden quedarse.
+- **Revisión de nombres heredados:** hecha en el punto 2 (ver la sección 8). Quedan pendientes las tramas de los capítulos de `src/config/Scenarios.ts`, que siguen de cerca la campaña de otro juego conocido y conviene reescribir dentro de la historia del Vael. Antes la lista era: Son *Sunstrider* (provincia), *Ancient of Wind*, *Halls of the Dead*, *Tree of Ages*, *Tree of Eternity*, y *Night Elves* como etiqueta visible. Conviene cambiarlos por nombres propios del Vael. Los ids internos (`NightElves`, etc.) pueden quedarse.
+
+## 8. Ritmo de campaña (punto 2)
+
+Los valores están en `src/campaign/CampaignPacing.ts`.
+
+- **Menos recursos por turno:** cada provincia paga el 60 % de su oro, madera y piedra base, y el 75 % de su gloria. Los edificios pagan su bonificación completa, así que construir pesa más que conquistar.
+- **Pacificación:** una provincia recién conquistada no paga nada durante 2 turnos. El botín de captura baja de ×2 a ×1 de su ingreso.
+- **Más turnos:** los actos de la historia abren el mapa por fases. Las provincias del acto II no se pueden atacar antes del turno 8, ni las del acto III antes del turno 16. Además, hace falta haber ganado el acto anterior. Al abrirse un acto, aparece su texto de apertura.
+- **Enemigo más paciente:** la probabilidad de contraataque sube de `0,15 + 0,02 × turno` hasta un máximo de 0,5 (antes era `0,20 + 0,04 × turno`, con máximo 0,6). La fuerza del atacante crece un 2 % por turno (antes, un 4 %).
+- **Las decisiones vuelven:** la partida guarda cada elección de los dilemas. Algunas abren un suceso posterior, que tiene un 50 % de probabilidad de ocupar el dilema del turno hasta que se responde:
+
+| Elección previa | Suceso posterior |
+| --- | --- |
+| Contratar a los mercenarios (`merc_hire`) | Tavan Greaves reclama su deuda: pagarle o dejar que se marche. |
+| Expulsar a los mercenarios (`merc_drive`) | Tavan vuelve con el enemigo: negociar o tenderle una emboscada. |
+| Imponer el orden por el hierro (`tax_iron`) | Brasas en el corazón del reino: guarnición o dos turnos sin tributo de la capital. |
+| Rebajar los tributos (`tax_relief`) | El corazón del reino lo recuerda: llegan voluntarios. |
+| Saquear la cripta (`crypt_plunder`) | El relicario vacío: entregárselo a Ysolde o venderlo. |
+
+Las partidas guardadas antes de este cambio siguen cargando: empiezan en el acto I y sin decisiones registradas.
+
+### Nombres renombrados
+
+| Antes | Ahora |
+| --- | --- |
+| Sunstrider Heartland | Dawnmere Heartland (el id `p_sunstrider` no cambia) |
+| Ancient of Wind | Galewood Roost |
+| Halls of the Dead / Black Citadel | Ossuary Halls / Ebon Sepulchre |
+| Tree of Ages / Tree of Eternity | Elder Bough / Evergrove Crown |
+| Moonwell Sanctuary | Moonmere Sanctuary |
+| Shadowmeld | Shade-veil |
+| Night Elves (texto visible) | Verdant Wardens |
+| Sunfont, Kragor Ironscream, Malcorion, World Tree | Lumen Font, Kragor Ashmaw, Vorlach the Unmade, Elderglen Root |
+
+Siguen pendientes algunos nombres de unidades que también se parecen a los de ese juego: Blademaster, Frost Wyrm, Meat Wagon, Hippogryph Rider y Gryphon Aviary. Funcionan además como identificadores internos (`spawnMode`), así que conviene cambiarlos en un paso aparte.

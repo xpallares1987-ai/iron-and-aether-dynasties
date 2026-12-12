@@ -1649,7 +1649,7 @@ export function combatSystem(ctx: GameContext) {
                                 }
                             }
 
-                            // Horde Spiked Barricades (Stronghold 76 & Fortress 77 reflect 20% melee damage)
+                            // Ashen Clans Spiked Barricades (Stronghold 76 & Fortress 77 reflect 20% melee damage)
                             if (UnitType[targetEnemy] === 76 || UnitType[targetEnemy] === 77) {
                                 const reflectDmg = dmg * 0.20;
                                 Combat.hp[i] -= reflectDmg;
@@ -2115,7 +2115,7 @@ export function combatSystem(ctx: GameContext) {
                                 }
                             }
 
-                            // Scourge Halls of the Dead & Black Citadel Frost Attacks
+                            // Pale Dominion Ossuary Halls & Ebon Sepulchre Frost Attacks
                             if (UnitType[i] === 78) {
                                 StatusEffects.slowTimer[targetEnemy] = 3.0;
                                 ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0x38bdf8, 3, 0.4, 0, -20);
@@ -2321,7 +2321,7 @@ export function combatSystem(ctx: GameContext) {
             }
 
             // Town Hall Tier 3 Faction Auras
-            if (UnitType[i] === 77) { // Horde Fortress - War Drums Aura (+15% attack speed)
+            if (UnitType[i] === 77) { // Ashen Clans Fortress - War Drums Aura (+15% attack speed)
                 const drumsNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 160);
                 for (const n of drumsNeighbors) {
                     if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
@@ -2329,7 +2329,7 @@ export function combatSystem(ctx: GameContext) {
                         if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xea580c, 1, 0.3, 0, -15);
                     }
                 }
-            } else if (UnitType[i] === 79) { // Scourge Black Citadel - Blight Surge (+15 HP/s)
+            } else if (UnitType[i] === 79) { // Pale Dominion Ebon Sepulchre - Blight Surge (+15 HP/s)
                 const blightNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 220);
                 for (const n of blightNeighbors) {
                     if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
@@ -2337,7 +2337,7 @@ export function combatSystem(ctx: GameContext) {
                         if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7c3aed, 1, 0.3, 0, -15);
                     }
                 }
-            } else if (UnitType[i] === 81) { // Sentinels Tree of Eternity - Wellspring Aura (+12 HP/s)
+            } else if (UnitType[i] === 81) { // Verdant Wardens Evergrove Crown - Wellspring Aura (+12 HP/s)
                 const wellNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 220);
                 for (const n of wellNeighbors) {
                     if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {

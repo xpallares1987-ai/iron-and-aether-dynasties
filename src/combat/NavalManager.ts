@@ -672,7 +672,7 @@ export class NavalManager {
             this.game.audio.playSpatial('heal', sx, sy, 0, 0);
 
         } else if (fClass === 3) {
-            // Night Elves: Moonbeam Orbital Strike (Celestial Pillar)
+            // Verdant Wardens: Moonbeam Orbital Strike (Celestial Pillar)
             NavalCombatState.flagshipAbilityCd[flagshipId] = 22.0;
             const tx = targetX || sx + 150;
             const ty = targetY || sy;

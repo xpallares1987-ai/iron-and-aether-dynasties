@@ -2,6 +2,8 @@ import { WorldCampaignManager, type ProvinceNode, BUILDING_CATALOG, type Provinc
 import { DOCTRINES } from './Doctrines';
 import { ITEM_DATABASE } from '../items/ItemDatabase';
 import { escapeHtml } from '../network/sanitize';
+import { CAMPAIGN_PACING, isProvinceInOpenAct, provinceTurnIncome } from './CampaignPacing';
+import { actForProvince } from './story/Lore';
 
 export class WorldCampaignUI {
     public manager: WorldCampaignManager;
@@ -293,6 +295,13 @@ export class WorldCampaignUI {
         const isDefending = this.manager.pendingCounterAttackProvinceId === provinceId;
         const totalGarrison = prov.garrison.reduce((sum, g) => sum + g.count, 0);
         const buildings = prov.buildings || [];
+        const turnIncome = provinceTurnIncome(prov.income);
+        const pacifying = isPlayer && (prov.unrestTurns ?? 0) > 0;
+        const provinceAct = actForProvince(provinceId);
+        const actLocked = !isPlayer && !isProvinceInOpenAct(provinceId, this.manager.actReached);
+        const lockedText = actLocked && provinceAct
+            ? `🔒 Act ${provinceAct.number} - ${escapeHtml(provinceAct.title)}: opens from turn ${CAMPAIGN_PACING.actOpensAtTurn[provinceAct.number]} once the current act is won`
+            : '🔒 Must capture an adjacent border territory first';
 
         drawer.classList.remove('hidden');
         drawer.innerHTML = `
@@ -312,10 +321,11 @@ export class WorldCampaignUI {
 
             <!-- Income Breakdown -->
             <div style="display: flex; justify-content: space-between; background: rgba(0,0,0,0.4); padding: 6px 10px; border-radius: 4px; margin-bottom: 10px; font-size: 0.8rem;">
-                <span style="color: #facc15;">💰 +${prov.income.gold}</span>
-                <span style="color: #4ade80;">🌲 +${prov.income.wood}</span>
-                <span style="color: #93c5fd;">⛏️ +${prov.income.stone}</span>
-                <span style="color: #fbbf24;">⚡ +${prov.income.glory}</span>
+                <span style="color: #facc15;">💰 +${turnIncome.gold}</span>
+                <span style="color: #4ade80;">🌲 +${turnIncome.wood}</span>
+                <span style="color: #93c5fd;">⛏️ +${turnIncome.stone}</span>
+                <span style="color: #fbbf24;">⚡ +${turnIncome.glory}</span>
+                ${pacifying ? `<span style="color: #f87171;">⏳ Pacifying: no tribute for ${prov.unrestTurns} turn(s)</span>` : ''}
             </div>
 
             <!-- 3-Slot Modular Province Infrastructure -->
@@ -370,7 +380,7 @@ export class WorldCampaignUI {
                 ` : (isPlayer ? `
                     <div style="text-align: center; font-size: 0.8rem; color: #4ade80; padding: 4px;">✓ Fortified Province Under Imperial Rule</div>
                 ` : `
-                    <div style="text-align: center; font-size: 0.8rem; color: #ef4444; padding: 4px;">🔒 Must capture an adjacent border territory first</div>
+                    <div style="text-align: center; font-size: 0.8rem; color: #ef4444; padding: 4px;">${lockedText}</div>
                 `))}
             </div>
         `;
@@ -627,6 +637,9 @@ export class WorldCampaignUI {
             const res = this.manager.endStrategicTurn();
             this.updateTreasuryDisplay();
             this.render();
+            if (res.actOpened) {
+                alert(`📜 Act ${res.actOpened.number}: ${res.actOpened.title}\n\n${res.actOpened.opening}`);
+            }
             if (res.dilemma) {
                 this.openDilemmaModal();
             } else if (res.aiAttackProvince) {

@@ -585,7 +585,7 @@ export class EditorUI {
                                 <option value="Humans" ${this.mapData.playerFaction === 'Humans' ? 'selected' : ''}>Iron Concord (Humans)</option>
                                 <option value="Orcs" ${this.mapData.playerFaction === 'Orcs' ? 'selected' : ''}>Ashen Clans (Orcs)</option>
                                 <option value="Undead" ${this.mapData.playerFaction === 'Undead' ? 'selected' : ''}>Pale Dominion (Undead)</option>
-                                <option value="NightElves" ${this.mapData.playerFaction === 'NightElves' ? 'selected' : ''}>Verdant Wardens (Night Elves)</option>
+                                <option value="NightElves" ${this.mapData.playerFaction === 'NightElves' ? 'selected' : ''}>Verdant Wardens</option>
                             </select>
                         </div>
                         <div class="form-group third">
@@ -594,7 +594,7 @@ export class EditorUI {
                                 <option value="Humans" ${this.mapData.aiFaction === 'Humans' ? 'selected' : ''}>Iron Concord (Humans)</option>
                                 <option value="Orcs" ${this.mapData.aiFaction === 'Orcs' ? 'selected' : ''}>Ashen Clans (Orcs)</option>
                                 <option value="Undead" ${this.mapData.aiFaction === 'Undead' ? 'selected' : ''}>Pale Dominion (Undead)</option>
-                                <option value="NightElves" ${this.mapData.aiFaction === 'NightElves' ? 'selected' : ''}>Verdant Wardens (Night Elves)</option>
+                                <option value="NightElves" ${this.mapData.aiFaction === 'NightElves' ? 'selected' : ''}>Verdant Wardens</option>
                             </select>
                         </div>
                     </div>
