@@ -35,6 +35,14 @@ describe('classifyUnitType', () => {
         expect(classifyUnitType(13, false, 300, 3)).toBe('siege');
     });
 
+    it('gives terrain features static 3D models instead of opaque 2D sprites', () => {
+        expect(classifyUnitType(118, false)).toBe('cave');     // Cave Entrance
+        expect(classifyUnitType(119, false)).toBe('cave');     // Tunnel Shaft
+        expect(classifyUnitType(130, false)).toBe('cliff');
+        expect(classifyUnitType(129, false)).toBe('bridge');
+        expect(classifyUnitType(120, false)).toBe('crystals'); // Glow Crystals
+    });
+
     it('derives infantry weapons from combat stats', () => {
         expect(classifyUnitType(0, false, 20, 0)).toBe('sword');   // Fighter
         expect(classifyUnitType(2, false, 140, 1)).toBe('bow');    // Archer

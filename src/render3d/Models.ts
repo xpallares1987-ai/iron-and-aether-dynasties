@@ -401,10 +401,90 @@ function goldMine(): ModelSpec {
     };
 }
 
+/** Rock mound with a dark mouth: cave entrances and tunnel shafts. */
+function cave(): ModelSpec {
+    return {
+        scale: 0.9,
+        faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
+        parts: [
+            group(PALETTE.darkStone, [
+                dodeca(0.46, { p: [0, 0.2, -0.08], s: [1.15, 0.75, 0.95] }),
+                dodeca(0.24, { p: [-0.34, 0.12, 0.16] }),
+                dodeca(0.2, { p: [0.36, 0.1, 0.12] }),
+            ]),
+            group(0x14110e, [box(0.34, 0.28, 0.06, { p: [0, 0.14, 0.36] })]),
+            group(PALETTE.darkWood, [
+                box(0.44, 0.05, 0.06, { p: [0, 0.31, 0.4] }),
+                box(0.05, 0.3, 0.06, { p: [-0.2, 0.15, 0.4] }),
+                box(0.05, 0.3, 0.06, { p: [0.2, 0.15, 0.4] }),
+            ]),
+        ],
+    };
+}
+
+/** Stacked angular rock shelf. */
+function cliff(): ModelSpec {
+    return {
+        scale: 1.0,
+        faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
+        parts: [
+            group(PALETTE.stone, [
+                box(0.9, 0.5, 0.6, { p: [0, 0.25, 0], r: [0, 0.2, 0] }),
+                box(0.55, 0.35, 0.45, { p: [-0.12, 0.62, -0.06], r: [0, -0.3, 0] }),
+            ]),
+            group(PALETTE.darkStone, [
+                dodeca(0.22, { p: [0.4, 0.12, 0.3] }),
+                dodeca(0.18, { p: [-0.42, 0.1, 0.28] }),
+                box(0.3, 0.2, 0.3, { p: [0.22, 0.85, 0.02], r: [0.1, 0.5, 0] }),
+            ]),
+        ],
+    };
+}
+
+/** Plank deck on posts with side rails. */
+function bridge(): ModelSpec {
+    return {
+        scale: 1.0,
+        faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
+        parts: [
+            group(PALETTE.wood, [box(1.0, 0.06, 0.46, { p: [0, 0.14, 0] })]),
+            group(PALETTE.darkWood, [
+                ...[-0.45, 0, 0.45].flatMap(x => [-0.21, 0.21].map(z => box(0.06, 0.32, 0.06, { p: [x, 0.16, z] }))),
+                ...[-0.21, 0.21].map(z => box(1.0, 0.04, 0.04, { p: [0, 0.34, z] })),
+            ]),
+        ],
+    };
+}
+
+/** Cluster of glowing crystals on a rock base. */
+function crystals(): ModelSpec {
+    return {
+        scale: 0.8,
+        faces: false,
+        rig: 'static',
+        weapon: Weapon.None,
+        parts: [
+            group(PALETTE.darkStone, [dodeca(0.3, { p: [0, 0.08, 0], s: [1.2, 0.5, 1.1] })]),
+            group(0x7dd3fc, [
+                octa(0.12, { p: [0, 0.36, 0], s: [0.7, 2.0, 0.7] }),
+                octa(0.09, { p: [0.18, 0.26, 0.08], r: [0, 0, -0.4], s: [0.7, 1.8, 0.7] }),
+                octa(0.08, { p: [-0.16, 0.24, -0.06], r: [0.3, 0, 0.4], s: [0.7, 1.7, 0.7] }),
+            ], 0x0e5a8a),
+        ],
+    };
+}
+
 export type ArchetypeId =
     | 'sword' | 'spear' | 'bow' | 'musket' | 'staff'
     | 'cavalryMelee' | 'cavalryRanged'
-    | 'siege' | 'flyer' | 'ship' | 'tower' | 'wall' | 'keep' | 'building' | 'goldMine';
+    | 'siege' | 'flyer' | 'ship' | 'tower' | 'wall' | 'keep' | 'building' | 'goldMine'
+    | 'cave' | 'cliff' | 'bridge' | 'crystals';
 
 export function buildArchetypes(): Record<ArchetypeId, ModelSpec> {
     return {
@@ -423,6 +503,10 @@ export function buildArchetypes(): Record<ArchetypeId, ModelSpec> {
         keep: keep(),
         building: building(),
         goldMine: goldMine(),
+        cave: cave(),
+        cliff: cliff(),
+        bridge: bridge(),
+        crystals: crystals(),
     };
 }
 
@@ -440,7 +524,11 @@ export function buildPropGeometries() {
 
 // Unit type classification (indices follow the unitTypeNames table in main.ts).
 const set = (...ids: number[]) => new Set(ids);
-export const KEEP_2D = set(3, 14, 38, 55, 98, 115, 118, 119, 120, 129, 130, 145, 161, 233);
+export const KEEP_2D = set(3, 14, 38, 55, 98, 115, 145, 161, 233);
+const CAVES = set(118, 119);
+const CLIFFS = set(130);
+const BRIDGES = set(129);
+const CRYSTALS = set(120);
 const CAVALRY = set(8, 35, 85, 88, 111, 112, 114, 152);
 const SIEGE = set(13, 26, 27, 44, 102, 108, 128, 141, 143, 230, 231, 232, 241);
 const FLYERS = set(24, 25, 50, 62, 63, 64, 65, 66, 67, 89, 105, 113, 124, 140);
@@ -490,6 +578,10 @@ export function classifyUnitType(type: number, flying: boolean, range = 0, damag
 function classifyUncached(type: number, range: number, damageType: number): ArchetypeId | null {
     if (KEEP_2D.has(type)) return null;
     if (GOLD_MINES.has(type)) return 'goldMine';
+    if (CAVES.has(type)) return 'cave';
+    if (CLIFFS.has(type)) return 'cliff';
+    if (BRIDGES.has(type)) return 'bridge';
+    if (CRYSTALS.has(type)) return 'crystals';
     if (KEEPS.has(type)) return 'keep';
     if (TOWERS.has(type)) return 'tower';
     if (WALLS.has(type)) return 'wall';
