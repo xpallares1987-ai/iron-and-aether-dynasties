@@ -35,7 +35,7 @@ export class CityStateManager {
 
         const cNames: Record<string, string> = {
             'centaur': 'Centaur Clan of the Steppes',
-            'goblin': 'Goblin Free-City of Bilgewater',
+            'goblin': 'Goblin Free-City of Brassport',
             'troll': 'Dun Algaz Frost Troll Enclave'
         };
 

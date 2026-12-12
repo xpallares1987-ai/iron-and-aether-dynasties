@@ -154,7 +154,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     191: {
         unitType: 191, faction: 'NightElves', fromAge: 2, toAge: 3,
         name: 'Galewood Roost', icon: 'wind', color: 0x06b6d4,
-        description: 'Reduces Hippogryph Rider and Faerie Dragon aerial unit costs by 25%.',
+        description: 'Reduces Thornwing Rider and Faerie Dragon aerial unit costs by 25%.',
         focus: 'Military', perkSummary: '-25% Aerial Unit Training Cost'
     },
     192: {

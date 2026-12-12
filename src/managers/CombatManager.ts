@@ -193,8 +193,8 @@ export class CombatManager {
         return this.spawners.spawnPikeman(faction, x, y);
     }
 
-    public spawnGryphon(faction: number, x: number, y: number): number {
-        return this.spawners.spawnGryphon(faction, x, y);
+    public spawnStormwing(faction: number, x: number, y: number): number {
+        return this.spawners.spawnStormwing(faction, x, y);
     }
 
     public spawnBoneDragon(faction: number, x: number, y: number): number {
@@ -434,8 +434,8 @@ export class CombatManager {
         return this.factionRecruitManager.spawnGargoyle(faction, x, y);
     }
 
-    public spawnFrostWyrm(faction: number, x: number, y: number): number {
-        return this.factionRecruitManager.spawnFrostWyrm(faction, x, y);
+    public spawnRimeDrake(faction: number, x: number, y: number): number {
+        return this.factionRecruitManager.spawnRimeDrake(faction, x, y);
     }
 
     public spawnWyvernRider(faction: number, x: number, y: number): number {
@@ -446,8 +446,8 @@ export class CombatManager {
         return this.factionRecruitManager.spawnFlyingMachine(faction, x, y);
     }
 
-    public spawnHippogryphRider(faction: number, x: number, y: number): number {
-        return this.factionRecruitManager.spawnHippogryphRider(faction, x, y);
+    public spawnThornwingRider(faction: number, x: number, y: number): number {
+        return this.factionRecruitManager.spawnThornwingRider(faction, x, y);
     }
 
     public spawnChimera(faction: number, x: number, y: number): number {

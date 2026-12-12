@@ -2104,7 +2104,7 @@ export function combatSystem(ctx: GameContext) {
                                 StatusEffects.burnTimer[targetEnemy] = 4.0;
                             }
 
-                            // Frost Wyrm Freezing Breath
+                            // Rime Drake Freezing Breath
                             if (UnitType[i] === 63) {
                                 const targetIsBld = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81].includes(UnitType[targetEnemy]);
                                 if (targetIsBld) {

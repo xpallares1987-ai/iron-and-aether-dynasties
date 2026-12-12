@@ -197,7 +197,7 @@ export class UnitSpawner {
         return id;
     }
 
-    public spawnGryphon(faction: number, x: number, y: number): number {
+    public spawnStormwing(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |

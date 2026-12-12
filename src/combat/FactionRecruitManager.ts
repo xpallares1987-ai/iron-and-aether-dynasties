@@ -168,7 +168,7 @@ export class FactionRecruitManager {
         return id;
     }
 
-    public spawnFrostWyrm(faction: number, x: number, y: number): number {
+    public spawnRimeDrake(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -179,7 +179,7 @@ export class FactionRecruitManager {
         Render.radius[id] = 12;
         Render.color[id] = 0x38bdf8; // Frost blue wyrm
         Faction[id] = faction;
-        UnitType[id] = 63; // Frost Wyrm
+        UnitType[id] = 63; // Rime Drake
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 850;
@@ -234,7 +234,7 @@ export class FactionRecruitManager {
         return id;
     }
 
-    public spawnHippogryphRider(faction: number, x: number, y: number): number {
+    public spawnThornwingRider(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Squad | ComponentMask.Selected);
         Transform.x[id] = x + (simulationRandom() - 0.5) * 40;
         Transform.y[id] = y + (simulationRandom() - 0.5) * 40;
@@ -243,9 +243,9 @@ export class FactionRecruitManager {
         Transform.prevY[id] = Transform.y[id];
         Velocity.x[id] = 0; Velocity.y[id] = 0;
         Render.radius[id] = 7;
-        Render.color[id] = 0x8b5cf6; // Sentinel Purple Hippogryph
+        Render.color[id] = 0x8b5cf6; // Sentinel Purple Thornwing
         Faction[id] = faction;
-        UnitType[id] = 66; // Hippogryph Rider
+        UnitType[id] = 66; // Thornwing Rider
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
         Combat.hp[id] = 440;

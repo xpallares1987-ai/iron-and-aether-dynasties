@@ -36,7 +36,7 @@ export class SpawnerManager {
     public spawnHealer(faction: number, x: number, y: number): number { return this.units.spawnHealer(faction, x, y); }
     public spawnCavalry(faction: number, x: number, y: number): number { return this.units.spawnCavalry(faction, x, y); }
     public spawnCatapult(faction: number, x: number, y: number): number { return this.units.spawnCatapult(faction, x, y); }
-    public spawnGryphon(faction: number, x: number, y: number): number { return this.units.spawnGryphon(faction, x, y); }
+    public spawnStormwing(faction: number, x: number, y: number): number { return this.units.spawnStormwing(faction, x, y); }
     public spawnBoneDragon(faction: number, x: number, y: number): number { return this.units.spawnBoneDragon(faction, x, y); }
     public spawnBatteringRam(faction: number, x: number, y: number): number { return this.units.spawnBatteringRam(faction, x, y); }
     public spawnMeatWagon(faction: number, x: number, y: number): number { return this.units.spawnMeatWagon(faction, x, y); }

@@ -711,7 +711,7 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
     },
     'artifact_frostmourne': {
         id: 'artifact_frostmourne',
-        name: 'Rimefang Blade',
+        name: 'Gravefrost Blade',
         type: 'Equippable',
         cost: { gold: 1000, wood: 300 },
         description: '[Forged Artifact] +40 Damage, +200 HP, +4 Armor. Chills enemies and extracts the souls of the fallen.',
@@ -808,9 +808,9 @@ export const RECIPES: RecipeDef[] = [
     },
     {
         resultId: 'artifact_frostmourne',
-        name: 'Rimefang Blade',
+        name: 'Gravefrost Blade',
         ingredients: ['item_iron_shard', 'item_arcane_core', 'orb_frost'],
-        description: 'Forges Iron Shard, Arcane Core & Orb of Frost into the soul-rending Rimefang Blade.'
+        description: 'Forges Iron Shard, Arcane Core & Orb of Frost into the soul-rending Gravefrost Blade.'
     },
     {
         resultId: 'artifact_thunderfury',

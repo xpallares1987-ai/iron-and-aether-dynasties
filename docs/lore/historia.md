@@ -74,8 +74,8 @@ El asedio final. El soberano enemigo habla por fin con el jugador y le ofrece co
 ## 7. Pendiente para los siguientes pasos
 
 - **Punto 2 (ritmo):** hecho. Ver la sección 8.
-- **Punto 3 (presentación):** pantallas de crónica entre turnos, prólogo por dinastía, la decisión final como dilema, y presagios reescritos con el lenguaje de la Atenuación.
-- **Revisión de nombres heredados:** hecha en el punto 2 (ver la sección 8). Quedan pendientes las tramas de los capítulos de `src/config/Scenarios.ts`, que siguen de cerca la campaña de otro juego conocido y conviene reescribir dentro de la historia del Vael. Antes la lista era: Son *Sunstrider* (provincia), *Ancient of Wind*, *Halls of the Dead*, *Tree of Ages*, *Tree of Eternity*, y *Night Elves* como etiqueta visible. Conviene cambiarlos por nombres propios del Vael. Los ids internos (`NightElves`, etc.) pueden quedarse.
+- **Punto 3 (presentación):** hecho. Ver la sección 9.
+- **Revisión de nombres heredados:** hecha en los puntos 2 y 3 (secciones 8 y 9).
 
 ## 8. Ritmo de campaña (punto 2)
 
@@ -110,4 +110,56 @@ Las partidas guardadas antes de este cambio siguen cargando: empiezan en el acto
 | Night Elves (texto visible) | Verdant Wardens |
 | Sunfont, Kragor Ironscream, Malcorion, World Tree | Lumen Font, Kragor Ashmaw, Vorlach the Unmade, Elderglen Root |
 
-Siguen pendientes algunos nombres de unidades que también se parecen a los de ese juego: Blademaster, Frost Wyrm, Meat Wagon, Hippogryph Rider y Gryphon Aviary. Funcionan además como identificadores internos (`spawnMode`), así que conviene cambiarlos en un paso aparte.
+Los nombres de unidades que seguían pendientes se cambiaron en el punto 3 (sección 9).
+
+## 9. Presentación de la campaña (punto 3)
+
+El texto vive en `src/campaign/story/Chronicle.ts`. La lógica de estado está en `WorldCampaignManager`, y las ventanas en `WorldCampaignUI`.
+
+- **Prólogo:** al abrir una campaña nueva se muestra el prólogo de la dinastía elegida: la premisa del mundo, su prólogo y su causa. Se muestra una sola vez (`prologueSeen`). Las partidas guardadas antes de este cambio lo dan por visto si ya pasaron del primer turno.
+- **Crónica entre turnos:** al terminar cada turno, Ysolde Marrow escribe una página en pasado. Cuenta el tributo recaudado y los actos cerrados (con su texto de cierre). También cuenta el acto que se abre, el presagio nuevo o el que sigue activo, y la provincia atacada, si la hay. Un acto se cierra la primera vez que el jugador controla todas sus provincias (`actsClosed`, que se guarda en la partida).
+- **El Trono Hueco:** cuando el jugador toma la Ciudadela Asolada (`p_blighted_citadel`), el dilema del turno pasa a ser la decisión final. *Romper el trono* da +250 de Gloria de Guerra. *Reclamar el trono* da +600 de oro, pero la Atenuación continúa. La elección queda guardada (`finalChoice`) y se muestra el epílogo. Una elección final que llegue sin que el dilema esté abierto se ignora.
+- **Presagios de la Atenuación:** los cuatro presagios conservan su id y su efecto, pero cambian de nombre y de texto.
+
+| Id | Antes | Ahora |
+| --- | --- | --- |
+| `omen_harvest` | Bountiful Harvest | Aether Swell |
+| `omen_bloodmoon` | Blood Moon Convergence | The Hollow Hunger |
+| `omen_solar` | Solar Flare | The Concord Remembered |
+| `omen_blizzard` | Howling Frostwinds | The Grey Frost |
+
+- **Ventanas sin `alert`:** los resultados de batallas automáticas, de los dilemas y del fin de turno aparecen en la ventana de crónica, que se construye con `textContent`. Los textos del dilema se escapan con `escapeHtml`.
+
+### Tramas de capítulo reescritas
+
+Los capítulos de `src/config/Scenarios.ts` seguían paso a paso la campaña de otro juego conocido. Ahora cuentan la historia del Vael:
+
+| Capítulo | Antes | Ahora |
+| --- | --- | --- |
+| `human_ch1` | Bandidos y la plaga en Millbrook | Las forjas frías: hambre y exploradores del Dominio Pálido |
+| `human_ch2` | Emberpeak & Blight (criptas de la plaga) | The Grey Foothills: un sifón de Éter que seca la tierra |
+| `human_ch3` | Escolta del rey | Lord Halric, enviado de la reina regente Ilsabet |
+| `human_ch4` | The Culling of Graywater | The Siphon of Saltmere: romper el sifón de Morvane |
+| `undead_ch1` | La espada maldita y el soberano pálido | Los muertos de la Necrópolis se desmoronan y Caelen busca Éter |
+| `undead_ch2` | La urna del rey liche | The Concord Seal: el sello de Morvane como firmante del Concordato |
+| `undead_ch3` | La caída de Dawnspire y la Lumen Font | The Font of Aurelia, el último manantial de Éter |
+| `orc_ch1` | Desembarco en la costa roja | The Drums Answer: los Clanes Cenicientos salen de la ceniza |
+| `orc_ch2` | Leña de Thornwood y el clan Bloodfury | The Leyline Road: las piedras guía hacia la Meseta de Stormforge |
+| `orc_ch3` | The Crimson Chalice (sangre del caos) | The Sealed Cache: el Éter que las coronas negaron a los clanes |
+| `ne_ch1` | Invasores en el bosque | Los Guardianes avisaron del Motor y nadie escuchó |
+| `ne_ch2` | El cuerno y la Legión del Vacío | The Sleeping Roots: los sifones secan las raíces |
+| `ne_ch3` | La batalla de Mount Solis | Silencing the Engine: aguantar en la Meseta mientras se apaga el Motor |
+
+Además, Arch-Lich Malakor pasa a ser el jerarca Morvane, Graywater pasa a ser Saltmere, Rimefang pasa a ser Gravefrost y la ciudad goblin Bilgewater pasa a ser Brassport.
+
+### Unidades renombradas
+
+| Antes | Ahora |
+| --- | --- |
+| Hippogryph / Hippogryph Rider | Thornwing / Thornwing Rider |
+| Gryphon / Gryphon Aviary | Stormwing / Stormwing Eyrie |
+| Frost Wyrm | Rime Drake |
+| Meat Wagon | Carrion Cart |
+| Blademaster | Ashblade |
+
+Los ids que se guardan en partidas y mapas (`unit_gryphon`, `unit_meat_wagon`, `hero_blademaster`, etc.) no cambian.

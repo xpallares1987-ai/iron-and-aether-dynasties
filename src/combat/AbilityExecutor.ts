@@ -580,7 +580,7 @@ export class AbilityExecutor {
                     }
                 }
             }
-        } else if (UnitType[i] === 53) { // Pandaren Brewmaster
+        } else if (UnitType[i] === 53) { // Brewmaster
             if (ability === 'BreathOfFire' && HeroCooldowns.breathOfFire[i] <= 0) {
                 HeroCooldowns.breathOfFire[i] = 10;
                 const dmg = 120 * r1;

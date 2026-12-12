@@ -163,7 +163,7 @@ export class AIDirector {
                 this.scriptedEventFlags.add('hs3_air_patrol');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                this.game.combatManager.spawnFrostWyrm(1, ex - 80, ey + 100);
+                this.game.combatManager.spawnRimeDrake(1, ex - 80, ey + 100);
                 this.game.combatManager.spawnGargoyle(1, ex + 80, ey + 100);
                 this.game.combatManager.spawnGargoyle(1, ex, ey + 120);
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
@@ -891,13 +891,13 @@ export class AIDirector {
             const fac = this.myFactionName;
             const r = simulationRandom();
             if (fac === 'Undead') {
-                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'FrostWyrm' : 'Gargoyle', this.myFactionId);
+                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'RimeDrake' : 'Gargoyle', this.myFactionId);
             } else if (fac === 'Orcs') {
                 this.game.queueUnit(a.id, 'WyvernRider', this.myFactionId);
             } else if (fac === 'NightElves') {
-                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Chimera' : 'HippogryphRider', this.myFactionId);
+                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Chimera' : 'ThornwingRider', this.myFactionId);
             } else { // Humans
-                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Gryphon' : 'FlyingMachine', this.myFactionId);
+                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Stormwing' : 'FlyingMachine', this.myFactionId);
             }
         }
     }

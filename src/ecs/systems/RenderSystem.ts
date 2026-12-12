@@ -262,7 +262,7 @@ export function renderSystem(gameCtx: GameContext) {
             const isZombie = UnitType[i] === 18;
             const isNecromancer = UnitType[i] === 19;
             const isGiantZombie = UnitType[i] === 20;
-            const isGryphon = UnitType[i] === 24;
+            const isStormwing = UnitType[i] === 24;
             const isBoneDragon = UnitType[i] === 25;
             const isRam = UnitType[i] === 26;
             const isMeatWagon = UnitType[i] === 27;
@@ -290,10 +290,10 @@ export function renderSystem(gameCtx: GameContext) {
             const isDragonTurtle = UnitType[i] === 60;
             const isGlaiveClipper = UnitType[i] === 61;
             const isGargoyle = UnitType[i] === 62;
-            const isFrostWyrm = UnitType[i] === 63;
+            const isRimeDrake = UnitType[i] === 63;
             const isWyvernRider = UnitType[i] === 64;
             const isFlyingMachine = UnitType[i] === 65;
-            const isHippogryphRider = UnitType[i] === 66;
+            const isThornwingRider = UnitType[i] === 66;
             const isChimera = UnitType[i] === 67;
             const isAviary = UnitType[i] === 68;
             const isBestiary = UnitType[i] === 69;
@@ -494,7 +494,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.texture = gameCtx.textures.necromancer;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
-                } else if (isGryphon) {
+                } else if (isStormwing) {
                     g.sprite.texture = gameCtx.textures.gryphon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? playerColor : 0xef4444;
@@ -645,7 +645,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = isStone ? 0x94a3b8 : (curFac === 0 ? 0x475569 : 0x1e293b);
                     g.sprite.width = 32;
                     g.sprite.height = 32;
-                } else if (isFrostWyrm) {
+                } else if (isRimeDrake) {
                     g.sprite.texture = gameCtx.textures.bone_dragon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? 0x38bdf8 : 0x0284c7;
@@ -663,7 +663,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = curFac === 0 ? 0x3b82f6 : 0x1d4ed8;
                     g.sprite.width = 32;
                     g.sprite.height = 32;
-                } else if (isHippogryphRider) {
+                } else if (isThornwingRider) {
                     g.sprite.texture = gameCtx.textures.gryphon;
                     g.sprite.blendMode = 'multiply';
                     g.sprite.tint = curFac === 0 ? 0x8b5cf6 : 0x6d28d9;
@@ -1161,7 +1161,7 @@ export function renderSystem(gameCtx: GameContext) {
                         g.ui.rect(-20, -48, (cs.playerInfluence / 100) * 20, 4).fill({ color: 0x3b82f6 });
                         g.ui.rect(0, -48, (cs.aiInfluence / 100) * 20, 4).fill({ color: 0xef4444 });
                     }
-                } else if (curType === 150) { // Goblin Free-City of Bilgewater
+                } else if (curType === 150) { // Goblin Free-City of Brassport
                     g.sprite.texture = gameCtx.textures.blacksmith || gameCtx.textures.base;
                     g.sprite.tint = 0x84cc16; // Lime Goblin
                     g.sprite.blendMode = 'normal';
@@ -1278,7 +1278,7 @@ export function renderSystem(gameCtx: GameContext) {
 
                 if (curSel === 1) {
                     const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isEntangledGoldMine || isAltar || isTavern || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan || isFountainOfHealth || isFountainOfMana || isGoblinMerchant || curType === 148;
-                    const isMedium = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBrewmaster || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isFrostWyrm || isChimera || isWraithRaider || isRaiderSkiff || isGargoyle || isWyvernRider || isFlyingMachine || isHippogryphRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isAbominationMarauder || isSeaGiant;
+                    const isMedium = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBrewmaster || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isRimeDrake || isChimera || isWraithRaider || isRaiderSkiff || isGargoyle || isWyvernRider || isFlyingMachine || isThornwingRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isAbominationMarauder || isSeaGiant;
                     const radiusX = isBig ? 45 : (isMedium ? 25 : 16);
                     const radiusY = radiusX * 0.6;
                     const color = curFac === 0 ? playerColor : (curFac === 2 ? 0xf59e0b : (curFac === 3 ? 0x10b981 : 0xef4444));
@@ -1287,7 +1287,7 @@ export function renderSystem(gameCtx: GameContext) {
 
                 if (curBuff > 0) {
                     const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isEntangledGoldMine || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan;
-                    const isMedium = isTower || isGuardTower || isCoastalCannon || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isFrostWyrm || isChimera || isOgreMage || isRockGolem || isAbominationMarauder || isSeaGiant;
+                    const isMedium = isTower || isGuardTower || isCoastalCannon || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isRimeDrake || isChimera || isOgreMage || isRockGolem || isAbominationMarauder || isSeaGiant;
                     const radiusX = isBig ? 48 : (isMedium ? 28 : 19);
                     const radiusY = radiusX * 0.6;
                     let buffColor = 0xffffff;
@@ -1449,7 +1449,7 @@ export function renderSystem(gameCtx: GameContext) {
                 const speedSq = vx * vx + vy * vy;
                 const time = performance.now() / 1000;
                 
-                if (isFighter || isArcher || isWorker || isHealer || isPikeman || isCatapult || isCavalry || isZombie || isSkeleton || isSkeletonArcher || isGiantZombie || isNecromancer || isKing || isGryphon || isBoneDragon || isRam || isMeatWagon) {
+                if (isFighter || isArcher || isWorker || isHealer || isPikeman || isCatapult || isCavalry || isZombie || isSkeleton || isSkeletonArcher || isGiantZombie || isNecromancer || isKing || isStormwing || isBoneDragon || isRam || isMeatWagon) {
                     
                     if (Math.abs(vx) > 0.1) {
                         g.sprite.scale.x = vx < 0 ? -bs.x : bs.x;

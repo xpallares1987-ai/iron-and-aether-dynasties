@@ -1676,12 +1676,12 @@ function formatTime(seconds: number): string {
 const unitTypeNames = [
     'Fighter', 'Worker', 'Archer', 'Projectile', 'Tower', 'Base', 'Healer', 'Barracks', 'Cavalry', 'Blacksmith', 
     'Castle', 'Wall', 'Pikeman', 'Catapult', 'Explosive', 'King', 'Skeleton', 'Skeleton Archer', 'Zombie', 'Necromancer', 
-    'Giant Zombie', 'Paladin', 'Cannon Tower', 'Magic Tower', 'Gryphon', 'Bone Dragon', 'Battering Ram', 'Meat Wagon', 
+    'Giant Zombie', 'Paladin', 'Cannon Tower', 'Magic Tower', 'Stormwing', 'Bone Dragon', 'Battering Ram', 'Carrion Cart', 
     'Mage', 'Siege Workshop', 'Lumber Mill', 'Gold Mine', 'Gate', 'Unknown33', 'Farseer', 'Spirit Wolf', 'Death Knight', 'Lich',
     'Corpse', 'Entangled Gold Mine', 'Forest Avatar', 'Huntress', 'Sylvan Archer', 'Dryad', 'Glaive Thrower',
     'Guard Tower', 'Shipyard', 'Battleship', 'Frigate', 'Transport Ship', 'Air Transport', 'Neutral Tavern', 'Hero Altar', 'Ironpaw Brewmaster', 'Shadow Ranger', 'Naval Cannonball',
-    'Bone Galleon', 'Wraith Raider', 'Orc Juggernaut', 'Raider Skiff', 'Dragon Turtle', 'Glaive Clipper', 'Gargoyle', 'Frost Wyrm', 'Wyvern Rider', 'Flying Machine', 'Hippogryph Rider', 'Chimera',
-    'Gryphon Aviary', 'Bestiary', 'Boneyard', 'Galewood Roost', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
+    'Bone Galleon', 'Wraith Raider', 'Orc Juggernaut', 'Raider Skiff', 'Dragon Turtle', 'Glaive Clipper', 'Gargoyle', 'Rime Drake', 'Wyvern Rider', 'Flying Machine', 'Thornwing Rider', 'Chimera',
+    'Stormwing Eyrie', 'Bestiary', 'Boneyard', 'Galewood Roost', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
     'Keep', 'Stronghold', 'Fortress', 'Ossuary Halls', 'Ebon Sepulchre', 'Elder Bough', 'Evergrove Crown', 'Militia',
     'Jackalkin Warden', 'Forest Kobold', 'Wild Boar', 'Ogre Mage Creep', 'Rock Golem', 'Frost Wolf', 'Dragon Whelp', 'Abomination Marauder', 'Sea Giant',
     'Mountain Titan', 'Dragon Broodmother', 'Sea Leviathan', 'Fountain of Health', 'Fountain of Mana', 'Goblin Merchant', 'Floating Sea Mine',
@@ -1822,10 +1822,10 @@ const UNIT_COLORS: Record<number, string> = {
     19: '#7e22ce', // Necromancer
     20: '#047857', // Giant Zombie
     21: '#fbbf24', // Paladin
-    24: '#06b6d4', // Gryphon
+    24: '#06b6d4', // Stormwing
     25: '#6b7280', // Bone Dragon
     26: '#a16207', // Battering Ram
-    27: '#991b1b', // Meat Wagon
+    27: '#991b1b', // Carrion Cart
     28: '#a855f7', // Mage
     34: '#0284c7', // Farseer
     35: '#38bdf8', // Spirit Wolf
@@ -1853,10 +1853,10 @@ const UNIT_COLORS: Record<number, string> = {
     60: '#059669', // Dragon Turtle
     61: '#10b981', // Glaive Clipper
     62: '#64748b', // Gargoyle
-    63: '#0284c7', // Frost Wyrm
+    63: '#0284c7', // Rime Drake
     64: '#ca8a04', // Wyvern Rider
     65: '#eab308', // Flying Machine
-    66: '#14b8a6', // Hippogryph Rider
+    66: '#14b8a6', // Thornwing Rider
     67: '#0d9488', // Chimera
     68: '#38bdf8', // Aviary
     69: '#f97316', // Bestiary
@@ -2087,7 +2087,7 @@ const UNIT_NAME_PORTRAITS: Record<string, string> = {
     'Pikeman': '/assets/pikeman.jpg',
     'Catapult': '/assets/catapult.jpg',
     'BatteringRam': '/assets/battering_ram.jpg',
-    'Gryphon': '/assets/gryphon.jpg',
+    'Stormwing': '/assets/gryphon.jpg',
     'Mage': '/assets/mage.jpg',
     'Lich': '/assets/mage.jpg',
     'Paladin': '/portraits/paladin.jpg',
@@ -2119,10 +2119,10 @@ const UNIT_NAME_PORTRAITS: Record<string, string> = {
     'DragonTurtle': '/assets/battering_ram.jpg',
     'GlaiveClipper': '/assets/archer.jpg',
     'Gargoyle': '/assets/gryphon.jpg',
-    'FrostWyrm': '/assets/bone_dragon.jpg',
+    'RimeDrake': '/assets/bone_dragon.jpg',
     'WyvernRider': '/assets/cavalry.jpg',
     'FlyingMachine': '/assets/gryphon.jpg',
-    'HippogryphRider': '/assets/archer.jpg',
+    'ThornwingRider': '/assets/archer.jpg',
     'Chimera': '/assets/bone_dragon.jpg',
     'Aviary': '/assets/siege_workshop.jpg',
     'Bestiary': '/assets/barracks.jpg',

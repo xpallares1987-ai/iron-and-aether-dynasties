@@ -78,7 +78,7 @@ export class BuildingCommands {
                             hotkey: 'U', 
                             onClick: () => { game.spawnMode = 'TownHallTier3'; }, 
                             isActive: game.spawnMode === 'TownHallTier3',
-                            tooltip: { title: `Upgrade to ${nextName} (Tier 3)`, desc: 'Upgrades Town Hall to Tier 3 (Max), unlocking Capital Warships, Frost Wyrms/Chimeras/Gryphons, Magic Towers, and Ultimate Faction Auras.', cost: { gold: 350, wood: 250, stone: 100 } } 
+                            tooltip: { title: `Upgrade to ${nextName} (Tier 3)`, desc: 'Upgrades Town Hall to Tier 3 (Max), unlocking Capital Warships, Rime Drakes/Chimeras/Stormwings, Magic Towers, and Ultimate Faction Auras.', cost: { gold: 350, wood: 250, stone: 100 } } 
                         };
                     } else {
                         const perkName = isNE ? 'Wellspring Aura (+12 HP/s)' : (isU ? 'Blight Surge (+15 HP/s)' : (isOrc ? 'War Drums (+15% Atk Spd)' : 'Fortified Walls (+10% HP)'));
@@ -244,7 +244,7 @@ export class BuildingCommands {
                         tooltip: { title: '👑 Legendary Faction Flagship (Tier 4)', desc: reqT3 ? 'Requires Tier 3 Capital Fortress' : 'Colossal armada flagship with active flagship ultimate abilities & heavy broadsides.', cost: { gold: 500, wood: 450, stone: 200 } } 
                     };
                 } else if (primaryType === 68 || primaryType === 69 || primaryType === 70 || primaryType === 71) { // Aviary / Bestiary / Boneyard / AncientOfWind
-                    const airNames: Record<number, string> = { 68: 'Gryphon Aviary', 69: 'Bestiary', 70: 'Boneyard', 71: 'Galewood Roost' };
+                    const airNames: Record<number, string> = { 68: 'Stormwing Eyrie', 69: 'Bestiary', 70: 'Boneyard', 71: 'Galewood Roost' };
                     const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> ${airNames[primaryType] || 'Aviary'}`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
         
@@ -252,15 +252,15 @@ export class BuildingCommands {
                     const reqT3 = currentTier < 3;
         
                     if (primaryType === 68) { // Aviary (Iron Concord)
-                        commandSlots[0] = { label: reqT3 ? 'Req Tier 3' : 'Gryphon Rider [280g,100w]', icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'Gryphon'; }, isActive: game.spawnMode === 'Gryphon', disabled: reqT3, tooltip: { title: 'Gryphon Rider', desc: reqT3 ? 'Requires Castle (Tier 3)' : 'Elite aerial knight with Stormhammer chain lightning.', cost: { gold: 280, wood: 100 } } };
+                        commandSlots[0] = { label: reqT3 ? 'Req Tier 3' : 'Stormwing Rider [280g,100w]', icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'Stormwing'; }, isActive: game.spawnMode === 'Stormwing', disabled: reqT3, tooltip: { title: 'Stormwing Rider', desc: reqT3 ? 'Requires Castle (Tier 3)' : 'Elite aerial knight with Stormhammer chain lightning.', cost: { gold: 280, wood: 100 } } };
                         commandSlots[1] = { label: 'Flying Machine [100g,60w]', icon: 'crosshair', hotkey: 'W', onClick: () => { game.spawnMode = 'FlyingMachine'; }, isActive: game.spawnMode === 'FlyingMachine', tooltip: { title: 'Flying Machine', desc: 'Anti-air Gyrocopter with Flak Cannons & True Sight.', cost: { gold: 100, wood: 60 } } };
                     } else if (primaryType === 69) { // Bestiary (Ashen Clans)
                         commandSlots[0] = { label: 'Wyvern Rider [260g,80w]', icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'WyvernRider'; }, isActive: game.spawnMode === 'WyvernRider', tooltip: { title: 'Wyvern Rider', desc: 'Orc flying raider with Envenomed Poison Spears (DOT + slow).', cost: { gold: 260, wood: 80 } } };
                     } else if (primaryType === 70) { // Boneyard (Pale Dominion)
                         commandSlots[0] = { label: 'Gargoyle [180g,50w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'Gargoyle'; }, isActive: game.spawnMode === 'Gargoyle', tooltip: { title: 'Gargoyle', desc: 'Fast air-to-air shredder. Stone Form: land & regen HP.', cost: { gold: 180, wood: 50 } } };
-                        commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Frost Wyrm [400g,150w]', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'FrostWyrm'; }, isActive: game.spawnMode === 'FrostWyrm', disabled: reqT3, tooltip: { title: 'Frost Wyrm', desc: reqT3 ? 'Requires Black Citadel (Tier 3)' : 'Undead flying siege. Freezing Breath freezes buildings.', cost: { gold: 400, wood: 150 } } };
+                        commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Rime Drake [400g,150w]', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'RimeDrake'; }, isActive: game.spawnMode === 'RimeDrake', disabled: reqT3, tooltip: { title: 'Rime Drake', desc: reqT3 ? 'Requires Black Citadel (Tier 3)' : 'Undead flying siege. Freezing Breath freezes buildings.', cost: { gold: 400, wood: 150 } } };
                     } else if (primaryType === 71) { // Galewood Roost (Verdant Wardens)
-                        commandSlots[0] = { label: 'Hippogryph Rider [240g,80w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'HippogryphRider'; }, isActive: game.spawnMode === 'HippogryphRider', tooltip: { title: 'Hippogryph Rider', desc: 'Verdant Wardens flying interceptor with Air Superiority.', cost: { gold: 240, wood: 80 } } };
+                        commandSlots[0] = { label: 'Thornwing Rider [240g,80w]', icon: 'crosshair', hotkey: 'Q', onClick: () => { game.spawnMode = 'ThornwingRider'; }, isActive: game.spawnMode === 'ThornwingRider', tooltip: { title: 'Thornwing Rider', desc: 'Verdant Wardens flying interceptor with Air Superiority.', cost: { gold: 240, wood: 80 } } };
                         commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Chimera [380g,120w]', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'Chimera'; }, isActive: game.spawnMode === 'Chimera', disabled: reqT3, tooltip: { title: 'Chimera', desc: reqT3 ? 'Requires Tree of Eternity (Tier 3)' : 'Flying siege beast with Corrosive Acid Breath (2x vs buildings).', cost: { gold: 380, wood: 120 } } };
                     }
         
@@ -284,7 +284,7 @@ export class BuildingCommands {
                         if (Selected[i] === 1 && UnitType[i] === 29) wsId = i;
                     }
         
-                    commandSlots[0] = { label: isU ? 'Meat Wagon' : (isOrc ? 'Demolisher' : 'Catapult'), icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'Catapult'; }, isActive: game.spawnMode === 'Catapult', tooltip: { title: isU ? 'Meat Wagon' : (isOrc ? 'Demolisher' : 'Catapult'), desc: 'Long range siege weapon.', cost: { gold: isOrc ? 150 : (isU ? 120 : 100), wood: isOrc ? 200 : (isU ? 200 : 150), stone: 50 } } };
+                    commandSlots[0] = { label: isU ? 'Carrion Cart' : (isOrc ? 'Demolisher' : 'Catapult'), icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'Catapult'; }, isActive: game.spawnMode === 'Catapult', tooltip: { title: isU ? 'Carrion Cart' : (isOrc ? 'Demolisher' : 'Catapult'), desc: 'Long range siege weapon.', cost: { gold: isOrc ? 150 : (isU ? 120 : 100), wood: isOrc ? 200 : (isU ? 200 : 150), stone: 50 } } };
                     commandSlots[1] = { label: 'Battering Ram', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'BatteringRam'; }, isActive: game.spawnMode === 'BatteringRam', tooltip: { title: 'Battering Ram', desc: 'Heavy siege weapon for destroying buildings.', cost: { gold: 150, wood: 300 } } };
                     commandSlots[2] = { label: 'Air Transport [180g,120w]', icon: 'wind', hotkey: 'E', onClick: () => { game.spawnMode = 'AirTransport'; }, isActive: game.spawnMode === 'AirTransport', tooltip: { title: 'Air Transport (Zeppelin)', desc: 'Flying dropship that carries up to 6 units over any terrain.', cost: { gold: 180, wood: 120 } } };
                     commandSlots[3] = { label: game.upgradeGunpowder ? 'Gunpowder (Researched)' : 'Gunpowder [200g,150w]', icon: 'flame', hotkey: 'R', onClick: () => { if (!game.upgradeGunpowder) game.combatManager.researchUpgrade('Gunpowder', wsId); }, isActive: game.upgradeGunpowder, tooltip: { title: 'Gunpowder Mastery', desc: '+35% damage and expanded blast radius for Catapults, Cannon Towers, and Battleships.' } };

@@ -224,7 +224,7 @@ export const TD_WAVES: TDWaveDef[] = [
     { waveNumber: 23, name: 'Magma Giants', creepType: 18, count: 20, spawnInterval: 0.8, hp: 3500, speed: 45, bounty: 30, description: 'Immense molten armor' },
     { waveNumber: 24, name: 'Void Herald Archon (Boss 4)', creepType: 53, count: 1, spawnInterval: 2.0, hp: 18000, speed: 55, isBoss: true, bounty: 500, description: 'Invulnerability Shield Barriers' },
     { waveNumber: 25, name: 'Doomguard Champions', creepType: 17, count: 25, spawnInterval: 0.6, hp: 4200, speed: 65, bounty: 35, description: 'Demonic heavy legion' },
-    { waveNumber: 26, name: 'Thunder Gryphons', creepType: 15, count: 30, spawnInterval: 0.4, hp: 2200, speed: 115, isFlying: true, bounty: 35, description: 'Lightning fast flying wave' },
+    { waveNumber: 26, name: 'Thunder Stormwings', creepType: 15, count: 30, spawnInterval: 0.4, hp: 2200, speed: 115, isFlying: true, bounty: 35, description: 'Lightning fast flying wave' },
     { waveNumber: 27, name: 'Ancient Corrupted Treants', creepType: 19, count: 25, spawnInterval: 0.7, hp: 5500, speed: 40, bounty: 40, description: 'Colossal forest titans' },
     { waveNumber: 28, name: 'Chaos Nightmares', creepType: 18, count: 32, spawnInterval: 0.4, hp: 3200, speed: 100, isStealth: true, bounty: 40, description: 'Fast stealth horrors' },
     { waveNumber: 29, name: 'Death Revenant Vanguard', creepType: 16, count: 35, spawnInterval: 0.4, hp: 6000, speed: 70, isSwarm: true, bounty: 45, description: 'Final elite vanguard' },

@@ -45,7 +45,7 @@ export class EntityPlacementManager {
             case 'unit_catapult': case 'unit_demolisher':
                 this.combatManager.spawnCatapult(f, x, y); break;
             case 'unit_gryphon':
-                this.combatManager.spawnGryphon(f, x, y); break;
+                this.combatManager.spawnStormwing(f, x, y); break;
             case 'unit_ram':
                 this.combatManager.spawnBatteringRam(f, x, y); break;
             case 'unit_ghoul':
@@ -93,13 +93,13 @@ export class EntityPlacementManager {
             case 'unit_gargoyle':
                 this.combatManager.spawnGargoyle(f, x, y); break;
             case 'unit_frost_wyrm':
-                this.combatManager.spawnFrostWyrm(f, x, y); break;
+                this.combatManager.spawnRimeDrake(f, x, y); break;
             case 'unit_wyvern_rider':
                 this.combatManager.spawnWyvernRider(f, x, y); break;
             case 'unit_flying_machine':
                 this.combatManager.spawnFlyingMachine(f, x, y); break;
             case 'unit_hippogryph_rider':
-                this.combatManager.spawnHippogryphRider(f, x, y); break;
+                this.combatManager.spawnThornwingRider(f, x, y); break;
             case 'unit_chimera':
                 this.combatManager.spawnChimera(f, x, y); break;
 
@@ -490,8 +490,8 @@ export class EntityPlacementManager {
             else this.combatManager.spawnCatapult(faction, x, y);
         } else if (unitName === 'BatteringRam') {
             this.combatManager.spawnBatteringRam(faction, x, y);
-        } else if (unitName === 'Gryphon') {
-            this.combatManager.spawnGryphon(faction, x, y);
+        } else if (unitName === 'Stormwing') {
+            this.combatManager.spawnStormwing(faction, x, y);
         } else if (unitName === 'Mage') {
             if (isUndead) this.combatManager.spawnLich(faction, x, y);
             else this.combatManager.spawnMage(faction, x, y);
@@ -546,14 +546,14 @@ export class EntityPlacementManager {
             this.combatManager.spawnGlaiveClipper(faction, x, y);
         } else if (unitName === 'Gargoyle') {
             this.combatManager.spawnGargoyle(faction, x, y);
-        } else if (unitName === 'FrostWyrm') {
-            this.combatManager.spawnFrostWyrm(faction, x, y);
+        } else if (unitName === 'RimeDrake') {
+            this.combatManager.spawnRimeDrake(faction, x, y);
         } else if (unitName === 'WyvernRider') {
             this.combatManager.spawnWyvernRider(faction, x, y);
         } else if (unitName === 'FlyingMachine') {
             this.combatManager.spawnFlyingMachine(faction, x, y);
-        } else if (unitName === 'HippogryphRider') {
-            this.combatManager.spawnHippogryphRider(faction, x, y);
+        } else if (unitName === 'ThornwingRider') {
+            this.combatManager.spawnThornwingRider(faction, x, y);
         } else if (unitName === 'Chimera') {
             this.combatManager.spawnChimera(faction, x, y);
         } else if (unitName === 'GuardTower') {

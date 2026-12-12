@@ -129,10 +129,10 @@ export function createFrostmourneCavernsPreset(): CustomMapData {
     return {
         version: 1,
         id: 'preset_frostmourne_caverns',
-        name: 'Rimefang Caverns',
+        name: 'Gravefrost Caverns',
         subtitle: 'Act II: Glacial Boss Hunt',
         description: 'Deep in the icy peaks of Frostmarch lies the cursed dais of the Runeblade. Slay the guardian Nether Wyrm.',
-        storyBriefing: 'The whisper of Rimefang calls from the heart of the glacial caverns. The Pale Dominion has fortified the icy passes with bone spires and abominations. Break through the frozen gorge and slay the colossal guardian!',
+        storyBriefing: 'A cold siphon hums at the heart of the glacial caverns, drinking the Aether from the ice. The Pale Dominion has fortified the icy passes with bone spires and abominations. Break through the frozen gorge and slay the colossal guardian!',
         author: 'Frostmarch Expeditions',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
@@ -284,10 +284,10 @@ export function createGatesOfStratholmePreset(): CustomMapData {
     return {
         version: 1,
         id: 'preset_gates_of_stratholme',
-        name: 'The Gates of Graywater',
+        name: 'The Gates of Saltmere',
         subtitle: 'Act I: Grand Citadel Siege',
         description: 'Mass heavy catapults and battering rams to breach the fortified river bridges and storm the city gates.',
-        storyBriefing: 'Malakor has raised massive bone spires and fortified gates guarding Graywater across the river moat. Build Siege Workshops, deploy Battering Rams and Mortar Catapults to shatter the gates, and cleanse the citadel!',
+        storyBriefing: 'Morvane has raised massive bone spires and fortified gates guarding Saltmere across the river moat. Build Siege Workshops, deploy Battering Rams and Mortar Catapults to shatter the gates, and cleanse the citadel!',
         author: 'Iron Concord High Command',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
@@ -330,7 +330,7 @@ export function createGatesOfStratholmePreset(): CustomMapData {
         placedUnits: [],
         placedBuildings: [],
         objectives: [
-            { type: 'DestroyEnemy', description: 'Destroy the Graywater Dread Necropolis' },
+            { type: 'DestroyEnemy', description: 'Destroy the Saltmere Dread Necropolis' },
             { type: 'ClearCreeps', description: 'Secure both river crossing bridges', isOptional: true }
         ]
     };
