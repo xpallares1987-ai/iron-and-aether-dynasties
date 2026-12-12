@@ -3,6 +3,10 @@ import type { DataConnection } from 'peerjs';
 import type { NetworkPacket } from './NetworkTypes';
 import { parseNetworkPacket } from './PacketGuard';
 
+import { sanitizeRoomCode, toPeerId } from './roomCode';
+
+export { PEER_ID_PREFIX, sanitizeRoomCode, toPeerId } from './roomCode';
+
 export interface PeerConnectionCallbacks {
     onConnected?: (peerId: string, isHost: boolean) => void;
     onDisconnected?: (reason?: string) => void;
@@ -35,8 +39,8 @@ export class PeerConnection {
             this.disconnect();
             this.isHost = true;
 
-            const code = customRoomCode || this.generateRoomCode();
-            const fullPeerId = `rts-proto-${code.toLowerCase()}`;
+            const code = (customRoomCode && sanitizeRoomCode(customRoomCode)) || this.generateRoomCode();
+            const fullPeerId = toPeerId(code);
 
             try {
                 this.peer = new Peer(fullPeerId, {
@@ -79,8 +83,7 @@ export class PeerConnection {
             this.disconnect();
             this.isHost = false;
 
-            const sanitizedCode = roomCode.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-            const targetHostPeerId = `rts-proto-${sanitizedCode}`;
+            const targetHostPeerId = toPeerId(roomCode);
 
             try {
                 // Initialize client peer with random client ID

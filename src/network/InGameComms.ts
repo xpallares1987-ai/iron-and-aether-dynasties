@@ -142,7 +142,7 @@ export class InGameComms {
         item.className = 'chat-message-row';
         item.innerHTML = `
             <strong style="color: ${safeColor(payload.senderColor)};">${escapeHtml(payload.senderName)}:</strong>
-            <span>${this.escapeHTML(payload.message)}</span>
+            <span>${escapeHtml(payload.message)}</span>
         `;
         this.chatLogElem.appendChild(item);
         this.chatLogElem.scrollTop = this.chatLogElem.scrollHeight;
@@ -253,11 +253,5 @@ export class InGameComms {
             ctx.fillText(icon, screenX, screenY);
             ctx.restore();
         }
-    }
-
-    private escapeHTML(str: string): string {
-        return str.replace(/[&<>'"]/g, 
-            tag => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[tag] || tag)
-        );
     }
 }

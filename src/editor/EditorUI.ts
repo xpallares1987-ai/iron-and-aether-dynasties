@@ -1,6 +1,7 @@
 import { EditorTileType, TILE_DEFINITIONS, PALETTE_CATALOG, type CustomMapData, type PaletteItem } from '../config/CustomScenarioTypes';
 import { MapEditorCanvas, type EditorTool, type SymmetryMode } from './MapEditorCanvas';
 import { CustomMapStorage } from './CustomMapStorage';
+import { escapeHtml } from '../network/sanitize';
 
 export interface EditorUICallbacks {
     onTestPlay: (mapData: CustomMapData) => void;
@@ -118,7 +119,7 @@ export class EditorUI {
         this.topBarElem.innerHTML = `
             <div class="editor-top-left" style="min-width: 0; flex: 1 1 auto; overflow: hidden;">
                 <span class="editor-badge" style="flex-shrink: 0;">🛠️ WORLD EDITOR</span>
-                <h3 id="editor-map-name" class="editor-map-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;">${this.mapData.name}</h3>
+                <h3 id="editor-map-name" class="editor-map-title" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;">${escapeHtml(this.mapData.name)}</h3>
                 <span id="editor-map-size" class="editor-map-dims" style="flex-shrink: 0;">${this.mapData.cols}x${this.mapData.rows}</span>
                 <span id="editor-status" class="editor-status-text" style="display: inline-block; width: 320px; max-width: 320px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 1;">Ready</span>
             </div>
@@ -419,8 +420,8 @@ export class EditorUI {
         panel.className = 'inspector-form';
         panel.innerHTML = `
             <div class="inspector-header">
-                <h4>${entity.name}</h4>
-                <span class="inspector-id">ID: ${entity.id}</span>
+                <h4>${escapeHtml(entity.name)}</h4>
+                <span class="inspector-id">ID: ${escapeHtml(entity.id)}</span>
             </div>
 
             <div class="form-group">
@@ -552,17 +553,17 @@ export class EditorUI {
                     <div class="form-row">
                         <div class="form-group half">
                             <label>Scenario Name</label>
-                            <input type="text" id="set-name" class="editor-input" value="${this.mapData.name}" />
+                            <input type="text" id="set-name" class="editor-input" value="${escapeHtml(this.mapData.name)}" />
                         </div>
                         <div class="form-group half">
                             <label>Subtitle / Chapter</label>
-                            <input type="text" id="set-subtitle" class="editor-input" value="${this.mapData.subtitle || ''}" />
+                            <input type="text" id="set-subtitle" class="editor-input" value="${escapeHtml(this.mapData.subtitle || '')}" />
                         </div>
                     </div>
 
                     <div class="form-group">
                         <label>Story Briefing (Lore dialogue displayed on launch)</label>
-                        <textarea id="set-briefing" class="editor-textarea" rows="3">${this.mapData.storyBriefing || ''}</textarea>
+                        <textarea id="set-briefing" class="editor-textarea" rows="3">${escapeHtml(this.mapData.storyBriefing || '')}</textarea>
                     </div>
 
                     <!-- Map Dimensions & Factions -->
@@ -762,7 +763,7 @@ export class EditorUI {
                 <div class="form-row">
                     <div class="form-group half">
                         <label>Description Text</label>
-                        <input type="text" class="editor-input obj-desc" data-index="${idx}" value="${obj.description || ''}" />
+                        <input type="text" class="editor-input obj-desc" data-index="${idx}" value="${escapeHtml(obj.description || '')}" />
                     </div>
                     <div class="form-group half" style="display:flex; align-items:center; gap:8px; margin-top:20px;">
                         <input type="checkbox" class="obj-optional" data-index="${idx}" ${obj.isOptional ? 'checked' : ''} id="opt-${idx}" />
@@ -806,22 +807,22 @@ export class EditorUI {
                 <div class="editor-modal-body modal-scroll">
                     <div class="custom-maps-catalog-grid">
                         ${maps.map(m => `
-                            <div class="custom-map-card" data-id="${m.id}">
+                            <div class="custom-map-card" data-id="${escapeHtml(m.id)}">
                                 <div class="cm-header">
-                                    <h4 class="cm-title">${m.name}</h4>
-                                    <span class="cm-badge">${m.cols}x${m.rows}</span>
+                                    <h4 class="cm-title">${escapeHtml(m.name)}</h4>
+                                    <span class="cm-badge">${escapeHtml(m.cols)}x${escapeHtml(m.rows)}</span>
                                 </div>
-                                <div class="cm-desc">${m.description || 'Custom user scenario'}</div>
+                                <div class="cm-desc">${escapeHtml(m.description || 'Custom user scenario')}</div>
                                 <div class="cm-meta">
-                                    <span>Faction: <strong>${m.playerFaction}</strong></span>
-                                    <span>AI: <strong>${m.aiFaction} (${m.aiDifficulty})</strong></span>
+                                    <span>Faction: <strong>${escapeHtml(m.playerFaction)}</strong></span>
+                                    <span>AI: <strong>${escapeHtml(m.aiFaction)} (${escapeHtml(m.aiDifficulty)})</strong></span>
                                 </div>
                                 <div class="cm-actions">
-                                    <button class="editor-btn primary-glow btn-cm-play" data-id="${m.id}">🚀 Play</button>
-                                    <button class="editor-btn btn-cm-edit" data-id="${m.id}">✏️ Edit</button>
-                                    <button class="editor-btn btn-cm-dup" data-id="${m.id}">📋 Copy</button>
-                                    <button class="editor-btn btn-cm-export" data-id="${m.id}">📤 Export</button>
-                                    <button class="editor-btn danger btn-cm-del" data-id="${m.id}">🗑️</button>
+                                    <button class="editor-btn primary-glow btn-cm-play" data-id="${escapeHtml(m.id)}">🚀 Play</button>
+                                    <button class="editor-btn btn-cm-edit" data-id="${escapeHtml(m.id)}">✏️ Edit</button>
+                                    <button class="editor-btn btn-cm-dup" data-id="${escapeHtml(m.id)}">📋 Copy</button>
+                                    <button class="editor-btn btn-cm-export" data-id="${escapeHtml(m.id)}">📤 Export</button>
+                                    <button class="editor-btn danger btn-cm-del" data-id="${escapeHtml(m.id)}">🗑️</button>
                                 </div>
                             </div>
                         `).join('')}

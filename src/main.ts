@@ -16,6 +16,7 @@ import { refreshIcons } from './ui/IconHelper';
 export { refreshIcons };
 import { MapEditor } from './editor/MapEditor';
 import { CustomMapStorage } from './editor/CustomMapStorage';
+import { escapeHtml } from './network/sanitize';
 import { Scenarios } from './config/Scenarios';
 import { LobbyUI } from './network/LobbyUI';
 import { PeerConnection } from './network/PeerConnection';
@@ -690,14 +691,14 @@ function renderCampaignScenarios() {
 
             card.innerHTML = `
                 <div class="scenario-card-header">
-                    <span class="scenario-card-chapter">${map.cols}x${map.rows}</span>
-                    <span class="diff-badge ${diffClass}">${map.aiDifficulty}</span>
+                    <span class="scenario-card-chapter">${escapeHtml(map.cols)}x${escapeHtml(map.rows)}</span>
+                    <span class="diff-badge ${diffClass}">${escapeHtml(map.aiDifficulty)}</span>
                 </div>
-                <h3 class="scenario-card-title">${map.name}</h3>
-                <div class="scenario-card-subtitle">${map.subtitle || 'Custom Map'}</div>
-                <div class="scenario-card-desc">${map.description || 'User-created scenario'}</div>
+                <h3 class="scenario-card-title">${escapeHtml(map.name)}</h3>
+                <div class="scenario-card-subtitle">${escapeHtml(map.subtitle || 'Custom Map')}</div>
+                <div class="scenario-card-desc">${escapeHtml(map.description || 'User-created scenario')}</div>
                 <div class="scenario-card-footer" style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="color:#94a3b8; font-size:0.75rem;"><i data-lucide="shield" style="width:12px; height:12px; display:inline-block; vertical-align:middle;"></i> ${map.playerFaction} vs ${map.aiFaction}</span>
+                    <span style="color:#94a3b8; font-size:0.75rem;"><i data-lucide="shield" style="width:12px; height:12px; display:inline-block; vertical-align:middle;"></i> ${escapeHtml(map.playerFaction)} vs ${escapeHtml(map.aiFaction)}</span>
                     <button class="secondary-btn btn-edit-map-card" style="padding: 2px 8px; font-size: 0.75rem; background: #2563eb; color: #fff; border-color: #60a5fa;">✏️ Edit</button>
                 </div>
             `;
