@@ -67,7 +67,7 @@ export class ResourceHUD {
                 const objs = scenario.objectives;
                 const currentObj = objs.find(o => !(o as any).isCompleted) || objs[objs.length - 1];
                 if (currentObj) {
-                    this.objectiveDisplay.textContent = currentObj.description || 'Objective: Slay Arch-Lich';
+                    this.objectiveDisplay.textContent = currentObj.description || 'Objective: Slay High Rimecaller';
                 }
             } else {
                 const obj = scenario?.objectives[0];

@@ -272,7 +272,7 @@ export class LobbyUI {
                                         <strong>${escapeHtml(!this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Empty Slot'))}</strong>
                                         <div class="slot-faction-info">
                                             <span>Faction: <strong>${escapeHtml(!this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Orcs'))}</strong></span>
-                                            <span>Hero: <strong>${escapeHtml(!this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Farseer'))}</strong></span>
+                                            <span>Hero: <strong>${escapeHtml(!this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Stormseer'))}</strong></span>
                                         </div>
                                     </div>
                                 </div>
@@ -366,11 +366,11 @@ export class LobbyUI {
         const fac = this.localSlot.faction;
         let heroes: { id: number; name: string }[] = [];
         if (fac === 'Humans') {
-            heroes = [{ id: 21, name: 'Paladin' }, { id: 28, name: 'Archmage' }, { id: 15, name: 'High King' }];
+            heroes = [{ id: 21, name: 'Paladin' }, { id: 28, name: 'Aethermage' }, { id: 15, name: 'High King' }];
         } else if (fac === 'Orcs') {
-            heroes = [{ id: 34, name: 'Farseer' }, { id: 53, name: 'Ironpaw Brewmaster' }];
+            heroes = [{ id: 34, name: 'Stormseer' }, { id: 53, name: 'Ironpaw Caskwarden' }];
         } else if (fac === 'Undead') {
-            heroes = [{ id: 36, name: 'Death Knight' }, { id: 37, name: 'Lich' }];
+            heroes = [{ id: 36, name: 'Grave Knight' }, { id: 37, name: 'Rimecaller' }];
         } else if (fac === 'NightElves') {
             heroes = [{ id: 40, name: 'Forest Avatar' }, { id: 54, name: 'Shadow Ranger' }];
         }

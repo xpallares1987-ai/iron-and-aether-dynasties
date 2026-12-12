@@ -164,8 +164,8 @@ export class AIDirector {
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
                 this.game.combatManager.spawnRimeDrake(1, ex - 80, ey + 100);
-                this.game.combatManager.spawnGargoyle(1, ex + 80, ey + 100);
-                this.game.combatManager.spawnGargoyle(1, ex, ey + 120);
+                this.game.combatManager.spawnStoneshrike(1, ex + 80, ey + 100);
+                this.game.combatManager.spawnStoneshrike(1, ex, ey + 120);
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
             }
         } else if (scId === 'highseas_ch4') {
@@ -194,7 +194,7 @@ export class AIDirector {
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
             }
         } else if (scId === 'siege_citadel') {
-            // Find or confirm Arch-Lich Boss Entity
+            // Find or confirm High Rimecaller Boss Entity
             if (this.lichBossId === -1 || Combat.hp[this.lichBossId] <= 0 || (Masks[this.lichBossId] & ComponentMask.Combat) === 0) {
                 for (let i = 0; i < MAX_ENTITIES; i++) {
                     if (UnitType[i] === 37 && Faction[i] === 1 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
@@ -265,7 +265,7 @@ export class AIDirector {
                 }
             }
 
-            // --- ARCH-LICH BOSS MULTI-PHASE SCRIPTING ---
+            // --- HIGH RIMECALLER BOSS MULTI-PHASE SCRIPTING ---
             if (this.lichBossId !== -1 && (Masks[this.lichBossId] & ComponentMask.Combat) !== 0 && Combat.hp[this.lichBossId] > 0) {
                 const lx = Transform.x[this.lichBossId];
                 const ly = Transform.y[this.lichBossId];
@@ -279,9 +279,9 @@ export class AIDirector {
                     this.game.effectManager.addShockwave(lx, ly, 380, 0x7e22ce, 0.8, 6, 0.35);
                     this.game.effectManager.addMagicRune(lx, ly, 95, 0x9333ea, 'skull', 2.5);
                     this.game.audio.playHeroSpellSound('DeathAndDecay', lx, ly, this.game.camera.x, this.game.camera.y);
-                    this.game.renderManager.spawnDamageText(lx, ly - 50, '⚡ PHASE 2: ARCH-LICH UNLEASHED! ⚡', false, 0xd946ef);
+                    this.game.renderManager.spawnDamageText(lx, ly - 50, '⚡ PHASE 2: HIGH RIMECALLER UNLEASHED! ⚡', false, 0xd946ef);
 
-                    // Spawn Giant Abominations as bodyguards
+                    // Spawn Giant Fleshhulks as bodyguards
                     this.game.combatManager.spawnGiantZombie(1, lx - 70, ly + 30);
                     this.game.combatManager.spawnGiantZombie(1, lx + 70, ly + 30);
                     this.game.triggerAttackAlert(lx, ly);
@@ -891,13 +891,13 @@ export class AIDirector {
             const fac = this.myFactionName;
             const r = simulationRandom();
             if (fac === 'Undead') {
-                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'RimeDrake' : 'Gargoyle', this.myFactionId);
+                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'RimeDrake' : 'Stoneshrike', this.myFactionId);
             } else if (fac === 'Orcs') {
-                this.game.queueUnit(a.id, 'WyvernRider', this.myFactionId);
+                this.game.queueUnit(a.id, 'AshwingRider', this.myFactionId);
             } else if (fac === 'NightElves') {
-                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Chimera' : 'ThornwingRider', this.myFactionId);
+                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Twinmaw' : 'ThornwingRider', this.myFactionId);
             } else { // Humans
-                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Stormwing' : 'FlyingMachine', this.myFactionId);
+                this.game.queueUnit(a.id, (currentTier >= 3 && r < 0.4) ? 'Stormwing' : 'AetherSkiff', this.myFactionId);
             }
         }
     }
@@ -1152,11 +1152,11 @@ export class AIDirector {
                 }
                 const uType = UnitType[myHeroId];
                 let chosenPath: 1 | 2 = 1;
-                if (uType === 34) { // Farseer
+                if (uType === 34) { // Stormseer
                     chosenPath = armyCount > 12 ? 1 : 2;
                 } else if (uType === 21) { // Paladin
                     chosenPath = armyCount > 10 ? 1 : 2;
-                } else if (uType === 15 || uType === 36) { // Death Knight / King
+                } else if (uType === 15 || uType === 36) { // Grave Knight / King
                     chosenPath = armyCount > 10 ? 1 : 2;
                 } else if (uType === 40) { // Forest Avatar
                     chosenPath = simulationRandom() < 0.5 ? 1 : 2;
@@ -1704,7 +1704,7 @@ export class AIDirector {
                 else if (currentDoctrine === 'KirinTor') this.game.combatManager.spawnArcaneGolem(this.myFactionId, bx, by);
                 else if (currentDoctrine === 'IronHorde') this.game.combatManager.spawnIronJuggernaut(this.myFactionId, bx, by);
                 else if (currentDoctrine === 'Shadowmoon') this.game.combatManager.spawnVoidSoulEater(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'CultOfTheDamned') this.game.combatManager.spawnPlagueAbomination(this.myFactionId, bx, by);
+                else if (currentDoctrine === 'CultOfTheDamned') this.game.combatManager.spawnPlagueFleshhulk(this.myFactionId, bx, by);
                 else if (currentDoctrine === 'DreadlordCovenant') this.game.combatManager.spawnDreadKnight(this.myFactionId, bx, by);
                 else if (currentDoctrine === 'DruidicConclave') this.game.combatManager.spawnDruidOfTheWild(this.myFactionId, bx, by);
                 else if (currentDoctrine === 'ShadowWardens') this.game.combatManager.spawnShadowWarden(this.myFactionId, bx, by);
@@ -1751,7 +1751,7 @@ export class AIDirector {
             }
         }
 
-        // 3. Goblin Carpet Bomber Production & Airstrikes
+        // 3. Gearling Carpet Bomber Production & Airstrikes
         if (currentTier >= 2 && this.gold >= 180 && this.myWood >= 140 && this.aiState === 'Gathering' && simulationRandom() < 0.25) {
             let bomberCount = 0;
             for (let i = 0; i < MAX_ENTITIES; i++) {

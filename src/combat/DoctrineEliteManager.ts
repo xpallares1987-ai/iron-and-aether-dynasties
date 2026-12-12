@@ -240,7 +240,7 @@ export class DoctrineEliteManager {
         return id;
     }
 
-    public spawnPlagueAbomination(faction: number, x: number, y: number): number {
+    public spawnPlagueFleshhulk(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Selected);
         Transform.x[id] = x; Transform.y[id] = y; Transform.prevX[id] = x; Transform.prevY[id] = y;
         Render.radius[id] = 19; Render.color[id] = 0x84cc16;

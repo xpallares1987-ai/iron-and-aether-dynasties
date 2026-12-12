@@ -115,7 +115,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     },
     185: {
         unitType: 185, faction: 'Undead', fromAge: 2, toAge: 3,
-        name: 'Abomination Flesh Works', icon: 'skull', color: 0x15803d,
+        name: 'Fleshhulk Flesh Works', icon: 'skull', color: 0x15803d,
         description: 'Produces colossal Flesh Golems with Cleave damage and +25% Max HP.',
         focus: 'Military', perkSummary: 'Colossal Flesh Golems with Cleave'
     },

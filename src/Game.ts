@@ -57,6 +57,14 @@ export interface ProductionQueueItem {
     costs: { gold: number, wood: number, stone: number, food: number };
 }
 
+/** New unit name (lowercased) -> the cost key it had before the rename. */
+const RENAMED_UNIT_COST_KEYS: Record<string, string> = {
+    stormwing: 'gryphon', rimedrake: 'frostwyrm', thornwingrider: 'hippogryphrider',
+    stormseer: 'farseer', rimecaller: 'lich', graveknight: 'deathknight', caskwarden: 'brewmaster',
+    stoneshrike: 'gargoyle', ashwingrider: 'wyvernrider', aetherskiff: 'flyingmachine', twinmaw: 'chimera',
+    gearlingrocketeer: 'goblinrocketeer',
+};
+
 export class Game {
     public ecs: ECS;
     public grid: SpatialHashGrid;
@@ -98,7 +106,7 @@ export class Game {
     public aiDifficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium';
     public playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Humans';
     public aiFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Undead';
-    public spawnMode: 'Fighter' | 'Archer' | 'Healer' | 'Worker' | 'Cavalry' | 'Pikeman' | 'Catapult' | 'Stormwing' | 'BatteringRam' | 'Mage' | 'Paladin' | 'Farseer' | 'DeathKnight' | 'Lich' | 'ForestAvatar' | 'Brewmaster' | 'DarkRanger' | 'Battleship' | 'Frigate' | 'TransportShip' | 'AirTransport' | 'BoneGalleon' | 'WraithRaider' | 'OrcJuggernaut' | 'RaiderSkiff' | 'DragonTurtle' | 'GlaiveClipper' | 'Gargoyle' | 'RimeDrake' | 'WyvernRider' | 'FlyingMachine' | 'ThornwingRider' | 'Chimera' | 'SiegeTower' | 'ScarletInquisitor' | 'ArcaneGolem' | 'IronJuggernaut' | 'VoidSoulEater' | 'PlagueAbomination' | 'DreadKnight' | 'DruidOfTheWild' | 'ShadowWarden' | 'SkyCitadel' | 'CarpetBomber' | 'FlakCannon' | 'Paratrooper' | 'TunnelBorer' | 'EarthShaker' | 'TransitTube' | 'ShadowInfiltrator' | 'MasterSaboteur' | 'ShadowGuild' | 'ScoutSkiff' | 'WarGalleon' | 'LandingGalleon' | 'BombardGalleass' | 'FactionFlagship' | 'TownHallTier2' | 'TownHallTier3' | 'Militia' | 'HeavyMortarTeam' | 'GatlingHMGTeam' | 'AntiArmorCannonTeam' | 'None' = 'None';
+    public spawnMode: 'Fighter' | 'Archer' | 'Healer' | 'Worker' | 'Cavalry' | 'Pikeman' | 'Catapult' | 'Stormwing' | 'BatteringRam' | 'Mage' | 'Paladin' | 'Stormseer' | 'GraveKnight' | 'Rimecaller' | 'ForestAvatar' | 'Caskwarden' | 'DarkRanger' | 'Battleship' | 'Frigate' | 'TransportShip' | 'AirTransport' | 'BoneGalleon' | 'WraithRaider' | 'OrcJuggernaut' | 'RaiderSkiff' | 'DragonTurtle' | 'GlaiveClipper' | 'Stoneshrike' | 'RimeDrake' | 'AshwingRider' | 'AetherSkiff' | 'ThornwingRider' | 'Twinmaw' | 'SiegeTower' | 'ScarletInquisitor' | 'ArcaneGolem' | 'IronJuggernaut' | 'VoidSoulEater' | 'PlagueFleshhulk' | 'DreadKnight' | 'DruidOfTheWild' | 'ShadowWarden' | 'SkyCitadel' | 'CarpetBomber' | 'FlakCannon' | 'Paratrooper' | 'TunnelBorer' | 'EarthShaker' | 'TransitTube' | 'ShadowInfiltrator' | 'MasterSaboteur' | 'ShadowGuild' | 'ScoutSkiff' | 'WarGalleon' | 'LandingGalleon' | 'BombardGalleass' | 'FactionFlagship' | 'TownHallTier2' | 'TownHallTier3' | 'Militia' | 'HeavyMortarTeam' | 'GatlingHMGTeam' | 'AntiArmorCannonTeam' | 'None' = 'None';
     public playerDoctrine: string | null = null;
     public aiDoctrine: string | null = null;
     public fowEnabled: boolean = true;
@@ -484,9 +492,9 @@ export class Game {
         if (hState.heroType === 15) heroId = this.combatManager.spawnKing(0, px + 40, py + 40);
         else if (hState.heroType === 21) heroId = this.combatManager.spawnPaladin(0, px + 40, py + 40);
         else if (hState.heroType === 28) heroId = this.combatManager.spawnMage(0, px + 40, py + 40);
-        else if (hState.heroType === 34) heroId = this.combatManager.spawnFarseer(0, px + 40, py + 40);
-        else if (hState.heroType === 36) heroId = this.combatManager.spawnDeathKnight(0, px + 40, py + 40);
-        else if (hState.heroType === 37) heroId = this.combatManager.spawnLich(0, px + 40, py + 40);
+        else if (hState.heroType === 34) heroId = this.combatManager.spawnStormseer(0, px + 40, py + 40);
+        else if (hState.heroType === 36) heroId = this.combatManager.spawnGraveKnight(0, px + 40, py + 40);
+        else if (hState.heroType === 37) heroId = this.combatManager.spawnRimecaller(0, px + 40, py + 40);
         else if (hState.heroType === 40) heroId = this.combatManager.spawnForestAvatar(0, px + 40, py + 40);
         else heroId = this.combatManager.spawnPaladin(0, px + 40, py + 40);
 
@@ -832,7 +840,9 @@ export class Game {
         const uCosts = (fac === 'Orcs' ? GameConfig.costs.orc_units : (fac === 'Undead' ? GameConfig.costs.undead_units : (fac === 'NightElves' ? GameConfig.costs.nightelf_units : GameConfig.costs.units))) as any;
         const mult = faction === 0 ? this.getCostMultiplier() : 1.0;
         let costDef: { food?: number, gold?: number, wood?: number, stone?: number } = {};
-        const key = unitName.toLowerCase();
+        // Renamed units keep the cost and train-time keys of their old names.
+        const lowered = unitName.toLowerCase();
+        const key = RENAMED_UNIT_COST_KEYS[lowered] ?? lowered;
         if (key === 'worker') costDef = uCosts.worker || GameConfig.costs.units.worker;
         else if (key === 'fighter') costDef = uCosts.fighter || GameConfig.costs.units.fighter;
         else if (key === 'archer') costDef = uCosts.archer || GameConfig.costs.units.archer;
@@ -1106,10 +1116,10 @@ export class Game {
             spawnSkeleton: (faction: number, x: number, y: number) => { this.combatManager.spawnSkeleton(faction, x, y); }, 
             spawnCorpse: (x: number, y: number) => { this.combatManager.spawnCorpse(x, y); },
             spawnSylvanUnit: (type: number, faction: number, x: number, y: number) => { 
-                if (type === 41) this.combatManager.spawnHuntress(faction, x, y);
+                if (type === 41) this.combatManager.spawnMoonstalker(faction, x, y);
                 else if (type === 42) this.combatManager.spawnSylvanArcher(faction, x, y);
-                else if (type === 43) this.combatManager.spawnDryad(faction, x, y);
-                else if (type === 44) this.combatManager.spawnGlaiveThrower(faction, x, y);
+                else if (type === 43) this.combatManager.spawnBriarkin(faction, x, y);
+                else if (type === 44) this.combatManager.spawnBoughBallista(faction, x, y);
             },
             hasBuilding: (typeId: number, faction: number) => this.hasBuilding(typeId, faction),  
             onAttackAlert: (x: number, y: number) => this.triggerAttackAlert(x, y),

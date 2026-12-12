@@ -40,7 +40,7 @@ export class CreepManager {
                 for (const sh of customShops) {
                     if (sh.type === 'merchant') {
                         this.merchantPos = { x: sh.x, y: sh.y };
-                        this.spawnGoblinMerchant(sh.x, sh.y);
+                        this.spawnGearlingMerchant(sh.x, sh.y);
                     } else if (sh.type === 'tavern') {
                         this.tavernPos = { x: sh.x, y: sh.y };
                         this.tavernId = this.game.combatManager.spawnTavern(sh.x, sh.y);
@@ -51,7 +51,7 @@ export class CreepManager {
                 const mapW = this.game.cols * 20;
                 const mapH = this.game.rows * 20;
                 this.merchantPos = { x: mapW / 2 - 60, y: mapH / 2 - 60 };
-                this.spawnGoblinMerchant(this.merchantPos.x, this.merchantPos.y);
+                this.spawnGearlingMerchant(this.merchantPos.x, this.merchantPos.y);
                 this.tavernPos = { x: mapW / 2 + 60, y: mapH / 2 - 60 };
                 this.tavernId = this.game.combatManager.spawnTavern(this.tavernPos.x, this.tavernPos.y);
             }
@@ -63,16 +63,16 @@ export class CreepManager {
         const midX = mapW / 2;
         const midY = mapH / 2;
 
-        // 1. Goblin Merchant & Neutral Hero Tavern at crossroad center
+        // 1. Gearling Merchant & Neutral Hero Tavern at crossroad center
         this.merchantPos = { x: midX - 60, y: midY - 60 };
-        this.spawnGoblinMerchant(this.merchantPos.x, this.merchantPos.y);
+        this.spawnGearlingMerchant(this.merchantPos.x, this.merchantPos.y);
 
         this.tavernPos = { x: midX + 60, y: midY - 60 };
         this.tavernId = this.game.combatManager.spawnTavern(this.tavernPos.x, this.tavernPos.y);
 
-        // Neutral Mercenary Camp & Goblin Laboratory
+        // Neutral Mercenary Camp & Gearling Workshop
         this.game.combatManager.spawnMercenaryCamp(midX - 220, midY - 60);
-        this.game.combatManager.spawnGoblinLaboratory(midX + 220, midY - 60);
+        this.game.combatManager.spawnGearlingWorkshop(midX + 220, midY - 60);
 
         // Strategic Capturable Outposts (West and East wings)
         this.game.combatManager.spawnCapturableOutpost(midX - 420, midY);
@@ -177,7 +177,7 @@ export class CreepManager {
         return id;
     }
 
-    public spawnGoblinMerchant(x: number, y: number): number {
+    public spawnGearlingMerchant(x: number, y: number): number {
         const mask = ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType;
         const id = this.game.ecs.createEntity(mask);
 
@@ -186,7 +186,7 @@ export class CreepManager {
         Render.radius[id] = 20;
         Render.color[id] = 0x10b981; // Emerald merchant tent
         Faction[id] = 3; // Neutral passive
-        UnitType[id] = 50; // Goblin Merchant
+        UnitType[id] = 50; // Gearling Merchant
 
         Combat.hp[id] = 2500;
         Combat.maxHp[id] = 2500;

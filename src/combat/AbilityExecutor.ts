@@ -293,7 +293,7 @@ export class AbilityExecutor {
                     this.game.effectManager.addBeam(basePos.x, basePos.y - 160, basePos.x, basePos.y, 0x38bdf8, 0xffffff, 0.8, 25);
                 }
             }
-        } else if (UnitType[i] === 34) { // Farseer
+        } else if (UnitType[i] === 34) { // Stormseer
             if (ability === 'ChainLightning' && HeroCooldowns.chainLightning[i] <= 0) {
                 HeroCooldowns.chainLightning[i] = 10;
                 const clDmg = 70 * r1; // 70, 140, 210
@@ -356,8 +356,8 @@ export class AbilityExecutor {
                 HeroCooldowns.feralSpirit[i] = 35;
                 this.game.voice.onHeroCast(ability, i);
                 this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
-                this.cm.spawnSpiritWolf(0, hx - 20, hy + 20);
-                this.cm.spawnSpiritWolf(0, hx + 20, hy + 20);
+                this.cm.spawnTotemWolf(0, hx - 20, hy + 20);
+                this.cm.spawnTotemWolf(0, hx + 20, hy + 20);
                 this.game.effectManager.addShockwave(hx, hy, 80, 0x38bdf8, 0.5, 4, 0.25);
             } else if (ability === 'Earthquake' && rUlt >= 1 && HeroCooldowns.earthquake[i] <= 0) {
                 HeroCooldowns.earthquake[i] = 50; // Ultimate
@@ -383,7 +383,7 @@ export class AbilityExecutor {
                     }
                 }
             }
-        } else if (UnitType[i] === 36) { // Death Knight
+        } else if (UnitType[i] === 36) { // Grave Knight
             if (ability === 'DeathCoil' && HeroCooldowns.deathCoil[i] <= 0) {
                 HeroCooldowns.deathCoil[i] = 7;
                 let bestTarget = -1;
@@ -451,7 +451,7 @@ export class AbilityExecutor {
                 this.game.renderManager.spawnDamageText(hx, hy, pactHeal, false, 0x4ade80);
                 this.game.effectManager.addShockwave(hx, hy, 60, 0x22c55e, 0.4, 4, 0.25);
             }
-        } else if (UnitType[i] === 37) { // Lich
+        } else if (UnitType[i] === 37) { // Rimecaller
             if (ability === 'FrostNova' && HeroCooldowns.frostNova[i] <= 0) {
                 HeroCooldowns.frostNova[i] = 10;
                 const novaDmg = 80 * r1;
@@ -580,7 +580,7 @@ export class AbilityExecutor {
                     }
                 }
             }
-        } else if (UnitType[i] === 53) { // Brewmaster
+        } else if (UnitType[i] === 53) { // Caskwarden
             if (ability === 'BreathOfFire' && HeroCooldowns.breathOfFire[i] <= 0) {
                 HeroCooldowns.breathOfFire[i] = 10;
                 const dmg = 120 * r1;
@@ -832,7 +832,7 @@ export class AbilityExecutor {
                             }
                         }
                     }
-                } else if (uType === 28) { // Archmage
+                } else if (uType === 28) { // Aethermage
                     // Auto-cast Blizzard on clusters
                     if ((isAI || (autoFlags & AutoCastAbility.Blizzard) !== 0) && HeroCooldowns.blizzard[i] <= 0) {
                         let enemyClusterCount = 0;
@@ -862,7 +862,7 @@ export class AbilityExecutor {
                             }
                         }
                     }
-                } else if (uType === 36) { // Death Knight
+                } else if (uType === 36) { // Grave Knight
                     // Auto-cast Death Coil
                     if ((isAI || (autoFlags & AutoCastAbility.DeathCoil) !== 0) && HeroCooldowns.deathCoil[i] <= 0) {
                         let targetUndead = -1;
@@ -890,7 +890,7 @@ export class AbilityExecutor {
                             this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '💀 Death Coil', false, 0x84cc16);
                         }
                     }
-                } else if (uType === 37) { // Lich
+                } else if (uType === 37) { // Rimecaller
                     // Auto-cast Frost Nova
                     if ((isAI || (autoFlags & AutoCastAbility.FrostNova) !== 0) && HeroCooldowns.frostNova[i] <= 0) {
                         for (let j = 0; j < MAX_ENTITIES; j++) {

@@ -339,7 +339,7 @@ export class WorldCampaignManager {
 
         this.heroState = {
             heroType,
-            heroName: heroType === 15 ? 'King Halric' : (heroType === 21 ? 'Paladin Aldric' : (heroType === 28 ? 'Archmage Vessaran' : (heroType === 34 ? 'Farseer Korvath' : 'Commander'))),
+            heroName: heroType === 15 ? 'King Halric' : (heroType === 21 ? 'Paladin Aldric' : (heroType === 28 ? 'Aethermage Vessaran' : (heroType === 34 ? 'Stormseer Korvath' : 'Commander'))),
             level: 1,
             xp: 0,
             maxXp: 200,
@@ -702,7 +702,7 @@ export class WorldCampaignManager {
             let base = 25;
             if (unitType === 0 || unitType === 3) base = 20; // Footman / Grunt
             else if (unitType === 2 || unitType === 84) base = 24; // Archer / Marksman
-            else if (unitType === 8 || unitType === 88) base = 42; // Cavalry / Huntress
+            else if (unitType === 8 || unitType === 88) base = 42; // Cavalry / Moonstalker
             else if (unitType === 6 || unitType === 86) base = 38; // Healer / Druid
             else if (unitType === 13 || unitType === 90) base = 55; // Catapult / Demolisher
             else if (unitType === 21 || unitType === 28 || unitType === 34 || unitType === 36 || unitType === 40) base = 85; // Hero / Giant
@@ -1094,7 +1094,7 @@ export class WorldCampaignManager {
             },
             {
                 id: 'dilemma_wandering_mage',
-                title: 'Archmage Spellblade Guild',
+                title: 'Aethermage Spellblade Guild',
                 icon: 'sparkles',
                 narrative: 'High mages offer arcane tutelage to enhance your commander’s battle spells.',
                 choices: [

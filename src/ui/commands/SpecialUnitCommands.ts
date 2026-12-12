@@ -68,7 +68,7 @@ export class SpecialUnitCommands {
                     }
                     updateUI();
                 }, tooltip: { title: 'Soul Drain', desc: 'Drains 140 HP from target enemy and transfers it to the Void Soul-Eater.' } };
-            } else if (primaryType === 135) { // Plague Abomination
+            } else if (primaryType === 135) { // Plague Fleshhulk
                 commandSlots[0] = { label: 'Bile Barrel Toss', icon: 'skull', hotkey: 'Q', onClick: () => {
                     const enemies = game.grid.query(Transform.x[uId], Transform.y[uId], 160);
                     for (const e of enemies) {
@@ -230,7 +230,7 @@ export class SpecialUnitCommands {
                 };
                 commandSlots[7] = { label: 'Fly / Move', icon: 'target', hotkey: 'X', onClick: () => { game.interactionMode = 'Command'; }, isActive: game.interactionMode === 'Command' };
                 commandSlots[8] = { label: 'Patrol', icon: 'route', hotkey: 'F', onClick: () => { game.interactionMode = 'Patrol'; }, isActive: game.interactionMode === 'Patrol' };
-            } else if (primaryType === 140) { // Goblin Carpet Bomber
+            } else if (primaryType === 140) { // Gearling Carpet Bomber
                 const isRun = AerialState.isBombingRun[uId] === 1;
                 commandSlots[0] = { 
                     label: isRun ? 'Bombing Run Active' : 'Carpet Bombing Run', 
@@ -698,7 +698,7 @@ export class SpecialUnitCommands {
             return;
         }
 
-        // 16. Unique Units (99 Naga, 100 Ogre Mage, 101 Sapper, 62 Gargoyle, 60 Turtle)
+        // 16. Unique Units (99 Naga, 100 Ogre Mage, 101 Sapper, 62 Stoneshrike, 60 Turtle)
         if (primaryType === 99) { // Naga Myrmidon
             const nagaId = selection[0];
             commandSlots[0] = {
@@ -741,7 +741,7 @@ export class SpecialUnitCommands {
             };
             return;
         }
-        if (primaryType === 101) { // Goblin Sapper
+        if (primaryType === 101) { // Gearling Sapper
             const sapperId = selection[0];
             commandSlots[0] = {
                 label: 'Demolish Target (600 Dmg)',
@@ -762,12 +762,12 @@ export class SpecialUnitCommands {
             };
             return;
         }
-        if (primaryType === 62) { // Gargoyle
+        if (primaryType === 62) { // Stoneshrike
             commandSlots[0] = { 
                 label: 'Stone Form', 
                 icon: 'shield', 
                 hotkey: 'Q', 
-                onClick: () => { selection.forEach(id => { if (UnitType[id] === 62) game.combatManager.toggleGargoyleStoneForm(id); }); }, 
+                onClick: () => { selection.forEach(id => { if (UnitType[id] === 62) game.combatManager.toggleStoneshrikeStoneForm(id); }); }, 
                 tooltip: { title: 'Stone Form', desc: 'Land as stone statue. Rapidly regenerates HP (+35/s) but cannot move or attack.' } 
             };
             return;

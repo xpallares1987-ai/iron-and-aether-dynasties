@@ -36,7 +36,7 @@ export class NeutralSpawner {
         return id;
     }
 
-    public spawnGoblinMerchant(x: number, y: number): number {
+    public spawnGearlingMerchant(x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat |
             ComponentMask.Faction | ComponentMask.UnitType | ComponentMask.Selected
@@ -158,7 +158,7 @@ export class NeutralSpawner {
         return id;
     }
 
-    public spawnAbominationMarauder(faction: number, x: number, y: number, tier: number = 2): number {
+    public spawnFleshhulkMarauder(faction: number, x: number, y: number, tier: number = 2): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |
@@ -198,7 +198,7 @@ export class NeutralSpawner {
             this.spawnFrostWolf(f, x, y + 25, 1);
         } else if (tier === 'red') {
             this.spawnDragonWhelp(f, x - 35, y - 20, 2);
-            this.spawnAbominationMarauder(f, x + 35, y - 20, 2);
+            this.spawnFleshhulkMarauder(f, x + 35, y - 20, 2);
             this.spawnSeaGiant(f, x, y + 30, 2);
         }
     }

@@ -158,7 +158,7 @@ export const CLASS_TALENT_TREES: Record<string, { branch1: TalentNodeDef[]; bran
         ],
         branch3: [
             { id: 'far_b3_1', name: 'Ancestral Haste', description: '-20% Cooldown on all active abilities.', icon: 'clock', minLevel: 1, requiredPoints: 0 },
-            { id: 'far_b3_2', name: 'Pack Alpha', description: 'Spirit Wolves gain +50% HP, critical strike, and permanent stealth until attacking.', icon: 'zap', minLevel: 4, requiredPoints: 1 },
+            { id: 'far_b3_2', name: 'Pack Alpha', description: 'Totem Wolves gain +50% HP, critical strike, and permanent stealth until attacking.', icon: 'zap', minLevel: 4, requiredPoints: 1 },
             { id: 'far_b3_3', name: 'Earthquake Cataclysm', description: 'Earthquake slows enemy buildings and units by 75% and collapses walls.', icon: 'sun', minLevel: 7, requiredPoints: 2 },
             { id: 'far_b3_4', name: 'Elemental Ascendant', description: 'Emits a continuous 30 DPS lightning aura and periodically stuns foes.', icon: 'moon', minLevel: 10, requiredPoints: 3 }
         ]
@@ -236,12 +236,12 @@ export class HeroManager {
         switch (type) {
             case 15: return 'King (Lord Halric)';
             case 21: return 'Paladin (Aldric)';
-            case 28: return 'Archmage (Vessaran)';
-            case 34: return 'Farseer (Korvath)';
+            case 28: return 'Aethermage (Vessaran)';
+            case 34: return 'Stormseer (Korvath)';
             case 36: return 'Ashblade (Kragor)';
-            case 37: return 'Lich (Morvane)';
+            case 37: return 'Rimecaller (Morvane)';
             case 40: return 'Forest Avatar (Sylvaris)';
-            case 53: return 'Ironpaw Brewmaster';
+            case 53: return 'Ironpaw Caskwarden';
             case 54: return 'Shadow Ranger (Vespera)';
             default: return 'Hero';
         }
@@ -422,10 +422,10 @@ export class HeroManager {
         let newHeroId = -1;
         if (data.heroType === 21) newHeroId = this.game.combatManager.spawnPaladin(data.faction, sx, sy);
         else if (data.heroType === 15) newHeroId = this.game.combatManager.spawnKing(data.faction, sx, sy);
-        else if (data.heroType === 34) newHeroId = this.game.combatManager.spawnFarseer(data.faction, sx, sy);
-        else if (data.heroType === 36) newHeroId = this.game.combatManager.spawnDeathKnight(data.faction, sx, sy);
+        else if (data.heroType === 34) newHeroId = this.game.combatManager.spawnStormseer(data.faction, sx, sy);
+        else if (data.heroType === 36) newHeroId = this.game.combatManager.spawnGraveKnight(data.faction, sx, sy);
         else if (data.heroType === 40) newHeroId = this.game.combatManager.spawnForestAvatar(data.faction, sx, sy);
-        else if (data.heroType === 53) newHeroId = this.game.combatManager.spawnBrewmaster(data.faction, sx, sy);
+        else if (data.heroType === 53) newHeroId = this.game.combatManager.spawnCaskwarden(data.faction, sx, sy);
         else if (data.heroType === 54) newHeroId = this.game.combatManager.spawnDarkRanger(data.faction, sx, sy);
         else newHeroId = this.game.combatManager.spawnPaladin(data.faction, sx, sy);
 

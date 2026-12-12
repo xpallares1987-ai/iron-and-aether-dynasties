@@ -180,7 +180,7 @@ export class BossSpawner {
         return id;
     }
 
-    public spawnArchLichBoss(faction: number, x: number, y: number): number {
+    public spawnHighRimecallerBoss(faction: number, x: number, y: number): number {
         const id = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType |

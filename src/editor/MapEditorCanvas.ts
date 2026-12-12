@@ -503,7 +503,7 @@ export class MapEditorCanvas {
         for (let i = 0; i < this.mapData.shops.length; i++) {
             const sh = this.mapData.shops[i];
             if (Math.hypot(sh.x - wx, sh.y - wy) < radius + 8) {
-                return { id: `shop_${i}`, type: sh.type === 'merchant' ? 'shop_merchant' : 'shop_tavern', name: sh.type === 'merchant' ? 'Goblin Merchant' : 'Hero Tavern', category: 'shop', faction: 3, x: sh.x, y: sh.y };
+                return { id: `shop_${i}`, type: sh.type === 'merchant' ? 'shop_merchant' : 'shop_tavern', name: sh.type === 'merchant' ? 'Gearling Merchant' : 'Hero Tavern', category: 'shop', faction: 3, x: sh.x, y: sh.y };
             }
         }
         return null;

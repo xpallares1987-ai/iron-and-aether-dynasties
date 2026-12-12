@@ -54,7 +54,7 @@ export class OrderCommandHandler {
         this.nextSquadId = (this.nextSquadId + 1) % 10;
 
         let clickedGate = -1;
-        let clickedEntangledMine = -1;
+        let clickedRootedMine = -1;
         let clickedFriendlyBuilding = -1;
         let workerStateTarget = -1;
         let clickedResource = false;
@@ -68,8 +68,8 @@ export class OrderCommandHandler {
                     if (u === 32 && Faction[i] === 0) { // Interactive Gate
                         clickedGate = i;
                         break;
-                    } else if (u === 44 && Faction[i] === 0) { // Entangled Gold Mine
-                        clickedEntangledMine = i;
+                    } else if (u === 44 && Faction[i] === 0) { // Rooted Gold Mine
+                        clickedRootedMine = i;
                         break;
                     } else if (Faction[i] === 0 && (u === 4 || u === 5 || u === 7 || u === 8 || u === 9 || u === 10 || u === 11 || u === 22 || u === 23 || u === 29 || u === 45 || u === 46 || u === 68 || u === 69 || u === 70 || u === 71 || u === 72 || u === 73 || u === 74 || u === 144 || u === 148)) {
                         clickedFriendlyBuilding = i;
@@ -111,10 +111,10 @@ export class OrderCommandHandler {
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if (Selected[i] === 1 && Faction[i] === 0) {
                 if (orderLeader === -1) orderLeader = i;
-                if (UnitType[i] === 1 && clickedEntangledMine !== -1) {
-                    // Wisps entering Entangled Gold Mine
+                if (UnitType[i] === 1 && clickedRootedMine !== -1) {
+                    // Wisps entering Rooted Gold Mine
                     WorkerState[i] = 7; // Moving to Entangle
-                    WorkerTargetEntity[i] = clickedEntangledMine;
+                    WorkerTargetEntity[i] = clickedRootedMine;
                 } else if (UnitType[i] === 1 && clickedFriendlyBuilding !== -1 && Combat.hp[clickedFriendlyBuilding] < Combat.maxHp[clickedFriendlyBuilding]) {
                     // Worker repair wall / gate / building
                     WorkerState[i] = 9; // Repair state

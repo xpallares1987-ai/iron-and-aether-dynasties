@@ -145,32 +145,32 @@ export class CombatManager {
         return this.spawners.spawnWorker(x, y, faction);
     }
 
-    public spawnHuntress(faction: number, x: number, y: number): number {
-        return this.spawners.spawnHuntress(faction, x, y);
+    public spawnMoonstalker(faction: number, x: number, y: number): number {
+        return this.spawners.spawnMoonstalker(faction, x, y);
     }
 
     public spawnSylvanArcher(faction: number, x: number, y: number): number {
         return this.spawners.spawnSylvanArcher(faction, x, y);
     }
 
-    public spawnDryad(faction: number, x: number, y: number): number {
-        return this.spawners.spawnDryad(faction, x, y);
+    public spawnBriarkin(faction: number, x: number, y: number): number {
+        return this.spawners.spawnBriarkin(faction, x, y);
     }
 
-    public spawnGlaiveThrower(faction: number, x: number, y: number): number {
-        return this.spawners.spawnGlaiveThrower(faction, x, y);
+    public spawnBoughBallista(faction: number, x: number, y: number): number {
+        return this.spawners.spawnBoughBallista(faction, x, y);
     }
 
     public spawnMage(faction: number, x: number, y: number): number {
         return this.spawners.spawnMage(faction, x, y);
     }
 
-    public spawnLich(faction: number, x: number, y: number): number {
-        return this.spawners.spawnLich(faction, x, y);
+    public spawnRimecaller(faction: number, x: number, y: number): number {
+        return this.spawners.spawnRimecaller(faction, x, y);
     }
 
-    public spawnArchLichBoss(faction: number, x: number, y: number): number {
-        return this.spawners.spawnArchLichBoss(faction, x, y);
+    public spawnHighRimecallerBoss(faction: number, x: number, y: number): number {
+        return this.spawners.spawnHighRimecallerBoss(faction, x, y);
     }
 
     public spawnSiegeWorkshop(faction: number, x: number, y: number): number {
@@ -205,8 +205,8 @@ export class CombatManager {
         return this.spawners.spawnBatteringRam(faction, x, y);
     }
 
-    public spawnMeatWagon(faction: number, x: number, y: number): number {
-        return this.spawners.spawnMeatWagon(faction, x, y);
+    public spawnCarrionCart(faction: number, x: number, y: number): number {
+        return this.spawners.spawnCarrionCart(faction, x, y);
     }
 
     public spawnCatapult(faction: number, x: number, y: number): number {
@@ -337,20 +337,20 @@ export class CombatManager {
         return this.spawners.spawnPaladin(faction, x, y);
     }
 
-    public spawnFarseer(faction: number, x: number, y: number): number {
-        return this.spawners.spawnFarseer(faction, x, y);
+    public spawnStormseer(faction: number, x: number, y: number): number {
+        return this.spawners.spawnStormseer(faction, x, y);
     }
 
     public spawnForestAvatar(faction: number, x: number, y: number): number {
         return this.spawners.spawnForestAvatar(faction, x, y);
     }
 
-    public spawnDeathKnight(faction: number, x: number, y: number): number {
-        return this.spawners.spawnDeathKnight(faction, x, y);
+    public spawnGraveKnight(faction: number, x: number, y: number): number {
+        return this.spawners.spawnGraveKnight(faction, x, y);
     }
 
-    public spawnSpiritWolf(faction: number, x: number, y: number): number {
-        return this.spawners.spawnSpiritWolf(faction, x, y);
+    public spawnTotemWolf(faction: number, x: number, y: number): number {
+        return this.spawners.spawnTotemWolf(faction, x, y);
     }
 
     public upgradeTower = (id: number, toType: 'CannonTower' | 'MagicTower' | 'GuardTower') => {
@@ -396,8 +396,8 @@ export class CombatManager {
         return this.spawners.spawnTavern(x, y);
     }
 
-    public spawnBrewmaster(faction: number, x: number, y: number): number {
-        return this.spawners.spawnBrewmaster(faction, x, y);
+    public spawnCaskwarden(faction: number, x: number, y: number): number {
+        return this.spawners.spawnCaskwarden(faction, x, y);
     }
 
     public spawnDarkRanger(faction: number, x: number, y: number): number {
@@ -430,28 +430,28 @@ export class CombatManager {
     }
 
     // --- FACTION AERIAL RECRUITS ---
-    public spawnGargoyle(faction: number, x: number, y: number): number {
-        return this.factionRecruitManager.spawnGargoyle(faction, x, y);
+    public spawnStoneshrike(faction: number, x: number, y: number): number {
+        return this.factionRecruitManager.spawnStoneshrike(faction, x, y);
     }
 
     public spawnRimeDrake(faction: number, x: number, y: number): number {
         return this.factionRecruitManager.spawnRimeDrake(faction, x, y);
     }
 
-    public spawnWyvernRider(faction: number, x: number, y: number): number {
-        return this.factionRecruitManager.spawnWyvernRider(faction, x, y);
+    public spawnAshwingRider(faction: number, x: number, y: number): number {
+        return this.factionRecruitManager.spawnAshwingRider(faction, x, y);
     }
 
-    public spawnFlyingMachine(faction: number, x: number, y: number): number {
-        return this.factionRecruitManager.spawnFlyingMachine(faction, x, y);
+    public spawnAetherSkiff(faction: number, x: number, y: number): number {
+        return this.factionRecruitManager.spawnAetherSkiff(faction, x, y);
     }
 
     public spawnThornwingRider(faction: number, x: number, y: number): number {
         return this.factionRecruitManager.spawnThornwingRider(faction, x, y);
     }
 
-    public spawnChimera(faction: number, x: number, y: number): number {
-        return this.factionRecruitManager.spawnChimera(faction, x, y);
+    public spawnTwinmaw(faction: number, x: number, y: number): number {
+        return this.factionRecruitManager.spawnTwinmaw(faction, x, y);
     }
 
     // --- FACTION DOCKS & RECRUITMENT STRUCTURES ---
@@ -483,8 +483,8 @@ export class CombatManager {
         return this.factionRecruitManager.spawnElvenAnchorage(faction, x, y);
     }
 
-    public toggleGargoyleStoneForm(id: number): void {
-        this.statusEffectManager.toggleGargoyleStoneForm(id);
+    public toggleStoneshrikeStoneForm(id: number): void {
+        this.statusEffectManager.toggleStoneshrikeStoneForm(id);
     }
 
     public toggleTurtleSubmerge(id: number): void {
@@ -576,8 +576,8 @@ export class CombatManager {
         return this.creepCampManager.spawnDragonWhelp(faction, x, y, tier);
     }
 
-    public spawnAbominationMarauder(faction: number, x: number, y: number, tier: number = 2): number {
-        return this.creepCampManager.spawnAbominationMarauder(faction, x, y, tier);
+    public spawnFleshhulkMarauder(faction: number, x: number, y: number, tier: number = 2): number {
+        return this.creepCampManager.spawnFleshhulkMarauder(faction, x, y, tier);
     }
 
     public spawnSeaGiant(faction: number, x: number, y: number, tier: number = 2): number {
@@ -606,8 +606,8 @@ export class CombatManager {
         return this.creepCampManager.spawnFountainOfMana(x, y);
     }
 
-    public spawnGoblinMerchant(x: number, y: number): number {
-        return this.creepCampManager.spawnGoblinMerchant(x, y);
+    public spawnGearlingMerchant(x: number, y: number): number {
+        return this.creepCampManager.spawnGearlingMerchant(x, y);
     }
 
     // --- CAMP SPAWN HELPER ---
@@ -650,7 +650,7 @@ export class CombatManager {
     }
 
 
-    // --- MERCENARY CAMPS, GOBLIN LABS & CAPTURABLE OUTPOSTS ---
+    // --- MERCENARY CAMPS, GEARLING WORKSHOPS & CAPTURABLE OUTPOSTS ---
 
     public spawnNagaMyrmidon(faction: number, x: number, y: number): number {
         return this.mercenaryOutpostManager.spawnNagaMyrmidon(faction, x, y);
@@ -660,24 +660,24 @@ export class CombatManager {
         return this.mercenaryOutpostManager.spawnOgreMage(faction, x, y);
     }
 
-    public spawnGoblinSapper(faction: number, x: number, y: number): number {
-        return this.mercenaryOutpostManager.spawnGoblinSapper(faction, x, y);
+    public spawnGearlingSapper(faction: number, x: number, y: number): number {
+        return this.mercenaryOutpostManager.spawnGearlingSapper(faction, x, y);
     }
 
-    public spawnGoblinShredder(faction: number, x: number, y: number): number {
-        return this.mercenaryOutpostManager.spawnGoblinShredder(faction, x, y);
+    public spawnGearlingShredder(faction: number, x: number, y: number): number {
+        return this.mercenaryOutpostManager.spawnGearlingShredder(faction, x, y);
     }
 
     public spawnMercenaryCamp(x: number, y: number): number {
         return this.mercenaryOutpostManager.spawnMercenaryCamp(x, y);
     }
 
-    public spawnGoblinLaboratory(x: number, y: number): number {
-        return this.mercenaryOutpostManager.spawnGoblinLaboratory(x, y);
+    public spawnGearlingWorkshop(x: number, y: number): number {
+        return this.mercenaryOutpostManager.spawnGearlingWorkshop(x, y);
     }
 
-    public spawnClockworkGoblin(faction: number, x: number, y: number): number {
-        return this.mercenaryOutpostManager.spawnClockworkGoblin(faction, x, y);
+    public spawnClockworkGearling(faction: number, x: number, y: number): number {
+        return this.mercenaryOutpostManager.spawnClockworkGearling(faction, x, y);
     }
 
     public spawnCapturableOutpost(x: number, y: number): number {
@@ -696,8 +696,8 @@ export class CombatManager {
         return this.mercenaryOutpostManager.castNagaEnsnare(nagaId, targetId);
     }
 
-    public triggerGoblinMapReveal(faction: number, targetX: number, targetY: number): boolean {
-        return this.mercenaryOutpostManager.triggerGoblinMapReveal(faction, targetX, targetY);
+    public triggerGearlingMapReveal(faction: number, targetX: number, targetY: number): boolean {
+        return this.mercenaryOutpostManager.triggerGearlingMapReveal(faction, targetX, targetY);
     }
 
     public sapperDemolish(sapperId: number, targetId: number): boolean {
@@ -941,8 +941,8 @@ export class CombatManager {
         return this.doctrineEliteManager.spawnVoidSoulEater(faction, x, y);
     }
 
-    public spawnPlagueAbomination(faction: number, x: number, y: number): number {
-        return this.doctrineEliteManager.spawnPlagueAbomination(faction, x, y);
+    public spawnPlagueFleshhulk(faction: number, x: number, y: number): number {
+        return this.doctrineEliteManager.spawnPlagueFleshhulk(faction, x, y);
     }
 
     public spawnDreadKnight(faction: number, x: number, y: number): number {
@@ -1212,8 +1212,8 @@ export class CombatManager {
         return this.cityStateManager.spawnCentaurOutrider(faction, x, y);
     }
 
-    public spawnGoblinRocketeer(faction: number, x: number, y: number): number {
-        return this.cityStateManager.spawnGoblinRocketeer(faction, x, y);
+    public spawnGearlingRocketeer(faction: number, x: number, y: number): number {
+        return this.cityStateManager.spawnGearlingRocketeer(faction, x, y);
     }
 
     public spawnTrollIceBerserker(faction: number, x: number, y: number): number {

@@ -32,7 +32,7 @@ const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number,
         baseSpeed = (EspionageState.isDisguised[i] === 1 && tech.deepCover) ? 100 : 85; // Shadow Infiltrator
     } else if (t === 147) baseSpeed = 70; // Master Saboteur
     else if (t === 152) baseSpeed = 105; // Centaur Outrider
-    else if (t === 153) baseSpeed = 65;  // Goblin Rocketeer
+    else if (t === 153) baseSpeed = 65;  // Gearling Rocketeer
     else if (t === 154) baseSpeed = 75;  // Troll Ice-Berserker
     else if (t === 155) baseSpeed = 70;  // Pyre-Lord Ignis
     else if (t === 156) baseSpeed = 60;  // Abyssal Kraken

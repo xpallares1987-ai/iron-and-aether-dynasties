@@ -364,8 +364,8 @@ export class RuneforgeManager {
             this.game.audio.playHeroSpellSound('Meteor', vx, vy, this.game.camera.x, this.game.camera.y);
         } else if (rType === 6) { // Eye of the Leviathan: Abyssal Deluge (Spawns 2 Water Elementals & empowers fleet)
             this.game.renderManager.spawnDamageText(vx, vy - 40, "🌊 ABYSSAL DELUGE INVOKED!", false, 0x06b6d4);
-            this.combatManager.spawnSpiritWolf(fac, vx - 40, vy);
-            this.combatManager.spawnSpiritWolf(fac, vx + 40, vy);
+            this.combatManager.spawnTotemWolf(fac, vx - 40, vy);
+            this.combatManager.spawnTotemWolf(fac, vx + 40, vy);
             this.game.effectManager.addShockwave(vx, vy, 350, 0x06b6d4, 1.2, 8, 0.4);
             this.game.audio.playSpatial('alert', vx, vy, 0, 0);
         } else if (rType === 7) { // Tome of Void Mastery: Void Singularity & Cosmic Reveal

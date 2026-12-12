@@ -161,5 +161,23 @@ Además, Arch-Lich Malakor pasa a ser el jerarca Morvane, Graywater pasa a ser S
 | Frost Wyrm | Rime Drake |
 | Meat Wagon | Carrion Cart |
 | Blademaster | Ashblade |
+| Farseer | Stormseer |
+| Lich / Arch-Lich | Rimecaller / High Rimecaller |
+| Death Knight | Grave Knight |
+| Archmage | Aethermage |
+| Brewmaster | Caskwarden |
+| Huntress | Moonstalker |
+| Dryad | Briarkin |
+| Glaive Thrower | Bough Ballista |
+| Wyvern / Wyvern Rider | Ashwing / Ashwing Rider |
+| Chimera | Twinmaw |
+| Gargoyle | Stoneshrike |
+| Flying Machine | Aether Skiff |
+| Spirit Wolf | Totem Wolf |
+| Abomination | Fleshhulk |
+| Entangled Gold Mine | Rooted Gold Mine |
+| Goblin (Merchant, Sapper, Shredder, Rocketeer…) | Gearling (Merchant, Sapper, Shredder, Rocketeer…) |
+| Goblin Laboratory / Goblin Zeppelin | Gearling Workshop / Gearling Airship |
+| Fountain of Health / Fountain of Mana | Wellspring of Vigor / Wellspring of Aether |
 
-Los ids que se guardan en partidas y mapas (`unit_gryphon`, `unit_meat_wagon`, `hero_blademaster`, etc.) no cambian.
+Los ids que se guardan en partidas y mapas (`unit_gryphon`, `hero_farseer`, `goblin_merchant`, el tipo de ciudad-estado `goblin`, etc.) no cambian. Tampoco cambian las claves en minúsculas de costes, texturas y retratos. `Game.getUnitCost` traduce cada nombre nuevo a su clave antigua (`RENAMED_UNIT_COST_KEYS`), así que cada unidad mantiene su coste y su tiempo de entrenamiento.
