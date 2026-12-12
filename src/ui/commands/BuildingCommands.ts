@@ -40,7 +40,7 @@ export class BuildingCommands {
                     const isT1 = primaryType === 5;
                     const tierNum = isT3 ? 3 : (isT2 ? 2 : 1);
         
-                    let title = 'Town Hall';
+                    let title: string;
                     if (isNE) title = isT3 ? 'Tree of Eternity' : (isT2 ? 'Tree of Ages' : 'Tree of Life');
                     else if (isU) title = isT3 ? 'Black Citadel' : (isT2 ? 'Halls of the Dead' : 'Necropolis');
                     else if (isOrc) title = isT3 ? 'Fortress' : (isT2 ? 'Stronghold' : 'Great Hall');

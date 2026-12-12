@@ -205,7 +205,7 @@ export class LobbyUI {
         this.container.innerHTML = `
             <div class="editor-modal-box" style="width: 400px; text-align: center; padding: 30px;">
                 <div style="font-size: 2.5rem; animation: pulse 1s infinite alternate; display: inline-block;">📡</div>
-                <h3 style="color: #fbbf24; margin: 15px 0 6px 0;">${statusText}</h3>
+                <h3 style="color: #fbbf24; margin: 15px 0 6px 0;">${escapeHtml(statusText)}</h3>
                 <p style="color: #94a3b8; font-size: 0.85rem;">Establishing WebRTC P2P DataChannel...</p>
                 <button id="btn-cancel-conn" class="editor-btn danger" style="margin: 20px auto 0 auto;">Cancel</button>
             </div>

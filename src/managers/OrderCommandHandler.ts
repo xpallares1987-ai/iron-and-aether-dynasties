@@ -102,7 +102,7 @@ export class OrderCommandHandler {
             for (const node of this.game.mapManager.stoneNodes) {
                 if (Math.hypot(node.x - x, node.y - y) < 40) {
                     workerStateTarget = 4; 
-                    clickedResource = true; break;
+                    break;
                 }
             }
         }

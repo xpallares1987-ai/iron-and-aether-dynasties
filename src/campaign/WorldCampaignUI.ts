@@ -1,6 +1,7 @@
 import { WorldCampaignManager, type ProvinceNode, BUILDING_CATALOG, type ProvinceBuildingType } from './WorldCampaignManager';
 import { DOCTRINES } from './Doctrines';
 import { ITEM_DATABASE } from '../items/ItemDatabase';
+import { escapeHtml } from '../network/sanitize';
 
 export class WorldCampaignUI {
     public manager: WorldCampaignManager;
@@ -44,7 +45,7 @@ export class WorldCampaignUI {
                         </button>
                         <div style="display: flex; flex-direction: column;">
                             <span style="font-size: 1.3rem; font-weight: bold; color: #fbbf24; letter-spacing: 1px;">GRAND STRATEGIC CAMPAIGN</span>
-                            <span style="font-size: 0.8rem; color: #a1a1aa;">Turn ${this.manager.turnNumber} | ${this.manager.playerFaction} Imperial Realm</span>
+                            <span style="font-size: 0.8rem; color: #a1a1aa;">Turn ${this.manager.turnNumber} | ${escapeHtml(this.manager.playerFaction)} Imperial Realm</span>
                         </div>
                     </div>
 

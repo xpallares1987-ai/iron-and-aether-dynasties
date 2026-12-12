@@ -210,6 +210,13 @@ export interface PersistentHeroState {
     inventory: (string | null)[];
 }
 
+const CAMPAIGN_FACTIONS = ['Humans', 'Orcs', 'Undead', 'NightElves'] as const;
+type CampaignFaction = typeof CAMPAIGN_FACTIONS[number];
+/** Save data comes from localStorage: only accept a known faction before it reaches the UI. */
+function isCampaignFaction(value: unknown): value is CampaignFaction {
+    return typeof value === 'string' && (CAMPAIGN_FACTIONS as readonly string[]).includes(value);
+}
+
 export interface CampaignSaveData {
     turnNumber: number;
     playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
@@ -533,8 +540,8 @@ export class WorldCampaignManager {
         try {
             const data: CampaignSaveData = JSON.parse(raw);
             this.turnNumber = data.turnNumber;
-            this.playerFaction = data.playerFaction;
-            this.aiFaction = data.aiFaction;
+            this.playerFaction = isCampaignFaction(data.playerFaction) ? data.playerFaction : 'Humans';
+            this.aiFaction = isCampaignFaction(data.aiFaction) ? data.aiFaction : 'Undead';
             this.warGlory = data.warGlory;
             this.treasuryGold = data.treasuryGold;
             this.treasuryWood = data.treasuryWood;
@@ -699,10 +706,10 @@ export class WorldCampaignManager {
         const winChance = totalPower > 0 ? attackerPower / totalPower : 0.5;
 
         // Casualty Projections
-        let attackerLossRatio = 0.2;
-        let defenderLossRatio = 0.2;
+        let attackerLossRatio: number;
+        let defenderLossRatio: number;
 
-        let description = 'Contested Encounter';
+        let description: string;
         if (winChance >= 0.78) {
             description = 'Decisive Victory';
             attackerLossRatio = 0.08;
