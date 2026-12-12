@@ -327,7 +327,7 @@ export class Renderer3D {
         this.scene.add(hemi);
         this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
         this.sun.castShadow = true;
-        this.sun.shadow.mapSize.set(2048, 2048);
+        this.sun.shadow.mapSize.set(1024, 1024);
         this.sun.shadow.bias = -0.0006;
         this.sun.shadow.normalBias = 0.6;
         this.sun.shadow.camera.near = 1;
