@@ -2,6 +2,7 @@ import { Peer } from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import type { NetworkPacket } from './NetworkTypes';
 import { isHostOnlyPacket, parseNetworkPacket } from './PacketGuard';
+import { PacketRateLimiter } from './RateLimiter';
 
 import { generateRoomCode, sanitizeRoomCode, toPeerId } from './roomCode';
 
@@ -26,6 +27,8 @@ export class PeerConnection {
 
     private pingIntervalId: number = 0;
     private callbacks: PeerConnectionCallbacks;
+    private rateLimiter = new PacketRateLimiter();
+    private lastRateLimitWarnMs: number = 0;
 
     constructor(callbacks: PeerConnectionCallbacks = {}) {
         this.callbacks = callbacks;
@@ -152,6 +155,18 @@ export class PeerConnection {
         });
 
         conn.on('data', (data: unknown) => {
+            // Quota check before parsing: PacketGuard admits legitimately
+            // large payloads, so shape validation alone cannot stop a peer
+            // flooding the tab with maximum-size packets.
+            const rawType = (data as { type?: unknown } | null)?.type;
+            if (!this.rateLimiter.tryAcquire(typeof rawType === 'string' ? rawType : '')) {
+                const nowMs = Date.now();
+                if (nowMs - this.lastRateLimitWarnMs >= 1000) {
+                    this.lastRateLimitWarnMs = nowMs;
+                    console.warn('[PeerConnection] Dropped packet over rate limit:', rawType);
+                }
+                return;
+            }
             try {
                 const packet = parseNetworkPacket(data);
                 if (!packet) {
@@ -236,6 +251,7 @@ export class PeerConnection {
     public disconnect() {
         this.stopPingLoop();
         this.isConnected = false;
+        this.rateLimiter.reset();
         if (this.connection) {
             try { this.connection.close(); } catch (_) {}
             this.connection = null;
