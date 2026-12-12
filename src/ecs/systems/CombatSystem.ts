@@ -4,6 +4,7 @@ import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, Uni
 
 import { getTargetPriorityScore } from '../../combat/TargetingSystem';
 import { calculateDamage as calcDamageModular, isBiologicalUnit } from '../../combat/DamageCalculator';
+import { isStaticStructure } from '../structureTypes';
 
 
 export function combatSystem(ctx: GameContext) {
@@ -1397,7 +1398,7 @@ export function combatSystem(ctx: GameContext) {
                                             const tDx = Transform.x[i] - Transform.x[idToDamage];
                                             const tDy = Transform.y[i] - Transform.y[idToDamage];
                                             const tDist = Math.sqrt(tDx * tDx + tDy * tDy);
-                                            if (tDist > 0.1 && (UnitType[idToDamage] !== 4 && UnitType[idToDamage] !== 22 && UnitType[idToDamage] !== 23) && UnitType[idToDamage] !== 5 && UnitType[idToDamage] !== 7 && UnitType[idToDamage] !== 9 && UnitType[idToDamage] !== 10 && UnitType[idToDamage] !== 11) {
+                                            if (tDist > 0.1 && !isStaticStructure(UnitType[idToDamage])) {
                                                 Transform.x[idToDamage] -= (tDx / tDist) * 5;
                                                 Transform.y[idToDamage] -= (tDy / tDist) * 5;
                                             }
@@ -2027,7 +2028,7 @@ export function combatSystem(ctx: GameContext) {
                             }
                             
                             const dist = Math.sqrt(distSq);
-                            if (dist > 0.1 && (UnitType[targetEnemy] !== 4 && UnitType[targetEnemy] !== 22 && UnitType[targetEnemy] !== 23 && UnitType[targetEnemy] !== 45) && UnitType[targetEnemy] !== 5 && UnitType[targetEnemy] !== 7 && UnitType[targetEnemy] !== 9 && UnitType[targetEnemy] !== 46) {
+                            if (dist > 0.1 && !isStaticStructure(UnitType[targetEnemy])) {
                                 if (UnitType[i] === 24 || UnitType[i] === 25 || UnitType[i] === 63) { // Flyer Knockback
                                     Transform.x[targetEnemy] += (dx / dist) * 40;
                                     Transform.y[targetEnemy] += (dy / dist) * 40;

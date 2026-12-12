@@ -1,5 +1,6 @@
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities } from '../Components';
+import { isStaticStructure } from '../structureTypes';
 
 // Flow field imports handled via ctx type assuming ctx has them. 
 let currentMovementCtx: GameContext | null = null;
@@ -164,7 +165,7 @@ export function movementSystem(ctx: GameContext) {
             const isBlacksmith = t === 9;
             const isCastle = t === 10;
             const isWall = t === 11 || t === 32;
-            const isBuilding = isTower || isBase || isBarracks || isBlacksmith || isCastle || isWall || t === 29 || t === 30 || t === 31 || t === 39 || t === 46 || t === 51 || t === 52;
+            const isBuilding = isTower || isBase || isBarracks || isBlacksmith || isCastle || isWall || isStaticStructure(t);
             const isKing = t === 15;
             
             // Cannot move while stunned
