@@ -1,4 +1,9 @@
 import { simulationRandom } from '../core/DeterministicRandom';
+import {
+    CAMPAIGN_PACING, aiAttackChance, eligibleFollowUps, isProvinceInOpenAct, nextActReached, provinceTurnIncome,
+} from './CampaignPacing';
+import { ACTS } from './story/Lore';
+import type { StoryAct } from './story/Lore';
 import { DOCTRINES } from './Doctrines';
 
 export type BiomeType = 'Plains' | 'Forest' | 'Mountain' | 'Coastal' | 'Volcanic' | 'Swamp' | 'Tundra' | 'Corrupted';
@@ -186,6 +191,8 @@ export interface ProvinceNode {
         bonusValue: number;
     };
     isCapital?: boolean;
+    /** Turns left before a freshly captured province pays income (CampaignPacing.pacifyTurns). */
+    unrestTurns?: number;
 }
 
 export interface VeteranUnit {
@@ -240,6 +247,10 @@ export interface CampaignSaveData {
     pendingCounterAttackProvinceId: string | null;
     activeOmen: GlobalOmen | null;
     activeDilemma: StrategicDilemma | null;
+    /** Story act reached (1-3); absent in saves from before the pacing redesign. */
+    actReached?: number;
+    /** Dilemma choices taken so far (actionIds), for follow-up events. */
+    decisions?: string[];
 }
 
 const STORAGE_KEY = 'rts_world_conquest_save_v1';
@@ -274,6 +285,10 @@ export class WorldCampaignManager {
     public pendingCounterAttackProvinceId: string | null = null;
     public activeOmen: GlobalOmen | null = null;
     public activeDilemma: StrategicDilemma | null = null;
+    /** Highest story act opened so far; provinces of later acts cannot be contested yet. */
+    public actReached: number = 1;
+    /** Dilemma choices taken so far (actionIds). */
+    public decisions: Set<string> = new Set();
 
     constructor() {
         if (this.hasSavedCampaign()) {
@@ -289,6 +304,8 @@ export class WorldCampaignManager {
 
     public initDefaultWorld(playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Humans', heroType: number = 15) {
         this.turnNumber = 1;
+        this.actReached = 1;
+        this.decisions.clear();
         this.playerFaction = playerFaction;
         this.aiFaction = playerFaction === 'Undead' ? 'Humans' : 'Undead';
         this.warGlory = 100;
@@ -321,7 +338,7 @@ export class WorldCampaignManager {
             // Row 1 (West / Player Heartland)
             {
                 id: 'p_sunstrider',
-                name: 'Sunstrider Heartland',
+                name: 'Dawnmere Heartland',
                 biome: 'Plains',
                 owner: 0,
                 x: 120,
@@ -536,7 +553,9 @@ export class WorldCampaignManager {
             activeInvasionProvinceId: this.activeInvasionProvinceId,
             pendingCounterAttackProvinceId: this.pendingCounterAttackProvinceId,
             activeOmen: this.activeOmen,
-            activeDilemma: this.activeDilemma
+            activeDilemma: this.activeDilemma,
+            actReached: this.actReached,
+            decisions: Array.from(this.decisions)
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
@@ -565,6 +584,9 @@ export class WorldCampaignManager {
             this.pendingCounterAttackProvinceId = data.pendingCounterAttackProvinceId;
             this.activeOmen = data.activeOmen || null;
             this.activeDilemma = data.activeDilemma || null;
+            const savedAct = Math.trunc(savedNumber(data.actReached, 1));
+            this.actReached = Math.min(ACTS.length, Math.max(1, savedAct));
+            this.decisions = new Set(Array.isArray(data.decisions) ? data.decisions.filter(d => typeof d === 'string') : []);
             return true;
         } catch (e) {
             console.error('Failed to load campaign save:', e);
@@ -678,7 +700,7 @@ export class WorldCampaignManager {
             if (this.unlockedDoctrines.has('tactics_veteran_drill')) attackerPower *= 1.2;
         } else {
             // AI Attacking bonus based on turn number
-            attackerPower *= (1 + this.turnNumber * 0.04);
+            attackerPower *= (1 + this.turnNumber * CAMPAIGN_PACING.aiPowerPerTurn);
         }
 
         // 2. Calculate Defender Power
@@ -771,10 +793,11 @@ export class WorldCampaignManager {
                 // Player captured target province
                 target.owner = 0;
                 gloryGained = target.isCapital ? 150 : 60;
-                goldGained = target.income.gold * 2;
+                goldGained = target.income.gold * CAMPAIGN_PACING.captureLootScale;
                 this.warGlory += gloryGained;
                 this.treasuryGold += goldGained;
-                this.treasuryWood += target.income.wood * 2;
+                this.treasuryWood += target.income.wood * CAMPAIGN_PACING.captureLootScale;
+                target.unrestTurns = CAMPAIGN_PACING.pacifyTurns;
 
                 // Reset garrison with victorious detachment
                 target.garrison = [
@@ -833,6 +856,8 @@ export class WorldCampaignManager {
         aiAttackProvince: ProvinceNode | null;
         dilemma: StrategicDilemma | null;
         omen: GlobalOmen | null;
+        /** The act that opened at the end of this turn, if any (for the chronicle screen). */
+        actOpened: StoryAct | null;
     } {
         let goldGained = 0;
         let woodGained = 0;
@@ -843,10 +868,16 @@ export class WorldCampaignManager {
 
         for (const prov of this.provinces.values()) {
             if (prov.owner === 0) {
-                let pGold = prov.income.gold;
-                let pWood = prov.income.wood;
-                let pStone = prov.income.stone;
-                let pGlory = prov.income.glory;
+                // Freshly conquered lands pay nothing while they are pacified.
+                if (prov.unrestTurns && prov.unrestTurns > 0) {
+                    prov.unrestTurns--;
+                    continue;
+                }
+                const base = provinceTurnIncome(prov.income);
+                let pGold = base.gold;
+                let pWood = base.wood;
+                let pStone = base.stone;
+                let pGlory = base.glory;
 
                 // Add provincial building turn bonuses
                 if (prov.buildings) {
@@ -917,13 +948,18 @@ export class WorldCampaignManager {
             }
         }
 
-        const attackChance = Math.min(0.60, 0.20 + this.turnNumber * 0.04);
+        const attackChance = aiAttackChance(this.turnNumber);
         if (vulnerablePlayerProvinces.length > 0 && simulationRandom() < attackChance) {
             aiAttackProvince = vulnerablePlayerProvinces[Math.floor(simulationRandom() * vulnerablePlayerProvinces.length)];
             this.pendingCounterAttackProvinceId = aiAttackProvince.id;
         } else {
             this.pendingCounterAttackProvinceId = null;
         }
+
+        // Story acts: open the next act once the current one is won and its turn has come.
+        const previousAct = this.actReached;
+        this.actReached = nextActReached(this.actReached, this.turnNumber, id => this.provinces.get(id)?.owner === 0);
+        const actOpened = this.actReached > previousAct ? ACTS.find(a => a.number === this.actReached) ?? null : null;
 
         // Trigger Strategic Dilemma (every turn if none active)
         this.activeDilemma = this.generateRandomDilemma();
@@ -937,11 +973,19 @@ export class WorldCampaignManager {
             gloryGained,
             aiAttackProvince,
             dilemma: this.activeDilemma,
-            omen: this.activeOmen
+            omen: this.activeOmen,
+            actOpened
         };
     }
 
     public generateRandomDilemma(): StrategicDilemma {
+        // Earlier choices come back: an unanswered follow-up takes the turn half of the time.
+        const followUps = eligibleFollowUps(this.decisions);
+        if (followUps.length > 0 && simulationRandom() < 0.5) {
+            const f = followUps[Math.floor(simulationRandom() * followUps.length)];
+            return { id: f.id, title: f.title, icon: f.icon, narrative: f.narrative, choices: f.choices.map(c => ({ ...c })) };
+        }
+
         const pool: StrategicDilemma[] = [
             {
                 id: 'dilemma_tax_revolt',
@@ -991,7 +1035,45 @@ export class WorldCampaignManager {
 
     public resolveDilemma(actionId: string): string {
         let outcome = 'Dilemma resolved.';
-        if (actionId === 'tax_iron') {
+        const firstTimeChosen = !this.decisions.has(actionId);
+        this.decisions.add(actionId);
+        const capital = this.provinces.get('p_sunstrider');
+        if (actionId === 'tavan_pay') {
+            this.treasuryGold = Math.max(0, this.treasuryGold - 150);
+            for (const v of this.veterans) if (v.name === 'Elite Mercenary Knight') v.rank = 3;
+            this.warGlory += 40;
+            outcome = 'Tavan Greaves took his pay. His knights will follow your banner to the end.';
+        } else if (actionId === 'tavan_refuse') {
+            this.veterans = this.veterans.filter(v => v.name !== 'Elite Mercenary Knight');
+            outcome = 'Tavan Greaves rode away at dawn, and his company with him.';
+        } else if (actionId === 'tavan_parley') {
+            this.treasuryGold = Math.max(0, this.treasuryGold - 100);
+            this.veterans.push({ id: `vet_tavan_${this.turnNumber}`, name: 'Elite Mercenary Knight', unitType: 8, rank: 2, battlesSurvived: 2, kills: 10 });
+            outcome = 'Gold changed hands, and Tavan Greaves changed sides once more.';
+        } else if (actionId === 'tavan_ambush') {
+            const g = capital?.garrison[0];
+            if (g) g.count = Math.max(0, g.count - 2);
+            this.warGlory += 50;
+            this.heroState.xp += 120;
+            outcome = 'The ambush broke the exiled company, but the capital buried its own.';
+        } else if (actionId === 'embers_garrison') {
+            this.treasuryGold = Math.max(0, this.treasuryGold - 80);
+            outcome = 'Soldiers stood watch over the granaries, and the fires stopped.';
+        } else if (actionId === 'embers_ignore') {
+            if (capital) capital.unrestTurns = Math.max(capital.unrestTurns ?? 0, 2);
+            outcome = 'The heartland burned for two seasons. The capital sent no tribute.';
+        } else if (actionId === 'grateful_volunteers') {
+            capital?.garrison.push({ unitType: 0, count: 4, rank: 1 });
+            outcome = 'Volunteers from the spared villages joined the capital garrison.';
+        } else if (actionId === 'relics_ysolde') {
+            this.warGlory += 60;
+            this.heroState.xp += 100;
+            outcome = 'Ysolde Marrow studied the hollow relics. Something had been drinking the Aether.';
+        } else if (actionId === 'relics_sell') {
+            this.warGlory = Math.max(0, this.warGlory - 30);
+            this.treasuryGold += 150;
+            outcome = 'The relics fetched 150 Gold in the southern markets.';
+        } else if (actionId === 'tax_iron') {
             this.warGlory = Math.max(0, this.warGlory - 20);
             this.treasuryGold += 180;
             outcome = 'Royal enforcers crushed the strike, seizing 180 Gold.';
@@ -1009,6 +1091,10 @@ export class WorldCampaignManager {
                 this.treasuryGold -= 120;
                 this.veterans.push({ id: `vet_${Date.now()}`, name: 'Elite Mercenary Knight', unitType: 8, rank: 2, battlesSurvived: 2, kills: 10 });
                 outcome = 'Elite Mercenary Knights joined your campaign roster!';
+            } else {
+                // Not hired: no debt for Tavan Greaves to call in later.
+                if (firstTimeChosen) this.decisions.delete('merc_hire');
+                outcome = 'The treasury could not cover the contract. The mercenaries rode on.';
             }
         } else if (actionId === 'merc_drive') {
             this.warGlory += 30;
@@ -1079,6 +1165,7 @@ export class WorldCampaignManager {
     public canInvade(targetProvinceId: string): boolean {
         const target = this.provinces.get(targetProvinceId);
         if (!target || target.owner === 0) return false;
+        if (!isProvinceInOpenAct(targetProvinceId, this.actReached)) return false;
 
         return target.neighbors.some(nId => {
             const n = this.provinces.get(nId);

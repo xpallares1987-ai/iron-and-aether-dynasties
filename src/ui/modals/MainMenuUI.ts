@@ -54,7 +54,7 @@ export class MainMenuUI {
                     if (this.menuEl) this.menuEl.style.borderColor = '#7e22ce';
                 } else if (this.game.playerFaction === 'Undead') {
                     this.game.playerFaction = 'NightElves';
-                    this.factionToggleBtn!.textContent = 'Night Elves';
+                    this.factionToggleBtn!.textContent = 'Verdant Wardens';
                     this.factionToggleBtn!.style.backgroundColor = '#15803d';
                     if (this.menuEl) this.menuEl.style.borderColor = '#15803d';
                 } else {

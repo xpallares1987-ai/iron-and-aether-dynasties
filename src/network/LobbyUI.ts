@@ -287,7 +287,7 @@ export class LobbyUI {
                                         <option value="Humans" ${this.localSlot.faction === 'Humans' ? 'selected' : ''}>Iron Concord (Humans)</option>
                                         <option value="Orcs" ${this.localSlot.faction === 'Orcs' ? 'selected' : ''}>Ashen Clans (Orcs)</option>
                                         <option value="Undead" ${this.localSlot.faction === 'Undead' ? 'selected' : ''}>Pale Dominion (Undead)</option>
-                                        <option value="NightElves" ${this.localSlot.faction === 'NightElves' ? 'selected' : ''}>Verdant Wardens (Night Elves)</option>
+                                        <option value="NightElves" ${this.localSlot.faction === 'NightElves' ? 'selected' : ''}>Verdant Wardens</option>
                                     </select>
                                 </div>
                                 <div class="form-group half">

@@ -47,38 +47,38 @@ export const WORLD_PREMISE =
 export const DYNASTIES: Readonly<Record<DynastyFaction, Dynasty>> = {
     Humans: {
         faction: 'Humans',
-        name: 'The Dawn Crown',
+        name: 'The Iron Concord',
         seat: 'Grand Citadel of Dawn',
         cause: 'Their walls are Aether-tempered iron. Without the Aether, the realm falls.',
         prologue:
-            'That winter the forges of the Dawn Crown burned cold for the first time in four hundred years. ' +
+            'That winter the forges of the Iron Concord burned cold for the first time in four hundred years. ' +
             'The granaries emptied, and the banners were raised not for glory but for bread.',
     },
     Orcs: {
         faction: 'Orcs',
-        name: 'The Ashborn Clans',
+        name: 'The Ashen Clans',
         seat: 'Bloodgorge Canyon',
         cause: 'Shut out of the Concord and driven into the ash lands, they march to right an old wrong.',
         prologue:
-            'The Ashborn were never offered a seat at the Concord. For four centuries they waited in the ash. ' +
+            'The Ashen Clans were never offered a seat at the Concord. For four centuries they waited in the ash. ' +
             'When the Aether failed the crowns that had exiled them, the war drums answered.',
     },
     Undead: {
         faction: 'Undead',
-        name: 'The Pale Synod',
+        name: 'The Pale Dominion',
         seat: 'Obsidian Necropolis',
-        cause: 'The Aether holds their ancestors together. If it fades, the Synod turns to dust.',
+        cause: 'The Aether holds their ancestors together. If it fades, the Dominion turns to dust.',
         prologue:
-            'In the halls of the Pale Synod the honoured dead began to crumble. ' +
-            'The Synod had cheated death once. It would not be made to die again.',
+            'In the halls of the Pale Dominion the honoured dead began to crumble. ' +
+            'The Dominion had cheated death once. It would not be made to die again.',
     },
     NightElves: {
         faction: 'NightElves',
-        name: 'The Moonwardens',
+        name: 'The Verdant Wardens',
         seat: 'Font of Aurelia',
         cause: 'They believe the Engine is a wound in the world and must be silenced so the Aether can heal.',
         prologue:
-            'The Moonwardens had warned the Four Crowns that the Engine drank too deep. No one listened. ' +
+            'The Verdant Wardens had warned the Four Crowns that the Engine drank too deep. No one listened. ' +
             'Now the groves were dying, and the wardens took up the bow.',
     },
 };
@@ -94,14 +94,14 @@ export const CHARACTERS: readonly StoryCharacter[] = [
     {
         id: 'morvane',
         name: 'Morvane',
-        title: 'Hierarch of the Pale Synod',
+        title: 'Hierarch of the Pale Dominion',
         role: 'sovereign',
         description: 'The last living signatory of the Concord. He refuses to die a second time.',
     },
     {
         id: 'ilsabet',
         name: 'Ilsabet',
-        title: 'Queen Regent of the Dawn Crown',
+        title: 'Queen Regent of the Iron Concord',
         role: 'sovereign',
         description: 'She decided that to save her people, the rest of the world may wither.',
     },

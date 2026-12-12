@@ -176,8 +176,8 @@ export const Scenarios: Record<string, ScenarioConfig> = {
         campaign: 'Undead',
         chapterNumber: 3,
         name: 'The Fall of Dawnspire',
-        subtitle: 'Chapter Three: The Sunfont Corrupted',
-        description: 'Deploy Meat Wagons, Necromancers, and Bone Dragons to shatter the gates of Dawnspire and corrupt the Sunfont.',
+        subtitle: 'Chapter Three: The Lumen Font Corrupted',
+        description: 'Deploy Meat Wagons, Necromancers, and Bone Dragons to shatter the gates of Dawnspire and corrupt the Lumen Font.',
         storyBriefing: 'The High Elves have closed their enchanted gates and fortified their Sun Shrines. Malakor has returned as an immortal Lich! Rain Death and Decay upon the elven walls and subvert their holy font of power.',
         heroName: 'Lich (Malakor)',
         heroType: 37,
@@ -187,7 +187,7 @@ export const Scenarios: Record<string, ScenarioConfig> = {
         playerStart: { gold: 600, wood: 600, stone: 400, food: 600 },
         aiDifficulty: 'Hard',
         objectives: [
-            { type: 'DestroyEnemy', description: 'Shatter Dawnspire\'s defense and claim the Sunfont' }
+            { type: 'DestroyEnemy', description: 'Shatter Dawnspire\'s defense and claim the Lumen Font' }
         ],
         unlocks: ['orc_ch1', 'ne_ch1']
     },
@@ -244,7 +244,7 @@ export const Scenarios: Record<string, ScenarioConfig> = {
         name: 'The Crimson Chalice',
         subtitle: 'Chapter Three: Chaos Unleashed',
         description: 'Drink from the cursed fountain of blood, unlock demonic Bloodlust, and conquer the demigod\'s sacred grove.',
-        storyBriefing: 'Desperate to crush the relentless Night Elves, Kragor Ironscream and the Bloodfury clan have discovered a glowing fountain pulsing with chaos power. Drink from the chaos fountain to gain devastating battle frenzy and annihilate the forest protectors!',
+        storyBriefing: 'Desperate to crush the relentless Verdant Wardens, Kragor Ashmaw and the Bloodfury clan have discovered a glowing fountain pulsing with chaos power. Drink from the chaos fountain to gain devastating battle frenzy and annihilate the forest protectors!',
         heroName: 'Blademaster (Kragor)',
         heroType: 34,
         mapSize: { cols: 130, rows: 130 },
@@ -308,8 +308,8 @@ export const Scenarios: Record<string, ScenarioConfig> = {
         chapterNumber: 3,
         name: 'The Battle of Mount Solis',
         subtitle: 'Chapter Three: Twilight of the Ancients',
-        description: 'Defend the World Tree Elderglen against the ultimate wave onslaught of the Pale Dominion and Nether Legion.',
-        storyBriefing: 'The final hour has arrived. Malcorion and the combined legions of the Pale Dominion converge on the peak of Mount Solis to consume the World Tree. Stand united, hold the peak for 10 minutes, and invoke the wrath of the ancients!',
+        description: 'Defend the Elderglen Root against the ultimate wave onslaught of the Pale Dominion and Nether Legion.',
+        storyBriefing: 'The final hour has arrived. Vorlach the Unmade and the combined legions of the Pale Dominion converge on the peak of Mount Solis to consume the Elderglen Root. Stand united, hold the peak for 10 minutes, and invoke the wrath of the ancients!',
         heroName: 'Forest Avatar (Sylvaris)',
         heroType: 40,
         mapSize: { cols: 140, rows: 140 },
@@ -561,7 +561,7 @@ export const Scenarios: Record<string, ScenarioConfig> = {
         objectives: [
             { type: 'DestroyEnemy', description: 'Stage 1: Salvage 2 Sunken Shipwrecks & Defeat Corsair Raiders' },
             { type: 'SlayBoss', targetUnitType: 156, description: 'Stage 2: Slay the Abyssal Kraken in the Central Vortex' },
-            { type: 'DestroyEnemy', description: 'Stage 3: Amphibious Landing - Breach Coastal Batteries & Destroy the Black Citadel' },
+            { type: 'DestroyEnemy', description: 'Stage 3: Amphibious Landing - Breach Coastal Batteries & Destroy the Ebon Sepulchre' },
             { type: 'ClearCreeps', description: 'Bonus: Salvage all 3 Sunken Shipwrecks & Claim Ancient Relics', isOptional: true }
         ],
         unlockedByDefault: true

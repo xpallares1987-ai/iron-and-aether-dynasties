@@ -141,7 +141,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     },
     189: {
         unitType: 189, faction: 'NightElves', fromAge: 1, toAge: 2,
-        name: 'Moonwell Sanctuary', icon: 'sparkles', color: 0x38bdf8,
+        name: 'Moonmere Sanctuary', icon: 'sparkles', color: 0x38bdf8,
         description: 'Restores +12 HP/s and hero mana to all nearby friendly units in a 200px sacred pool aura.',
         focus: 'Religious', perkSummary: '+12 HP/s & Mana Regeneration Pool'
     },
@@ -153,7 +153,7 @@ export const LANDMARK_DATABASE: Record<number, LandmarkDef> = {
     },
     191: {
         unitType: 191, faction: 'NightElves', fromAge: 2, toAge: 3,
-        name: 'Ancient of Wind Roost', icon: 'wind', color: 0x06b6d4,
+        name: 'Galewood Roost', icon: 'wind', color: 0x06b6d4,
         description: 'Reduces Hippogryph Rider and Faerie Dragon aerial unit costs by 25%.',
         focus: 'Military', perkSummary: '-25% Aerial Unit Training Cost'
     },

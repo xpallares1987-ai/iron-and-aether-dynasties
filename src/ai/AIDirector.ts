@@ -728,7 +728,7 @@ export class AIDirector {
             for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(dockX, dockY, 0x0284c7, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
         }
 
-        // Build Faction Air Building (Aviary/Bestiary/Boneyard/Ancient of Wind)
+        // Build Faction Air Building (Aviary/Bestiary/Boneyard/Galewood Roost)
         if (myBases.length > 0 && myAirBuildingCount === 0 && this.currentWave >= 2 && this.gold >= 180 && this.myWood >= 200) {
             const base = myBases[Math.floor(simulationRandom() * myBases.length)];
             let bx = base.x + (simulationRandom() - 0.5) * 400;
@@ -1808,11 +1808,11 @@ export class AIDirector {
             SquadTargetY[1] = flankY;
         }
 
-        // 3. Night Elf Nocturnal Ambush Positioning
+        // 3. Verdant Wardens Nocturnal Ambush Positioning
         if (isNightElves && isNight) {
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if (Faction[i] === this.myFactionId && Combat.hp[i] > 0 && Squad[i] === 1) {
-                    UnitStance[i] = 1; // Defensive hold for Shadowmeld stealth ambush
+                    UnitStance[i] = 1; // Defensive hold for Shade-veil stealth ambush
                 }
             }
         }

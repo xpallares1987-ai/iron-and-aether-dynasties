@@ -204,7 +204,7 @@ export function createAshenvaleGrovePreset(): CustomMapData {
         name: 'Thornwood Ancient Grove',
         subtitle: 'Act III: Timber Harvest & Forest Defense',
         description: 'Gather 1,200 lumber from the sacred forests of Thornwood while repelling Verdant Wardens and wild beasts.',
-        storyBriefing: 'The Ashen Clans require vast lumber supplies to build the Great Stronghold of Kraghold. The Night Elves strike from the shadow of the ancient trees. Protect your Laborers, harvest the dense timber, and establish forward lumber mills.',
+        storyBriefing: 'The Ashen Clans require vast lumber supplies to build the Great Stronghold of Kraghold. The Verdant Wardens strike from the shadow of the ancient trees. Protect your Laborers, harvest the dense timber, and establish forward lumber mills.',
         author: 'Ashen Logging Co.',
         createdAt: 1718000000000,
         modifiedAt: 1718000000000,
@@ -250,7 +250,7 @@ export function createAshenvaleGrovePreset(): CustomMapData {
         placedBuildings: [],
         objectives: [
             { type: 'Gather', targetResource: 'wood', targetAmount: 1200, description: 'Harvest 1,200 Wood from Thornwood forests' },
-            { type: 'DestroyEnemy', description: 'Raze the Night Elf Moon Grove' }
+            { type: 'DestroyEnemy', description: 'Raze the Verdant Wardens Moon Grove' }
         ]
     };
 }
