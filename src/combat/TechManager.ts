@@ -42,7 +42,7 @@ export class TechManager {
     }
 
     public researchUpgrade(type: UpgradeTechType, sourceId?: number): void {
-        let cost = { gold: 0, wood: 0 };
+        let cost: { gold: number; wood: number };
         if (type === 'OrcCleave' || type === 'HumanDefend') { cost = { gold: 150, wood: 100 }; }
         else if (type === 'OrcEnsnare' || type === 'HumanLongbows') { cost = { gold: 200, wood: 150 }; }
         else if (type === 'GuardTower') { cost = { gold: 100, wood: 120 }; }

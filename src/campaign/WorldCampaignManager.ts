@@ -210,6 +210,19 @@ export interface PersistentHeroState {
     inventory: (string | null)[];
 }
 
+const CAMPAIGN_FACTIONS = ['Humans', 'Orcs', 'Undead', 'NightElves'] as const;
+type CampaignFaction = typeof CAMPAIGN_FACTIONS[number];
+/** Save data comes from localStorage: only accept a known faction before it reaches the UI. */
+function isCampaignFaction(value: unknown): value is CampaignFaction {
+    return typeof value === 'string' && (CAMPAIGN_FACTIONS as readonly string[]).includes(value);
+}
+
+/** Numbers from the localStorage save: anything that is not a finite number falls back to the new-game value. */
+function savedNumber(value: unknown, fallback: number): number {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+}
+
 export interface CampaignSaveData {
     turnNumber: number;
     playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
@@ -532,13 +545,13 @@ export class WorldCampaignManager {
         if (!raw) return false;
         try {
             const data: CampaignSaveData = JSON.parse(raw);
-            this.turnNumber = data.turnNumber;
-            this.playerFaction = data.playerFaction;
-            this.aiFaction = data.aiFaction;
-            this.warGlory = data.warGlory;
-            this.treasuryGold = data.treasuryGold;
-            this.treasuryWood = data.treasuryWood;
-            this.treasuryStone = data.treasuryStone;
+            this.turnNumber = savedNumber(data.turnNumber, 1);
+            this.playerFaction = isCampaignFaction(data.playerFaction) ? data.playerFaction : 'Humans';
+            this.aiFaction = isCampaignFaction(data.aiFaction) ? data.aiFaction : 'Undead';
+            this.warGlory = savedNumber(data.warGlory, 100);
+            this.treasuryGold = savedNumber(data.treasuryGold, 500);
+            this.treasuryWood = savedNumber(data.treasuryWood, 400);
+            this.treasuryStone = savedNumber(data.treasuryStone, 150);
             this.provinces.clear();
             for (const p of data.provinces) {
                 if (!p.buildings) p.buildings = [];
@@ -699,10 +712,10 @@ export class WorldCampaignManager {
         const winChance = totalPower > 0 ? attackerPower / totalPower : 0.5;
 
         // Casualty Projections
-        let attackerLossRatio = 0.2;
-        let defenderLossRatio = 0.2;
+        let attackerLossRatio: number;
+        let defenderLossRatio: number;
 
-        let description = 'Contested Encounter';
+        let description: string;
         if (winChance >= 0.78) {
             description = 'Decisive Victory';
             attackerLossRatio = 0.08;

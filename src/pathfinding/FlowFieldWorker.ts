@@ -39,7 +39,7 @@ self.onmessage = (e) => {
     }
     else if (data.type === 'regenerateAll') {
         if (globalCostField) {
-            for (const [id, ff] of flowFields.entries()) {
+            for (const ff of flowFields.values()) {
                 if (ff.currentTargets && ff.currentTargets.length > 0) {
                     recalculate(ff, globalCostField, ff.currentTargets);
                 }
@@ -53,7 +53,9 @@ function recalculate(ff: any, costField: Uint8Array, targets: {col: number, row:
     const queue: number[] = [];
     
     for (const t of targets) {
-        const targetIdx = t.row * ff.cols + t.col;
+        const col = Math.trunc(Number(t.col)), row = Math.trunc(Number(t.row));
+        if (!(col >= 0 && col < ff.cols && row >= 0 && row < ff.rows)) continue;
+        const targetIdx = row * ff.cols + col;
         ff.integrationField[targetIdx] = 0;
         queue.push(targetIdx);
     }

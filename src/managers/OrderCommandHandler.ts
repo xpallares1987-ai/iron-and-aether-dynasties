@@ -102,7 +102,7 @@ export class OrderCommandHandler {
             for (const node of this.game.mapManager.stoneNodes) {
                 if (Math.hypot(node.x - x, node.y - y) < 40) {
                     workerStateTarget = 4; 
-                    clickedResource = true; break;
+                    break;
                 }
             }
         }
@@ -125,8 +125,8 @@ export class OrderCommandHandler {
                 } else if (clickedFriendlyBuilding !== -1 && UnitType[clickedFriendlyBuilding] === 144) {
                     // Enter Subterranean Transit Tube Hub
                     this.game.combatManager.garrisonIntoTube(clickedFriendlyBuilding, i);
-                } else if (clickedFriendlyBuilding !== -1 && (UnitType[clickedFriendlyBuilding] === 5 || UnitType[clickedFriendlyBuilding] === 7 || UnitType[clickedFriendlyBuilding] === 10 || UnitType[clickedFriendlyBuilding] === 29 || UnitType[clickedFriendlyBuilding] === 45 || UnitType[clickedFriendlyBuilding] === 75 || UnitType[clickedFriendlyBuilding] === 76 || UnitType[clickedFriendlyBuilding] === 77 || UnitType[clickedFriendlyBuilding] === 78 || UnitType[clickedFriendlyBuilding] === 79 || UnitType[clickedFriendlyBuilding] === 80 || UnitType[clickedFriendlyBuilding] === 81)) {
-                    // Garrison inside Keep / Bunker / Citadel
+                } else if (clickedFriendlyBuilding !== -1 && (UnitType[clickedFriendlyBuilding] === 4 || UnitType[clickedFriendlyBuilding] === 5 || UnitType[clickedFriendlyBuilding] === 7 || UnitType[clickedFriendlyBuilding] === 10 || UnitType[clickedFriendlyBuilding] === 29 || UnitType[clickedFriendlyBuilding] === 45 || UnitType[clickedFriendlyBuilding] === 75 || UnitType[clickedFriendlyBuilding] === 76 || UnitType[clickedFriendlyBuilding] === 77 || UnitType[clickedFriendlyBuilding] === 78 || UnitType[clickedFriendlyBuilding] === 79 || UnitType[clickedFriendlyBuilding] === 80 || UnitType[clickedFriendlyBuilding] === 81)) {
+                    // Garrison inside Watch Tower / Keep / Bunker / Citadel
                     this.game.combatManager.garrisonUnit(i, clickedFriendlyBuilding);
                 } else if (workerStateTarget !== -1) {
                     WorkerState[i] = workerStateTarget;
