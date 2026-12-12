@@ -1,7 +1,7 @@
 import { Peer } from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import type { NetworkPacket } from './NetworkTypes';
-import { parseNetworkPacket } from './PacketGuard';
+import { isHostOnlyPacket, parseNetworkPacket } from './PacketGuard';
 
 import { generateRoomCode, sanitizeRoomCode, toPeerId } from './roomCode';
 
@@ -156,6 +156,10 @@ export class PeerConnection {
                 const packet = parseNetworkPacket(data);
                 if (!packet) {
                     console.warn('[PeerConnection] Dropped malformed or unknown packet from peer.');
+                    return;
+                }
+                if (this.isHost && isHostOnlyPacket(packet.type)) {
+                    console.warn('[PeerConnection] Dropped host-only packet received from guest:', packet.type);
                     return;
                 }
                 this.handleInternalPacket(packet);
