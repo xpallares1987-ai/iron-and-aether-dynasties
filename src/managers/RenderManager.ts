@@ -4,6 +4,7 @@ import type { GameContext } from '../ecs/Systems';
 import { renderSystem } from '../ecs/systems/RenderSystem';
 import { Transform, Masks, ComponentMask, Combat } from '../ecs/Components';
 import { Renderer3D } from '../render3d/Renderer3D';
+import { isIdentityRig, viewCenter, viewCorners, worldToScreenMatrix, type Affine2D } from '../core/CameraView';
 
 export const RENDER3D_STORAGE_KEY = 'iad_render3d';
 
@@ -65,6 +66,9 @@ export class RenderManager {
     public cameraRect!: PIXI.Graphics;
     public minimapUpdateTimer: number = 0;
     public cameraShake: number = 0;
+    /** Ground -> screen matrix applied to the world container this frame. */
+    public readonly worldMatrix: Affine2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+    private readonly pixiWorldMatrix = new PIXI.Matrix();
     
     public weatherParticleGraphics!: PIXI.Graphics;
     public lightningFlashGraphics!: PIXI.Graphics;
@@ -583,6 +587,8 @@ export class RenderManager {
     /** Switch between the 3D world renderer and the classic 2D sprites. */
     public set3DEnabled(on: boolean) {
         this.render3dWanted = on && this.renderer3d !== null;
+        // The yaw/tilt rig only exists in 3D; going back to 2D restores the classic view.
+        if (!this.render3dWanted) { this.game.cameraRig.yaw = 0; this.game.cameraRig.tilt = 1; }
         try { localStorage.setItem(RENDER3D_STORAGE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
         this.pixiApp.renderer.background.alpha = this.render3dWanted ? 0 : 1;
         this.renderer3d?.setEnabled(this.render3dWanted);
@@ -624,7 +630,27 @@ export class RenderManager {
             });
         }
         this.apply2DLayerVisibility();
-        r3d.render(dt, alpha, this.entityGraphics, this.worldContainer.position, this.worldContainer.scale.x);
+        const rig = this.game.activeCameraRig;
+        const center = viewCenter(this.game.camera, window.innerWidth, window.innerHeight);
+        r3d.render(dt, alpha, this.entityGraphics, {
+            matrix: this.worldMatrix,
+            scale: this.game.camera.scale,
+            yaw: rig.yaw,
+            tilt: rig.tilt,
+            centerX: center.x,
+            centerY: center.y,
+        });
+    }
+
+    /**
+     * Sets the Pixi world container to the shared ground->screen matrix (camera + rig + shake).
+     * The 3D camera reuses the same matrix, so 2D overlays stay glued to the 3D ground.
+     */
+    public applyWorldTransform(shakeX = 0, shakeY = 0) {
+        worldToScreenMatrix(this.game.camera, this.game.activeCameraRig, window.innerWidth, window.innerHeight, shakeX, shakeY, this.worldMatrix);
+        const m = this.worldMatrix;
+        this.pixiWorldMatrix.set(m.a, m.b, m.c, m.d, m.tx, m.ty);
+        this.worldContainer.setFromMatrix(this.pixiWorldMatrix);
     }
 
     public update(dt: number, alpha: number) {
@@ -645,12 +671,20 @@ export class RenderManager {
             this.cameraRect.clear();
             const mapW = this.game.cols * 20;
             const mapH = this.game.rows * 20;
-            const x1 = Math.max(0, -this.game.camera.x / this.game.camera.scale);
-            const y1 = Math.max(0, -this.game.camera.y / this.game.camera.scale);
-            const x2 = Math.min(mapW, (-this.game.camera.x + window.innerWidth) / this.game.camera.scale);
-            const y2 = Math.min(mapH, (-this.game.camera.y + window.innerHeight) / this.game.camera.scale);
-            if (x2 > x1 && y2 > y1) {
-                this.cameraRect.rect(x1, y1, x2 - x1, y2 - y1).stroke({ width: 20, color: 0xffffff });
+            const rig = this.game.activeCameraRig;
+            if (isIdentityRig(rig)) {
+                const x1 = Math.max(0, -this.game.camera.x / this.game.camera.scale);
+                const y1 = Math.max(0, -this.game.camera.y / this.game.camera.scale);
+                const x2 = Math.min(mapW, (-this.game.camera.x + window.innerWidth) / this.game.camera.scale);
+                const y2 = Math.min(mapH, (-this.game.camera.y + window.innerHeight) / this.game.camera.scale);
+                if (x2 > x1 && y2 > y1) {
+                    this.cameraRect.rect(x1, y1, x2 - x1, y2 - y1).stroke({ width: 20, color: 0xffffff });
+                }
+            } else {
+                // Rotated/tilted view: the visible ground is a quad, not a rectangle.
+                const pts = viewCorners(this.game.camera, rig, window.innerWidth, window.innerHeight)
+                    .flatMap(p => [Math.max(0, Math.min(mapW, p.x)), Math.max(0, Math.min(mapH, p.y))]);
+                this.cameraRect.poly(pts, true).stroke({ width: 20, color: 0xffffff });
             }
         }
 
@@ -700,6 +734,7 @@ export class RenderManager {
             upgradeMelee: this.game.upgradeMelee, upgradeRanged: this.game.upgradeRanged, aiUpgradeMelee: this.game.aiDirector.aiUpgradeMelee, aiUpgradeRanged: this.game.aiDirector.aiUpgradeRanged, upgradeOrcCleave: this.game.upgradeOrcCleave, upgradeOrcEnsnare: this.game.upgradeOrcEnsnare, upgradeHumanDefend: this.game.upgradeHumanDefend, upgradeHumanLongbows: this.game.upgradeHumanLongbows,
             alpha,
             camera: this.game.camera,
+            cameraRig: this.game.activeCameraRig,
             
             fowVisionGraphics: this.fowVisionGraphics,
             exploredGraphics: this.exploredGraphics,
@@ -746,17 +781,14 @@ export class RenderManager {
         this.uiText.text = `Gold: ${this.game.resources} | Wood: ${this.game.wood} | Stone: ${this.game.stone} | Wave: ${this.game.aiDirector.currentWave} | Next in: ${Math.ceil(this.game.aiDirector.waveTimer)}s`;
         (gameCtx as any).resources = this.game.resources;
         
+        let shakeX = 0, shakeY = 0;
         if (this.cameraShake > 0) {
-            const shakeX = (Math.random() - 0.5) * this.cameraShake;
-            const shakeY = (Math.random() - 0.5) * this.cameraShake;
-            this.worldContainer.position.set(this.game.camera.x + shakeX, this.game.camera.y + shakeY);
+            shakeX = (Math.random() - 0.5) * this.cameraShake;
+            shakeY = (Math.random() - 0.5) * this.cameraShake;
             this.cameraShake *= 0.9;
             if (this.cameraShake < 0.5) this.cameraShake = 0;
-        } else {
-            this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
         }
-        
-        this.worldContainer.scale.set(this.game.camera.scale);
+        this.applyWorldTransform(shakeX, shakeY);
         if (this.mapNeedsRedraw) this.render3dStaticDirty = true;
         renderSystem(gameCtx);
         this.mapNeedsRedraw = gameCtx.mapNeedsRedraw;

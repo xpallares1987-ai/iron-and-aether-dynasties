@@ -1,6 +1,7 @@
 ﻿import { Masks, ComponentMask, Selected, Faction, Transform, UnitType, Combat } from '../ecs/Components';
 import { BuildInteractionModeHandler } from './BuildInteractionModeHandler';
 import { CameraInputHandler } from './CameraInputHandler';
+import { pannedCamera } from '../core/CameraView';
 import { ControlGroupHandler } from './ControlGroupHandler';
 import { BuildingPlacementHandler, type StructureBuildType } from './BuildingPlacementHandler';
 import { OrderCommandHandler } from './OrderCommandHandler';
@@ -105,6 +106,7 @@ export class InputManager {
         this.canvas.addEventListener('pointerdown', (e) => {
             if (this.game.isGameOver) return;
             if (e.clientX < 200 && e.clientY > window.innerHeight - 200) return;
+            if (this.cameraInputHandler.beginRigDrag(e)) return;
             this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
             // In AI-vs-AI mode, allow panning/zooming but block all gameplay clicks
@@ -136,8 +138,7 @@ export class InputManager {
                 return;
             }
 
-            const wx = (e.clientX - this.game.camera.x) / this.game.camera.scale;
-            const wy = (e.clientY - this.game.camera.y) / this.game.camera.scale;
+            const { x: wx, y: wy } = this.game.screenToWorld(e.clientX, e.clientY);
 
             if (this.game.commanderManager && this.game.commanderManager.activeTargetingSlot) {
                 if (e.button === 2) {
@@ -228,6 +229,7 @@ export class InputManager {
         });
 
         this.canvas.addEventListener('pointermove', (e) => {
+            if (this.cameraInputHandler.moveRigDrag(e)) return;
             if (this.activePointers.has(e.pointerId)) {
                 this.activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
             }
@@ -247,8 +249,7 @@ export class InputManager {
                 return;
             }
 
-            const wx = (e.clientX - this.game.camera.x) / this.game.camera.scale;
-            const wy = (e.clientY - this.game.camera.y) / this.game.camera.scale;
+            const { x: wx, y: wy } = this.game.screenToWorld(e.clientX, e.clientY);
             (window as any).__lastWorldMouse = { x: wx, y: wy };
 
             if (this.wallDragStart) {
@@ -266,13 +267,15 @@ export class InputManager {
                 if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
                     this.isDragging = true;
                 }
-                this.game.camera.x = this.game.initialCameraX + dx;
-                this.game.camera.y = this.game.initialCameraY + dy;
-                this.game.renderManager.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
+                const p = pannedCamera(this.game.activeCameraRig, this.game.initialCameraX, this.game.initialCameraY, dx, dy);
+                this.game.camera.x = p.x;
+                this.game.camera.y = p.y;
+                this.game.renderManager.applyWorldTransform();
             }
         });
 
         this.canvas.addEventListener('pointerup', (e) => {
+            if (this.cameraInputHandler.endRigDrag(e)) return;
             if (!this.activePointers.has(e.pointerId)) return;
             this.activePointers.delete(e.pointerId);
 
@@ -286,8 +289,7 @@ export class InputManager {
                 return;
             }
 
-            const wx = (e.clientX - this.game.camera.x) / this.game.camera.scale;
-            const wy = (e.clientY - this.game.camera.y) / this.game.camera.scale;
+            const { x: wx, y: wy } = this.game.screenToWorld(e.clientX, e.clientY);
 
             if (this.wallDragStart) {
                 const start = this.wallDragStart;
@@ -343,6 +345,7 @@ export class InputManager {
         });
 
         this.canvas.addEventListener('pointercancel', (e) => {
+            this.cameraInputHandler.endRigDrag(e);
             this.activePointers.delete(e.pointerId);
             this.game.selectionBox.active = false;
             this.isPanning = false;

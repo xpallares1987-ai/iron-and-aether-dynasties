@@ -1,11 +1,24 @@
 import * as THREE from 'three';
 import { ObliqueCamera } from './ObliqueCamera';
+import type { Affine2D } from '../core/CameraView';
 import { buildArchetypes, buildPropGeometries, classifyUnitType, TEAM, type ArchetypeId, type ModelSpec } from './Models';
 import { animUniforms, createAnimatedDepthMaterial, patchAnimatedMaterial } from './AnimationShader';
 import { AnimationState, seedFor, type AnimSample, type AttackListener, type DeathListener } from './AnimationState';
 import { Effects3D, isProjectileType } from './Effects3D';
 import { TileType } from '../map/MapGenerator';
 import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, Combat, Faction, MAX_ENTITIES } from '../ecs/Components';
+
+/** What the 3D view needs from the shared 2D camera each frame. */
+export interface View3D {
+    /** Ground (x, y) -> screen matrix, identical to the Pixi world container transform. */
+    matrix: Affine2D;
+    scale: number;
+    yaw: number;
+    tilt: number;
+    /** World point at the centre of the screen. */
+    centerX: number;
+    centerY: number;
+}
 
 const TILE = 20;
 
@@ -367,7 +380,7 @@ export class Renderer3D {
         const { cols, rows, grid } = input;
         this.mapW = cols * TILE;
         this.mapH = rows * TILE;
-        this.camera.setDepthRange(this.mapH);
+        this.camera.setMapSize(this.mapW, this.mapH);
         this.waterMat.uniforms.uFrozen.value = input.waterFrozen ? 1 : 0;
 
         const tileAt = (x: number, y: number): TileType => {
@@ -558,7 +571,7 @@ export class Renderer3D {
      * Sync per-entity instances from the ECS and the Pixi entity views, then render.
      * Must run after renderSystem() so visibility (FOW, culling, stealth, layers) is current.
      */
-    public render(dt: number, alpha: number, entityGraphics: ArrayLike<unknown>, worldPos: { x: number; y: number }, scale: number) {
+    public render(dt: number, alpha: number, entityGraphics: ArrayLike<unknown>, view: View3D) {
         if (!this._enabled || this.contextLost) return;
         this.time += dt;
         this.waterMat.uniforms.uTime.value = this.time;
@@ -566,8 +579,9 @@ export class Renderer3D {
         this.anim.begin(dt);
 
         const vw = window.innerWidth, vh = window.innerHeight;
-        this.camera.syncFromPixi(worldPos.x, worldPos.y, scale, vw, vh);
-        this.updateSun(worldPos, scale, vw, vh);
+        const scale = view.scale;
+        this.camera.syncFromAffine(view.matrix, scale, view.yaw, view.tilt, vw, vh);
+        this.updateSun(view.centerX, view.centerY, scale, view.tilt, vw, vh);
 
         for (const id in this.batches) this.batches[id as ArchetypeId].begin();
         this.effects.begin(dt, vw, vh, scale);
@@ -687,11 +701,10 @@ export class Renderer3D {
         if (found) this.yaw[i] = Math.atan2(bx, by);
     }
 
-    private updateSun(worldPos: { x: number; y: number }, scale: number, vw: number, vh: number) {
-        const cx = (vw / 2 - worldPos.x) / scale;
-        const cy = (vh / 2 - worldPos.y) / scale;
-        const halfW = vw / 2 / scale, halfH = vh / 2 / scale;
-        const radius = Math.min(2200, Math.hypot(halfW, halfH) + 120);
+    private updateSun(cx: number, cy: number, scale: number, tilt: number, vw: number, vh: number) {
+        // A flatter view (lower tilt) shows more ground towards the horizon.
+        const halfW = vw / 2 / scale, halfH = vh / 2 / scale / Math.max(0.3, tilt);
+        const radius = Math.min(2600, Math.hypot(halfW, halfH) + 120);
         const cam = this.sun.shadow.camera;
         cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
         cam.updateProjectionMatrix();

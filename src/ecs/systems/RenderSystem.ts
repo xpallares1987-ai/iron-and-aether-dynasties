@@ -1,3 +1,4 @@
+import { IDENTITY_RIG, isIdentityRig, screenToWorld, viewBounds, worldToScreen } from '../../core/CameraView';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
 import * as PIXI from 'pixi.js';
@@ -95,10 +96,18 @@ export function renderSystem(gameCtx: GameContext) {
     const camY = gameCtx.camera.y;
     const camScale = gameCtx.camera.scale;
     
-    const viewLeft = -camX / camScale;
-    const viewRight = (window.innerWidth - camX) / camScale;
-    const viewTop = -camY / camScale;
-    const viewBottom = (window.innerHeight - camY) / camScale;
+    const camRig = gameCtx.cameraRig ?? IDENTITY_RIG;
+    let viewLeft: number, viewRight: number, viewTop: number, viewBottom: number;
+    if (isIdentityRig(camRig)) {
+        viewLeft = -camX / camScale;
+        viewRight = (window.innerWidth - camX) / camScale;
+        viewTop = -camY / camScale;
+        viewBottom = (window.innerHeight - camY) / camScale;
+    } else {
+        // Rotated/tilted: cull against the world AABB of the visible ground quad.
+        const vb = viewBounds(gameCtx.camera, camRig, window.innerWidth, window.innerHeight, 0);
+        viewLeft = vb.minX; viewRight = vb.maxX; viewTop = vb.minY; viewBottom = vb.maxY;
+    }
     const padding = 30 / camScale;
 
     const shouldUpdateFow = gameCtx.fowEnabled && gameCtx.fowNeedsUpdate !== false;
@@ -1693,7 +1702,17 @@ export function renderSystem(gameCtx: GameContext) {
     selectionGraphics.clear();
     if (gameCtx.selectionBox.active) {
         const box = gameCtx.selectionBox;
-        selectionGraphics.rect(box.startX, box.startY, box.endX - box.startX, box.endY - box.startY);
+        if (isIdentityRig(camRig)) {
+            selectionGraphics.rect(box.startX, box.startY, box.endX - box.startX, box.endY - box.startY);
+        } else {
+            // The drag is a screen rectangle; draw its ground footprint (a parallelogram).
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const a = worldToScreen(gameCtx.camera, camRig, box.startX, box.startY, vw, vh);
+            const b = worldToScreen(gameCtx.camera, camRig, box.endX, box.endY, vw, vh);
+            const c1 = screenToWorld(gameCtx.camera, camRig, b.x, a.y, vw, vh);
+            const c2 = screenToWorld(gameCtx.camera, camRig, a.x, b.y, vw, vh);
+            selectionGraphics.poly([box.startX, box.startY, c1.x, c1.y, box.endX, box.endY, c2.x, c2.y], true);
+        }
         selectionGraphics.fill({ color: 0x00ff00, alpha: 0.2 });
         selectionGraphics.stroke({ width: 1, color: 0x00ff00 });
     }

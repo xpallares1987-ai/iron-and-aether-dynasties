@@ -35,6 +35,7 @@ import { MapManager } from './managers/MapManager';
 import type { CustomMapData } from './config/CustomScenarioTypes';
 import { CustomMapStorage } from './editor/CustomMapStorage';
 import { ReplayManager } from './replay/ReplayManager';
+import { IDENTITY_RIG, screenToWorld as camScreenToWorld, worldToScreen as camWorldToScreen, type CameraRig } from './core/CameraView';
 import { LockstepController } from './network/LockstepController';
 import { InGameComms } from './network/InGameComms';
 import { ReplayViewer } from './replay/ReplayViewer';
@@ -141,6 +142,8 @@ export class Game {
     public cols = 0;
     public rows = 0;
     public camera = { x: 0, y: 0, scale: 1 };
+    /** Yaw/tilt of the 3D camera rig; only applied while the 3D renderer is active. */
+    public cameraRig: CameraRig = { yaw: 0, tilt: 1 };
     public isGameOver: boolean = false;
     public isPlaying: boolean = false;
     public currentScenario: ScenarioConfig | null = null;
@@ -167,6 +170,21 @@ export class Game {
     get worldContainer() { return this.renderManager.worldContainer; }
     get mapNeedsRedraw() { return this.renderManager.mapNeedsRedraw; }
     set mapNeedsRedraw(val: boolean) { this.renderManager.mapNeedsRedraw = val; }
+
+    /** The rig actually in effect: identity unless the 3D renderer is drawing the world. */
+    public get activeCameraRig(): CameraRig {
+        return this.renderManager?.is3DEnabled ? this.cameraRig : IDENTITY_RIG;
+    }
+
+    /** Screen pixel -> world (ground) coordinates, honouring the camera rig. */
+    public screenToWorld(sx: number, sy: number): { x: number; y: number } {
+        return camScreenToWorld(this.camera, this.activeCameraRig, sx, sy, window.innerWidth, window.innerHeight);
+    }
+
+    /** World (ground) coordinates -> screen pixel, honouring the camera rig. */
+    public worldToScreen(wx: number, wy: number): { x: number; y: number } {
+        return camWorldToScreen(this.camera, this.activeCameraRig, wx, wy, window.innerWidth, window.innerHeight);
+    }
 
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
@@ -663,6 +681,7 @@ export class Game {
             }
         }
         const alpha = this.accumulator / this.fixedDelta;
+        this.inputManager.cameraInputHandler.updateCameraRig(dt);
         this.renderManager.update(dt, alpha);
         this.rafId = requestAnimationFrame(this.loop);
     }
