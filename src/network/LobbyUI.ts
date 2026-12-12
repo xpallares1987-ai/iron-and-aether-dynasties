@@ -1,3 +1,4 @@
+import { simulationRandom } from '../../../../src/core/DeterministicRandom';
 import { PeerConnection } from './PeerConnection';
 import type { PlayerSlot, LobbyStatePayload, ChatMessagePayload, NetworkPacket } from './NetworkTypes';
 import { CustomMapStorage } from '../editor/CustomMapStorage';
@@ -27,8 +28,8 @@ export class LobbyUI {
         this.callbacks = callbacks;
 
         this.localSlot = {
-            id: 'p_' + Math.random().toString(36).substring(2, 6),
-            name: localStorage.getItem('rts_player_name') || 'Commander_' + Math.floor(Math.random() * 900 + 100),
+            id: 'p_' + simulationRandom().toString(36).substring(2, 6),
+            name: localStorage.getItem('rts_player_name') || 'Commander_' + Math.floor(simulationRandom() * 900 + 100),
             faction: 'Humans',
             heroType: 21,
             heroName: 'Paladin',
@@ -115,8 +116,8 @@ export class LobbyUI {
 
                     <div id="join-room-section" class="hidden" style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px; margin-top: 5px;">
                         <div class="form-group">
-                            <label>Enter 4-Letter Room Code</label>
-                            <input type="text" id="net-join-code" class="editor-input" placeholder="e.g. A7X9" style="text-transform: uppercase; font-size: 1.2rem; text-align: center; letter-spacing: 4px;" maxlength="6" />
+                            <label>Enter Room Code</label>
+                            <input type="text" id="net-join-code" class="editor-input" placeholder="e.g. A7X9K2MP" style="text-transform: uppercase; font-size: 1.2rem; text-align: center; letter-spacing: 4px;" maxlength="12" />
                         </div>
                         <button id="btn-confirm-join" class="editor-btn primary-glow" style="width: 100%; margin-top: 10px; padding: 10px; justify-content: center;">
                             Connect to Room
@@ -438,7 +439,7 @@ export class LobbyUI {
         this.container.querySelector('#btn-lobby-start-game')?.addEventListener('click', () => {
             if (!this.isHost || !this.remoteSlot || !this.remoteSlot.isReady || !this.localSlot.isReady) return;
 
-            const randomSeed = Math.floor(Math.random() * 1000000) + 1;
+            const randomSeed = Math.floor(simulationRandom() * 1000000) + 1;
             this.peerConn.sendPacket({
                 type: 'GAME_START',
                 seed: randomSeed,

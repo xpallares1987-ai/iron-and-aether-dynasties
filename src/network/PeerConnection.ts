@@ -3,7 +3,7 @@ import type { DataConnection } from 'peerjs';
 import type { NetworkPacket } from './NetworkTypes';
 import { parseNetworkPacket } from './PacketGuard';
 
-import { sanitizeRoomCode, toPeerId } from './roomCode';
+import { generateRoomCode, sanitizeRoomCode, toPeerId } from './roomCode';
 
 export { PEER_ID_PREFIX, sanitizeRoomCode, toPeerId } from './roomCode';
 
@@ -39,7 +39,7 @@ export class PeerConnection {
             this.disconnect();
             this.isHost = true;
 
-            const code = (customRoomCode && sanitizeRoomCode(customRoomCode)) || this.generateRoomCode();
+            const code = (customRoomCode && sanitizeRoomCode(customRoomCode)) || generateRoomCode();
             const fullPeerId = toPeerId(code);
 
             try {
@@ -125,6 +125,14 @@ export class PeerConnection {
         if (!this.peer) return;
 
         this.peer.on('connection', (conn) => {
+            // One guest per room: a second inbound connection (guessed code,
+            // port scan of the broker namespace, duplicate tab) must not
+            // replace the established peer.
+            if (this.connection) {
+                console.warn('[PeerConnection] Rejecting extra inbound connection from:', conn.peer);
+                try { conn.close(); } catch (_) {}
+                return;
+            }
             console.log('[PeerConnection] Guest connected to host room:', conn.peer);
             this.setupConnection(conn, () => {
                 this.remotePeerId = conn.peer;
@@ -161,11 +169,13 @@ export class PeerConnection {
 
         conn.on('close', () => {
             console.warn('[PeerConnection] Connection closed.');
+            if (this.connection === conn) this.connection = null;
             this.handleDisconnection('Connection closed by remote peer');
         });
 
         conn.on('error', (err) => {
             console.error('[PeerConnection] Connection error:', err);
+            if (this.connection === conn) this.connection = null;
             this.handleDisconnection(err.message || 'Connection error');
         });
     }
@@ -232,12 +242,4 @@ export class PeerConnection {
         }
     }
 
-    private generateRoomCode(): string {
-        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-        let code = '';
-        for (let i = 0; i < 4; i++) {
-            code += chars.charAt(Math.floor(Math.random() * chars.length));
-        }
-        return code;
-    }
 }
