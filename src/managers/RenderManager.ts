@@ -2,7 +2,7 @@ import * as PIXI from 'pixi.js';
 import { Game } from '../Game';
 import type { GameContext } from '../ecs/Systems';
 import { renderSystem } from '../ecs/systems/RenderSystem';
-import { Transform, Masks, ComponentMask } from '../ecs/Components';
+import { Transform, Masks, ComponentMask, Combat } from '../ecs/Components';
 import { Renderer3D } from '../render3d/Renderer3D';
 
 export const RENDER3D_STORAGE_KEY = 'iad_render3d';
@@ -560,6 +560,11 @@ export class RenderManager {
             this.canvas.style.position = 'relative';
             this.canvas.style.zIndex = '1';
             this.renderer3d.setEnabled(this.render3dWanted);
+            // Melee swings have no sim-side sound (ranged shots and deaths do); the voice
+            // limiter in AudioManager keeps big brawls from stacking into noise.
+            this.renderer3d.attackListener = (i, x, y) => {
+                if ((Combat.attackRange[i] || 0) < 40) this.game.audio?.playSpatial('hit', x, y, 0, 0);
+            };
             if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__iadGame = this.game;
         } catch (err) {
             console.warn('[Render3D] WebGL renderer unavailable, staying in 2D', err);

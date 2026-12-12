@@ -646,6 +646,10 @@ export class Game {
         }
         if (this.isPlaying && !this.isGameOver && !this.isPaused) {
             this.audio.updateFrame(dt);
+            {
+                const sc = this.camera.scale || 1, vw = window.innerWidth, vh = window.innerHeight;
+                this.audio.setListener((-this.camera.x + vw / 2) / sc, (-this.camera.y + vh / 2) / sc, sc, vw, vh);
+            }
             this.gameTime += dt * this.gameSpeed;
             this.celestialManager.update(dt * this.gameSpeed);
             this.darkness = GlobalCelestialState.ambientAlpha;

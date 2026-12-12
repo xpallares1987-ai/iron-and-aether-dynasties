@@ -1,6 +1,7 @@
 import { zzfx, zzfxX } from './zzfx';
 import { DynamicMusicEngine, type MusicIntensityLevel } from './DynamicMusicEngine';
 import type { Game } from '../Game';
+import { VoiceLimiter, pitchJitter, spatialGain, zzfxDuration } from './VoiceLimiter';
 
 export type SoundType = 
     | 'hit' | 'shoot' | 'die' | 'build' | 'mine' | 'deposit' | 'alert' | 'heal' 
@@ -17,8 +18,8 @@ export class AudioManager {
     public musicVolume: number = 1;
     public sfxVolume: number = 1;
 
-    private throttleCache: Map<SoundType, { count: number, lastFrame: number }> = new Map();
-    private currentFrame: number = 0;
+    private readonly voices = new VoiceLimiter(12, 3, 0.08);
+    private readonly listener = { x: 0, y: 0, scale: 1, viewW: 1920, viewH: 1080, set: false };
     
     // zzfx params for different sounds
     private readonly sounds: Record<SoundType, number[]> = {
@@ -76,50 +77,42 @@ export class AudioManager {
         'wonder_under_attack': [2.5, 0.08, 350, 0.15, 0.5, 0.5, 1, 2.0, 0, 0, 0, 0, 0.15, 0, 0, 0.2, 0, 0.9, 0.1, 0.1]
     };
 
-    public updateFrame(_dt: number) {
-        this.currentFrame++;
+    /** Kept for callers; voice budgeting is time-based (see VoiceLimiter). */
+    public updateFrame(_dt: number) { /* no-op */ }
+
+    /** Listener = camera centre in world units, refreshed every frame by the game loop. */
+    public setListener(x: number, y: number, scale: number, viewW: number, viewH: number) {
+        this.listener.x = x; this.listener.y = y; this.listener.scale = scale;
+        this.listener.viewW = viewW; this.listener.viewH = viewH; this.listener.set = true;
     }
 
     public playSpatial(type: SoundType, x: number, y: number, cameraX: number, cameraY: number) {
-        // Throttling logic
-        let throttle = this.throttleCache.get(type);
-        if (!throttle || throttle.lastFrame !== this.currentFrame) {
-            throttle = { count: 0, lastFrame: this.currentFrame };
-            this.throttleCache.set(type, throttle);
-        }
-
-        if (throttle.count >= 4) {
-            return; // Max 4 sounds of same type per frame
-        }
-
-        throttle.count++;
-
-        // Spatial Math (Simple distance attenuation)
-        const dx = x - cameraX;
-        const dy = y - cameraY;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        
-        // Max hearing distance = roughly 1 screen width
-        const maxDist = 1500;
-        let volumeMultiplier = Math.max(0, 1 - (dist / maxDist));
-        
-        // Logarithmic falloff sounds better
-        volumeMultiplier = volumeMultiplier * volumeMultiplier * this.masterVolume * this.sfxVolume;
-
-        if (volumeMultiplier < 0.01) return; // Too far to hear
-
-        // Apply slight volume reduction when multiple sounds play to prevent clipping
-        const swarmDampening = Math.max(0.4, 1 - (throttle.count * 0.15));
-        volumeMultiplier *= swarmDampening;
-
-        // Play sound
         const soundDef = this.sounds[type];
         if (!soundDef) return;
+
+        // Many callers pass (0, 0) as the camera; use the live listener instead.
+        // Everything at the origin means "not positional" (global alerts).
+        const L = this.listener;
+        let gain: number;
+        if (x === 0 && y === 0 && cameraX === 0 && cameraY === 0) {
+            gain = 1;
+        } else if (L.set) {
+            gain = spatialGain(x - L.x, y - L.y, L.scale, L.viewW, L.viewH);
+        } else {
+            gain = spatialGain(x - cameraX, y - cameraY, 1, 1920, 1080);
+        }
+        gain *= this.masterVolume * this.sfxVolume;
+        if (gain < 0.01) return; // Too far to hear
+
+        const now = performance.now() / 1000;
+        if (!this.voices.tryAcquire(type, now, zzfxDuration(soundDef))) return;
+
+        // Soften the mix as more voices overlap to prevent clipping.
+        gain *= Math.max(0.5, 1 - this.voices.active(now) * 0.04);
+
         const params = [...soundDef];
-        params[0] *= volumeMultiplier;
-        
-        // Add pitch variation to avoid machine-gun effect
-        params[2] *= 1 + (Math.random() * 0.2 - 0.1);
+        params[0] *= gain;
+        params[2] *= pitchJitter(0.08);
 
         // Resume AudioContext if suspended (browser policy)
         if (zzfxX.state === 'suspended') {
