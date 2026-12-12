@@ -2,7 +2,11 @@ import * as PIXI from 'pixi.js';
 import { Game } from '../Game';
 import type { GameContext } from '../ecs/Systems';
 import { renderSystem } from '../ecs/systems/RenderSystem';
-import { Transform, Masks, ComponentMask } from '../ecs/Components';
+import { Transform, Masks, ComponentMask, Combat } from '../ecs/Components';
+import { Renderer3D } from '../render3d/Renderer3D';
+import { isIdentityRig, uprightMatrix, viewCenter, viewCorners, worldToScreenMatrix, type Affine2D } from '../core/CameraView';
+
+export const RENDER3D_STORAGE_KEY = 'iad_render3d';
 
 export class RenderManager {
     public pixiApp: PIXI.Application;
@@ -47,7 +51,14 @@ export class RenderManager {
     private tooltipText!: PIXI.Text;
     
     public mapNeedsRedraw: boolean = true;
-    
+
+    /** Three.js world renderer drawn underneath the (transparent) Pixi canvas. */
+    public renderer3d: Renderer3D | null = null;
+    private render3dWanted = true;
+    private render3dStaticDirty = true;
+    /** Seconds until the static 3D layer may be rebuilt again (rebuilds cost ~15 ms). */
+    private render3dStaticCooldown = 0;
+
     public minimapContainer!: PIXI.Container;
     public minimapBg!: PIXI.Graphics;
     public minimapGraphics!: PIXI.Graphics;
@@ -55,6 +66,9 @@ export class RenderManager {
     public cameraRect!: PIXI.Graphics;
     public minimapUpdateTimer: number = 0;
     public cameraShake: number = 0;
+    /** Ground -> screen matrix applied to the world container this frame. */
+    public readonly worldMatrix: Affine2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+    private readonly pixiWorldMatrix = new PIXI.Matrix();
     
     public weatherParticleGraphics!: PIXI.Graphics;
     public lightningFlashGraphics!: PIXI.Graphics;
@@ -63,7 +77,9 @@ export class RenderManager {
     private weatherParticles: { x: number; y: number; vx: number; vy: number; len: number; alpha: number; wobble: number }[] = [];
 
     public loadedTextures: { [key: string]: PIXI.Texture } = {};
-    public damageTexts: { text: PIXI.Text, life: number, maxLife: number }[] = [];
+    public damageTexts: { text: PIXI.Text, life: number, maxLife: number, wx: number, wy: number }[] = [];
+    private readonly textUpright: Affine2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+    private readonly textMatrix = new PIXI.Matrix();
     public textPool: PIXI.Text[] = [];
     public speechBubbles: { container: PIXI.Container, life: number, maxLife: number, entityId: number, baseX: number, baseY: number }[] = [];
 
@@ -138,8 +154,15 @@ export class RenderManager {
     }
 
     public async init() {
-        await this.pixiApp.init({ canvas: this.canvas, resizeTo: window, backgroundColor: 0x222222 });
-        
+        try {
+            this.render3dWanted = localStorage.getItem(RENDER3D_STORAGE_KEY) !== '0';
+        } catch { /* storage unavailable: keep default */ }
+        await this.pixiApp.init({
+            canvas: this.canvas, resizeTo: window, backgroundColor: 0x222222,
+            backgroundAlpha: this.render3dWanted ? 0 : 1,
+        });
+        this.initRenderer3D();
+
         const textureList = [
             '/assets/fighter.jpg', '/assets/archer.jpg', '/assets/healer.jpg', '/assets/worker.jpg',
             '/assets/base.jpg', '/assets/tower.jpg', '/assets/mine.jpg', '/assets/gold.jpg',
@@ -436,6 +459,8 @@ export class RenderManager {
             if (forceColor !== undefined) defaultColor = forceColor;
         } else {
             if (amount === 0 && forceColor === undefined) return;
+            // Float damage (armour/multipliers) produced texts like "-13.860000000000001".
+            amount = Math.abs(amount) >= 10 ? Math.round(amount) : Math.round(amount * 10) / 10;
             if (forceColor !== undefined) {
                 defaultColor = forceColor;
                 if (forceColor === 0x4ade80 || forceColor === 0x22c55e || forceColor === 0x00ff00) {
@@ -469,10 +494,12 @@ export class RenderManager {
             text.alpha = 1.0;
         }
 
-        text.x = x + (Math.random() - 0.5) * 15;
-        text.y = y - 10 + (Math.random() - 0.5) * 10;
-        
-        this.damageTexts.push({ text, life: 1.1, maxLife: 1.1 });
+        const wx = x + (Math.random() - 0.5) * 15;
+        const wy = y - 10 + (Math.random() - 0.5) * 10;
+        text.x = wx;
+        text.y = wy;
+
+        this.damageTexts.push({ text, life: 1.1, maxLife: 1.1, wx, wy });
     }
 
     public spawnSpeechBubble(x: number, y: number, message: string, strokeColor: number = 0xfbbf24, entityId: number = -1) {
@@ -526,10 +553,115 @@ export class RenderManager {
         });
     }
 
+    /** Routes legacy 2D particles into the 3D GPU particle system while 3D is on. */
+    private particleSink3D = (x: number, y: number, color: number, size: number, life: number, vx: number, vy: number): boolean => {
+        const r3d = this.renderer3d;
+        if (!r3d || !this.render3dWanted || !r3d.enabled) return false;
+        r3d.effects.emitFrom2D(x, y, color, size, life, vx, vy);
+        return true;
+    };
+
+    private initRenderer3D() {
+        const host = this.canvas.parentElement;
+        if (!host) return;
+        try {
+            this.renderer3d = new Renderer3D(host, this.canvas);
+            // Keep the Pixi canvas (UI, health bars, FOW) stacked above the 3D world.
+            this.canvas.style.position = 'relative';
+            this.canvas.style.zIndex = '1';
+            this.renderer3d.setEnabled(this.render3dWanted);
+            // Melee swings have no sim-side sound (ranged shots and deaths do); the voice
+            // limiter in AudioManager keeps big brawls from stacking into noise.
+            this.renderer3d.attackListener = (i, x, y) => {
+                if ((Combat.attackRange[i] || 0) < 40) this.game.audio?.playSpatial('hit', x, y, 0, 0);
+            };
+            if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__iadGame = this.game;
+        } catch (err) {
+            console.warn('[Render3D] WebGL renderer unavailable, staying in 2D', err);
+            this.renderer3d = null;
+            this.render3dWanted = false;
+            this.pixiApp.renderer.background.alpha = 1;
+        }
+    }
+
+    public get is3DEnabled(): boolean {
+        return this.renderer3d !== null && this.render3dWanted;
+    }
+
+    /** Switch between the 3D world renderer and the classic 2D sprites. */
+    public set3DEnabled(on: boolean) {
+        this.render3dWanted = on && this.renderer3d !== null;
+        // The yaw/tilt rig only exists in 3D; going back to 2D restores the classic view.
+        if (!this.render3dWanted) { this.game.cameraRig.yaw = 0; this.game.cameraRig.tilt = 1; }
+        try { localStorage.setItem(RENDER3D_STORAGE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
+        this.pixiApp.renderer.background.alpha = this.render3dWanted ? 0 : 1;
+        this.renderer3d?.setEnabled(this.render3dWanted);
+        this.render3dStaticDirty = true;
+        this.render3dStaticCooldown = 0;
+        this.apply2DLayerVisibility();
+    }
+
+    /** Hide the flat 2D ground/props while the 3D scene draws them. */
+    private apply2DLayerVisibility() {
+        const show2D = !this.render3dWanted;
+        const fx = this.game.effectManager;
+        if (fx) fx.sink3D = show2D ? null : this.particleSink3D;
+        this.mapContainer.visible = show2D;
+        const terrain = this.game.mapManager?.terrainSpriteRef;
+        if (terrain) terrain.visible = show2D;
+    }
+
+    private render3DFrame(dt: number, alpha: number) {
+        const r3d = this.renderer3d;
+        if (!r3d || !this.render3dWanted) return;
+        this.render3dStaticCooldown = Math.max(0, this.render3dStaticCooldown - dt);
+        // Map edits (tree felling, construction) can arrive every frame in big games;
+        // coalesce them so the terrain/props rebuild runs at most every 0.75 s.
+        if (this.render3dStaticDirty && this.render3dStaticCooldown <= 0) {
+            this.render3dStaticDirty = false;
+            this.render3dStaticCooldown = 0.75;
+            const mm = this.game.mapManager;
+            r3d.buildStatic({
+                cols: this.game.cols,
+                rows: this.game.rows,
+                grid: mm.grid,
+                brushMap: mm.brushMap,
+                forestCost: this.game.pathfindingManager.enemyFlowField?.costField,
+                waterFrozen: mm.isWaterFrozen,
+                resourceNodes: mm.resourceNodes,
+                treeNodes: mm.treeNodes,
+                stoneNodes: mm.stoneNodes,
+            });
+        }
+        this.apply2DLayerVisibility();
+        const rig = this.game.activeCameraRig;
+        const center = viewCenter(this.game.camera, window.innerWidth, window.innerHeight);
+        r3d.render(dt, alpha, this.entityGraphics, {
+            matrix: this.worldMatrix,
+            scale: this.game.camera.scale,
+            yaw: rig.yaw,
+            tilt: rig.tilt,
+            centerX: center.x,
+            centerY: center.y,
+        });
+    }
+
+    /**
+     * Sets the Pixi world container to the shared ground->screen matrix (camera + rig + shake).
+     * The 3D camera reuses the same matrix, so 2D overlays stay glued to the 3D ground.
+     */
+    public applyWorldTransform(shakeX = 0, shakeY = 0) {
+        worldToScreenMatrix(this.game.camera, this.game.activeCameraRig, window.innerWidth, window.innerHeight, shakeX, shakeY, this.worldMatrix);
+        const m = this.worldMatrix;
+        this.pixiWorldMatrix.set(m.a, m.b, m.c, m.d, m.tx, m.ty);
+        this.worldContainer.setFromMatrix(this.pixiWorldMatrix);
+    }
+
     public update(dt: number, alpha: number) {
         const isMatchActive = this.game.isPlaying && !this.game.isGameOver;
         if (this.minimapContainer) this.minimapContainer.visible = isMatchActive;
         if (this.uiText) this.uiText.visible = isMatchActive;
+        if (this.renderer3d) this.renderer3d.canvas.style.visibility = this.game.isPlaying && this.render3dWanted ? 'visible' : 'hidden';
         if (!this.game.isPlaying) {
             return;
         }
@@ -543,12 +675,20 @@ export class RenderManager {
             this.cameraRect.clear();
             const mapW = this.game.cols * 20;
             const mapH = this.game.rows * 20;
-            const x1 = Math.max(0, -this.game.camera.x / this.game.camera.scale);
-            const y1 = Math.max(0, -this.game.camera.y / this.game.camera.scale);
-            const x2 = Math.min(mapW, (-this.game.camera.x + window.innerWidth) / this.game.camera.scale);
-            const y2 = Math.min(mapH, (-this.game.camera.y + window.innerHeight) / this.game.camera.scale);
-            if (x2 > x1 && y2 > y1) {
-                this.cameraRect.rect(x1, y1, x2 - x1, y2 - y1).stroke({ width: 20, color: 0xffffff });
+            const rig = this.game.activeCameraRig;
+            if (isIdentityRig(rig)) {
+                const x1 = Math.max(0, -this.game.camera.x / this.game.camera.scale);
+                const y1 = Math.max(0, -this.game.camera.y / this.game.camera.scale);
+                const x2 = Math.min(mapW, (-this.game.camera.x + window.innerWidth) / this.game.camera.scale);
+                const y2 = Math.min(mapH, (-this.game.camera.y + window.innerHeight) / this.game.camera.scale);
+                if (x2 > x1 && y2 > y1) {
+                    this.cameraRect.rect(x1, y1, x2 - x1, y2 - y1).stroke({ width: 20, color: 0xffffff });
+                }
+            } else {
+                // Rotated/tilted view: the visible ground is a quad, not a rectangle.
+                const pts = viewCorners(this.game.camera, rig, window.innerWidth, window.innerHeight)
+                    .flatMap(p => [Math.max(0, Math.min(mapW, p.x)), Math.max(0, Math.min(mapH, p.y))]);
+                this.cameraRect.poly(pts, true).stroke({ width: 20, color: 0xffffff });
             }
         }
 
@@ -598,6 +738,7 @@ export class RenderManager {
             upgradeMelee: this.game.upgradeMelee, upgradeRanged: this.game.upgradeRanged, aiUpgradeMelee: this.game.aiDirector.aiUpgradeMelee, aiUpgradeRanged: this.game.aiDirector.aiUpgradeRanged, upgradeOrcCleave: this.game.upgradeOrcCleave, upgradeOrcEnsnare: this.game.upgradeOrcEnsnare, upgradeHumanDefend: this.game.upgradeHumanDefend, upgradeHumanLongbows: this.game.upgradeHumanLongbows,
             alpha,
             camera: this.game.camera,
+            cameraRig: this.game.activeCameraRig,
             
             fowVisionGraphics: this.fowVisionGraphics,
             exploredGraphics: this.exploredGraphics,
@@ -644,19 +785,18 @@ export class RenderManager {
         this.uiText.text = `Gold: ${this.game.resources} | Wood: ${this.game.wood} | Stone: ${this.game.stone} | Wave: ${this.game.aiDirector.currentWave} | Next in: ${Math.ceil(this.game.aiDirector.waveTimer)}s`;
         (gameCtx as any).resources = this.game.resources;
         
+        let shakeX = 0, shakeY = 0;
         if (this.cameraShake > 0) {
-            const shakeX = (Math.random() - 0.5) * this.cameraShake;
-            const shakeY = (Math.random() - 0.5) * this.cameraShake;
-            this.worldContainer.position.set(this.game.camera.x + shakeX, this.game.camera.y + shakeY);
+            shakeX = (Math.random() - 0.5) * this.cameraShake;
+            shakeY = (Math.random() - 0.5) * this.cameraShake;
             this.cameraShake *= 0.9;
             if (this.cameraShake < 0.5) this.cameraShake = 0;
-        } else {
-            this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
         }
-        
-        this.worldContainer.scale.set(this.game.camera.scale);
+        this.applyWorldTransform(shakeX, shakeY);
+        if (this.mapNeedsRedraw) this.render3dStaticDirty = true;
         renderSystem(gameCtx);
         this.mapNeedsRedraw = gameCtx.mapNeedsRedraw;
+        this.render3DFrame(dt, alpha);
 
         // Ambient Dynamic Weather Overlays & Lightning Flash
         this.updateWeatherVFX(dt);
@@ -664,7 +804,9 @@ export class RenderManager {
         // Maelstrom Whirlpool Vortex Rendering
         this.updateMaelstromVFX(dt);
 
-        // Damage floating texts (Zero-GC Recycled Text Pool)
+        // Damage floating texts (Zero-GC Recycled Text Pool). They counter the camera rig so
+        // they read upright and drift towards the top of the screen whatever the yaw/tilt.
+        const up = uprightMatrix(this.game.activeCameraRig, this.textUpright);
         for (let i = this.damageTexts.length - 1; i >= 0; i--) {
             const dtObj = this.damageTexts[i];
             dtObj.life -= dt;
@@ -673,8 +815,11 @@ export class RenderManager {
                 this.textPool.push(dtObj.text);
                 this.damageTexts.splice(i, 1);
             } else {
-                dtObj.text.y -= 20 * dt; 
-                dtObj.text.alpha = dtObj.life / dtObj.maxLife; 
+                dtObj.wx -= up.c * 20 * dt;
+                dtObj.wy -= up.d * 20 * dt;
+                this.textMatrix.set(up.a, up.b, up.c, up.d, dtObj.wx, dtObj.wy);
+                dtObj.text.setFromMatrix(this.textMatrix);
+                dtObj.text.alpha = dtObj.life / dtObj.maxLife;
             }
         }
 

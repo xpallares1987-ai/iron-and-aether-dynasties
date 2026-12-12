@@ -1,6 +1,22 @@
+import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, worldToScreen } from '../../core/CameraView';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
 import * as PIXI from 'pixi.js';
+
+// Base (texture-normalising) scale captured right after a sprite is sized via width/height.
+// Animations multiply this instead of overwriting scale with absolute 1.0, which would blow
+// high-resolution textures (e.g. 1024px) up to their raw size.
+const UI_UPRIGHT = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
+const UI_MATRIX = new PIXI.Matrix();
+const IDENTITY_UI_KEY = IDENTITY_RIG.yaw * 1000 + IDENTITY_RIG.tilt;
+const baseScaleCache = new WeakMap<PIXI.Sprite, { tex: PIXI.Texture; x: number; y: number }>();
+function baseSpriteScale(sprite: PIXI.Sprite): { x: number; y: number } {
+    const c = baseScaleCache.get(sprite);
+    if (c && c.tex === sprite.texture) return c;
+    const e = { tex: sprite.texture, x: Math.abs(sprite.scale.x) || 1, y: Math.abs(sprite.scale.y) || 1 };
+    baseScaleCache.set(sprite, e);
+    return e;
+}
 
 export function renderSystem(gameCtx: GameContext) {
     const { entityGraphics, mapGraphics, blightGraphics, selectionGraphics, uiText } = gameCtx;
@@ -83,11 +99,22 @@ export function renderSystem(gameCtx: GameContext) {
     const camY = gameCtx.camera.y;
     const camScale = gameCtx.camera.scale;
     
-    const viewLeft = -camX / camScale;
-    const viewRight = (window.innerWidth - camX) / camScale;
-    const viewTop = -camY / camScale;
-    const viewBottom = (window.innerHeight - camY) / camScale;
+    const camRig = gameCtx.cameraRig ?? IDENTITY_RIG;
+    let viewLeft: number, viewRight: number, viewTop: number, viewBottom: number;
+    if (isIdentityRig(camRig)) {
+        viewLeft = -camX / camScale;
+        viewRight = (window.innerWidth - camX) / camScale;
+        viewTop = -camY / camScale;
+        viewBottom = (window.innerHeight - camY) / camScale;
+    } else {
+        // Rotated/tilted: cull against the world AABB of the visible ground quad.
+        const vb = viewBounds(gameCtx.camera, camRig, window.innerWidth, window.innerHeight, 0);
+        viewLeft = vb.minX; viewRight = vb.maxX; viewTop = vb.minY; viewBottom = vb.maxY;
+    }
     const padding = 30 / camScale;
+    // Billboards (bars, badges) cancel the rig's yaw/tilt so they stay upright on screen.
+    const uiUpright = uprightMatrix(camRig, UI_UPRIGHT);
+    const uiRigKey = camRig.yaw * 1000 + camRig.tilt;
 
     const shouldUpdateFow = gameCtx.fowEnabled && gameCtx.fowNeedsUpdate !== false;
     let hasNewExplored = false;
@@ -164,6 +191,12 @@ export function renderSystem(gameCtx: GameContext) {
                 g.ui = ui;
                 gameCtx.entityLayer.addChild(g);
                 entityGraphics[i] = g as any;
+            }
+            // Untouched graphics already carry the identity transform (key of the identity rig).
+            if ((g.uiRigKey ?? IDENTITY_UI_KEY) !== uiRigKey) {
+                g.uiRigKey = uiRigKey;
+                UI_MATRIX.set(uiUpright.a, uiUpright.b, uiUpright.c, uiUpright.d, 0, 0);
+                g.ui.setFromMatrix(UI_MATRIX);
             }
             // Calculate interpolation
             const alpha = gameCtx.alpha;
@@ -1408,6 +1441,7 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastConst = curConst;
             }
 
+            const bs = baseSpriteScale(g.sprite);
             if ((Masks[i] & ComponentMask.Velocity) !== 0) {
                 const vx = Velocity.x[i];
                 const vy = Velocity.y[i];
@@ -1417,30 +1451,30 @@ export function renderSystem(gameCtx: GameContext) {
                 if (isFighter || isArcher || isWorker || isHealer || isPikeman || isCatapult || isCavalry || isZombie || isSkeleton || isSkeletonArcher || isGiantZombie || isNecromancer || isKing || isGryphon || isBoneDragon || isRam || isMeatWagon) {
                     
                     if (Math.abs(vx) > 0.1) {
-                        g.sprite.scale.x = vx < 0 ? -1 : 1;
+                        g.sprite.scale.x = vx < 0 ? -bs.x : bs.x;
                     } else if (g.sprite.scale.x === 0) {
-                        g.sprite.scale.x = 1;
+                        g.sprite.scale.x = bs.x;
                     }
                     
                     if (speedSq > 5) {
                         const bobRate = 15;
                         const bobAmt = 0.15;
-                        g.sprite.scale.y = 1.0 + Math.sin(time * bobRate + i) * bobAmt;
+                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * bobRate + i) * bobAmt);
                         g.sprite.position.y = -Math.abs(Math.sin(time * bobRate + i)) * 4; 
                     } else {
                         const breathRate = 2;
                         const breathAmt = 0.05;
-                        g.sprite.scale.y = 1.0 + Math.sin(time * breathRate + i) * breathAmt;
+                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * breathRate + i) * breathAmt);
                         g.sprite.position.y = 0;
                     }
                     g.sprite.rotation = 0;
                 } else {
                     g.sprite.rotation = Math.atan2(vy, vx) + Math.PI / 2;
-                    g.sprite.scale.y = 1;
+                    g.sprite.scale.y = bs.y;
                     g.sprite.position.y = 0;
                 }
             } else {
-                g.sprite.scale.y = 1;
+                g.sprite.scale.y = bs.y;
             }
 
             // ── WC3 Enhanced Vision Radii ─────────────────────────────────────────
@@ -1680,7 +1714,17 @@ export function renderSystem(gameCtx: GameContext) {
     selectionGraphics.clear();
     if (gameCtx.selectionBox.active) {
         const box = gameCtx.selectionBox;
-        selectionGraphics.rect(box.startX, box.startY, box.endX - box.startX, box.endY - box.startY);
+        if (isIdentityRig(camRig)) {
+            selectionGraphics.rect(box.startX, box.startY, box.endX - box.startX, box.endY - box.startY);
+        } else {
+            // The drag is a screen rectangle; draw its ground footprint (a parallelogram).
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const a = worldToScreen(gameCtx.camera, camRig, box.startX, box.startY, vw, vh);
+            const b = worldToScreen(gameCtx.camera, camRig, box.endX, box.endY, vw, vh);
+            const c1 = screenToWorld(gameCtx.camera, camRig, b.x, a.y, vw, vh);
+            const c2 = screenToWorld(gameCtx.camera, camRig, a.x, b.y, vw, vh);
+            selectionGraphics.poly([box.startX, box.startY, c1.x, c1.y, box.endX, box.endY, c2.x, c2.y], true);
+        }
         selectionGraphics.fill({ color: 0x00ff00, alpha: 0.2 });
         selectionGraphics.stroke({ width: 1, color: 0x00ff00 });
     }

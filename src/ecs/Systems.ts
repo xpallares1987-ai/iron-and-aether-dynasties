@@ -1,3 +1,4 @@
+import type { CameraRig } from '../core/CameraView';
 import * as PIXI from 'pixi.js';
 import { FlowField } from '../pathfinding/FlowField';
 import { SpatialHashGrid } from './SpatialHashGrid';
@@ -73,6 +74,8 @@ export interface GameContext {
     tileGrid?: number[][];
     alpha: number;
     camera: { x: number, y: number, scale: number };
+    /** Yaw/tilt of the 3D camera rig; absent or identity = classic top-down view. */
+    cameraRig?: CameraRig;
     
     // FOW
     fowVisionGraphics: PIXI.Graphics;

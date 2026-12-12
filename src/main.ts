@@ -12,7 +12,8 @@ import { WEATHER_INFO } from './weather/WeatherManager';
 
 import { Game } from './Game';
 // CommodityType removed
-import { createIcons, Settings, Pause, Play, FastForward, Coins, Users, ShieldAlert, Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain, Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake, CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass, Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX, Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen, Eye, Trophy, RotateCw, TrendingUp, CloudSun } from 'lucide';
+import { refreshIcons } from './ui/IconHelper';
+export { refreshIcons };
 import { MapEditor } from './editor/MapEditor';
 import { CustomMapStorage } from './editor/CustomMapStorage';
 import { Scenarios } from './config/Scenarios';
@@ -30,17 +31,6 @@ document.getElementById('app')!.appendChild(canvas);
 const game = new Game(canvas);
 await game.init();
 
-const ALL_ICONS = {
-    Settings, Pause, Play, FastForward, Coins, Users, ShieldAlert, Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain, Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake, CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass, Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX, Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen, Eye, Trophy, RotateCw, TrendingUp, CloudSun
-};
-
-export function refreshIcons(root?: HTMLElement) {
-    createIcons({
-        icons: ALL_ICONS,
-        nameAttr: 'data-lucide',
-        ...(root ? { root } : {})
-    });
-}
 
 // Initialize Icons
 refreshIcons();
@@ -1526,6 +1516,24 @@ if (fullscreenToggle) {
         isFullscreen = !!document.fullscreenElement;
         fullscreenToggle.textContent = isFullscreen ? 'On' : 'Off';
         fullscreenToggle.style.backgroundColor = isFullscreen ? '#15803d' : '';
+    });
+}
+
+// 3D graphics toggle (state persisted by RenderManager under 'iad_render3d')
+const render3dToggle = document.getElementById('render3d-toggle');
+if (render3dToggle) {
+    const paint3d = (on: boolean) => {
+        render3dToggle.textContent = on ? 'On' : 'Off';
+        render3dToggle.style.backgroundColor = on ? '#15803d' : '#b91c1c';
+    };
+    let stored3d = true;
+    try { stored3d = localStorage.getItem('iad_render3d') !== '0'; } catch { /* ignore */ }
+    paint3d(stored3d);
+    render3dToggle.addEventListener('click', () => {
+        game.audio.playUIClick();
+        const rm = game.renderManager;
+        rm.set3DEnabled(!rm.is3DEnabled);
+        paint3d(rm.is3DEnabled);
     });
 }
 

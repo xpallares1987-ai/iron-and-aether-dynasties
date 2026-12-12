@@ -82,6 +82,8 @@ export interface VisualParticle {
     vy: number;
 }
 
+export type ParticleSink = (x: number, y: number, color: number, size: number, life: number, vx: number, vy: number) => boolean;
+
 export class EffectManager {
     public game: Game;
     public shockwaves: Shockwave[] = [];
@@ -107,7 +109,14 @@ export class EffectManager {
         this.particles = [];
     }
 
+    /**
+     * Optional 3D particle sink. When set and it returns true, the particle is drawn by the
+     * 3D renderer instead of the 2D Pixi pool (the 2D path stays as the fallback).
+     */
+    public sink3D: ParticleSink | null = null;
+
     public spawnParticle(x: number, y: number, color: number, size: number, life: number, vx: number, vy: number) {
+        if (this.sink3D && this.sink3D(x, y, color, size, life, vx, vy)) return;
         if (this.particles.length >= this.maxParticles) {
             this.particles.shift();
         }

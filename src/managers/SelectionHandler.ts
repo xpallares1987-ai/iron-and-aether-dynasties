@@ -1,4 +1,5 @@
 import type { Game } from '../Game';
+import { worldToScreen } from '../core/CameraView';
 import { MAX_ENTITIES } from '../core/Constants';
 import { Masks, ComponentMask, Transform, Selected, Faction, UnitType } from '../ecs/Components';
 
@@ -7,6 +8,10 @@ export class SelectionHandler {
 
     constructor(game: Game) {
         this.game = game;
+    }
+
+    private toScreen(wx: number, wy: number, out: { x: number; y: number }): void {
+        worldToScreen(this.game.camera, this.game.activeCameraRig, wx, wy, window.innerWidth, window.innerHeight, out);
     }
 
     public clearSelection(): void {
@@ -19,10 +24,15 @@ export class SelectionHandler {
 
     public selectUnitsInBox(isShiftDown: boolean): void {
         const box = this.game.selectionBox;
-        const minX = Math.min(box.startX, box.endX);
-        const maxX = Math.max(box.startX, box.endX);
-        const minY = Math.min(box.startY, box.endY);
-        const maxY = Math.max(box.startY, box.endY);
+        // The drag is a rectangle on screen; with a rotated/tilted camera that is not an
+        // axis-aligned world rectangle, so test every unit in screen space.
+        const s0 = this.game.worldToScreen(box.startX, box.startY);
+        const s1 = this.game.worldToScreen(box.endX, box.endY);
+        const minX = Math.min(s0.x, s1.x);
+        const maxX = Math.max(s0.x, s1.x);
+        const minY = Math.min(s0.y, s1.y);
+        const maxY = Math.max(s0.y, s1.y);
+        const p = { x: 0, y: 0 };
 
         if (!isShiftDown) {
             this.clearSelection();
@@ -34,8 +44,9 @@ export class SelectionHandler {
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & mask) === mask) {
                 if (Faction[i] === 0) { 
-                    const x = Transform.x[i];
-                    const y = Transform.y[i];
+                    this.toScreen(Transform.x[i], Transform.y[i], p);
+                    const x = p.x;
+                    const y = p.y;
                     if (x >= minX && x <= maxX && y >= minY && y <= maxY) {
                         Selected[i] = 1;
                         selectedAny = true;
@@ -69,20 +80,14 @@ export class SelectionHandler {
                 this.clearSelection();
             }
             
-            const camX = this.game.camera.x;
-            const camY = this.game.camera.y;
-            const camScale = this.game.camera.scale;
-            const viewLeft = -camX / camScale;
-            const viewRight = (window.innerWidth - camX) / camScale;
-            const viewTop = -camY / camScale;
-            const viewBottom = (window.innerHeight - camY) / camScale;
+            const vw = window.innerWidth, vh = window.innerHeight;
+            const p = { x: 0, y: 0 };
 
             let firstId = -1;
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if ((Masks[i] & searchMask) === searchMask && Faction[i] === 0 && UnitType[i] === clickedType) {
-                    const tx = Transform.x[i];
-                    const ty = Transform.y[i];
-                    if (tx >= viewLeft && tx <= viewRight && ty >= viewTop && ty <= viewBottom) {
+                    this.toScreen(Transform.x[i], Transform.y[i], p);
+                    if (p.x >= 0 && p.x <= vw && p.y >= 0 && p.y <= vh) {
                         Selected[i] = 1;
                         if (firstId === -1) firstId = i;
                     }
