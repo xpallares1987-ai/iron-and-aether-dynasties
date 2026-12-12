@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { ObliqueCamera } from './ObliqueCamera';
 import { buildArchetypes, buildPropGeometries, classifyUnitType, TEAM, type ArchetypeId, type ModelSpec } from './Models';
+import { animUniforms, createAnimatedDepthMaterial, patchAnimatedMaterial } from './AnimationShader';
+import { AnimationState, seedFor, type AnimSample } from './AnimationState';
 import { TileType } from '../map/MapGenerator';
 import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, Combat, MAX_ENTITIES } from '../ecs/Components';
 
@@ -29,6 +31,9 @@ class ArchetypeBatch {
     public count = 0;
     private capacity = 0;
     private teamFlags: boolean[] = [];
+    private anim: THREE.InstancedBufferAttribute | null = null;
+    private seed: THREE.InstancedBufferAttribute | null = null;
+    private depthMat: THREE.MeshDepthMaterial | null = null;
 
     private spec: ModelSpec;
     private scene: THREE.Scene;
@@ -36,6 +41,7 @@ class ArchetypeBatch {
     constructor(spec: ModelSpec, scene: THREE.Scene, capacity: number) {
         this.spec = spec;
         this.scene = scene;
+        if (spec.rig !== 'static') this.depthMat = createAnimatedDepthMaterial(spec.rig, spec.weapon);
         this.allocate(capacity);
     }
 
@@ -44,22 +50,39 @@ class ArchetypeBatch {
     get rig() { return this.spec.rig; }
 
     private allocate(capacity: number) {
-        for (const m of this.meshes) { this.scene.remove(m); m.dispose(); }
+        const oldAnim = this.anim?.array as Float32Array | undefined;
+        const oldSeed = this.seed?.array as Float32Array | undefined;
+        for (const m of this.meshes) { this.scene.remove(m); m.dispose(); (m.material as THREE.Material).dispose(); }
         this.meshes = [];
         this.teamFlags = [];
         this.capacity = capacity;
+        const animated = this.spec.rig !== 'static';
+        if (animated) {
+            const a = new Float32Array(capacity * 4);
+            const sd = new Float32Array(capacity);
+            if (oldAnim) a.set(oldAnim.subarray(0, Math.min(oldAnim.length, a.length)));
+            if (oldSeed) sd.set(oldSeed.subarray(0, Math.min(oldSeed.length, sd.length)));
+            this.anim = new THREE.InstancedBufferAttribute(a, 4).setUsage(THREE.DynamicDrawUsage);
+            this.seed = new THREE.InstancedBufferAttribute(sd, 1).setUsage(THREE.DynamicDrawUsage);
+        }
         for (const part of this.spec.parts) {
             const isTeam = part.color === TEAM;
             const mat = new THREE.MeshLambertMaterial({
                 color: isTeam ? 0xffffff : part.color,
                 emissive: part.emissive ?? 0x000000,
             });
+            if (animated) {
+                patchAnimatedMaterial(mat, this.spec.rig, this.spec.weapon);
+                part.geometry.setAttribute('iAnim', this.anim!);
+                part.geometry.setAttribute('iSeed', this.seed!);
+            }
             const mesh = new THREE.InstancedMesh(part.geometry, mat, capacity);
             mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
             if (isTeam) {
                 mesh.setColorAt(0, new THREE.Color(0xffffff));
                 mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
             }
+            if (this.depthMat) mesh.customDepthMaterial = this.depthMat;
             mesh.castShadow = true;
             mesh.receiveShadow = true;
             mesh.frustumCulled = false;
@@ -72,7 +95,8 @@ class ArchetypeBatch {
 
     begin() { this.count = 0; }
 
-    push(matrix: THREE.Matrix4, team: THREE.Color) {
+    /** walk 0..1, phase rad, attack 0..1 (or -1), dead seconds (or -1), seed 0..1. */
+    push(matrix: THREE.Matrix4, team: THREE.Color, walk = 0, phase = 0, attack = -1, dead = -1, seed = 0) {
         if (this.count >= this.capacity) {
             this.allocate(this.capacity * 2);
         }
@@ -80,6 +104,12 @@ class ArchetypeBatch {
         for (let p = 0; p < this.meshes.length; p++) {
             this.meshes[p].setMatrixAt(idx, matrix);
             if (this.teamFlags[p]) this.meshes[p].setColorAt(idx, team);
+        }
+        if (this.anim) {
+            const a = this.anim.array as Float32Array;
+            const o = idx * 4;
+            a[o] = walk; a[o + 1] = phase; a[o + 2] = attack; a[o + 3] = dead;
+            (this.seed!.array as Float32Array)[idx] = seed;
         }
     }
 
@@ -90,10 +120,19 @@ class ArchetypeBatch {
             m.instanceMatrix.needsUpdate = true;
             if (this.teamFlags[p] && m.instanceColor) m.instanceColor.needsUpdate = true;
         }
+        if (this.anim && this.count > 0) {
+            this.anim.clearUpdateRanges();
+            this.anim.addUpdateRange(0, this.count * 4);
+            this.anim.needsUpdate = true;
+            this.seed!.clearUpdateRanges();
+            this.seed!.addUpdateRange(0, this.count);
+            this.seed!.needsUpdate = true;
+        }
     }
 
     dispose() {
         for (const m of this.meshes) { this.scene.remove(m); m.dispose(); (m.material as THREE.Material).dispose(); }
+        this.depthMat?.dispose();
         this.meshes = [];
     }
 }
@@ -200,6 +239,11 @@ export class Renderer3D {
     private waterMat: THREE.ShaderMaterial;
     private detailTex: THREE.CanvasTexture;
     private yaw = new Float32Array(MAX_ENTITIES);
+    public readonly anim = new AnimationState(MAX_ENTITIES);
+    private archIds: ArchetypeId[] = [];
+    private archIndex = new Map<ArchetypeId, number>();
+    private sample: AnimSample = { walk: 0, phase: 0, attack: -1 };
+    private isDead = (i: number) => Masks[i] === 0 && Combat.hp[i] <= 0;
     private hidden2D = new Set<EntityView['sprite']>();
     private tmpM = new THREE.Matrix4();
     private tmpQ = new THREE.Quaternion();
@@ -212,6 +256,12 @@ export class Renderer3D {
     private mapH = 0;
     private _enabled = true;
     private contextLost = false;
+
+    private archetypeIndex(id: ArchetypeId): number {
+        let n = this.archIndex.get(id);
+        if (n === undefined) { n = this.archIds.length; this.archIds.push(id); this.archIndex.set(id, n); }
+        return n;
+    }
 
     /** Initial instance capacity per archetype; batches double on demand. */
     private batchCapacity(id: ArchetypeId): number {
@@ -235,7 +285,7 @@ export class Renderer3D {
         this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
         this.renderer.setSize(window.innerWidth, window.innerHeight, false);
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.05;
@@ -291,6 +341,7 @@ export class Renderer3D {
 
     /** Rebuild terrain, water and scenery for the current map. */
     public buildStatic(input: StaticMapInput) {
+        this.anim.clear();
         for (const child of [...this.staticGroup.children]) {
             this.staticGroup.remove(child);
             const mesh = child as THREE.Mesh;
@@ -496,6 +547,8 @@ export class Renderer3D {
         if (!this._enabled || this.contextLost) return;
         this.time += dt;
         this.waterMat.uniforms.uTime.value = this.time;
+        animUniforms.uAnimTime.value = this.time;
+        this.anim.begin(dt);
 
         const vw = window.innerWidth, vh = window.innerHeight;
         this.camera.syncFromPixi(worldPos.x, worldPos.y, scale, vw, vh);
@@ -541,7 +594,6 @@ export class Renderer3D {
                     let d = target - this.yaw[i];
                     d = Math.atan2(Math.sin(d), Math.cos(d));
                     this.yaw[i] += d * turn;
-                    if (batch.rig === 'biped' || batch.rig === 'mount') h += Math.abs(Math.sin(this.time * 11 + i)) * 1.2;
                 }
                 this.tmpQ.setFromAxisAngle(this.up, this.yaw[i]);
             } else {
@@ -555,7 +607,25 @@ export class Renderer3D {
             this.tmpP.set(x, h, y);
             this.tmpS.set(size, size, size);
             this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
-            batch.push(this.tmpM, this.tmpC);
+            if (batch.rig === 'static') {
+                batch.push(this.tmpM, this.tmpC);
+            } else {
+                const a = this.anim.update(i, this.archetypeIndex(arche), x, y, size, Combat.attackCooldown[i], dt, this.sample);
+                this.anim.snapshot(i, h, batch.faces ? this.yaw[i] : 0, size, this.tmpC.getHex());
+                batch.push(this.tmpM, this.tmpC, a.walk, a.phase, a.attack, -1, seedFor(i));
+            }
+        }
+
+        this.anim.end(this.isDead);
+        for (const g of this.anim.ghosts) {
+            const batch = this.batches[this.archIds[g.archetype]];
+            if (!batch) continue;
+            this.tmpQ.setFromAxisAngle(this.up, g.yaw);
+            this.tmpP.set(g.x, g.h, g.y);
+            this.tmpS.set(g.size, g.size, g.size);
+            this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
+            this.tmpC.setHex(g.color);
+            batch.push(this.tmpM, this.tmpC, 0, 0, -1, g.t, g.seed);
         }
 
         for (const id in this.batches) this.batches[id as ArchetypeId].end();
