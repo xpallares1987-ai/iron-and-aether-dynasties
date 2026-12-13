@@ -255,7 +255,7 @@ export class SpecialUnitCommands {
                     onClick: () => {}, 
                     tooltip: { title: 'Anti-Aircraft Flak Turret', desc: 'Fires explosive flak shells dealing 200% damage to flying units and leaving lingering shrapnel smoke clouds that slow and shred aircraft.' } 
                 };
-                commandSlots[1] = { label: 'Unload All (U)', icon: 'log-out', hotkey: 'U', onClick: () => { game.combatManager.ungarrisonAll(uId); } };
+                commandSlots[1] = { label: 'Unload All (U)', icon: 'log-out', hotkey: 'U', onClick: () => { game.requestUngarrison(uId); } };
             } else if (primaryType === 142) { // Paratrooper Commando
                 commandSlots[0] = { 
                     label: 'Rapid Carbine (24 Dmg)', 
@@ -974,7 +974,7 @@ export class SpecialUnitCommands {
                 icon: 'log-out',
                 hotkey: 'U',
                 onClick: () => {
-                    game.combatManager.ungarrisonAll(shipId);
+                    game.requestUngarrison(shipId);
                 },
                 tooltip: { title: 'Unload All', desc: 'Disembark all carried units immediately.' }
             };

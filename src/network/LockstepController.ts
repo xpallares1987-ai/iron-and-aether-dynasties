@@ -5,6 +5,9 @@ import type { ReplayManager } from '../replay/ReplayManager';
 import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES, ConstructionProgress, UnitType } from '../ecs/Components';
 import { isTrainableUnitName, PRODUCTION_BUILDING_TYPES } from '../config/TrainableUnits';
 import { GameConfig } from '../config/GameConfig';
+import {
+    HERO_ABILITY_TYPES, UPGRADE_TECH_TYPES, TOWER_UPGRADE_TYPES, OFFICER_ABILITIES, isOneOfNames,
+} from '../config/CommandAllowlists';
 import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 
 /**
@@ -333,9 +336,9 @@ export class LockstepController {
      * Dispatch deterministic network command to the ECS RTS engine.
      *
      * The issuing player is never trusted beyond its role: entity orders only
-     * affect entities of the issuer's faction, structure/hero creation is
-     * allowlisted and paid for, and hero spells cannot be triggered remotely
-     * (castHeroAbility acts on the locally selected hero).
+     * affect entities of the issuer's faction, structure creation and
+     * upgrades are allowlisted and paid from the issuer's pool, and every
+     * name carried by a command is checked against an allowlist.
      */
     public executeCommand(cmd: NetworkCommand) {
         if (cmd.playerIndex !== 0 && cmd.playerIndex !== 1) return;
@@ -372,13 +375,63 @@ export class LockstepController {
                 break;
             }
 
-            case 'CAST_SPELL':
-                // castHeroAbility casts for the locally selected faction-0
-                // hero; a remote command must never trigger it. In replay /
-                // single-player there is no remote peer, so keep old behaviour.
-                if (cmd.spellName && (!this.isMultiplayerActive || cmd.playerIndex === this.localPlayerIndex)) {
-                    this.game.combatManager.castHeroAbility(cmd.spellName as any);
+            case 'CAST_SPELL': {
+                // The caster travels in the order; castHeroAbilityForEntity
+                // uses the caster's own faction, never the local selection.
+                const caster = cmd.entityIds?.[0];
+                if (caster === undefined || !this.isOwnedBy(caster, cmd.playerIndex)) break;
+                if (!isOneOfNames(cmd.spellName, HERO_ABILITY_TYPES)) break;
+                this.game.combatManager.castHeroAbilityForEntity(caster, cmd.spellName);
+                break;
+            }
+
+            case 'PATROL':
+                if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
+                    this.game.inputManager.orderCommandHandler.executePatrolOrder(
+                        this.ownedIds(cmd.entityIds, cmd.playerIndex), cmd.targetX, cmd.targetY);
                 }
+                break;
+
+            case 'POSSESS':
+                if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
+                    this.game.inputManager.orderCommandHandler.executePossessOrder(
+                        this.ownedIds(cmd.entityIds, cmd.playerIndex), cmd.targetX, cmd.targetY);
+                }
+                break;
+
+            case 'UNGARRISON': {
+                const host = cmd.targetEntityId;
+                if (host !== undefined && this.isOwnedBy(host, cmd.playerIndex)) {
+                    this.game.combatManager.ungarrisonAll(host);
+                }
+                break;
+            }
+
+            case 'UPGRADE_BUILDING':
+                this.executeTowerUpgrade(cmd);
+                break;
+
+            case 'RESEARCH': {
+                // Technologies are still one global set of flags that only
+                // faction 0 benefits from, so only the host may research
+                // until research is per faction.
+                if (cmd.playerIndex !== 0) {
+                    console.warn('[LockstepController] Rejected RESEARCH from player', cmd.playerIndex, '(research is host-only for now)');
+                    break;
+                }
+                if (!isOneOfNames(cmd.techName, UPGRADE_TECH_TYPES)) break;
+                const source = cmd.targetEntityId;
+                if (source !== undefined && !this.isOwnedBy(source, cmd.playerIndex)) break;
+                this.game.combatManager.researchUpgrade(cmd.techName, source);
+                break;
+            }
+
+            case 'MORALE_ABILITY':
+                this.executeMoraleAbility(cmd);
+                break;
+
+            case 'COMMANDER_ABILITY':
+                this.executeCommanderAbility(cmd);
                 break;
 
             case 'BUILD_STRUCTURE': {
@@ -398,25 +451,77 @@ export class LockstepController {
                 break;
             }
 
-            case 'BUY_HERO': {
-                if (cmd.unitType === undefined || cmd.targetX === undefined || cmd.targetY === undefined) break;
-                if (!this.trySpend(cmd.playerIndex, HERO_COMMAND_COST)) break;
-                this.game.combatManager.spawnPlacedEntity({
-                    type: 'Hero',
-                    unitTypeNumber: cmd.unitType,
-                    faction: cmd.playerIndex,
-                    x: cmd.targetX,
-                    y: cmd.targetY
-                });
-                break;
-            }
-
             case 'USE_ITEM':
                 if (cmd.slotIndex !== undefined && cmd.entityIds && cmd.entityIds[0] !== undefined
                     && this.isOwnedBy(cmd.entityIds[0], cmd.playerIndex)) {
                     this.game.heroManager.useItem(cmd.entityIds[0], cmd.slotIndex);
                 }
                 break;
+        }
+    }
+
+    /**
+     * UPGRADE_BUILDING: a base tower (or a guard tower, for flak) of the
+     * issuer becomes one of its upgrades, paid from the issuer's pool.
+     */
+    private executeTowerUpgrade(cmd: NetworkCommand) {
+        const tower = cmd.targetEntityId;
+        if (tower === undefined || !this.isOwnedBy(tower, cmd.playerIndex) || Combat.hp[tower] <= 0) return;
+        if (!isOneOfNames(cmd.buildingType, TOWER_UPGRADE_TYPES)) return;
+        if (ConstructionProgress[tower] > 0) return;
+        const kind = cmd.buildingType;
+        if (kind === 'Flak') {
+            if (UnitType[tower] !== 4 && UnitType[tower] !== 45) return;
+            if (!this.trySpend(cmd.playerIndex, FLAK_UPGRADE_COST)) return;
+            this.game.combatManager.applyFlakUpgrade(tower);
+            return;
+        }
+        if (UnitType[tower] !== 4) return;
+        // Same prerequisites as the tower's command card.
+        if (kind === 'CannonTower' && !this.game.hasBuilding(9, cmd.playerIndex)) return;
+        if (kind === 'MagicTower' && this.game.getTownHallTier(cmd.playerIndex) < 3) return;
+        if (!this.trySpend(cmd.playerIndex, TOWER_UPGRADE_COSTS[kind])) return;
+        this.game.combatManager.applyTowerUpgrade(tower, kind);
+    }
+
+    /** MORALE_ABILITY: an officer shout of the issuer, or a squad formation. */
+    private executeMoraleAbility(cmd: NetworkCommand) {
+        const morale = this.game.moraleManager;
+        if (cmd.abilityName === 'formation') {
+            const formation = cmd.value;
+            if (formation === undefined || formation < 0 || formation > 5) return;
+            morale.setSquadFormation(this.ownedIds(cmd.entityIds, cmd.playerIndex), formation as 0 | 1 | 2 | 3 | 4 | 5);
+            return;
+        }
+        if (!isOneOfNames(cmd.abilityName, OFFICER_ABILITIES)) return;
+        if (cmd.abilityName === 'rallyHorn') morale.triggerRallyHorn(cmd.playerIndex);
+        else if (cmd.abilityName === 'fearRoar') morale.triggerFearRoar(cmd.playerIndex);
+        else morale.triggerHoldLine(cmd.playerIndex);
+    }
+
+    /**
+     * COMMANDER_ABILITY: a commander power of the issuer (energy and
+     * cooldown are checked by executePower), or its archetype / masteries.
+     */
+    private executeCommanderAbility(cmd: NetworkCommand) {
+        const commander = this.game.commanderManager;
+        const faction = cmd.playerIndex;
+        switch (cmd.abilityName) {
+            case 'power': {
+                const slot = cmd.slotIndex;
+                if (slot !== 1 && slot !== 2 && slot !== 3 && slot !== 4) return;
+                if (cmd.targetX === undefined || cmd.targetY === undefined) return;
+                commander.executePower(faction, slot, cmd.targetX, cmd.targetY);
+                return;
+            }
+            case 'archetype':
+                if (cmd.value !== undefined && cmd.value >= 0 && cmd.value <= 3) commander.setArchetype(faction, cmd.value);
+                return;
+            case 'mastery1':
+            case 'mastery2':
+            case 'mastery3':
+                if (cmd.value !== undefined) commander.setMastery(faction, Number(cmd.abilityName.slice(-1)) as 1 | 2 | 3, cmd.value);
+                return;
         }
     }
 
@@ -476,8 +581,15 @@ function normalizeCost(cost: PartialCost): CommandCost {
     };
 }
 
-/** Hero purchase price: the shared hero-tier entry (all heroes cost the same). */
-const HERO_COMMAND_COST: CommandCost = normalizeCost(GameConfig.costs.units.paladin);
+/** Tower branch prices (TechManager.upgradeTower uses the same entries). */
+const TOWER_UPGRADE_COSTS: Record<'CannonTower' | 'MagicTower' | 'GuardTower', CommandCost> = {
+    CannonTower: normalizeCost(GameConfig.costs.upgrades.cannonTower),
+    MagicTower: normalizeCost(GameConfig.costs.upgrades.magicTower),
+    GuardTower: normalizeCost(GameConfig.costs.upgrades.guardTower),
+};
+
+/** Flak cannon price (AerialFleetManager.upgradeTowerToFlak). */
+const FLAK_UPGRADE_COST: CommandCost = { gold: 120, wood: 80, stone: 40, food: 0 };
 
 /**
  * Allowlisted BUILD_STRUCTURE types (the `bld_*` cases of spawnPlacedEntity)

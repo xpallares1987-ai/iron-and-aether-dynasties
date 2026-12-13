@@ -403,7 +403,7 @@ export class HeroManager {
         const reviveDuration = this.getReviveDuration(level);
 
         const fallenData: FallenHeroData = {
-            id: `hero_${Date.now()}_${heroId}`,
+            id: `hero_${this.game.nextSimId()}_${heroId}`,
             heroType: uType,
             heroName,
             faction,
@@ -421,7 +421,7 @@ export class HeroManager {
             bonusHp: HeroProgression.bonusHp[heroId],
             bonusSpeed: HeroProgression.bonusSpeed[heroId],
             inventory: [...inv],
-            deathTime: Date.now(),
+            deathTime: this.game.gameTime, // simulation seconds (deterministic)
             isReviving: altarId !== -1,
             reviveProgress: 0,
             reviveDuration,

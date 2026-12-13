@@ -1,6 +1,6 @@
 import type { Game } from '../Game';
 import { MAX_ENTITIES } from '../core/Constants';
-import { Masks, ComponentMask, Selected, Faction, Combat } from '../ecs/Components';
+import { Masks, ComponentMask, Selected, Combat } from '../ecs/Components';
 
 export class ControlGroupHandler {
     private game: Game;
@@ -37,10 +37,6 @@ export class ControlGroupHandler {
     }
 
     public ungarrisonSelected(): void {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
-                this.game.combatManager.ungarrisonAll(i);
-            }
-        }
+        this.game.requestUngarrisonSelected();
     }
 }

@@ -353,6 +353,11 @@ export class CombatManager {
         return this.spawners.spawnTotemWolf(faction, x, y);
     }
 
+    /** Applies a paid UPGRADE_BUILDING order to a tower branch. */
+    public applyTowerUpgrade(id: number, toType: 'CannonTower' | 'MagicTower' | 'GuardTower'): void {
+        this.techManager.applyTowerUpgrade(id, toType);
+    }
+
     public upgradeTower = (id: number, toType: 'CannonTower' | 'MagicTower' | 'GuardTower') => {
         this.techManager.upgradeTower(id, toType);
     };
@@ -1024,6 +1029,11 @@ export class CombatManager {
 
     public upgradeTowerToFlak(towerId: number): void {
         this.aerialFleetManager.upgradeTowerToFlak(towerId);
+    }
+
+    /** Applies a paid UPGRADE_BUILDING order to a flak cannon. */
+    public applyFlakUpgrade(towerId: number): void {
+        this.aerialFleetManager.applyFlakUpgrade(towerId);
     }
 
     public spawnTunnelBorer(faction: number, x: number, y: number): number {

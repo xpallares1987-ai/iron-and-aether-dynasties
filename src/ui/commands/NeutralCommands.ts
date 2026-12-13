@@ -230,7 +230,7 @@ export class NeutralCommands {
                 icon: 'log-out', 
                 hotkey: 'U', 
                 disabled: !hasPassengers,
-                onClick: () => { if (selZepId !== -1) game.combatManager.ungarrisonAll(selZepId); }, 
+                onClick: () => { if (selZepId !== -1) game.requestUngarrison(selZepId); }, 
                 tooltip: { title: 'Unload All Troops', desc: 'Ejects all boarded infantry to the ground location.' } 
             };
             commandSlots[7] = { label: 'Fly / Move', icon: 'target', hotkey: 'X', onClick: () => { game.interactionMode = 'Command'; }, isActive: game.interactionMode === 'Command' };

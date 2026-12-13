@@ -43,7 +43,8 @@ const PING_TYPES = ['attack', 'defend', 'retreat', 'warning'] as const;
 const COMMAND_TYPES: readonly NetworkCommandType[] = [
     'MOVE', 'ATTACK_TARGET', 'ATTACK_MOVE', 'HOLD_POSITION', 'STOP', 'SET_STANCE',
     'CAST_SPELL', 'TRAIN_UNIT', 'CANCEL_TRAIN', 'BUILD_STRUCTURE', 'UPGRADE_BUILDING',
-    'BUY_ITEM', 'DROP_ITEM', 'USE_ITEM', 'BUY_HERO', 'REVIVE_HERO',
+    'BUY_ITEM', 'DROP_ITEM', 'USE_ITEM', 'REVIVE_HERO',
+    'PATROL', 'POSSESS', 'UNGARRISON', 'RESEARCH', 'MORALE_ABILITY', 'COMMANDER_ABILITY',
 ];
 const VALID_TILE_IDS = new Set([0, 1, 2, 3, 4, 5, 6]);
 
@@ -190,6 +191,9 @@ export function isNetworkCommand(v: unknown): v is NetworkCommand {
         && optional(v.itemId, x => isStr(x, 64))
         && optional(v.slotIndex, isInt)
         && optional(v.stance, isInt)
+        && optional(v.techName, x => isStr(x, 64))
+        && optional(v.abilityName, x => isStr(x, 64))
+        && optional(v.value, isInt)
         && isNum(v.timestamp);
 }
 

@@ -115,6 +115,11 @@ export class AerialFleetManager {
             this.game.wood -= 80;
             this.game.stone -= 40;
         }
+        this.applyFlakUpgrade(towerId);
+    }
+
+    /** Turns a tower into a flak cannon; the caller has already paid. */
+    public applyFlakUpgrade(towerId: number): void {
         UnitType[towerId] = 141;
         Combat.hp[towerId] = 850; Combat.maxHp[towerId] = 850;
         Combat.damage[towerId] = 85; Combat.attackRange[towerId] = 220;

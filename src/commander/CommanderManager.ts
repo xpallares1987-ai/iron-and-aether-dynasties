@@ -1,4 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
+import { MAX_COMMANDER_MASTERY } from '../config/CommandAllowlists';
 import { Game } from '../Game';
 import { 
     CommanderState, Masks, ComponentMask, Transform, Combat, Faction, 
@@ -310,6 +311,19 @@ export class CommanderManager {
         CommanderState.archetype[faction] = Math.max(0, Math.min(3, archId));
     }
 
+    /**
+     * Sets a commander mastery (1-3) to a 0-30 % bonus. Mastery 2 also sets
+     * the energy regeneration it boosts.
+     */
+    public setMastery(faction: number, mastery: 1 | 2 | 3, value: number) {
+        const v = Math.max(0, Math.min(MAX_COMMANDER_MASTERY, Math.trunc(value)));
+        if (mastery === 1) CommanderState.mastery1[faction] = v;
+        else if (mastery === 2) {
+            CommanderState.mastery2[faction] = v;
+            CommanderState.energyRegen[faction] = 0.75 * (1 + v / 100);
+        } else CommanderState.mastery3[faction] = v;
+    }
+
     public startTargeting(faction: number, slot: 1 | 2 | 3 | 4) {
         const profile = this.getProfile(faction);
         const power = profile.powers[slot - 1];
@@ -525,7 +539,9 @@ export class CommanderManager {
             }
         }
 
-        this.cancelTargeting();
+        // Only end the targeting mode of the faction that fired: a remote
+        // player's power must not cancel the local player's aiming.
+        if (this.activeTargetingSlot?.faction === faction) this.cancelTargeting();
         return true;
     }
 

@@ -1,5 +1,6 @@
 import { simulationRandom } from '../core/DeterministicRandom';
 import { isBuildingType } from '../ecs/structureTypes';
+import type { HeroAbilityName } from '../config/CommandAllowlists';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { MAX_ENTITIES } from '../core/Constants';
@@ -9,16 +10,8 @@ import {
     HitFlashTimer, AutoCastState, AutoCastAbility, TacticalMicroState
 } from '../ecs/Components';
 
-export type HeroAbilityType =
-    | 'BattleCry' | 'Meteor' | 'MeteorSwarm' | 'Reinforce'
-    | 'Smite' | 'Heal' | 'Resurrection'
-    | 'Fireball' | 'Blizzard' | 'MassTeleport'
-    | 'ChainLightning' | 'FeralSpirit' | 'Earthquake'
-    | 'DeathCoil' | 'AnimateDead' | 'DeathPact'
-    | 'FrostNova' | 'FrostArmor' | 'DeathAndDecay' | 'DarkRitual'
-    | 'Overgrowth' | 'EntanglingRoots' | 'Starfall'
-    | 'BreathOfFire' | 'DrunkenHaze' | 'StormEarthFire'
-    | 'BlackArrow' | 'Silence' | 'LifeDrain' | 'Charm';
+/** Hero ability names (the runtime list lives in CommandAllowlists). */
+export type HeroAbilityType = HeroAbilityName;
 
 export class AbilityExecutor {
     private game: Game;

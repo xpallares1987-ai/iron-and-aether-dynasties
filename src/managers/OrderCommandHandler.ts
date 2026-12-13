@@ -11,28 +11,42 @@ import {
 export class OrderCommandHandler {
     private game: Game;
     public nextSquadId: number = 0;
+    /** Live possess target markers (Transform-only entities) and their spot. */
+    public possessMarkers = new Map<number, { x: number; y: number }>();
 
     constructor(game: Game) {
         this.game = game;
     }
 
+    /**
+     * Patrol order for the local selection. Facade: the order runs through
+     * Game.issueOrder (lockstep), see executePatrolOrder.
+     */
     public issuePatrolCommand(x: number, y: number): void {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
-                if (UnitType[i] !== 4 && UnitType[i] !== 5 && UnitType[i] !== 7 && UnitType[i] !== 9 && UnitType[i] !== 10 && UnitType[i] !== 11) {
-                    Patrol.active[i] = 1;
-                    Patrol.startX[i] = Transform.x[i];
-                    Patrol.startY[i] = Transform.y[i];
-                    Patrol.targetX[i] = x;
-                    Patrol.targetY[i] = y;
-                    Patrol.movingToTarget[i] = 1;
-                }
-            }
-        }
-        
+        const entityIds = this.game.getLocalSelectedIds();
+        if (entityIds.length === 0) return;
+        this.game.issueOrder({ type: 'PATROL', entityIds, targetX: x, targetY: y });
         for (let p = 0; p < 10; p++) {
             const angle = (p / 10) * Math.PI * 2;
             this.game.combatManager.spawnParticle(x, y, 0x00ffff, 2, 0.4, Math.cos(angle) * 50, Math.sin(angle) * 50);
+        }
+    }
+
+    /**
+     * Executes a PATROL order at a turn boundary: mobile units among
+     * `entityIds` (the issuer's own) patrol between where they stand and
+     * (x, y). Buildings are skipped.
+     */
+    public executePatrolOrder(entityIds: readonly number[], x: number, y: number): void {
+        for (const i of entityIds) {
+            if (UnitType[i] !== 4 && UnitType[i] !== 5 && UnitType[i] !== 7 && UnitType[i] !== 9 && UnitType[i] !== 10 && UnitType[i] !== 11) {
+                Patrol.active[i] = 1;
+                Patrol.startX[i] = Transform.x[i];
+                Patrol.startY[i] = Transform.y[i];
+                Patrol.targetX[i] = x;
+                Patrol.targetY[i] = y;
+                Patrol.movingToTarget[i] = 1;
+            }
         }
     }
 
@@ -197,7 +211,27 @@ export class OrderCommandHandler {
         }
     }
 
+    /**
+     * Possess order for the local selection (Sprites turn a tree, a stone
+     * node or a corpse into a creature). Facade: the order runs through
+     * Game.issueOrder (lockstep), see executePossessOrder.
+     */
     public issuePossessCommand(x: number, y: number): void {
+        const entityIds = this.game.getLocalSelectedIds();
+        if (entityIds.length === 0) return;
+        this.game.issueOrder({ type: 'POSSESS', entityIds, targetX: x, targetY: y });
+    }
+
+    /**
+     * Executes a POSSESS order at a turn boundary. The target is resolved
+     * here, against the simulation state of the turn; only the issuer's
+     * Sprites among `entityIds` take part, and no marker is created when none
+     * does.
+     */
+    public executePossessOrder(entityIds: readonly number[], x: number, y: number): void {
+        const sprites = entityIds.filter(i => UnitType[i] === 1 && Combat.hp[i] > 0);
+        if (sprites.length === 0) return;
+
         let possessTargetType = -1; // 0=tree, 1=stone, 2=corpse
         let targetX = x;
         let targetY = y;
@@ -239,15 +273,39 @@ export class OrderCommandHandler {
 
         if (possessTargetType === -1) return;
 
+        this.sweepPossessMarkers();
         const markerId = this.game.ecs.createEntity(ComponentMask.Transform);
+        if (markerId < 0) return;
         Transform.x[markerId] = targetX;
         Transform.y[markerId] = targetY;
+        this.possessMarkers.set(markerId, { x: Transform.x[markerId], y: Transform.y[markerId] });
 
+        for (const i of sprites) {
+            WorkerState[i] = 8; // Possess state
+            CarryType[i] = possessTargetType;
+            WorkerTargetEntity[i] = markerId;
+        }
+    }
+
+    /**
+     * Destroys possess markers no Sprite is heading to any more (the Sprites
+     * died or got another order). A marker the WorkerSystem already consumed
+     * is only forgotten: its id may belong to a new entity by now.
+     */
+    public sweepPossessMarkers(): void {
+        if (this.possessMarkers.size === 0) return;
+        const referenced = new Set<number>();
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if (Selected[i] === 1 && UnitType[i] === 1) { // Selected Sprite
-                WorkerState[i] = 8; // Possess state
-                CarryType[i] = possessTargetType;
-                WorkerTargetEntity[i] = markerId;
+            if (WorkerState[i] === 8 && (Masks[i] & ComponentMask.Transform) !== 0) referenced.add(WorkerTargetEntity[i]);
+        }
+        for (const [id, at] of this.possessMarkers) {
+            const stillMarker = Masks[id] === ComponentMask.Transform
+                && Transform.x[id] === at.x && Transform.y[id] === at.y;
+            if (!stillMarker) {
+                this.possessMarkers.delete(id);
+            } else if (!referenced.has(id)) {
+                this.game.ecs.destroyEntity(id);
+                this.possessMarkers.delete(id);
             }
         }
     }
