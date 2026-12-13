@@ -1,4 +1,5 @@
 import { simulationRandom } from '../../core/DeterministicRandom';
+import { techFor } from '../../combat/TechState';
 import type { GameContext } from '../Systems';
 import { isTownHall } from '../structureTypes';
 import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, Combat } from '../Components';
@@ -27,7 +28,7 @@ export function workerSystem(ctx: GameContext) {
                                 
                                 const hasLumberMill = isWood && ctx.hasBuilding(30, Faction[i]);
                                 const hasGoldMine = isGold && ctx.hasBuilding(31, Faction[i]);
-                                const techBonus = (isPlayer && ctx.upgradeImprovedHarvesting) ? 1 : 0;
+                                const techBonus = techFor(ctx.tech, Faction[i]).ImprovedHarvesting ? 1 : 0;
                                 const buffed = hasLumberMill || hasGoldMine;
                                 
                                 ctx.audio.playSpatial('mine', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);

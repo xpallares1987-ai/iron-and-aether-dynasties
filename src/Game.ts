@@ -1,4 +1,5 @@
 import { canAffordFor, spendFor, refundFor, type ResourceCost } from './economy/ResourcePools';
+import { createTechState, techFor, researchCost, type TechState } from './combat/TechState';
 import { simulationRandom, seedSimulationRandom, createSimulationSeed } from './core/DeterministicRandom';
 import { ECS } from './ecs/ECS';
 import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
@@ -161,22 +162,43 @@ export class Game {
     public aiFavor: number = 50;
     public wood: number = 100;
     public stone: number = 50;
-    public upgradeMelee: number = 0;
-    public upgradeRanged: number = 0;
-    public upgradeArmor: number = 0;
-    public upgradeOrcCleave: boolean = false;
-    public upgradeOrcEnsnare: boolean = false;
-    public upgradeHumanDefend: boolean = false;
-    public upgradeHumanLongbows: boolean = false;
-    public upgradeGuardTower: boolean = false;
-    public upgradeImprovedHarvesting: boolean = false;
-    public upgradeReinforcedMasonry: boolean = false;
-    public upgradeSpikedBarricades: boolean = false;
-    public upgradeGunpowder: boolean = false;
-    public upgradeBurningArrows: boolean = false;
-    public upgradeNavalArmor: boolean = false;
-    public upgradeHeavyBroadsides: boolean = false;
-    public upgradeArrowSlits: boolean = false;
+    /** Researched technologies per faction (0 = host/player, 1 = guest or AI). */
+    public tech: [TechState, TechState] = [createTechState(), createTechState()];
+    /** The tech of a faction; factions other than 0 and 1 have none. */
+    public techOf(faction: number): Readonly<TechState> { return techFor(this.tech, faction); }
+    // Faction-0 facade over tech[0], kept for existing callers and the UI.
+    public get upgradeMelee(): number { return this.tech[0].Melee; }
+    public set upgradeMelee(v: number) { this.tech[0].Melee = v; }
+    public get upgradeRanged(): number { return this.tech[0].Ranged; }
+    public set upgradeRanged(v: number) { this.tech[0].Ranged = v; }
+    public get upgradeArmor(): number { return this.tech[0].Armor; }
+    public set upgradeArmor(v: number) { this.tech[0].Armor = v; }
+    public get upgradeOrcCleave(): boolean { return this.tech[0].OrcCleave; }
+    public set upgradeOrcCleave(v: boolean) { this.tech[0].OrcCleave = v; }
+    public get upgradeOrcEnsnare(): boolean { return this.tech[0].OrcEnsnare; }
+    public set upgradeOrcEnsnare(v: boolean) { this.tech[0].OrcEnsnare = v; }
+    public get upgradeHumanDefend(): boolean { return this.tech[0].HumanDefend; }
+    public set upgradeHumanDefend(v: boolean) { this.tech[0].HumanDefend = v; }
+    public get upgradeHumanLongbows(): boolean { return this.tech[0].HumanLongbows; }
+    public set upgradeHumanLongbows(v: boolean) { this.tech[0].HumanLongbows = v; }
+    public get upgradeGuardTower(): boolean { return this.tech[0].GuardTower; }
+    public set upgradeGuardTower(v: boolean) { this.tech[0].GuardTower = v; }
+    public get upgradeImprovedHarvesting(): boolean { return this.tech[0].ImprovedHarvesting; }
+    public set upgradeImprovedHarvesting(v: boolean) { this.tech[0].ImprovedHarvesting = v; }
+    public get upgradeReinforcedMasonry(): boolean { return this.tech[0].ReinforcedMasonry; }
+    public set upgradeReinforcedMasonry(v: boolean) { this.tech[0].ReinforcedMasonry = v; }
+    public get upgradeSpikedBarricades(): boolean { return this.tech[0].SpikedBarricades; }
+    public set upgradeSpikedBarricades(v: boolean) { this.tech[0].SpikedBarricades = v; }
+    public get upgradeGunpowder(): boolean { return this.tech[0].Gunpowder; }
+    public set upgradeGunpowder(v: boolean) { this.tech[0].Gunpowder = v; }
+    public get upgradeBurningArrows(): boolean { return this.tech[0].BurningArrows; }
+    public set upgradeBurningArrows(v: boolean) { this.tech[0].BurningArrows = v; }
+    public get upgradeNavalArmor(): boolean { return this.tech[0].NavalArmor; }
+    public set upgradeNavalArmor(v: boolean) { this.tech[0].NavalArmor = v; }
+    public get upgradeHeavyBroadsides(): boolean { return this.tech[0].HeavyBroadsides; }
+    public set upgradeHeavyBroadsides(v: boolean) { this.tech[0].HeavyBroadsides = v; }
+    public get upgradeArrowSlits(): boolean { return this.tech[0].ArrowSlits; }
+    public set upgradeArrowSlits(v: boolean) { this.tech[0].ArrowSlits = v; }
     private accumulator: number = 0;
     private fixedDelta: number = 1 / 60;
     /** Fixed simulation ticks run since startGame; lockstep turns and replays are counted in these. */
@@ -464,15 +486,9 @@ export class Game {
         return types;
     }
 
-    public getUpgradeCost(type: 'Melee' | 'Ranged' | 'Armor'): { gold: number, wood: number } {
-        if (type === 'Melee') {
-            return { gold: GameConfig.costs.upgrades.melee.gold * Math.pow(2, this.upgradeMelee), wood: GameConfig.costs.upgrades.melee.wood * Math.pow(2, this.upgradeMelee) };
-        } else if (type === 'Ranged') {
-            return { gold: GameConfig.costs.upgrades.ranged.gold * Math.pow(2, this.upgradeRanged), wood: GameConfig.costs.upgrades.ranged.wood * Math.pow(2, this.upgradeRanged) };
-        } else {
-            const level = this.upgradeArmor / 10;
-            return { gold: GameConfig.costs.upgrades.armor.gold * Math.pow(2, level), wood: GameConfig.costs.upgrades.armor.wood * Math.pow(2, level) };
-        }
+    /** Price of the next Melee/Ranged/Armor level; faction defaults to 0 (the facade). */
+    public getUpgradeCost(type: 'Melee' | 'Ranged' | 'Armor', faction: number = 0): { gold: number, wood: number } {
+        return researchCost(this.techOf(faction), type);
     }
 
     public getSelectedHeroCooldowns() {
@@ -685,22 +701,7 @@ export class Game {
         this.aiStone = 200;
         this.aiFood = 0;
         this.aiFavor = 50;
-        this.upgradeMelee = 0;
-        this.upgradeRanged = 0;
-        this.upgradeArmor = 0;
-        this.upgradeOrcCleave = false;
-        this.upgradeOrcEnsnare = false;
-        this.upgradeHumanDefend = false;
-        this.upgradeHumanLongbows = false;
-        this.upgradeGuardTower = false;
-        this.upgradeImprovedHarvesting = false;
-        this.upgradeReinforcedMasonry = false;
-        this.upgradeSpikedBarricades = false;
-        this.upgradeGunpowder = false;
-        this.upgradeBurningArrows = false;
-        this.upgradeNavalArmor = false;
-        this.upgradeHeavyBroadsides = false;
-        this.upgradeArrowSlits = false;
+        this.tech = [createTechState(), createTechState()];
         this.currentWave = 0;
         this.waveTimer = 20;
         this.cameraShake = 0;
@@ -1431,6 +1432,7 @@ export class Game {
             },
             hasBuilding: (typeId: number, faction: number) => this.hasBuilding(typeId, faction),  
             onAttackAlert: (x: number, y: number) => this.triggerAttackAlert(x, y),
+            tech: this.tech,
             upgradeMelee: this.upgradeMelee, upgradeRanged: this.upgradeRanged, aiUpgradeMelee: this.aiDirector.aiUpgradeMelee, aiUpgradeRanged: this.aiDirector.aiUpgradeRanged, upgradeOrcCleave: this.upgradeOrcCleave, upgradeOrcEnsnare: this.upgradeOrcEnsnare, upgradeHumanDefend: this.upgradeHumanDefend, upgradeHumanLongbows: this.upgradeHumanLongbows,
             upgradeGuardTower: this.upgradeGuardTower,
             upgradeImprovedHarvesting: this.upgradeImprovedHarvesting,

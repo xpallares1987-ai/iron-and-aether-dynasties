@@ -740,6 +740,7 @@ export class RenderManager {
             spawnCorpse: (x: number, y: number) => { this.game.combatManager.spawnCorpse(x, y); },
             spawnSylvanUnit: () => {},
             hasBuilding: (typeId: number, faction: number) => this.game.hasBuilding(typeId, faction),
+            tech: this.game.tech,
             upgradeMelee: this.game.upgradeMelee, upgradeRanged: this.game.upgradeRanged, aiUpgradeMelee: this.game.aiDirector.aiUpgradeMelee, aiUpgradeRanged: this.game.aiDirector.aiUpgradeRanged, upgradeOrcCleave: this.game.upgradeOrcCleave, upgradeOrcEnsnare: this.game.upgradeOrcEnsnare, upgradeHumanDefend: this.game.upgradeHumanDefend, upgradeHumanLongbows: this.game.upgradeHumanLongbows,
             alpha,
             camera: this.game.camera,

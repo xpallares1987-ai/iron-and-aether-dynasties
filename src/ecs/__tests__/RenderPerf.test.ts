@@ -5,6 +5,7 @@ import { SpatialHashGrid } from '../SpatialHashGrid';
 import { spatialGridSystem } from '../systems/SpatialGridSystem';
 import { renderSystem } from '../systems/RenderSystem';
 import type { GameContext } from '../Systems';
+import { createTechState } from '../../combat/TechState';
 
 /** Creates a chainable mock PIXI Graphics recorder for headless render assertions. */
 function makeMockGraphics() {
@@ -174,6 +175,7 @@ describe('BUG R4 Performance & FOW Memory Regression Guard', () => {
             treeNodes: [],
             stoneNodes: [],
             hasBuilding: () => false,
+            tech: [createTechState(), createTechState()],
             upgradeMelee: 0,
             upgradeRanged: 0,
             aiUpgradeMelee: 0,

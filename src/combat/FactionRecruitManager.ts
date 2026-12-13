@@ -29,7 +29,7 @@ export class FactionRecruitManager {
         UnitType[id] = 56; // Bone Galleon
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
-        const hpBonus = (faction === 0 && this.game.upgradeNavalArmor) ? 180 : 0;
+        const hpBonus = this.game.techOf(faction).NavalArmor ? 180 : 0;
         Combat.hp[id] = 550 + hpBonus;
         Combat.maxHp[id] = 550 + hpBonus;
         Combat.damage[id] = 80;
@@ -72,7 +72,7 @@ export class FactionRecruitManager {
         UnitType[id] = 58; // Orc Juggernaut
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
-        const hpBonus = (faction === 0 && this.game.upgradeNavalArmor) ? 220 : 0;
+        const hpBonus = this.game.techOf(faction).NavalArmor ? 220 : 0;
         Combat.hp[id] = 700 + hpBonus;
         Combat.maxHp[id] = 700 + hpBonus;
         Combat.damage[id] = 95;
@@ -115,7 +115,7 @@ export class FactionRecruitManager {
         UnitType[id] = 60; // Dragon Turtle
         this.combatManager.initCombatTypes(id, UnitType[id]);
         Squad[id] = -1; Selected[id] = 0;
-        const hpBonus = (faction === 0 && this.game.upgradeNavalArmor) ? 200 : 0;
+        const hpBonus = this.game.techOf(faction).NavalArmor ? 200 : 0;
         Combat.hp[id] = 650 + hpBonus;
         Combat.maxHp[id] = 650 + hpBonus;
         Combat.damage[id] = 70;
