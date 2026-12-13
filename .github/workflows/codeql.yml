@@ -22,6 +22,10 @@ jobs:
     name: CodeQL (javascript-typescript)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write # only used to post the findings summary on PRs
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -56,6 +60,7 @@ jobs:
             let errors = 0;
             let warnings = 0;
             let notes = 0;
+            const top = [];
             for (const f of files) {
               const sarif = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
               for (const run of sarif.runs || []) {
@@ -66,15 +71,37 @@ jobs:
                   else notes++;
                   const loc = res.locations?.[0]?.physicalLocation;
                   console.log(`[${lvl}] ${res.ruleId}: ${loc?.artifactLocation?.uri || "?"}:${loc?.region?.startLine || 0} - ${res.message?.text || ""}`);
+                  if (lvl !== "note" && top.length < 25) top.push(`| ${lvl} | \`${res.ruleId}\` | \`${loc?.artifactLocation?.uri || "?"}:${loc?.region?.startLine || 0}\` |`);
                 }
               }
             }
             console.log(`CodeQL summary: errors=${errors}, warnings=${warnings}, notes=${notes}`);
-            if (process.env.GITHUB_STEP_SUMMARY) {
-              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### CodeQL (javascript-typescript)\n- **Errors**: ${errors}\n- **Warnings**: ${warnings}\n- **Notes**: ${notes}\n`);
-            }
+            let md = `### CodeQL (javascript-typescript)\n- **Errors**: ${errors}\n- **Warnings**: ${warnings}\n- **Notes**: ${notes}\n`;
+            if (top.length) md += `\n| Level | Rule | Location |\n|---|---|---|\n${top.join("\n")}\n`;
+            if (errors + warnings > top.length) md += `\n_Showing ${top.length} of ${errors + warnings} errors/warnings; full list in the \`codeql-sarif\` artifact._\n`;
+            fs.writeFileSync("codeql-summary.md", md);
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
             if (errors > 0) process.exit(1);
           '
+
+      # Free-plan private repos cannot show CodeQL alerts in the Security tab, so the summary goes on the PR.
+      - name: Comment CodeQL summary on PR
+        if: always() && github.event_name == 'pull_request' && hashFiles('codeql-summary.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          marker='<!-- codeql-summary -->'
+          { echo "$marker"; cat codeql-summary.md; } > comment.md
+          existing=$(gh api "repos/$REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$marker\"))) | .id" | sed -n 1p)
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" -F body=@comment.md > /dev/null
+          else
+            gh api "repos/$REPO/issues/$PR_NUMBER/comments" -F body=@comment.md > /dev/null
+          fi
 
       - name: Upload CodeQL SARIF artifact
         if: always()
