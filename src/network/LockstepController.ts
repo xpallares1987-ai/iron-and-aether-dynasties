@@ -1,3 +1,4 @@
+import { spendFor } from '../economy/ResourcePools';
 import type { Game } from '../Game';
 import type { PeerConnection } from './PeerConnection';
 import type { NetworkCommand, LockstepTurnPayload, DesyncReportPayload } from './NetworkTypes';
@@ -322,15 +323,7 @@ export class LockstepController {
      * Game.queueUnit). Returns false without deducting when unaffordable.
      */
     private trySpend(playerIndex: number, cost: CommandCost): boolean {
-        const g = this.game;
-        if (playerIndex === 0) {
-            if (g.resources < cost.gold || g.wood < cost.wood || g.stone < cost.stone || g.food < cost.food) return false;
-            g.resources -= cost.gold; g.wood -= cost.wood; g.stone -= cost.stone; g.food -= cost.food;
-        } else {
-            if (g.aiResources < cost.gold || g.aiWood < cost.wood || g.aiStone < cost.stone || g.aiFood < cost.food) return false;
-            g.aiResources -= cost.gold; g.aiWood -= cost.wood; g.aiStone -= cost.stone; g.aiFood -= cost.food;
-        }
-        return true;
+        return spendFor(this.game, playerIndex, cost);
     }
 
     /**

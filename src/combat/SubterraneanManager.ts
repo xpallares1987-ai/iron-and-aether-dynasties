@@ -83,13 +83,9 @@ export class SubterraneanManager {
     public excavateTransitTube(borerId: number): number {
         if (UnitType[borerId] !== 143 || Combat.hp[borerId] <= 0) return -1;
         const fac = Faction[borerId];
-        if (fac === 0) {
-            if (this.game.resources < 100 || this.game.stone < 50) {
-                this.game.renderManager.spawnDamageText(Transform.x[borerId], Transform.y[borerId] - 25, '❌ Need 100g, 50s for Tube', true, 0xef4444);
-                return -1;
-            }
-            this.game.resources -= 100;
-            this.game.stone -= 50;
+        if (!this.game.spendFor(fac, { gold: 100, stone: 50 })) {
+            if (fac === this.game.localPlayerIndex) this.game.renderManager.spawnDamageText(Transform.x[borerId], Transform.y[borerId] - 25, '❌ Need 100g, 50s for Tube', true, 0xef4444);
+            return -1;
         }
         const bx = Transform.x[borerId]; const by = Transform.y[borerId];
         const tubeId = this.spawnTransitTube(fac, bx, by);

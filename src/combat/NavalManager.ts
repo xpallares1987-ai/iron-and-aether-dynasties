@@ -403,13 +403,9 @@ export class NavalManager {
         const fac = Faction[shipId];
         const isPlayer = fac === 0;
 
-        if (isPlayer) {
-            if (this.game.resources < 50 || this.game.wood < 20) {
-                this.game.renderManager.spawnDamageText(Transform.x[shipId], Transform.y[shipId], 'Need 50 Gold & 20 Wood', false, 0xef4444);
-                return false;
-            }
-            this.game.resources -= 50;
-            this.game.wood -= 20;
+        if (!this.game.spendFor(fac, { gold: 50, wood: 20 })) {
+            if (isPlayer) this.game.renderManager.spawnDamageText(Transform.x[shipId], Transform.y[shipId], 'Need 50 Gold & 20 Wood', false, 0xef4444);
+            return false;
         }
 
         const sx = Transform.x[shipId] + (simulationRandom() - 0.5) * 15;

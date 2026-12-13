@@ -59,7 +59,7 @@ export class NeutralCommands {
             // Check if player has an ascended hero eligible for respec
             let ascendedHeroId = -1;
             for (let h = 0; h < MAX_ENTITIES; h++) {
-                if (Faction[h] === 0 && game.heroManager.isHero(h) && HeroProgression.ascendancyPath[h] > 0 && Combat.hp[h] > 0) {
+                if (Faction[h] === game.localPlayerIndex && game.heroManager.isHero(h) && HeroProgression.ascendancyPath[h] > 0 && Combat.hp[h] > 0) {
                     ascendedHeroId = h;
                     break;
                 }
@@ -148,7 +148,7 @@ export class NeutralCommands {
                 label: 'Divine Blessing [100 Favor]', 
                 icon: 'sparkles', 
                 hotkey: 'Z', 
-                disabled: game.favor < 100, 
+                disabled: game.favorOf(game.localPlayerIndex) < 100, 
                 onClick: () => { if (selectedAltarId !== -1) game.requestUiAction('invokeDivineBlessing', { actor: selectedAltarId }); updateUI(); }, 
                 tooltip: { title: 'Tier 1 Rite: Divine Blessing', desc: 'Bestows celestial strength upon all friendly units: +20% Damage, +5 Armor, and +10 HP/s health regeneration for 30s.' } 
             };
@@ -157,7 +157,7 @@ export class NeutralCommands {
                 label: 'Celestial Wrath [250 Favor]', 
                 icon: 'zap', 
                 hotkey: 'X', 
-                disabled: game.favor < 250, 
+                disabled: game.favorOf(game.localPlayerIndex) < 250, 
                 onClick: () => { game.interactionMode = 'InvokeCelestialWrath'; updateUI(); }, 
                 isActive: game.interactionMode === 'InvokeCelestialWrath', 
                 tooltip: { title: 'Tier 2 Rite: Celestial Wrath', desc: 'Channels destructive heaven\'s fury onto target area, dealing 550 AoE damage and shockwave knockback.' } 
@@ -167,7 +167,7 @@ export class NeutralCommands {
                 label: `Summon ${avatarName} [500 Favor]`, 
                 icon: 'crown', 
                 hotkey: 'C', 
-                disabled: game.favor < 500, 
+                disabled: game.favorOf(game.localPlayerIndex) < 500, 
                 onClick: () => { 
                     const aid = selection[0] || -1; 
                     const sx = aid !== -1 ? Transform.x[aid] + 40 : 500; 
@@ -328,7 +328,7 @@ export class NeutralCommands {
 
             const outId = selection[0];
             const ctrl = (OutpostState as any).controllingFaction ? (OutpostState as any).controllingFaction[outId] : 3;
-            const statusStr = ctrl === 0 ? 'CONTROLLED (+3g,+2s/s)' : (ctrl === 1 ? 'ENEMY OCCUPIED' : 'NEUTRAL OUTPOST');
+            const statusStr = ctrl === game.localPlayerIndex ? 'CONTROLLED (+3g,+2s/s)' : (ctrl === 1 - game.localPlayerIndex ? 'ENEMY OCCUPIED' : 'NEUTRAL OUTPOST');
             commandSlots[0] = {
                 label: statusStr,
                 icon: 'shield',

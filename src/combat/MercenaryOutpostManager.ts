@@ -219,7 +219,6 @@ export class MercenaryOutpostManager {
 
     public hireMercenary(campId: number, uType: number, faction: number): boolean {
         if (Masks[campId] === 0) return false;
-        const isPlayer = faction === 0;
 
         let costGold = 0;
         let costWood = 0;
@@ -230,13 +229,9 @@ export class MercenaryOutpostManager {
         else if (uType === 102) { costGold = 250; costWood = 100; } // Gearling Shredder
         else if (uType === 105) { costGold = 75; costWood = 0; } // Clockwork Drone
 
-        if (isPlayer) {
-            if (this.game.resources < costGold || this.game.wood < costWood) {
-                this.game.renderManager.spawnDamageText(Transform.x[campId], Transform.y[campId], `Need ${costGold}g & ${costWood}w`, false, 0xef4444);
-                return false;
-            }
-            this.game.resources -= costGold;
-            this.game.wood -= costWood;
+        if (!this.game.spendFor(faction, { gold: costGold, wood: costWood })) {
+            if (faction === this.game.localPlayerIndex) this.game.renderManager.spawnDamageText(Transform.x[campId], Transform.y[campId], `Need ${costGold}g & ${costWood}w`, false, 0xef4444);
+            return false;
         }
 
         const sx = Transform.x[campId] + (simulationRandom() - 0.5) * 40;
@@ -271,12 +266,9 @@ export class MercenaryOutpostManager {
     }
 
     public triggerGearlingMapReveal(faction: number, targetX: number, targetY: number): boolean {
-        if (faction === 0) {
-            if (this.game.resources < 50) {
-                this.game.renderManager.spawnDamageText(targetX, targetY, 'Need 50 Gold for Flare', false, 0xef4444);
-                return false;
-            }
-            this.game.resources -= 50;
+        if (!this.game.spendFor(faction, { gold: 50 })) {
+            if (faction === this.game.localPlayerIndex) this.game.renderManager.spawnDamageText(targetX, targetY, 'Need 50 Gold for Flare', false, 0xef4444);
+            return false;
         }
 
         // Spawn 15-second recon flare drone with massive sight radius

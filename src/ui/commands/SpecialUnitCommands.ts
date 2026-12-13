@@ -543,12 +543,12 @@ export class SpecialUnitCommands {
             const csId = selection[0];
             const cs = game.combatManager.getCityStateByEntityId(csId);
             const csName = cs?.name || 'Neutral City-State';
-            const suzerainLabel = cs?.suzerain === 0 ? '👑 YOU (Suzerain)' : (cs?.suzerain === 1 ? '⚠️ ENEMY AI' : '🕊️ Autonomous');
+            const suzerainLabel = cs?.suzerain === game.localPlayerIndex ? '👑 YOU (Suzerain)' : (cs?.suzerain === 1 - game.localPlayerIndex ? '⚠️ ENEMY' : '🕊️ Autonomous');
             const newName = `<i data-lucide="crown" style="margin-right: 5px; color: #f59e0b;"></i> ${csName} (${suzerainLabel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             if (cs) {
-                const isSuzerain = cs.suzerain === 0;
+                const isSuzerain = cs.suzerain === game.localPlayerIndex;
                 const cd = Math.ceil(cs.callToArmsCooldown);
 
                 commandSlots[0] = {
@@ -1075,11 +1075,11 @@ export class SpecialUnitCommands {
                 'Summons a thunder tempest dealing 40 dmg/s and silences enemy abilities in 250px for 10s.',
                 'Bestows Divine Aegis granting 500 shield HP to all friendly units and structures across the map for 15s.'
             ];
-            const statusStr = ctrl === 0 ? 'ALIGNED TO PLAYER' : (ctrl === 1 ? 'ENEMY CONTROLLED' : (cProgress > 0 ? `CAPTURING (${(cProgress * 10).toFixed(0)}%)` : 'SACRED MONUMENT (NEUTRAL)'));
+            const statusStr = ctrl === game.localPlayerIndex ? 'ALIGNED TO PLAYER' : (ctrl === 1 - game.localPlayerIndex ? 'ENEMY CONTROLLED' : (cProgress > 0 ? `CAPTURING (${(cProgress * 10).toFixed(0)}%)` : 'SACRED MONUMENT (NEUTRAL)'));
             const newName = `<i data-lucide="sparkles" style="margin-right: 5px;"></i> ${oNames[oType]} (${statusStr})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
-            if (ctrl === 0) {
+            if (ctrl === game.localPlayerIndex) {
                 commandSlots[0] = {
                     label: isReady ? `Invoke ${mNames[oType]}` : `Charging (${chargeTimer.toFixed(0)}/90s)`,
                     icon: 'sparkles',

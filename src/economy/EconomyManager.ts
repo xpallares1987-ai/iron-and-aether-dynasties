@@ -105,14 +105,9 @@ export class EconomyManager {
             color = faction === 0 ? 0xd97706 : 0xb91c1c;
         }
 
-        if (faction === 0) {
-            if (this.game.resources < goldCost || this.game.wood < woodCost || this.game.stone < stoneCost) {
-                this.game.renderManager.spawnDamageText(hx, hy, `Need ${goldCost}g ${woodCost}w ${stoneCost}s`, false, 0xef4444);
-                return -1;
-            }
-            this.game.resources -= goldCost;
-            this.game.wood -= woodCost;
-            this.game.stone -= stoneCost;
+        if (!this.game.spendFor(faction, { gold: goldCost, wood: woodCost, stone: stoneCost })) {
+            if (faction === this.game.localPlayerIndex) this.game.renderManager.spawnDamageText(hx, hy, `Need ${goldCost}g ${woodCost}w ${stoneCost}s`, false, 0xef4444);
+            return -1;
         }
 
         const id = this.game.ecs.createEntity(
@@ -522,28 +517,11 @@ export class EconomyManager {
     }
 
     public sendTribute(fromFaction: number, toFaction: number, resource: 'gold' | 'wood' | 'stone' | 'food', amount: number): boolean {
-        if (fromFaction === 0) {
-            const tax = Math.round(amount * 0.1);
-            const total = amount + tax;
-
-            if (resource === 'gold' && this.game.resources < total) return false;
-            if (resource === 'wood' && this.game.wood < total) return false;
-            if (resource === 'stone' && this.game.stone < total) return false;
-            if (resource === 'food' && this.game.food < total) return false;
-
-            if (resource === 'gold') this.game.resources -= total;
-            else if (resource === 'wood') this.game.wood -= total;
-            else if (resource === 'stone') this.game.stone -= total;
-            else if (resource === 'food') this.game.food -= total;
-
-            if (toFaction === 1 && this.game.aiDirector) {
-                if (resource === 'gold') this.game.aiDirector.gold += amount;
-                else if (resource === 'wood') this.game.aiDirector.myWood += amount;
-                else if (resource === 'stone') this.game.aiDirector.myStone += amount;
-            }
-            this.game.audio.playSpatial('deposit', 1000, 1000, 0, 0);
-            return true;
-        }
-        return false;
+        // The sender pays a 10% tax on top of what the receiver gets.
+        const total = amount + Math.round(amount * 0.1);
+        if (!this.game.spendFor(fromFaction, { [resource]: total })) return false;
+        if (toFaction === 0 || toFaction === 1) this.game.refundFor(toFaction, { [resource]: amount });
+        if (fromFaction === this.game.localPlayerIndex) this.game.audio.playSpatial('deposit', 1000, 1000, 0, 0);
+        return true;
     }
 }

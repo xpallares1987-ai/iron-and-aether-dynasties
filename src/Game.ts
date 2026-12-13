@@ -1,3 +1,4 @@
+import { canAffordFor, spendFor, refundFor, type ResourceCost } from './economy/ResourcePools';
 import { simulationRandom, seedSimulationRandom, createSimulationSeed } from './core/DeterministicRandom';
 import { ECS } from './ecs/ECS';
 import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
@@ -1149,11 +1150,7 @@ export class Game {
     }
 
     private refundQueueItem(item: ProductionQueueItem): void {
-        if (item.faction === 0) {
-            this.resources += item.costs.gold; this.wood += item.costs.wood; this.stone += item.costs.stone; this.food += item.costs.food;
-        } else {
-            this.aiResources += item.costs.gold; this.aiWood += item.costs.wood; this.aiStone += item.costs.stone; this.aiFood += item.costs.food;
-        }
+        this.refundFor(item.faction, item.costs);
     }
 
     public getUnitCost(unitName: string, faction: number): { gold: number, wood: number, stone: number, food: number, trainTime: number } {
@@ -1244,17 +1241,29 @@ export class Game {
         return maxTier;
     }
 
+    /**
+     * Resource pools by faction: faction 0 pays from resources/wood/stone/food,
+     * any other faction from the ai* pools (the guest in multiplayer, the AI otherwise).
+     */
+    public canAffordFor(faction: number, cost: ResourceCost): boolean { return canAffordFor(this, faction, cost); }
+
+    /** Charges the faction's pool if it can pay the whole cost; otherwise charges nothing. */
+    public spendFor(faction: number, cost: ResourceCost): boolean { return spendFor(this, faction, cost); }
+
+    /** Gold held by a faction (faction 0: resources, otherwise aiResources). */
+    public goldOf(faction: number): number { return faction === 0 ? this.resources : this.aiResources; }
+
+    /** Divine favor held by a faction. */
+    public favorOf(faction: number): number { return faction === 0 ? this.favor : this.aiFavor; }
+
+    /** Credits the faction's pool. */
+    public refundFor(faction: number, cost: ResourceCost): void { refundFor(this, faction, cost); }
+
     public queueUnit(buildingId: number, unitName: string, faction: number): boolean {
         const queue = this.getBuildingQueue(buildingId);
         if (queue.length >= 5) return false;
         const cost = this.getUnitCost(unitName, faction);
-        if (faction === 0) {
-            if (this.resources < cost.gold || this.wood < cost.wood || this.stone < cost.stone || this.food < cost.food) return false;
-            this.resources -= cost.gold; this.wood -= cost.wood; this.stone -= cost.stone; this.food -= cost.food;
-        } else {
-            if (this.aiResources < cost.gold || this.aiWood < cost.wood || this.aiStone < cost.stone || this.aiFood < cost.food) return false;
-            this.aiResources -= cost.gold; this.aiWood -= cost.wood; this.aiStone -= cost.stone; this.aiFood -= cost.food;
-        }
+        if (!this.spendFor(faction, cost)) return false;
         queue.push({ id: 'q' + (this.nextQueueItemId++), unitName, faction, trainTime: cost.trainTime, progress: 0, costs: cost });
         return true;
     }
