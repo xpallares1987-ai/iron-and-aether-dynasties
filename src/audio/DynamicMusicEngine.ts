@@ -1,4 +1,4 @@
-import { simulationRandom } from '../core/DeterministicRandom';
+import { cosmeticRandom } from '../core/DeterministicRandom';
 import { zzfxX } from './zzfx';
 import type { Game } from '../Game';
 import { Masks, ComponentMask, Combat, Transform, ActiveEntities, DynasticAgeState, SuperweaponState, WorldBossState } from '../ecs/Components';
@@ -137,7 +137,7 @@ export class DynamicMusicEngine {
         const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
         const output = buffer.getChannelData(0);
         for (let i = 0; i < bufferSize; i++) {
-            output[i] = simulationRandom() * 2 - 1;
+            output[i] = cosmeticRandom() * 2 - 1;
         }
         this.noiseBuffer = buffer;
     }

@@ -22,8 +22,8 @@ export class FlowField {
         this.cellSize = cellSize;
         this.costField = costField;
         const size = cols * rows;
-        this.integrationField = new Uint16Array(new SharedArrayBuffer(size * 2));
-        this.flowFieldX = new Float32Array(new SharedArrayBuffer(size * 4));
-        this.flowFieldY = new Float32Array(new SharedArrayBuffer(size * 4));
+        this.integrationField = new Uint16Array(size);
+        this.flowFieldX = new Float32Array(size);
+        this.flowFieldY = new Float32Array(size);
     }
 }

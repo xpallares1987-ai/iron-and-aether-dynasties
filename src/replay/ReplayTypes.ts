@@ -1,5 +1,6 @@
 import type { CustomMapData } from '../config/CustomScenarioTypes';
 import type { NetworkCommand } from '../network/NetworkTypes';
+import type { ScenarioConfig } from '../config/Scenarios';
 
 export interface ReplayPlayerInfo {
     name: string;
@@ -41,6 +42,13 @@ export interface ReplayData {
     mapSize: { cols: number; rows: number };
     isCustomMap: boolean;
     customMapData?: CustomMapData;
+    /** Key into Scenarios for a built-in map (v2+); mapName is only the display name. */
+    scenarioId?: string;
+    /** Inline scenario for generated matches that have no Scenarios key (v2+). */
+    scenarioConfig?: ScenarioConfig;
+    /** AI difficulty the match ran with (v2+). */
+    aiDifficulty?: 'Easy' | 'Medium' | 'Hard';
+    /** Seed the simulation was really seeded with (v2+; unused in v1 files). */
     randomSeed: number;
     dateRecorded: number; // Unix timestamp
     durationSecs: number;

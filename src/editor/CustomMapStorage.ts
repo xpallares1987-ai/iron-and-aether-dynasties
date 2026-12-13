@@ -1,4 +1,4 @@
-import { simulationRandom } from '../core/DeterministicRandom';
+import { cosmeticRandom } from '../core/DeterministicRandom';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
 import { PRESET_MAPS } from './PresetMaps';
 
@@ -91,7 +91,7 @@ export class CustomMapStorage {
         if (!original) return null;
 
         const copy: CustomMapData = JSON.parse(JSON.stringify(original));
-        copy.id = 'map_' + Date.now() + '_' + simulationRandom().toString(36).substring(2, 7);
+        copy.id = 'map_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 7);
         copy.name = `${original.name} (Copy)`;
         copy.createdAt = Date.now();
         copy.modifiedAt = Date.now();
@@ -122,7 +122,7 @@ export class CustomMapStorage {
         if (!data.cols || !data.rows || !data.tileGrid) {
             throw new Error('Invalid RTS map format: missing required dimensions or tileGrid.');
         }
-        data.id = 'map_' + Date.now() + '_' + simulationRandom().toString(36).substring(2, 7);
+        data.id = 'map_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 7);
         data.createdAt = Date.now();
         data.modifiedAt = Date.now();
         this.saveMap(data);

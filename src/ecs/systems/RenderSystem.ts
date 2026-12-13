@@ -1,4 +1,4 @@
-import { simulationRandom } from '../../core/DeterministicRandom';
+import { cosmeticRandom } from '../../core/DeterministicRandom';
 import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, worldToScreen } from '../../core/CameraView';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
@@ -1807,8 +1807,8 @@ export function renderSystem(gameCtx: GameContext) {
                     const auraColor = runeColors[wRune || aRune] || 0xffffff;
                     const pulse = 18 + Math.sin(Date.now() * 0.005) * 3;
                     selectionGraphics.circle(hx, hy, pulse).stroke({ width: 2, color: auraColor, alpha: 0.65 });
-                    if (simulationRandom() < 0.05) {
-                        gameCtx.spawnParticle(hx, hy, auraColor, 2, 0.4, (simulationRandom() - 0.5) * 20, -15);
+                    if (cosmeticRandom() < 0.05) {
+                        gameCtx.spawnParticle(hx, hy, auraColor, 2, 0.4, (cosmeticRandom() - 0.5) * 20, -15);
                     }
                 }
             }
@@ -1829,8 +1829,8 @@ export function renderSystem(gameCtx: GameContext) {
                 const oy2 = hy - Math.sin(rot) * 24;
                 selectionGraphics.circle(ox1, oy1, 3).fill({ color: ascColor, alpha: 0.9 });
                 selectionGraphics.circle(ox2, oy2, 3).fill({ color: ascColor, alpha: 0.9 });
-                if (simulationRandom() < 0.06) {
-                    gameCtx.spawnParticle(hx, hy, ascColor, 2, 0.5, (simulationRandom() - 0.5) * 15, -25);
+                if (cosmeticRandom() < 0.06) {
+                    gameCtx.spawnParticle(hx, hy, ascColor, 2, 0.5, (cosmeticRandom() - 0.5) * 15, -25);
                 }
             }
 
@@ -1839,8 +1839,8 @@ export function renderSystem(gameCtx: GameContext) {
                 const hx = Transform.x[i];
                 const hy = Transform.y[i];
                 selectionGraphics.circle(hx, hy, 28).stroke({ width: 3, color: 0xfbbf24, alpha: 0.85 });
-                if (simulationRandom() < 0.08) {
-                    gameCtx.spawnParticle(hx, hy, 0xfbbf24, 2.5, 0.35, (simulationRandom() - 0.5) * 30, -20);
+                if (cosmeticRandom() < 0.08) {
+                    gameCtx.spawnParticle(hx, hy, 0xfbbf24, 2.5, 0.35, (cosmeticRandom() - 0.5) * 30, -20);
                 }
             }
 
@@ -1893,8 +1893,8 @@ export function renderSystem(gameCtx: GameContext) {
                 if (ObeliskState.isReady[i] === 1) {
                     const pulse = 32 + Math.sin(Date.now() * 0.006) * 4;
                     selectionGraphics.circle(ox, oy, pulse).stroke({ width: 2.5, color: oColors[oType], alpha: 0.9 });
-                    if (simulationRandom() < 0.08) {
-                        gameCtx.spawnParticle(ox, oy, oColors[oType], 3, 0.6, (simulationRandom() - 0.5) * 30, -35);
+                    if (cosmeticRandom() < 0.08) {
+                        gameCtx.spawnParticle(ox, oy, oColors[oType], 3, 0.6, (cosmeticRandom() - 0.5) * 30, -35);
                     }
                 }
 
@@ -1932,8 +1932,8 @@ export function renderSystem(gameCtx: GameContext) {
                     selectionGraphics.circle(px, py, 6).fill({ color: col, alpha: r > 0 ? 0.9 : 0.4 });
                     selectionGraphics.circle(px, py, 8).stroke({ width: 1.5, color: col, alpha: r > 0 ? 1.0 : 0.5 });
 
-                    if (r > 0 && simulationRandom() < 0.05) {
-                        gameCtx.spawnParticle(px, py, col, 2, 0.4, (simulationRandom() - 0.5) * 15, -15);
+                    if (r > 0 && cosmeticRandom() < 0.05) {
+                        gameCtx.spawnParticle(px, py, col, 2, 0.4, (cosmeticRandom() - 0.5) * 15, -15);
                     }
                 }
             }
@@ -1949,8 +1949,8 @@ export function renderSystem(gameCtx: GameContext) {
                 selectionGraphics.circle(px, py, isShaft ? 22 : 28).stroke({ width: 2, color: pColor, alpha: 0.8 });
                 selectionGraphics.circle(px, py, isShaft ? 14 : 18).stroke({ width: 1.5, color: 0xffffff, alpha: 0.5 });
 
-                if (simulationRandom() < 0.08) {
-                    const rDist = simulationRandom() * 20;
+                if (cosmeticRandom() < 0.08) {
+                    const rDist = cosmeticRandom() * 20;
                     gameCtx.spawnParticle(px + Math.cos(angle) * rDist, py + Math.sin(angle) * rDist, pColor, 2, 0.4, -Math.sin(angle) * 20, Math.cos(angle) * 20);
                 }
             }
@@ -1960,8 +1960,8 @@ export function renderSystem(gameCtx: GameContext) {
                 const gx = Transform.x[i];
                 const gy = Transform.y[i];
                 selectionGraphics.circle(gx, gy, 18).stroke({ width: 1.5, color: 0x22d3ee, alpha: 0.6 });
-                if (simulationRandom() < 0.05) {
-                    gameCtx.spawnParticle(gx + (simulationRandom() - 0.5) * 25, gy + (simulationRandom() - 0.5) * 25, 0x22d3ee, 2, 0.5, 0, -10);
+                if (cosmeticRandom() < 0.05) {
+                    gameCtx.spawnParticle(gx + (cosmeticRandom() - 0.5) * 25, gy + (cosmeticRandom() - 0.5) * 25, 0x22d3ee, 2, 0.5, 0, -10);
                 }
             }
 
@@ -1970,8 +1970,8 @@ export function renderSystem(gameCtx: GameContext) {
                 const mx = Transform.x[i];
                 const my = Transform.y[i];
                 selectionGraphics.circle(mx, my, 40).stroke({ width: 2.5, color: 0xef4444, alpha: 0.7 });
-                if (simulationRandom() < 0.1) {
-                    gameCtx.spawnParticle(mx + (simulationRandom() - 0.5) * 40, my + (simulationRandom() - 0.5) * 40, 0xf97316, 3, 0.5, 0, -20);
+                if (cosmeticRandom() < 0.1) {
+                    gameCtx.spawnParticle(mx + (cosmeticRandom() - 0.5) * 40, my + (cosmeticRandom() - 0.5) * 40, 0xf97316, 3, 0.5, 0, -20);
                 }
             }
 
@@ -1994,8 +1994,8 @@ export function renderSystem(gameCtx: GameContext) {
                 selectionGraphics.rect(ax - barW / 2, ay - 42, barW, barH).fill({ color: 0x000000, alpha: 0.6 });
                 selectionGraphics.rect(ax - barW / 2, ay - 42, barW * durPct, barH).fill({ color: aCol, alpha: 0.9 });
 
-                if (simulationRandom() < 0.1) {
-                    gameCtx.spawnParticle(ax + (simulationRandom() - 0.5) * 30, ay + (simulationRandom() - 0.5) * 30, aCol, 2, 0.4, (simulationRandom() - 0.5) * 15, -25);
+                if (cosmeticRandom() < 0.1) {
+                    gameCtx.spawnParticle(ax + (cosmeticRandom() - 0.5) * 30, ay + (cosmeticRandom() - 0.5) * 30, aCol, 2, 0.4, (cosmeticRandom() - 0.5) * 15, -25);
                 }
             }
 
@@ -2214,8 +2214,8 @@ export function renderSystem(gameCtx: GameContext) {
                     const dPulse = isDisabled ? 0 : Math.sin(Date.now() * 0.008) * 3;
                     selectionGraphics.circle(gx, gy, 12 + dPulse).fill({ color: isDisabled ? 0x374151 : 0x818cf8, alpha: 0.85 });
                     selectionGraphics.circle(gx, gy, 18 + dPulse).stroke({ width: 1.5, color: isDisabled ? 0x4b5563 : 0xc7d2fe, alpha: 0.6 });
-                    if (!isDisabled && simulationRandom() < 0.3) {
-                        const rAng = simulationRandom() * Math.PI * 2;
+                    if (!isDisabled && cosmeticRandom() < 0.3) {
+                        const rAng = cosmeticRandom() * Math.PI * 2;
                         selectionGraphics.moveTo(gx, gy);
                         selectionGraphics.lineTo(gx + Math.cos(rAng) * 24, gy + Math.sin(rAng) * 24);
                         selectionGraphics.stroke({ width: 1.5, color: 0xa5b4fc, alpha: 0.8 });
@@ -2253,8 +2253,8 @@ export function renderSystem(gameCtx: GameContext) {
                 }
 
                 if (isDisabled) {
-                    const sparkX = gx + (simulationRandom() - 0.5) * 28;
-                    const sparkY = gy + (simulationRandom() - 0.5) * 28;
+                    const sparkX = gx + (cosmeticRandom() - 0.5) * 28;
+                    const sparkY = gy + (cosmeticRandom() - 0.5) * 28;
                     selectionGraphics.circle(sparkX, sparkY, 2).fill({ color: 0xef4444, alpha: 0.9 });
                     selectionGraphics.moveTo(gx, gy);
                     selectionGraphics.lineTo(sparkX, sparkY);
@@ -2272,8 +2272,8 @@ export function renderSystem(gameCtx: GameContext) {
                 const px = Transform.x[i];
                 const py = Transform.y[i];
                 if ((Date.now() + i * 73) % 400 < 120) {
-                    const sx = px + (simulationRandom() - 0.5) * 36;
-                    const sy = py + (simulationRandom() - 0.5) * 36;
+                    const sx = px + (cosmeticRandom() - 0.5) * 36;
+                    const sy = py + (cosmeticRandom() - 0.5) * 36;
                     selectionGraphics.moveTo(px, py);
                     selectionGraphics.lineTo(sx, sy);
                     selectionGraphics.stroke({ width: 1.8, color: 0x38bdf8, alpha: 0.9 });

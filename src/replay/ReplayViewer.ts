@@ -2,6 +2,11 @@ import type { ReplayData } from './ReplayTypes';
 import { ReplayManager } from './ReplayManager';
 import { escapeHtml } from '../network/sanitize';
 import type { Game } from '../Game';
+import type { ScenarioConfig } from '../config/Scenarios';
+import type { CustomMapData } from '../config/CustomScenarioTypes';
+
+/** Wall-clock budget per frame for seek re-simulation, so the page stays responsive. */
+const SEEK_FRAME_BUDGET_MS = 12;
 
 export interface ReplayViewerCallbacks {
     onExitReplay: () => void;
@@ -15,12 +20,22 @@ export class ReplayViewer {
     private callbacks: ReplayViewerCallbacks;
 
     public activeReplay: ReplayData | null = null;
-    public isPlaying: boolean = false;
+    /** A replay is loaded and driving the match (true even while paused). */
+    public isActive: boolean = false;
     public playbackSpeed: number = 1.0;
     public currentReplayTimeMs: number = 0;
     public totalReplayTimeMs: number = 0;
     public nextTurnIndex: number = 0;
     public visionMode: 'god' | 'p1' | 'p2' = 'god';
+    /** Simulated seconds a seek is still fast-forwarding to, or null. */
+    private seekTargetSecs: number | null = null;
+    /** Whether playback should resume once the current seek finishes. */
+    private resumeAfterSeek: boolean = false;
+
+    /** Playback is running (not paused, not finished). Kept for older callers. */
+    public get isPlaying(): boolean {
+        return this.isActive && !this.game.isPaused && !this.game.isGameOver;
+    }
 
     constructor(game: Game, callbacks: ReplayViewerCallbacks) {
         this.game = game;
@@ -87,6 +102,7 @@ export class ReplayViewer {
             btn.addEventListener('click', (e) => {
                 const spd = parseFloat((e.currentTarget as HTMLElement).dataset.speed || '1.0');
                 this.playbackSpeed = spd;
+                this.game.gameSpeed = spd;
                 this.playbackBarElem.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
             });
@@ -133,7 +149,7 @@ export class ReplayViewer {
                     ${replays.length === 0 ? `
                         <div class="empty-inspector" style="padding: 40px 10px;">
                             <p style="font-size: 1.1rem; color: #fef08a;">No recorded matches found.</p>
-                            <p style="font-size: 0.85rem; color: #94a3b8;">Play matches in Singleplayer or Multiplayer to automatically record your battles.</p>
+                            <p style="font-size: 0.85rem; color: #94a3b8;">Finished matches are saved here with their map and seed. Player orders are not recorded yet, so a replay re-runs the opening and the AI rather than the full battle.</p>
                         </div>
                     ` : `
                         <div class="custom-maps-catalog-grid">
@@ -208,92 +224,135 @@ export class ReplayViewer {
         this.playbackBarElem.classList.remove('hidden');
         this.container.classList.remove('hidden');
 
-        this.currentReplayTimeMs = 0;
         this.totalReplayTimeMs = replay.durationSecs * 1000;
-        this.nextTurnIndex = 0;
-        this.isPlaying = true;
         this.playbackSpeed = 1.0;
-
-        // Launch map state in game
-        const mapPayload = replay.customMapData || replay.mapName;
-        this.game.startGame(mapPayload);
-
-        // Apply spectator vision
-        this.applyVisionMode();
+        this.isActive = true;
+        this.seekTargetSecs = null;
+        this.restartSimulation();
+        this.game.isPaused = false;
+        this.setPlayPauseLabel();
 
         const totElem = this.playbackBarElem.querySelector('#rep-time-total');
         if (totElem) totElem.textContent = this.formatDuration(replay.durationSecs);
     }
 
+    /**
+     * Restarts the match from tick 0 with the recorded seed and setup, so the
+     * same turns re-applied on the same ticks reproduce the same match.
+     */
+    private restartSimulation() {
+        const replay = this.activeReplay;
+        if (!replay) return;
+        const p1 = replay.players?.[0]?.faction;
+        const p2 = replay.players?.[1]?.faction;
+        if (p1) this.game.playerFaction = p1 as Game['playerFaction'];
+        if (p2) this.game.aiFaction = p2 as Game['aiFaction'];
+        if (replay.aiDifficulty) this.game.aiDifficulty = replay.aiDifficulty;
+        this.game.isMultiplayer = false;
+
+        this.nextTurnIndex = 0;
+        this.currentReplayTimeMs = 0;
+        this.game.startGame(ReplayViewer.mapPayloadOf(replay), { seed: replay.randomSeed, record: false });
+        this.applyVisionMode();
+    }
+
+    /** What startGame needs to rebuild the recorded map, newest format first. */
+    private static mapPayloadOf(replay: ReplayData): string | ScenarioConfig | CustomMapData {
+        return replay.customMapData || replay.scenarioConfig || replay.scenarioId || replay.mapName;
+    }
+
     public stopPlayback() {
-        this.isPlaying = false;
+        this.isActive = false;
+        this.seekTargetSecs = null;
         this.activeReplay = null;
+        this.game.gameSpeed = 1;
+        this.game.isPaused = false;
         this.container.classList.add('hidden');
     }
 
     public togglePlayPause() {
-        this.isPlaying = !this.isPlaying;
-        const btn = this.playbackBarElem.querySelector('#btn-rep-playpause');
-        if (btn) btn.textContent = this.isPlaying ? '⏸️ Pause' : '▶️ Resume';
+        if (!this.isActive) return;
+        if (this.seekTargetSecs !== null) {
+            this.resumeAfterSeek = !this.resumeAfterSeek;
+        } else if (this.game.isGameOver || this.currentReplayTimeMs >= this.totalReplayTimeMs) {
+            // Finished: play again from the start.
+            this.restartSimulation();
+            this.game.isPaused = false;
+        } else {
+            this.game.isPaused = !this.game.isPaused;
+        }
+        this.setPlayPauseLabel();
     }
 
-    public update(dtMs: number) {
-        if (!this.isPlaying || !this.activeReplay) return;
+    private setPlayPauseLabel(finished = false) {
+        const btn = this.playbackBarElem.querySelector('#btn-rep-playpause');
+        if (!btn) return;
+        const running = this.seekTargetSecs !== null ? this.resumeAfterSeek : !this.game.isPaused;
+        btn.textContent = finished ? '🔄 Replay Finished' : (running ? '⏸️ Pause' : '▶️ Resume');
+    }
 
-        const effectiveDt = dtMs * this.playbackSpeed;
-        this.currentReplayTimeMs += effectiveDt;
-
-        // Execute scheduled turns up to current time
-        while (this.nextTurnIndex < this.activeReplay.turns.length) {
-            const turnEntry = this.activeReplay.turns[this.nextTurnIndex];
-            if (turnEntry.timestampMs <= this.currentReplayTimeMs) {
-                for (const cmd of turnEntry.commands) {
-                    this.game.lockstepController?.executeCommand(cmd);
-                }
-                this.nextTurnIndex++;
-            } else {
-                break;
+    /**
+     * Called by Game at each turn boundary while a replay is active: runs the
+     * recorded commands of every turn up to this one, before the turn's first tick.
+     */
+    public applyTurn(turn: number) {
+        const replay = this.activeReplay;
+        if (!replay) return;
+        while (this.nextTurnIndex < replay.turns.length && replay.turns[this.nextTurnIndex].turn <= turn) {
+            for (const cmd of replay.turns[this.nextTurnIndex].commands) {
+                this.game.lockstepController?.executeCommand(cmd);
             }
+            this.nextTurnIndex++;
         }
+    }
 
-        // Update UI scrubber
-        const pct = Math.min(100, (this.currentReplayTimeMs / this.totalReplayTimeMs) * 100);
+    /** Per-frame UI update; the simulation itself is advanced by Game's fixed ticks. */
+    public update(_dtMs: number) {
+        if (!this.isActive || !this.activeReplay) return;
+
+        if (this.seekTargetSecs !== null) this.continueSeek();
+
+        this.currentReplayTimeMs = this.game.gameTime * 1000;
+        const pct = this.totalReplayTimeMs > 0 ? Math.min(100, (this.currentReplayTimeMs / this.totalReplayTimeMs) * 100) : 100;
         const scrubber = this.playbackBarElem.querySelector('#rep-scrubber') as HTMLInputElement;
         const curElem = this.playbackBarElem.querySelector('#rep-time-current');
-        if (scrubber) scrubber.value = pct.toString();
+        if (scrubber && this.seekTargetSecs === null) scrubber.value = pct.toString();
         if (curElem) curElem.textContent = this.formatDuration(Math.floor(this.currentReplayTimeMs / 1000));
 
-        // Replay end check
-        if (this.currentReplayTimeMs >= this.totalReplayTimeMs) {
-            this.isPlaying = false;
-            const btn = this.playbackBarElem.querySelector('#btn-rep-playpause');
-            if (btn) btn.textContent = '🔄 Replay Finished';
+        if (this.seekTargetSecs === null && !this.game.isPaused
+            && (this.game.isGameOver || this.currentReplayTimeMs >= this.totalReplayTimeMs)) {
+            this.game.isPaused = true;
+            this.setPlayPauseLabel(true);
         }
     }
 
+    /**
+     * Jumps to a point in the match. The simulation cannot run backwards, so
+     * seeking back restarts from tick 0; either way the match is re-simulated
+     * tick by tick (spread over frames) until it reaches the target.
+     */
     public seekToTimestamp(targetMs: number) {
         if (!this.activeReplay) return;
+        const targetSecs = Math.max(0, Math.min(targetMs, this.totalReplayTimeMs) / 1000);
+        if (this.seekTargetSecs === null) this.resumeAfterSeek = !this.game.isPaused;
+        if (targetSecs < this.game.gameTime || this.game.isGameOver) this.restartSimulation();
+        this.seekTargetSecs = targetSecs;
+        // Paused so Game's own loop does not tick while the seek drives the simulation.
+        this.game.isPaused = true;
+        this.setPlayPauseLabel();
+    }
 
-        // Fast re-simulation from start
-        this.currentReplayTimeMs = 0;
-        this.nextTurnIndex = 0;
-        const mapPayload = this.activeReplay.customMapData || this.activeReplay.mapName;
-        this.game.startGame(mapPayload);
-
-        while (this.nextTurnIndex < this.activeReplay.turns.length) {
-            const turnEntry = this.activeReplay.turns[this.nextTurnIndex];
-            if (turnEntry.timestampMs <= targetMs) {
-                for (const cmd of turnEntry.commands) {
-                    this.game.lockstepController?.executeCommand(cmd);
-                }
-                this.nextTurnIndex++;
-            } else {
-                break;
-            }
+    private continueSeek() {
+        const target = this.seekTargetSecs;
+        if (target === null) return;
+        const deadline = performance.now() + SEEK_FRAME_BUDGET_MS;
+        while (this.game.gameTime < target && this.game.isPlaying && !this.game.isGameOver) {
+            this.game.advanceSimulationTick();
+            if (performance.now() >= deadline) return;
         }
-
-        this.currentReplayTimeMs = targetMs;
-        this.applyVisionMode();
+        this.seekTargetSecs = null;
+        this.game.isPaused = !this.resumeAfterSeek;
+        this.setPlayPauseLabel();
     }
 
     private applyVisionMode() {

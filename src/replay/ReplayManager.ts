@@ -1,9 +1,18 @@
-import { simulationRandom } from '../core/DeterministicRandom';
+import { cosmeticRandom } from '../core/DeterministicRandom';
 import type { ReplayData, ReplayPlayerInfo } from './ReplayTypes';
 import type { NetworkCommand } from '../network/NetworkTypes';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
+import type { ScenarioConfig } from '../config/Scenarios';
 
 const REPLAY_STORAGE_KEY = 'rts_replays_v1';
+
+/**
+ * 2 = seeded and tick-bound: randomSeed is the seed the match really ran
+ * with, turn N starts at simulation tick N * LOCKSTEP_TICKS_PER_TURN, and
+ * durationSecs is simulated time. Version 1 files stored an unused seed and
+ * wall-clock timing, so they cannot reproduce their match.
+ */
+export const REPLAY_FORMAT_VERSION = 2;
 
 export class ReplayManager {
     public isRecording: boolean = false;
@@ -22,6 +31,9 @@ export class ReplayManager {
         mapSize: { cols: number; rows: number };
         isCustomMap: boolean;
         customMapData?: CustomMapData;
+        scenarioId?: string;
+        scenarioConfig?: ScenarioConfig;
+        aiDifficulty?: 'Easy' | 'Medium' | 'Hard';
         randomSeed: number;
         players: ReplayPlayerInfo[];
     }) {
@@ -31,13 +43,16 @@ export class ReplayManager {
         this.actionCountP2 = 0;
 
         this.currentReplay = {
-            id: 'rep_' + Date.now() + '_' + simulationRandom().toString(36).substring(2, 7),
-            version: 1,
+            id: 'rep_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 7),
+            version: REPLAY_FORMAT_VERSION,
             title: options.title,
             mapName: options.mapName,
             mapSize: options.mapSize,
             isCustomMap: options.isCustomMap,
             customMapData: options.customMapData ? JSON.parse(JSON.stringify(options.customMapData)) : undefined,
+            scenarioId: options.scenarioId,
+            scenarioConfig: options.scenarioConfig ? JSON.parse(JSON.stringify(options.scenarioConfig)) : undefined,
+            aiDifficulty: options.aiDifficulty,
             randomSeed: options.randomSeed,
             dateRecorded: Date.now(),
             durationSecs: 0,
@@ -105,11 +120,15 @@ export class ReplayManager {
     /**
      * Finalize and save recording.
      */
-    public stopRecording(winnerFaction?: string): ReplayData | null {
+    public stopRecording(winnerFaction?: string, simulatedSecs?: number): ReplayData | null {
         if (!this.isRecording || !this.currentReplay) return null;
         this.isRecording = false;
 
-        const elapsedSecs = Math.round((Date.now() - this.startTime) / 1000);
+        // Prefer simulated time: wall-clock time also counts pauses and
+        // speed changes, so it would not match the replay's timeline.
+        const elapsedSecs = simulatedSecs !== undefined
+            ? Math.ceil(simulatedSecs)
+            : Math.round((Date.now() - this.startTime) / 1000);
         this.currentReplay.durationSecs = Math.max(1, elapsedSecs);
         this.currentReplay.winnerFaction = winnerFaction;
 
@@ -117,6 +136,12 @@ export class ReplayManager {
         this.saveReplayToCatalog(finishedReplay);
         this.currentReplay = null;
         return finishedReplay;
+    }
+
+    /** Drops an in-progress recording without saving it (match abandoned, replay started). */
+    public cancelRecording(): void {
+        this.isRecording = false;
+        this.currentReplay = null;
     }
 
     // --- REPLAY CATALOG (LOCALSTORAGE & FILES) ---

@@ -1,4 +1,4 @@
-import { simulationRandom } from '../core/DeterministicRandom';
+import { cosmeticRandom } from '../core/DeterministicRandom';
 import { EditorTileType, TILE_DEFINITIONS, type CustomMapData, type PlacedEntityData, type PaletteItem } from '../config/CustomScenarioTypes';
 import { createNoise2D } from 'simplex-noise';
 
@@ -421,7 +421,7 @@ export class MapEditorCanvas {
             this.mapData.shops.push({ type: shopType, x: finalX, y: finalY });
         } else if (item.category === 'building') {
             const newBld: PlacedEntityData = {
-                id: 'bld_' + Date.now() + '_' + simulationRandom().toString(36).substring(2, 6),
+                id: 'bld_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 6),
                 type: item.id,
                 name: item.name,
                 category: 'building',
@@ -435,7 +435,7 @@ export class MapEditorCanvas {
             if (this.callbacks.onSelectEntity) this.callbacks.onSelectEntity(newBld);
         } else if (item.category === 'unit' || item.category === 'hero') {
             const newUnit: PlacedEntityData = {
-                id: 'unit_' + Date.now() + '_' + simulationRandom().toString(36).substring(2, 6),
+                id: 'unit_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 6),
                 type: item.id,
                 name: item.name,
                 category: item.category,
