@@ -1,3 +1,5 @@
+import { escapeHtml } from '../network/sanitize';
+
 export interface RunEntry {
     id: string;
     name: string;
@@ -84,12 +86,12 @@ function renderTable(filter: string) {
         const medal = i === 0 ? 'Gold' : i === 1 ? 'Silver' : i === 2 ? 'Bronze' : `${i + 1}`;
         tr.innerHTML =
             `<td style="padding:10px 4px;color:${rankColor};font-weight:bold;">${medal}</td>` +
-            `<td style="padding:10px 4px;color:#f1f5f9;font-size:0.85rem;">${entry.name}<br><span style="font-size:0.75rem;color:${isVictory ? '#22c55e' : '#ef4444'}">${entry.outcome}</span></td>` +
+            `<td style="padding:10px 4px;color:#f1f5f9;font-size:0.85rem;">${escapeHtml(entry.name)}<br><span style="font-size:0.75rem;color:${isVictory ? '#22c55e' : '#ef4444'}">${escapeHtml(entry.outcome)}</span></td>` +
             `<td style="padding:10px 4px;color:#94a3b8;font-size:0.82rem;">${modeLabel(entry.mode)}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#f97316;font-weight:bold;">${entry.waves}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#60a5fa;">${entry.kills.toLocaleString()}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#f87171;">${entry.unitsLost}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#facc15;">${entry.goldEarned.toLocaleString()}</td>` +
+            `<td style="padding:10px 4px;text-align:right;color:#f97316;font-weight:bold;">${escapeHtml(entry.waves)}</td>` +
+            `<td style="padding:10px 4px;text-align:right;color:#60a5fa;">${Number(entry.kills || 0).toLocaleString()}</td>` +
+            `<td style="padding:10px 4px;text-align:right;color:#f87171;">${escapeHtml(entry.unitsLost)}</td>` +
+            `<td style="padding:10px 4px;text-align:right;color:#facc15;">${Number(entry.goldEarned || 0).toLocaleString()}</td>` +
             `<td style="padding:10px 4px;text-align:right;color:#a3e635;font-size:0.82rem;">${formatTime(entry.timeSurvived)}</td>`;
         tbody.appendChild(tr);
     });

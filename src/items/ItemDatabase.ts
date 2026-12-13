@@ -1,5 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { Combat, Transform, Masks, ComponentMask, Faction, StatusEffects, HeroProgression, UnitType, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../ecs/Components';
 import { MAX_ENTITIES } from '../ecs/Components';
 

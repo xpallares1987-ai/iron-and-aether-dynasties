@@ -476,7 +476,7 @@ export class AIDirector {
             
         // No more trickle income, AI must mine fairly!
         let myWorkerCount = 0;
-        for (let i = 0; i < 4096; i++) {
+        for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 1) {
                 myWorkerCount++;
             }
@@ -507,7 +507,7 @@ export class AIDirector {
         if (obj.type === 'Escort') {
             // Escort logic only applies to the enemy-side director
             if (this.isPlayerSide) return;
-            for (let i = 0; i < 4096; i++) {
+            for (let i = 0; i < MAX_ENTITIES; i++) {
                 if ((Masks[i] & ComponentMask.UnitType) !== 0 && UnitType[i] === 15 && Faction[i] === 0) {
                     kingY = Transform.y[i];
                     break;
@@ -1210,11 +1210,10 @@ export class AIDirector {
                 if (altarId !== -1) {
                     const fallen = fallenList[0];
                     if (!fallen.isReviving) {
-                        const cost = this.game.heroManager.getReviveCost(fallen, false);
-                        if (this.gold >= cost.gold && this.myWood >= cost.wood) {
-                            const isEmergency = enemyTotalHP > 400 && this.gold >= cost.gold * 1.8;
-                            this.game.heroManager.startRevive(fallen, altarId, isEmergency);
-                        }
+                        // startRevive charges the cost itself; it refuses if the faction cannot pay.
+                        const instant = this.game.heroManager.getReviveCost(fallen, true);
+                        const isEmergency = enemyTotalHP > 400 && this.gold >= instant.gold && this.myWood >= instant.wood;
+                        this.game.heroManager.startRevive(fallen, altarId, isEmergency);
                     }
                 }
             }

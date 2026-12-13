@@ -1,5 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     HeroProgression, HeroInventory, GroundItems, Masks, ComponentMask, Transform, 
     Combat, Faction, UnitType, Render, MAX_ENTITIES, ActiveEntities 
@@ -31,6 +31,9 @@ export interface FallenHeroData {
     reviveProgress: number; // 0 to 1
     reviveDuration: number; // in seconds
     altarId: number;
+    /** Resources actually charged for the running revive, refunded on cancel. */
+    paidGold?: number;
+    paidWood?: number;
 }
 
 export interface TalentNodeDef {
@@ -292,11 +295,34 @@ export class HeroManager {
         return 10 + level * 4;
     }
 
+    /** Gold/wood pool of a faction: 0 is the player, every other faction shares the AI pool. */
+    private canAfford(faction: number, gold: number, wood: number): boolean {
+        return faction === 0
+            ? this.game.resources >= gold && this.game.wood >= wood
+            : this.game.aiResources >= gold && this.game.aiWood >= wood;
+    }
+
+    private addResources(faction: number, gold: number, wood: number): void {
+        if (faction === 0) { this.game.resources += gold; this.game.wood += wood; }
+        else { this.game.aiResources += gold; this.game.aiWood += wood; }
+    }
+
+    /**
+     * Starts (or, with isInstant, completes) a revive and charges its cost to the
+     * hero's own faction. Returns false when the hero is unknown, already being
+     * revived, or the faction cannot pay.
+     */
     public startRevive(heroOrId: FallenHeroData | string, altarId: number, isInstant: boolean = false): boolean {
         const targetId = typeof heroOrId === 'string' ? heroOrId : heroOrId.id;
         for (const [_fac, list] of this.fallenHeroes.entries()) {
             const fallen = list.find(h => h.id === targetId);
             if (fallen) {
+                if (fallen.isReviving) return false;
+                const cost = this.getReviveCost(fallen, isInstant);
+                if (!this.canAfford(fallen.faction, cost.gold, cost.wood)) return false;
+                this.addResources(fallen.faction, -cost.gold, -cost.wood);
+                fallen.paidGold = cost.gold;
+                fallen.paidWood = cost.wood;
                 fallen.isReviving = true;
                 fallen.altarId = altarId;
                 fallen.reviveDuration = isInstant ? 0.5 : this.getReviveDuration(fallen.level);
@@ -315,6 +341,10 @@ export class HeroManager {
         for (const [_fac, list] of this.fallenHeroes.entries()) {
             const fallen = list.find(h => h.id === targetId);
             if (fallen) {
+                if (!fallen.isReviving) return false;
+                this.addResources(fallen.faction, fallen.paidGold ?? 0, fallen.paidWood ?? 0);
+                fallen.paidGold = 0;
+                fallen.paidWood = 0;
                 fallen.isReviving = false;
                 fallen.reviveProgress = 0;
                 return true;
