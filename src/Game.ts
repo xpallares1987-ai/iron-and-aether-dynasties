@@ -1,6 +1,7 @@
 import { canAffordFor, spendFor, refundFor, type ResourceCost } from './economy/ResourcePools';
 import { createTechState, techFor, researchCost, type TechState } from './combat/TechState';
 import { simulationRandom, seedSimulationRandom, createSimulationSeed } from './core/DeterministicRandom';
+import { raceOfFaction } from './core/FactionSeats';
 import { ECS } from './ecs/ECS';
 import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
 import { workerSystem } from './ecs/systems/WorkerSystem';
@@ -128,8 +129,18 @@ export class Game {
     public activeMiracleObeliskId: number = -1;
     public currentViewLayer: 0 | 1 = 0;
     public aiDifficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium';
+    /**
+     * Race of faction 0 and of faction 1. Simulation code reads them as
+     * "faction === 0 ? playerFaction : aiFaction", so they name the same
+     * faction on every lockstep peer; the UI reads localFaction instead.
+     */
     public playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Humans';
     public aiFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Undead';
+
+    /** Race of the faction this client controls (faction 1 for a guest). */
+    public get localFaction(): 'Humans' | 'Orcs' | 'Undead' | 'NightElves' {
+        return raceOfFaction(this.localPlayerIndex, this.playerFaction, this.aiFaction);
+    }
     /**
      * Train hotkeys and buttons set this to a unit name. The setter turns it
      * straight into a TRAIN_UNIT order (input layer), so the simulation tick
@@ -540,6 +551,8 @@ export class Game {
         }
         if (!scenario) return;
         if (!this.isMultiplayer) {
+            // A former lockstep guest plays its next solo match as faction 0.
+            this.localPlayerIndex = 0;
             this.lockstepController.stopMultiplayer();
             this.inGameComms.setLagModalVisible(false);
         }
@@ -572,8 +585,12 @@ export class Game {
         this.cols = scenario.mapSize ? scenario.mapSize.cols : (scenario.cols || 100);
         this.rows = scenario.mapSize ? scenario.mapSize.rows : (scenario.rows || 100);
         this.grid = new SpatialHashGrid(this.cols, this.rows, 20, MAX_ENTITIES);
-        if (scenario.playerFaction) this.playerFaction = scenario.playerFaction;
-        if (scenario.aiFaction) this.aiFaction = scenario.aiFaction;
+        // In a lockstep match the lobby seats decide the races; a scenario
+        // only sets them for solo play.
+        if (!this.isMultiplayer) {
+            if (scenario.playerFaction) this.playerFaction = scenario.playerFaction;
+            if (scenario.aiFaction) this.aiFaction = scenario.aiFaction;
+        }
         if (scenario.aiDifficulty) this.aiDifficulty = scenario.aiDifficulty;
         if (scenario.playerStart) {
             this.resources = scenario.playerStart.gold ?? 200;
@@ -1167,7 +1184,8 @@ export class Game {
         this.alertTimer = 3.5;
         this.minimapPings.push({ x, y, life: 3.0, maxLife: 3.0 });
         this.audio.playSpatial('alert', x, y, (-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale);
-        const facIdx = this.playerFaction === 'Orcs' ? 1 : (this.playerFaction === 'Undead' ? 2 : (this.playerFaction === 'NightElves' ? 3 : 0));
+        const local = this.localFaction;
+        const facIdx = local === 'Orcs' ? 1 : (local === 'Undead' ? 2 : (local === 'NightElves' ? 3 : 0));
         this.voice.onAlert('attack', facIdx);
     }
 

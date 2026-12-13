@@ -109,7 +109,7 @@ export class WorkerCommands {
             isActive: game.interactionMode === 'BuildShadowGuild',
             tooltip: { title: 'Construct Shadow Guild / Thieves Den', desc: 'Covert espionage guild to train Shadow Infiltrators, Master Saboteurs, and research Black Market tech.', cost: { gold: 150, wood: 100, stone: 50 } }
         };
-        const fac = game.playerFaction;
+        const fac = game.localFaction;
         const swName = fac === 'Humans' ? 'Orbital Ion Cannon' : (fac === 'Orcs' ? 'Iron Curtain Fortress' : (fac === 'NightElves' ? 'Chronosphere Nexus' : 'Void Rift Obliterator'));
         commandSlots[12] = {
             label: `Build ${swName.split(' ')[0]} [1500g,800m]`,

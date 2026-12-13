@@ -306,8 +306,10 @@ const lobbyUI = new LobbyUI(new PeerConnection(), {
 
         game.isMultiplayer = true;
         game.localPlayerIndex = isHost ? 0 : 1;
-        game.playerFaction = isHost ? lobbyState.slots[0]?.faction || 'Humans' : lobbyState.slots[1]?.faction || 'Orcs';
-        game.aiFaction = isHost ? lobbyState.slots[1]?.faction || 'Orcs' : lobbyState.slots[0]?.faction || 'Humans';
+        // Absolute seats on both peers: slot 0 is faction 0, slot 1 faction 1.
+        // The simulation maps faction ids to races through these two fields.
+        game.playerFaction = lobbyState.slots[0]?.faction || 'Humans';
+        game.aiFaction = lobbyState.slots[1]?.faction || 'Orcs';
 
         game.lockstepController.initMultiplayer(lobbyUI.peerConn, game.localPlayerIndex, seed);
         game.inGameComms.init(lobbyUI.peerConn, isHost, lobbyUI.localSlot.name, lobbyUI.localSlot.color);
@@ -634,7 +636,7 @@ function openDoctrineModal() {
     const container = document.getElementById('doc-cards-container');
     if (!modal || !container) return;
 
-    const fac = game.playerFaction;
+    const fac = game.localFaction;
     const pair = FACTION_DOCTRINES[fac] || FACTION_DOCTRINES['Humans'];
 
     container.innerHTML = '';

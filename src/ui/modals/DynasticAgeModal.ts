@@ -56,7 +56,7 @@ export class DynasticAgeModal {
         const dm = this.game.dynasticManager;
         const currentAge = DynasticAgeState.currentAge[0] || 1;
         const targetAge = currentAge + 1;
-        const pFaction = this.game.playerFaction || 'Humans';
+        const pFaction = this.game.localFaction || 'Humans';
 
         if (currentAge >= 4) {
             const wonderCost = dm.getWonderCost();
