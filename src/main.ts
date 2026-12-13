@@ -321,7 +321,12 @@ const lobbyUI = new LobbyUI(new PeerConnection(), {
     // In-match packets: lockstep turns, chat, pings, shared pause, desync.
     onGamePacket: (packet) => {
         routeGamePacket(packet, {
-            handleRemoteTurnPacket: (payload) => game.lockstepController.handleRemoteTurnPacket(payload),
+            handleRemoteTurnPacket: (payload) => {
+                game.lockstepController.handleRemoteTurnPacket(payload);
+                // A hidden tab gets no animation frames: run the ticks this
+                // turn unblocked now, so the peer is not kept waiting.
+                game.pumpBackgroundTicks();
+            },
             displayChatMessage: (payload) => game.inGameComms.displayChatMessage(payload),
             displayTacticalPing: (payload) => game.inGameComms.displayTacticalPing(payload),
             applyRemotePause: (isPaused, requestedBy) => {
