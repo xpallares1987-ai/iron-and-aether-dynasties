@@ -369,11 +369,9 @@ export class TowerDefenseManager {
         const def = TD_TOWER_DATABASE[targetType];
         if (!def) return false;
 
-        if (this.game.resources < def.cost) {
+        if (!this.game.spendFor(Faction[towerId], { gold: def.cost })) {
             return false;
         }
-
-        this.game.resources -= def.cost;
         UnitType[towerId] = targetType;
         Combat.damage[towerId] = def.damage;
         Combat.attackRange[towerId] = def.range;

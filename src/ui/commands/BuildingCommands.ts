@@ -121,7 +121,7 @@ export class BuildingCommands {
                         };
                     }
         
-                    if ((isT2 || game.getTownHallTier(0) >= 2) && !game.playerDoctrine) {
+                    if ((isT2 || game.getTownHallTier(game.localPlayerIndex) >= 2) && !game.playerDoctrine) {
                         commandSlots[4] = { 
                             label: 'Consecrate Doctrine', 
                             icon: 'crown', 
@@ -137,7 +137,7 @@ export class BuildingCommands {
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                     commandSlots[0] = { label: isU ? 'Skeleton' : (isOrc ? 'Grunt' : 'Fighter'), icon: 'sword', hotkey: 'Q', onClick: () => { game.spawnMode = 'Fighter'; }, isActive: game.spawnMode === 'Fighter', tooltip: { title: isU ? 'Skeleton' : (isOrc ? 'Grunt' : 'Fighter'), desc: isU ? 'Fragile but cheap melee unit.' : (isOrc ? 'Brutal Orc melee fighter.' : 'Basic melee combat unit.'), cost: { food: isU ? 10 : (isOrc ? 25 : 15) } } };
                     commandSlots[1] = { label: isU ? 'Skel Archer' : (isOrc ? 'Troll Spear' : 'Archer'), icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'Archer'; }, isActive: game.spawnMode === 'Archer', tooltip: { title: isU ? 'Skeleton Archer' : (isOrc ? 'Troll Spear' : 'Archer'), desc: isU ? 'Undead ranged skeleton.' : (isOrc ? 'Hurls deadly spears.' : 'Basic ranged unit.'), cost: { food: isU ? 20 : (isOrc ? 35 : 25) } } };
-                    const currentTier = game.getTownHallTier(0);
+                    const currentTier = game.getTownHallTier(game.localPlayerIndex);
                     const reqT2 = currentTier < 2;
                     commandSlots[2] = { label: reqT2 ? 'Req Tier 2' : (isU ? 'Bone Dragon' : (isOrc ? 'Wolf Rider' : 'Cavalry')), icon: 'target', hotkey: 'E', onClick: () => { game.spawnMode = 'Cavalry'; }, isActive: game.spawnMode === 'Cavalry', disabled: reqT2, tooltip: { title: isU ? 'Bone Dragon' : (isOrc ? 'Wolf Rider' : 'Cavalry'), desc: reqT2 ? 'Requires Tier 2 Town Hall (Keep / Stronghold / Halls of the Dead / Tree of Ages)' : 'Fast mounted/flying unit.', cost: { food: isU ? 50 : (isOrc ? 60 : 40) } } };
                     commandSlots[3] = { label: isU ? 'Necromancer' : (isOrc ? 'Shaman' : 'Healer'), icon: 'shield', hotkey: 'A', onClick: () => { game.spawnMode = 'Healer'; }, isActive: game.spawnMode === 'Healer', tooltip: { title: isU ? 'Necromancer' : (isOrc ? 'Shaman' : 'Healer'), desc: 'Support/magic unit.', cost: { food: isU ? 50 : (isOrc ? 50 : 40), gold: isU ? 30 : (isOrc ? 15 : 10) } } };
@@ -185,7 +185,7 @@ export class BuildingCommands {
                     if (primaryType === 4) {
                         const reqBs = !game.hasBuilding(9);
                         commandSlots[0] = { label: reqBs ? 'Req Blacksmith' : 'Upgrade Cannon (100g,50w,50s)', icon: 'target', hotkey: 'Q', onClick: () => { game.requestTowerUpgrade(towerId, 'CannonTower'); }, disabled: reqBs };
-                        const currentTier = game.getTownHallTier(0);
+                        const currentTier = game.getTownHallTier(game.localPlayerIndex);
                         const reqT3 = currentTier < 3;
                         commandSlots[1] = { label: reqT3 ? 'Req Tier 3' : 'Upgrade Magic (150g,100s)', icon: 'zap', hotkey: 'W', onClick: () => { game.requestTowerUpgrade(towerId, 'MagicTower'); }, disabled: reqT3, tooltip: { title: 'Magic Tower', desc: reqT3 ? 'Requires Tier 3 Town Hall' : 'Fires piercing magical rays.' } };
                         commandSlots[2] = { label: 'Upgrade Guard (100g,120w)', icon: 'shield', hotkey: 'E', onClick: () => { game.requestTowerUpgrade(towerId, 'GuardTower'); } };
@@ -199,7 +199,7 @@ export class BuildingCommands {
                     const newName = `<i data-lucide="anchor" style="margin-right: 5px;"></i> ${dockNames[primaryType] || 'Naval Dock'}`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                     
-                    const currentTier = game.getTownHallTier(0);
+                    const currentTier = game.getTownHallTier(game.localPlayerIndex);
                     const reqT3 = currentTier < 3;
         
                     commandSlots[0] = { 
@@ -248,7 +248,7 @@ export class BuildingCommands {
                     const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> ${airNames[primaryType] || 'Aviary'}`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
         
-                    const currentTier = game.getTownHallTier(0);
+                    const currentTier = game.getTownHallTier(game.localPlayerIndex);
                     const reqT3 = currentTier < 3;
         
                     if (primaryType === 68) { // Aviary (Iron Concord)

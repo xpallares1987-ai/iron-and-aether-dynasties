@@ -37,7 +37,7 @@ export class HeroCommands {
     ) {
         let selectedHeroId = -1;
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0 && (UnitType[i] === primaryType)) {
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex && (UnitType[i] === primaryType)) {
                 selectedHeroId = i;
                 break;
             }

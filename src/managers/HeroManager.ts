@@ -618,12 +618,9 @@ export class HeroManager {
     public respecAscendancy(heroId: number): boolean {
         if (!this.isHero(heroId) || HeroProgression.ascendancyPath[heroId] === 0) return false;
         const fac = Faction[heroId];
-        if (fac === 0) {
-            if (this.game.resources < 250) {
-                this.game.renderManager.spawnDamageText(Transform.x[heroId], Transform.y[heroId] - 20, 'Need 250 Gold to Respec', false, 0xef4444);
-                return false;
-            }
-            this.game.resources -= 250;
+        if (!this.game.spendFor(fac, { gold: 250 })) {
+            if (fac === this.game.localPlayerIndex) this.game.renderManager.spawnDamageText(Transform.x[heroId], Transform.y[heroId] - 20, 'Need 250 Gold to Respec', false, 0xef4444);
+            return false;
         }
 
         HeroProgression.ascendancyPath[heroId] = 0;

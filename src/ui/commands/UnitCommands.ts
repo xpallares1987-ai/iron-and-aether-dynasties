@@ -20,7 +20,7 @@ export class UnitCommands {
                 label: cd > 0 ? `Flare Gun [${Math.ceil(cd)}s]` : 'Flare Gun [F] [25g]',
                 icon: 'zap',
                 hotkey: 'F',
-                disabled: cd > 0 || game.resources < 25,
+                disabled: cd > 0 || game.goldOf(game.localPlayerIndex) < 25,
                 onClick: () => {
                     game.interactionMode = 'FlareTarget';
                 },
@@ -52,7 +52,7 @@ export class UnitCommands {
                                 });
                                 updateUI();
                             },
-                            disabled: game.resources < upDef.cost,
+                            disabled: game.goldOf(game.localPlayerIndex) < upDef.cost,
                             tooltip: {
                                 title: `Upgrade: ${upDef.name} (${upDef.element})`,
                                 desc: `${upDef.description}\n⚡ Perk: ${upDef.perk}\n⚔️ Damage: ${upDef.damage} | 🎯 Range: ${upDef.range}px | ⏱️ Cooldown: ${upDef.cooldown}s`,

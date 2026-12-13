@@ -248,7 +248,7 @@ export class WorkerCommands {
                 hotkey: '1',
                 onClick: () => { game.interactionMode = 'BuildFireSpire'; },
                 isActive: game.interactionMode === 'BuildFireSpire',
-                disabled: game.resources < 100,
+                disabled: game.goldOf(game.localPlayerIndex) < 100,
                 tooltip: { title: 'Build Fire Spire', desc: 'Tier 1 Fire Tower with rapid fireballs and burning DoT.', cost: { gold: 100 } }
             };
             commandSlots[1] = {
@@ -257,7 +257,7 @@ export class WorkerCommands {
                 hotkey: '2',
                 onClick: () => { game.interactionMode = 'BuildFrostSpire'; },
                 isActive: game.interactionMode === 'BuildFrostSpire',
-                disabled: game.resources < 100,
+                disabled: game.goldOf(game.localPlayerIndex) < 100,
                 tooltip: { title: 'Build Frost Spire', desc: 'Tier 1 Frost Tower chilling creeps with 40% AoE slow.', cost: { gold: 100 } }
             };
             commandSlots[2] = {
@@ -266,7 +266,7 @@ export class WorkerCommands {
                 hotkey: '3',
                 onClick: () => { game.interactionMode = 'BuildShockSpire'; },
                 isActive: game.interactionMode === 'BuildShockSpire',
-                disabled: game.resources < 100,
+                disabled: game.goldOf(game.localPlayerIndex) < 100,
                 tooltip: { title: 'Build Shock Spire', desc: 'Tier 1 Shock Tower with chain lightning jumping to 4 creeps.', cost: { gold: 100 } }
             };
             commandSlots[3] = {
@@ -275,7 +275,7 @@ export class WorkerCommands {
                 hotkey: '4',
                 onClick: () => { game.interactionMode = 'BuildEarthSpire'; },
                 isActive: game.interactionMode === 'BuildEarthSpire',
-                disabled: game.resources < 100,
+                disabled: game.goldOf(game.localPlayerIndex) < 100,
                 tooltip: { title: 'Build Earth Spire', desc: 'Tier 1 Earth Tower with ballistic poison sludge impact.', cost: { gold: 100 } }
             };
         }
