@@ -44,7 +44,7 @@ const COMMAND_TYPES: readonly NetworkCommandType[] = [
     'MOVE', 'ATTACK_TARGET', 'ATTACK_MOVE', 'HOLD_POSITION', 'STOP', 'SET_STANCE',
     'CAST_SPELL', 'TRAIN_UNIT', 'CANCEL_TRAIN', 'BUILD_STRUCTURE', 'UPGRADE_BUILDING',
     'BUY_ITEM', 'DROP_ITEM', 'USE_ITEM', 'REVIVE_HERO',
-    'PATROL', 'POSSESS', 'UNGARRISON', 'RESEARCH', 'MORALE_ABILITY', 'COMMANDER_ABILITY',
+    'PATROL', 'POSSESS', 'UNGARRISON', 'RESEARCH', 'MORALE_ABILITY', 'COMMANDER_ABILITY', 'UI_ACTION',
 ];
 const VALID_TILE_IDS = new Set([0, 1, 2, 3, 4, 5, 6]);
 
@@ -194,6 +194,9 @@ export function isNetworkCommand(v: unknown): v is NetworkCommand {
         && optional(v.techName, x => isStr(x, 64))
         && optional(v.abilityName, x => isStr(x, 64))
         && optional(v.value, isInt)
+        && optional(v.actionName, x => isStr(x, 64))
+        && optional(v.actorId, isInt)
+        && optional(v.param, x => isStr(x, 64))
         && isNum(v.timestamp);
 }
 

@@ -100,7 +100,7 @@ export class BuildingCommands {
                             label: isUprooted ? 'Root Tree' : 'Uproot (Melee Behemoth)', 
                             icon: 'trees', 
                             hotkey: 'R', 
-                            onClick: () => { if (selId !== -1) game.combatManager.toggleTreeRoot(selId); }, 
+                            onClick: () => { if (selId !== -1) game.requestUiAction('toggleTreeRoot', { actor: selId }); }, 
                             isActive: isUprooted,
                             tooltip: { title: isUprooted ? 'Root Tree' : 'Uproot Ancient Tree', desc: isUprooted ? 'Anchor roots back into the ground.' : 'Uproots the Ancient Tree to walk and crush enemy units with massive melee damage.' } 
                         };
@@ -109,14 +109,14 @@ export class BuildingCommands {
                             label: 'Call to Arms (Militia)', 
                             icon: 'swords', 
                             hotkey: 'C', 
-                            onClick: () => { game.combatManager.callToArms(selection[0]); }, 
+                            onClick: () => { game.requestUiAction('callToArms', { actor: selection[0] }); }, 
                             tooltip: { title: 'Call to Arms', desc: 'Arms all nearby Workers with swords & shields, temporarily transforming them into combat Militia for 45s.' } 
                         };
                         commandSlots[3] = { 
                             label: 'Return to Work', 
                             icon: 'pickaxe', 
                             hotkey: 'W', 
-                            onClick: () => { game.combatManager.returnToWork(selection[0]); }, 
+                            onClick: () => { game.requestUiAction('returnToWork', { actor: selection[0] }); }, 
                             tooltip: { title: 'Return to Work', desc: 'Disbands Militia back into productive resource-gathering Workers.' } 
                         };
                     }
@@ -303,7 +303,7 @@ export class BuildingCommands {
                         icon: 'door-open', 
                         hotkey: 'Q', 
                         onClick: () => { 
-                            game.combatManager.setGateState(gId, 0); 
+                            game.requestUiAction('setGateState', { actor: gId, value: 0 }); 
                             updateUI();
                         }, 
                         isActive: gState === 0, 
@@ -314,7 +314,7 @@ export class BuildingCommands {
                         icon: 'door-open', 
                         hotkey: 'W', 
                         onClick: () => { 
-                            game.combatManager.setGateState(gId, 1); 
+                            game.requestUiAction('setGateState', { actor: gId, value: 1 }); 
                             updateUI();
                         }, 
                         isActive: gState === 1, 
@@ -325,7 +325,7 @@ export class BuildingCommands {
                         icon: 'lock', 
                         hotkey: 'E', 
                         onClick: () => { 
-                            game.combatManager.setGateState(gId, 2); 
+                            game.requestUiAction('setGateState', { actor: gId, value: 2 }); 
                             updateUI();
                         }, 
                         isActive: gState === 2, 
@@ -343,7 +343,7 @@ export class BuildingCommands {
                         hotkey: 'U',
                         disabled: garrison.length === 0,
                         onClick: () => {
-                            game.combatManager.dismountWall(wId);
+                            game.requestUiAction('dismountWall', { actor: wId });
                             updateUI();
                         },
                         tooltip: { title: 'Dismount Wall Parapets', desc: 'Unload garrisoned archers back to ground level.' }

@@ -54,6 +54,7 @@ import { UnitTypeId } from './core/Constants';
 import { computeVictoryStars, type MatchEndResult } from './core/matchResult';
 import { NavalManager } from './managers/NavalManager';
 import { BoonManager } from './relics/BoonManager';
+import type { UiActionArgs, UiActionName } from './network/UiActionRegistry';
 
 export type { ProductionQueueItem } from './economy/productionQueues';
 
@@ -361,6 +362,19 @@ export class Game {
     /** Uses the item in an inventory slot of one of the local player's heroes. */
     public requestUseItem(heroId: number, slotIndex: number) {
         this.issueOrder({ type: 'USE_ITEM', entityIds: [heroId], slotIndex });
+    }
+
+    /**
+     * Issues a command-card action from the UI action registry (abilities,
+     * toggles, neutral buildings, markets, city-states...). It runs through
+     * lockstep for the local player, validated by the registry on every peer.
+     */
+    public requestUiAction(actionName: UiActionName, args: UiActionArgs = {}) {
+        this.issueOrder({
+            type: 'UI_ACTION', actionName,
+            actorId: args.actor, targetEntityId: args.target,
+            targetX: args.x, targetY: args.y, value: args.value, param: args.param,
+        });
     }
 
     /** Unloads every unit garrisoned in a building, ship or transport. */

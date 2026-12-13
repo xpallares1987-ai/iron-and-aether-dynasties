@@ -95,7 +95,7 @@ export class WorkerCommands {
             hotkey: 'P',
             onClick: () => {
                 selection.forEach(id => {
-                    if (UnitType[id] === 1) game.combatManager.assignWorkerToPray(id);
+                    if (UnitType[id] === 1) game.requestUiAction('assignWorkerToPray', { actor: id });
                 });
                 updateUI();
             },
