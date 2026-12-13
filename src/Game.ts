@@ -1,4 +1,4 @@
-import { simulationRandom } from './core/DeterministicRandom';
+import { simulationRandom, seedSimulationRandom, createSimulationSeed } from './core/DeterministicRandom';
 import { ECS } from './ecs/ECS';
 import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
 import { workerSystem } from './ecs/systems/WorkerSystem';
@@ -37,7 +37,7 @@ import type { CustomMapData } from './config/CustomScenarioTypes';
 import { CustomMapStorage } from './editor/CustomMapStorage';
 import { ReplayManager } from './replay/ReplayManager';
 import { IDENTITY_RIG, screenToWorld as camScreenToWorld, worldToScreen as camWorldToScreen, type CameraRig } from './core/CameraView';
-import { LockstepController } from './network/LockstepController';
+import { LockstepController, LOCKSTEP_TICKS_PER_TURN } from './network/LockstepController';
 import { InGameComms } from './network/InGameComms';
 import { ReplayViewer } from './replay/ReplayViewer';
 import { WeatherManager } from './weather/WeatherManager';
@@ -74,6 +74,14 @@ const EXTRA_UNIT_COST_KEYS: Record<string, keyof typeof GameConfig.costs.units> 
     skycitadel: 'sky_citadel', voidsouleater: 'void_soul_eater', centauroutrider: 'centaur_outrider',
     goblinrocketeer: 'goblin_rocketeer', trolliceberserker: 'troll_ice_berserker',
 };
+
+/** Options for Game.startGame. */
+export interface StartGameOptions {
+    /** Simulation seed; defaults to the lockstep match seed in multiplayer, else a fresh one. */
+    seed?: number;
+    /** Record this match as a replay (default true; replay playback passes false). */
+    record?: boolean;
+}
 
 export class Game {
     public ecs: ECS;
@@ -154,6 +162,14 @@ export class Game {
     public upgradeArrowSlits: boolean = false;
     private accumulator: number = 0;
     private fixedDelta: number = 1 / 60;
+    /** Fixed simulation ticks run since startGame; lockstep turns and replays are counted in these. */
+    public simTick: number = 0;
+    /** Seed the simulation generator was given for the current match. */
+    public currentSeed: number = 0;
+    /** Monotonic id for production-queue entries (deterministic, unlike a random draw). */
+    private nextQueueItemId: number = 1;
+    /** Catch-up cap so a long stall (tab in background) cannot freeze the page re-simulating. */
+    private static readonly MAX_TICKS_PER_FRAME = 60;
     private canvas: HTMLCanvasElement;
     public selectionBox = { active: false, startX: 0, startY: 0, endX: 0, endY: 0 };
     public initialCameraX: number = 0;
@@ -332,7 +348,7 @@ export class Game {
 
     public currentCustomMap: CustomMapData | null = null;
 
-    public startGame(scenarioIdOrConfig: string | ScenarioConfig | CustomMapData) {
+    public startGame(scenarioIdOrConfig: string | ScenarioConfig | CustomMapData, options: StartGameOptions = {}) {
         let scenario: any = null;
         let customMap: CustomMapData | null = null;
         if (typeof scenarioIdOrConfig === 'string') {
@@ -349,6 +365,20 @@ export class Game {
             }
         }
         if (!scenario) return;
+        if (!this.isMultiplayer) {
+            this.lockstepController.stopMultiplayer();
+            this.inGameComms.setLagModalVisible(false);
+        }
+        // Seed before anything below draws from the generator (AI setup, map
+        // generation, spawns), and record that exact seed: a replay re-seeds
+        // with it, and both lockstep peers start from the shared lobby seed.
+        const seed = options.seed
+            ?? (this.lockstepController.isMultiplayerActive ? this.lockstepController.matchSeed : createSimulationSeed());
+        seedSimulationRandom(seed);
+        this.currentSeed = seed;
+        this.simTick = 0;
+        this.accumulator = 0;
+        this.nextQueueItemId = 1;
         this.ecs.reset();
         this.effectManager.reset();
         this.currentScenario = scenario;
@@ -380,10 +410,6 @@ export class Game {
             this.isAIVsAI = false;
             this.playerAIDirector = undefined;
         }
-        if (!this.isMultiplayer) {
-            this.lockstepController.stopMultiplayer();
-            this.inGameComms.setLagModalVisible(false);
-        }
         this.celestialManager.init();
         this.mapManager.setupMap(customMap);
         this.renderManager.resizeMap(this.cols, this.rows);
@@ -395,18 +421,30 @@ export class Game {
         this.isPlaying = true;
         this.gameTime = 0;
         this.isGameOver = false;
-        this.replayManager.startRecording({
-            title: scenario.name || 'Match',
-            mapName: scenario.name || (customMap?.name || 'Custom Map'),
-            mapSize: { cols: this.cols, rows: this.rows },
-            isCustomMap: !!customMap,
-            customMapData: customMap || undefined,
-            randomSeed: Math.floor(simulationRandom() * 1000000) + 1,
-            players: [
-                { name: 'Player 1', faction: this.playerFaction as any, heroType: 21, heroName: 'Commander', color: '#3b82f6', isHost: true },
-                { name: this.isMultiplayer ? 'Player 2' : 'AI Opponent', faction: this.aiFaction as any, heroType: 34, heroName: 'Opponent', color: '#ef4444', isHost: false }
-            ]
-        });
+        if (options.record === false) {
+            // Watching a replay: never record the playback as a new match.
+            this.replayManager.cancelRecording();
+        } else {
+            // A real match: make sure a replay left open (e.g. one that ended
+            // without pressing Exit) no longer injects its recorded turns.
+            if (this.replayViewer?.isActive) this.replayViewer.stopPlayback();
+            const scenarioId = typeof scenarioIdOrConfig === 'string' && Scenarios[scenarioIdOrConfig] ? scenarioIdOrConfig : undefined;
+            this.replayManager.startRecording({
+                title: scenario.name || 'Match',
+                mapName: scenario.name || (customMap?.name || 'Custom Map'),
+                mapSize: { cols: this.cols, rows: this.rows },
+                isCustomMap: !!customMap,
+                customMapData: customMap || undefined,
+                scenarioId,
+                scenarioConfig: !customMap && !scenarioId ? scenario as ScenarioConfig : undefined,
+                aiDifficulty: this.aiDifficulty,
+                randomSeed: seed,
+                players: [
+                    { name: 'Player 1', faction: this.playerFaction as any, heroType: 21, heroName: 'Commander', color: '#3b82f6', isHost: true },
+                    { name: this.isMultiplayer ? 'Player 2' : 'AI Opponent', faction: this.aiFaction as any, heroType: 34, heroName: 'Opponent', color: '#ef4444', isHost: false }
+                ]
+            });
+        }
 
         if (this.currentScenario?.id === 'td_arena') {
             this.tdManager.startTDGame(150, 150, 850, 850);
@@ -577,7 +615,7 @@ export class Game {
         }
         if (this.replayManager?.isRecording) {
             const winner = losingFaction === 0 ? this.aiFaction : this.playerFaction;
-            this.replayManager.stopRecording(winner);
+            this.replayManager.stopRecording(winner, this.gameTime);
         }
         if (this.isWorldConquestBattle && this.worldCampaignManager && this.worldConquestProvince) {
             const playerWon = losingFaction !== 0;
@@ -673,36 +711,71 @@ export class Game {
         const rawDt = (time - this.lastTime) / 1000;
         const dt = Math.min(Math.max(rawDt, 0), 0.1);
         this.lastTime = time;
-        if (this.replayViewer?.isPlaying) this.replayViewer.update(dt * 1000);
-        if (this.lockstepController?.isMultiplayerActive) {
-            const canAdvance = this.lockstepController.update(dt);
-            if (!canAdvance) {
-                this.rafId = requestAnimationFrame(this.loop);
-                return;
-            }
-        }
+        if (this.replayViewer?.isActive) this.replayViewer.update(dt * 1000);
         if (this.isPlaying && !this.isGameOver && !this.isPaused) {
             this.audio.updateFrame(dt);
             {
                 const sc = this.camera.scale || 1, vw = window.innerWidth, vh = window.innerHeight;
                 this.audio.setListener((-this.camera.x + vw / 2) / sc, (-this.camera.y + vh / 2) / sc, sc, vw, vh);
             }
-            this.gameTime += dt * this.gameSpeed;
-            this.celestialManager.update(dt * this.gameSpeed);
+            // Multiplayer always runs at 1x: a local speed change would only
+            // make this peer wait longer for the other one.
+            const speed = this.lockstepController?.isMultiplayerActive ? 1 : this.gameSpeed;
+            this.accumulator += dt * speed;
+            this.runPendingTicks();
             this.darkness = GlobalCelestialState.ambientAlpha;
             if (this.currentScenario?.startDarkness) this.darkness = Math.max(0.6, this.darkness);
             this.dayNightGraphics.tint = GlobalCelestialState.ambientColor;
             this.dayNightGraphics.alpha = this.darkness;
-            this.accumulator += dt * this.gameSpeed;
-            while (this.accumulator >= this.fixedDelta) {
-                this.updateLogic(this.fixedDelta);
-                this.accumulator -= this.fixedDelta;
-            }
         }
         const alpha = this.accumulator / this.fixedDelta;
         this.inputManager.cameraInputHandler.updateCameraRig(dt);
         this.renderManager.update(dt, alpha);
         this.rafId = requestAnimationFrame(this.loop);
+    }
+
+    /** Drains the accumulator in fixed ticks, stopping while lockstep waits for the peer. */
+    private runPendingTicks() {
+        let ticks = 0;
+        while (this.accumulator >= this.fixedDelta && this.isPlaying && !this.isGameOver) {
+            if (ticks >= Game.MAX_TICKS_PER_FRAME) {
+                this.accumulator = 0;
+                break;
+            }
+            if (!this.advanceSimulationTick()) {
+                // Waiting for the remote turn: keep one tick pending so the
+                // next frame retries, but do not bank time to burst later.
+                this.accumulator = Math.min(this.accumulator, this.fixedDelta);
+                break;
+            }
+            this.accumulator -= this.fixedDelta;
+            ticks++;
+        }
+    }
+
+    /**
+     * Runs one fixed simulation tick. Every LOCKSTEP_TICKS_PER_TURN ticks a
+     * turn boundary comes first: in multiplayer the lockstep turn must be
+     * ready (its commands run before the turn's first tick), and during
+     * replay playback the recorded commands of that turn are applied.
+     * Game time and the day/night cycle advance here, by the fixed step,
+     * so every peer and every replay sees the same values on the same tick.
+     * Returns false, without ticking, when lockstep is waiting for the peer.
+     */
+    public advanceSimulationTick(): boolean {
+        if (this.simTick % LOCKSTEP_TICKS_PER_TURN === 0) {
+            const turn = this.simTick / LOCKSTEP_TICKS_PER_TURN;
+            if (this.lockstepController?.isMultiplayerActive) {
+                if (!this.lockstepController.update(this.fixedDelta)) return false;
+            } else if (this.replayViewer?.isActive) {
+                this.replayViewer.applyTurn(turn);
+            }
+        }
+        this.gameTime += this.fixedDelta;
+        this.celestialManager.update(this.fixedDelta);
+        this.updateLogic(this.fixedDelta);
+        this.simTick++;
+        return true;
     }
 
     public getPopulation(faction: number = 0): number {
@@ -944,7 +1017,7 @@ export class Game {
             if (this.aiResources < cost.gold || this.aiWood < cost.wood || this.aiStone < cost.stone || this.aiFood < cost.food) return false;
             this.aiResources -= cost.gold; this.aiWood -= cost.wood; this.aiStone -= cost.stone; this.aiFood -= cost.food;
         }
-        queue.push({ id: simulationRandom().toString(36).substring(2, 9), unitName, faction, trainTime: cost.trainTime, progress: 0, costs: cost });
+        queue.push({ id: 'q' + (this.nextQueueItemId++), unitName, faction, trainTime: cost.trainTime, progress: 0, costs: cost });
         return true;
     }
 

@@ -406,7 +406,8 @@ export class MapManager {
             }
         }
 
-        // Render Tile Graphics into Pixi Texture
+        // Render Tile Graphics into Pixi Texture (this pass also writes the pathfinding costs)
+        this.game.pathfindingManager?.markCostFieldChanged();
         const terrainGraphics = new PIXI.Graphics();
         for (let x = 0; x < this.game.cols; x++) {
             for (let y = 0; y < this.game.rows; y++) {
@@ -620,6 +621,7 @@ export class MapManager {
                     }
                 }
             }
+            this.game.pathfindingManager.markCostFieldChanged();
             this.game.pathfindingManager.updateStaticFlowFields();
         }
 

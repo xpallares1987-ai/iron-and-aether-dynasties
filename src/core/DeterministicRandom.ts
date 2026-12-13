@@ -48,3 +48,27 @@ export function simulationRandom(): number {
     state = (state * MULTIPLIER) % MODULUS;
     return (state - 1) / (MODULUS - 1);
 }
+
+/**
+ * A fresh random seed in [1, 2^31-2], suitable for seedSimulationRandom().
+ * Drawn from crypto, never from the simulation stream, so choosing a seed
+ * does not shift the sequence of a match already in progress.
+ */
+export function createSimulationSeed(): number {
+    return normalizeSeed(freshSeed());
+}
+
+/** The generator's current internal state (tests and desync diagnostics). */
+export function getSimulationRandomState(): number {
+    return state;
+}
+
+/**
+ * Local-only randomness for anything that must NOT touch the lockstep stream:
+ * audio pitch jitter, voice-bark choice, particles, camera shake, ids. These
+ * run a different number of times on each peer (camera culling, frame rate,
+ * voice limiting), so drawing them from simulationRandom() desyncs a match.
+ */
+export function cosmeticRandom(): number {
+    return Math.random();
+}

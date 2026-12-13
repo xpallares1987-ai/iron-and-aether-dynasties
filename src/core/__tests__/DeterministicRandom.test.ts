@@ -68,3 +68,33 @@ describe('DeterministicRandom', () => {
         expect(Math.random).toBe(original);
     });
 });
+
+describe('simulation vs cosmetic randomness', () => {
+    it('cosmeticRandom never advances the simulation stream', async () => {
+        const { cosmeticRandom, getSimulationRandomState } = await import('../DeterministicRandom');
+        seedSimulationRandom(777);
+        const before = getSimulationRandomState();
+        for (let i = 0; i < 50; i++) cosmeticRandom();
+        expect(getSimulationRandomState()).toBe(before);
+        expect(simulationRandom()).toBe(legacySequence(777, 1)[0]);
+    });
+
+    it('createSimulationSeed does not consume the simulation stream and is a valid seed', async () => {
+        const { createSimulationSeed, getSimulationRandomState } = await import('../DeterministicRandom');
+        seedSimulationRandom(99);
+        const before = getSimulationRandomState();
+        const seed = createSimulationSeed();
+        expect(getSimulationRandomState()).toBe(before);
+        expect(Number.isInteger(seed)).toBe(true);
+        expect(seed).toBeGreaterThan(0);
+        expect(seed).toBeLessThan(2147483647);
+    });
+
+    it('re-seeding with a recorded seed replays the same draws', () => {
+        seedSimulationRandom(31337);
+        const a = Array.from({ length: 20 }, () => simulationRandom());
+        seedSimulationRandom(31337);
+        const b = Array.from({ length: 20 }, () => simulationRandom());
+        expect(b).toEqual(a);
+    });
+});

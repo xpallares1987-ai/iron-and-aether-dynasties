@@ -6,6 +6,14 @@ import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES } from '
 import { GameConfig } from '../config/GameConfig';
 import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 
+/**
+ * Fixed simulation ticks per lockstep turn. The game runs logic at 60 Hz, so
+ * three ticks make the 50 ms turn. Turns are counted in ticks rather than
+ * frames: every peer runs exactly this many updateLogic() calls per turn,
+ * whatever its frame rate, which is what keeps lockstep in sync.
+ */
+export const LOCKSTEP_TICKS_PER_TURN = 3;
+
 export interface LockstepCallbacks {
     onDesync?: (report: DesyncReportPayload) => void;
     onLagStateChanged?: (isLagging: boolean, waitingFor: string) => void;
@@ -20,6 +28,8 @@ export class LockstepController {
     public localPlayerIndex: number = 0; // 0 for Host, 1 for Guest
 
     public currentTurn: number = 0;
+    /** Seed shared by both peers for this match (0 when not in multiplayer). */
+    public matchSeed: number = 0;
     public turnDurationMs: number = 50; // 20 ticks/second
     public turnDelay: number = 2; // Input buffer lead turns (100ms)
 
@@ -47,6 +57,7 @@ export class LockstepController {
         this.remoteCommandQueue.clear();
         this.remoteChecksums.clear();
         this.isWaitingForRemote = false;
+        this.matchSeed = randomSeed;
 
         // Seed the simulation PRNG for deterministic lockstep. Consumers
         // import simulationRandom(); the global Math.random is not touched.
@@ -55,6 +66,7 @@ export class LockstepController {
 
     public stopMultiplayer() {
         this.isMultiplayerActive = false;
+        this.matchSeed = 0;
         resetSimulationRandom();
         this.peerConn = null;
         this.localCommandQueue.clear();
@@ -104,6 +116,8 @@ export class LockstepController {
     /**
      * Advance lockstep simulation if both players' commands for the current turn are present.
      * Returns true if a simulation turn executed, false if waiting.
+     * Game calls this once every LOCKSTEP_TICKS_PER_TURN fixed ticks, before
+     * the first tick of the turn (see Game.advanceSimulationTick).
      */
     public update(_dt: number): boolean {
         if (!this.isMultiplayerActive) {
