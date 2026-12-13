@@ -23,11 +23,14 @@ import { PeerConnection } from './network/PeerConnection';
 import { WorldCampaignUI } from './campaign/WorldCampaignUI';
 import { initLeaderboardUI } from './ui/LeaderboardManager';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
+import { installImageFallback } from './ui/imageFallback';
+
+// Before any <img> is created: missing art shows a placeholder instead of a broken icon.
+installImageFallback();
 
 const canvas = document.createElement('canvas');
 document.getElementById('app')!.appendChild(canvas);
 
-// formatCd removed
 
 const game = new Game(canvas);
 await game.init();
