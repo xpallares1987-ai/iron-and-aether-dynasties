@@ -186,6 +186,7 @@ export function isNetworkCommand(v: unknown): v is NetworkCommand {
         && optional(v.spellName, x => isStr(x, 64))
         && optional(v.unitType, isInt)
         && optional(v.buildingType, x => isStr(x, 64))
+        && optional(v.unitName, x => isStr(x, 64))
         && optional(v.itemId, x => isStr(x, 64))
         && optional(v.slotIndex, isInt)
         && optional(v.stance, isInt)

@@ -2,7 +2,8 @@ import type { Game } from '../Game';
 import type { PeerConnection } from './PeerConnection';
 import type { NetworkCommand, LockstepTurnPayload, DesyncReportPayload } from './NetworkTypes';
 import type { ReplayManager } from '../replay/ReplayManager';
-import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES } from '../ecs/Components';
+import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES, ConstructionProgress, UnitType } from '../ecs/Components';
+import { isTrainableUnitName, PRODUCTION_BUILDING_TYPES } from '../config/TrainableUnits';
 import { GameConfig } from '../config/GameConfig';
 import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 
@@ -13,6 +14,12 @@ import { resetSimulationRandom, seedSimulationRandom } from '../core/Determinist
  * whatever its frame rate, which is what keeps lockstep in sync.
  */
 export const LOCKSTEP_TICKS_PER_TURN = 3;
+
+/**
+ * Turns between checksum samples. The state at the start of every turn that
+ * is a multiple of this is hashed by both peers and compared.
+ */
+export const CHECKSUM_INTERVAL_TURNS = 50;
 
 export interface LockstepCallbacks {
     onDesync?: (report: DesyncReportPayload) => void;
@@ -35,7 +42,16 @@ export class LockstepController {
 
     private localCommandQueue: Map<number, NetworkCommand[]> = new Map();
     private remoteCommandQueue: Map<number, NetworkCommand[]> = new Map();
+    /** Single-player orders waiting for the next turn boundary (runLocalTurn). */
+    private pendingLocalCommands: NetworkCommand[] = [];
+    /** Checksums of the state at the start of a turn, keyed by that turn. */
+    private localChecksums: Map<number, number> = new Map();
     private remoteChecksums: Map<number, number> = new Map();
+    /**
+     * Highest turn whose local commands were already sent. Turns below
+     * turnDelay are never sent: both peers know they carry no commands.
+     */
+    private lastSentTurn: number = -1;
 
     private isWaitingForRemote: boolean = false;
     private waitStartTime: number = 0;
@@ -52,11 +68,7 @@ export class LockstepController {
         this.peerConn = peerConn;
         this.localPlayerIndex = localIndex;
         this.isMultiplayerActive = true;
-        this.currentTurn = 0;
-        this.localCommandQueue.clear();
-        this.remoteCommandQueue.clear();
-        this.remoteChecksums.clear();
-        this.isWaitingForRemote = false;
+        this.resetTurnState();
         this.matchSeed = randomSeed;
 
         // Seed the simulation PRNG for deterministic lockstep. Consumers
@@ -69,21 +81,58 @@ export class LockstepController {
         this.matchSeed = 0;
         resetSimulationRandom();
         this.peerConn = null;
-        this.localCommandQueue.clear();
-        this.remoteCommandQueue.clear();
-        this.remoteChecksums.clear();
+        this.resetTurnState();
     }
 
     /**
-     * Queue a local player command for future turn (turn + turnDelay).
+     * Back to turn 0 with empty queues. Game.startGame calls this (through
+     * initMultiplayer, or directly) so a match never inherits turns from the
+     * previous one.
+     */
+    public resetTurnState() {
+        this.currentTurn = 0;
+        this.lastSentTurn = this.turnDelay - 1;
+        this.localCommandQueue.clear();
+        this.remoteCommandQueue.clear();
+        this.pendingLocalCommands = [];
+        this.localChecksums.clear();
+        this.remoteChecksums.clear();
+        if (this.isWaitingForRemote) {
+            this.isWaitingForRemote = false;
+            this.callbacks.onLagStateChanged?.(false, '');
+        }
+    }
+
+    /**
+     * Restarts the disconnect timeout. Called on resume: a shared pause
+     * stops both peers, and the time spent paused is not lag.
+     */
+    public restartWaitClock() {
+        if (this.isWaitingForRemote) this.waitStartTime = Date.now();
+    }
+
+    /** The turn a command issued now would execute on (always one not sent yet). */
+    public nextCommandTurn(): number {
+        return Math.max(this.currentTurn + this.turnDelay, this.lastSentTurn + 1);
+    }
+
+    /**
+     * Queue a local player command. It runs on both peers on the same turn,
+     * turnDelay turns from now (or the first turn not sent yet), which hides
+     * the network round trip behind the input delay.
      */
     public queueLocalCommand(cmd: Omit<NetworkCommand, 'playerIndex' | 'timestamp'>) {
-        const targetTurn = this.currentTurn + this.turnDelay;
         const fullCmd: NetworkCommand = {
             ...cmd,
-            playerIndex: this.localPlayerIndex,
+            playerIndex: this.isMultiplayerActive ? this.localPlayerIndex : 0,
             timestamp: Date.now()
         };
+        if (!this.isMultiplayerActive) {
+            // No peer to wait for: run on the next turn boundary.
+            this.pendingLocalCommands.push(fullCmd);
+            return;
+        }
+        const targetTurn = this.nextCommandTurn();
 
         if (!this.localCommandQueue.has(targetTurn)) {
             this.localCommandQueue.set(targetTurn, []);
@@ -97,6 +146,15 @@ export class LockstepController {
     public handleRemoteTurnPacket(payload: LockstepTurnPayload) {
         const turn = payload.turn;
         if (turn < this.currentTurn) return; // Already executed; can never be applied.
+        if (turn < this.turnDelay) return; // Never sent by an honest peer.
+        // An honest peer is at most turnDelay turns ahead of us (it needs our
+        // turn N to run turn N) and sends turnDelay turns ahead of itself.
+        // Anything further is a modified peer trying to grow our queues.
+        if (turn > this.currentTurn + 2 * this.turnDelay + 1) {
+            console.warn('[LockstepController] Dropped remote turn too far ahead:', turn);
+            return;
+        }
+        if (this.remoteCommandQueue.has(turn)) return; // Turns are immutable once received.
         // The remote peer is exactly one player. Derive its index from our
         // role instead of trusting the playerIndex claimed inside each
         // command, so a modified guest cannot issue orders as the host
@@ -109,13 +167,28 @@ export class LockstepController {
         }
         this.remoteCommandQueue.set(turn, commands);
         if (payload.stateChecksum !== undefined) {
-            this.remoteChecksums.set(turn, payload.stateChecksum);
+            // The checksum in the packet for turn N describes the state at
+            // the start of turn N - turnDelay (when the packet was sent).
+            const sampledTurn = turn - this.turnDelay;
+            if (sampledTurn % CHECKSUM_INTERVAL_TURNS === 0) {
+                this.remoteChecksums.set(sampledTurn, payload.stateChecksum);
+                this.compareChecksums(sampledTurn);
+            }
         }
     }
 
     /**
-     * Advance lockstep simulation if both players' commands for the current turn are present.
-     * Returns true if a simulation turn executed, false if waiting.
+     * Runs the lockstep side of one turn boundary.
+     *
+     * Every call first sends our commands for every turn up to
+     * currentTurn + turnDelay that was not sent yet, whether or not the
+     * peer's turn has arrived. Sending is never conditional on receiving, so
+     * both peers always make progress (turns below turnDelay carry no
+     * commands on either side and are not waited for).
+     *
+     * Then, if the peer's commands for the current turn are here, both
+     * players' commands are executed in a fixed order (player 0 first) and
+     * the turn advances. Returns false, without executing, while waiting.
      * Game calls this once every LOCKSTEP_TICKS_PER_TURN fixed ticks, before
      * the first tick of the turn (see Game.advanceSimulationTick).
      */
@@ -124,83 +197,103 @@ export class LockstepController {
             return true; // Singleplayer runs free
         }
 
-        // Check if remote commands for current turn are ready
-        const hasRemote = this.remoteCommandQueue.has(this.currentTurn);
-        if (!hasRemote) {
+        // 1. Sample the state at the start of this turn (once), then send.
+        if (this.currentTurn % CHECKSUM_INTERVAL_TURNS === 0 && !this.localChecksums.has(this.currentTurn)) {
+            this.localChecksums.set(this.currentTurn, this.calculateStateChecksum());
+            this.compareChecksums(this.currentTurn);
+        }
+        this.sendPendingTurns();
+
+        // 2. Wait for the peer's commands for this turn.
+        const needsRemote = this.currentTurn >= this.turnDelay;
+        if (needsRemote && !this.remoteCommandQueue.has(this.currentTurn)) {
             if (!this.isWaitingForRemote) {
                 this.isWaitingForRemote = true;
                 this.waitStartTime = Date.now();
-                if (this.callbacks.onLagStateChanged) {
-                    this.callbacks.onLagStateChanged(true, this.localPlayerIndex === 0 ? 'Guest' : 'Host');
-                }
-            } else {
-                // Check for timeout
-                if (Date.now() - this.waitStartTime > this.maxWaitTimeoutMs) {
-                    console.error('[LockstepController] Remote peer timed out.');
-                    this.peerConn?.disconnect();
-                }
+                this.callbacks.onLagStateChanged?.(true, this.localPlayerIndex === 0 ? 'Guest' : 'Host');
+            } else if (Date.now() - this.waitStartTime > this.maxWaitTimeoutMs) {
+                console.error('[LockstepController] Remote peer timed out.');
+                this.peerConn?.disconnect();
             }
-            return false; // Pause simulation until packet arrives
+            return false;
         }
-
-        // If we were lagging, clear lag screen
         if (this.isWaitingForRemote) {
             this.isWaitingForRemote = false;
-            if (this.callbacks.onLagStateChanged) {
-                this.callbacks.onLagStateChanged(false, '');
-            }
+            this.callbacks.onLagStateChanged?.(false, '');
         }
 
-        // 1. Send our scheduled local commands for future turn if not sent
-        const outgoingCommands = this.localCommandQueue.get(this.currentTurn) || [];
-        const stateChecksum = this.currentTurn % 50 === 0 ? this.calculateStateChecksum() : undefined;
-
-        this.peerConn?.sendPacket({
-            type: 'LOCKSTEP_TURN',
-            payload: {
-                turn: this.currentTurn,
-                commands: outgoingCommands,
-                stateChecksum
-            }
-        });
-
-        // 2. Combine and execute all commands for current turn
+        // 3. Execute both players' commands in player order, so each peer
+        // applies them identically whichever is local.
         const localCommands = this.localCommandQueue.get(this.currentTurn) || [];
         const remoteCommands = this.remoteCommandQueue.get(this.currentTurn) || [];
-        const allCommands = [...localCommands, ...remoteCommands];
-
+        const allCommands = this.localPlayerIndex === 0
+            ? [...localCommands, ...remoteCommands]
+            : [...remoteCommands, ...localCommands];
         for (const cmd of allCommands) {
             this.executeCommand(cmd);
         }
 
-        // 3. Record in Replay
-        if (this.replayManager.isRecording) {
+        if (this.replayManager.isRecording && allCommands.length > 0) {
             this.replayManager.recordTurn(this.currentTurn, allCommands, this.game.gameTime * 1000);
         }
 
-        // 4. Verify state checksum if available
-        if (this.remoteChecksums.has(this.currentTurn) && stateChecksum !== undefined) {
-            const remoteChecksum = this.remoteChecksums.get(this.currentTurn)!;
-            if (remoteChecksum !== stateChecksum) {
-                console.warn(`[Lockstep] Desync detected on turn ${this.currentTurn}! Local: ${stateChecksum}, Remote: ${remoteChecksum}`);
-                const report: DesyncReportPayload = {
-                    turn: this.currentTurn,
-                    localChecksum: stateChecksum,
-                    remoteChecksum: remoteChecksum,
-                    localEntitiesCount: this.countActiveEntities()
-                };
-                if (this.callbacks.onDesync) this.callbacks.onDesync(report);
-            }
-            this.remoteChecksums.delete(this.currentTurn);
-        }
-
-        // Clean up processed turn
         this.localCommandQueue.delete(this.currentTurn);
         this.remoteCommandQueue.delete(this.currentTurn);
-
-        // Advance turn counter
         this.currentTurn++;
         return true;
+    }
+
+    /**
+     * Single-player turn boundary: runs the orders issued since the last
+     * boundary and records them, so a replay re-applies them on the same
+     * turn (ReplayViewer.applyTurn) and reproduces the match.
+     */
+    public runLocalTurn(turn: number) {
+        if (this.pendingLocalCommands.length === 0) return;
+        const commands = this.pendingLocalCommands;
+        this.pendingLocalCommands = [];
+        for (const cmd of commands) {
+            this.executeCommand(cmd);
+        }
+        if (this.replayManager.isRecording) {
+            this.replayManager.recordTurn(turn, commands, this.game.gameTime * 1000);
+        }
+    }
+
+    /** Sends every not-yet-sent turn up to currentTurn + turnDelay. */
+    private sendPendingTurns() {
+        const lastTurnToSend = this.currentTurn + this.turnDelay;
+        while (this.lastSentTurn < lastTurnToSend) {
+            const turn = this.lastSentTurn + 1;
+            const sampledTurn = turn - this.turnDelay;
+            const stateChecksum = this.localChecksums.get(sampledTurn);
+            this.peerConn?.sendPacket({
+                type: 'LOCKSTEP_TURN',
+                payload: {
+                    turn,
+                    commands: this.localCommandQueue.get(turn) || [],
+                    ...(stateChecksum !== undefined ? { stateChecksum } : {})
+                }
+            });
+            this.lastSentTurn = turn;
+        }
+    }
+
+    /** Reports a desync once both checksums of a sampled turn are known. */
+    private compareChecksums(turn: number) {
+        const local = this.localChecksums.get(turn);
+        const remote = this.remoteChecksums.get(turn);
+        if (local === undefined || remote === undefined) return;
+        this.localChecksums.delete(turn);
+        this.remoteChecksums.delete(turn);
+        if (local === remote) return;
+        console.warn(`[Lockstep] Desync detected on turn ${turn}! Local: ${local}, Remote: ${remote}`);
+        this.callbacks.onDesync?.({
+            turn,
+            localChecksum: local,
+            remoteChecksum: remote,
+            localEntitiesCount: this.countActiveEntities()
+        });
     }
 
     /** True when the entity exists and belongs to the given player's faction. */
@@ -208,6 +301,15 @@ export class LockstepController {
         return entityId >= 0 && entityId < MAX_ENTITIES
             && (Masks[entityId] & ComponentMask.Faction) !== 0
             && Faction[entityId] === playerIndex;
+    }
+
+    /**
+     * The ids of an order that exist and belong to the issuer, deduplicated
+     * and in ascending order (the order the old selection loops used).
+     */
+    private ownedIds(entityIds: readonly number[] | undefined, playerIndex: number): number[] {
+        if (!entityIds) return [];
+        return [...new Set(entityIds)].filter(id => this.isOwnedBy(id, playerIndex)).sort((a, b) => a - b);
     }
 
     /**
@@ -239,15 +341,36 @@ export class LockstepController {
         if (cmd.playerIndex !== 0 && cmd.playerIndex !== 1) return;
         switch (cmd.type) {
             case 'MOVE':
-                if (cmd.entityIds && cmd.targetX !== undefined && cmd.targetY !== undefined) {
-                    for (const id of cmd.entityIds) {
-                        if (this.isOwnedBy(id, cmd.playerIndex) && (Masks[id] & ComponentMask.Transform)) {
-                            Transform.x[id] = cmd.targetX;
-                            Transform.y[id] = cmd.targetY;
-                        }
-                    }
+                // A real move order (formation, flow field, smart-click on
+                // resources / gates / garrisons), not a teleport.
+                if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
+                    const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
+                    this.game.inputManager.orderCommandHandler.executeMoveOrder(ids, cmd.targetX, cmd.targetY, cmd.playerIndex);
                 }
                 break;
+
+            case 'SET_STANCE':
+                if (cmd.stance !== undefined && cmd.stance >= 0 && cmd.stance <= 3) {
+                    this.game.applyStance(this.ownedIds(cmd.entityIds, cmd.playerIndex), cmd.stance);
+                }
+                break;
+
+            case 'TRAIN_UNIT': {
+                const building = cmd.targetEntityId;
+                if (building === undefined || !isTrainableUnitName(cmd.unitName)) break;
+                if (!this.isOwnedBy(building, cmd.playerIndex) || Combat.hp[building] <= 0) break;
+                if (!PRODUCTION_BUILDING_TYPES.includes(UnitType[building]) || ConstructionProgress[building] > 0) break;
+                this.game.queueUnit(building, cmd.unitName, cmd.playerIndex);
+                break;
+            }
+
+            case 'CANCEL_TRAIN': {
+                const building = cmd.targetEntityId;
+                if (building === undefined || cmd.slotIndex === undefined) break;
+                if (!this.isOwnedBy(building, cmd.playerIndex)) break;
+                this.game.cancelQueueItem(building, cmd.slotIndex);
+                break;
+            }
 
             case 'CAST_SPELL':
                 // castHeroAbility casts for the locally selected faction-0
@@ -301,26 +424,25 @@ export class LockstepController {
      * Compute a deterministic CRC32-like fast checksum across all active units, healths, and resources.
      */
     public calculateStateChecksum(): number {
-        let hash = 0x811c9dc5;
+        // FNV-1a in 32-bit integer arithmetic (Math.imul), so the hash never
+        // leaves the int range and does not depend on float rounding.
+        let hash = 0x811c9dc5 | 0;
         const prime = 0x01000193;
+        const mix = (v: number) => { hash = Math.imul(hash ^ (v | 0), prime); };
 
-        // Hash resources
-        hash = (hash ^ Math.floor(this.game.resources)) * prime;
-        hash = (hash ^ Math.floor(this.game.wood)) * prime;
+        // Hash both resource pools.
+        const g = this.game;
+        mix(Math.floor(g.resources)); mix(Math.floor(g.wood)); mix(Math.floor(g.stone)); mix(Math.floor(g.food));
+        mix(Math.floor(g.aiResources)); mix(Math.floor(g.aiWood)); mix(Math.floor(g.aiStone)); mix(Math.floor(g.aiFood));
 
         // Hash entities
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.Render) && (Masks[i] & ComponentMask.Transform)) {
-                const x = Math.round(Transform.x[i]);
-                const y = Math.round(Transform.y[i]);
-                const hp = Math.round(Combat.hp[i]);
-                const fac = Faction[i];
-
-                hash = (hash ^ (i & 0xff)) * prime;
-                hash = (hash ^ (x & 0xffff)) * prime;
-                hash = (hash ^ (y & 0xffff)) * prime;
-                hash = (hash ^ (hp & 0xffff)) * prime;
-                hash = (hash ^ (fac & 0xf)) * prime;
+                mix(i);
+                mix(Math.round(Transform.x[i]) & 0xffff);
+                mix(Math.round(Transform.y[i]) & 0xffff);
+                mix(Math.round(Combat.hp[i]) & 0xffff);
+                mix(Faction[i] & 0xf);
             }
         }
         return hash >>> 0;

@@ -355,12 +355,18 @@ export class ReplayViewer {
         this.setPlayPauseLabel();
     }
 
+    /**
+     * Which side the fog is drawn for. Only the render-side vision faction
+     * changes: playerFaction is simulation state (AI, damage, spawns), and
+     * switching it mid-replay used to change the match being replayed.
+     */
     private applyVisionMode() {
         if (this.visionMode === 'god') {
             this.game.fowEnabled = false;
+            this.game.fowVisionFaction = 0;
         } else {
             this.game.fowEnabled = true;
-            this.game.playerFaction = this.visionMode === 'p1' ? (this.activeReplay?.players[0]?.faction || 'Humans') : (this.activeReplay?.players[1]?.faction || 'Orcs');
+            this.game.fowVisionFaction = this.visionMode === 'p1' ? 0 : 1;
         }
     }
 

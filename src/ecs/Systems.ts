@@ -11,6 +11,8 @@ export interface GameContext {
     playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
     aiFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
     fowEnabled: boolean;
+    /** Faction whose units and wards reveal the fog (render only). Default 0. */
+    fowVisionFaction?: number;
     darkness: number;
     playerSquadFlowFields: FlowField[];
     enemyFlowField: FlowField;

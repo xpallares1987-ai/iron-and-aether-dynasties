@@ -1,4 +1,3 @@
-import { simulationRandom } from '../../core/DeterministicRandom';
 import type { Game } from '../../Game';
 import type { CommandDef } from '../../core/Types';
 import { MAX_ENTITIES } from '../../core/Constants';
@@ -202,7 +201,7 @@ export class SpecialUnitCommands {
                     hotkey: 'Q', 
                     disabled: pCd > 0,
                     onClick: () => { 
-                        const tx = Transform.x[uId] + (simulationRandom() - 0.5) * 80;
+                        const tx = Transform.x[uId] + (Math.random() - 0.5) * 80;
                         const ty = Transform.y[uId] + 100;
                         game.combatManager.launchParatrooperDrop(uId, tx, ty); 
                         updateUI(); 
@@ -238,7 +237,7 @@ export class SpecialUnitCommands {
                     hotkey: 'Q', 
                     isActive: isRun,
                     onClick: () => { 
-                        const tx = Transform.x[uId] + (simulationRandom() - 0.5) * 60;
+                        const tx = Transform.x[uId] + (Math.random() - 0.5) * 60;
                         const ty = Transform.y[uId] + 250;
                         game.combatManager.initiateBombingRun(uId, tx, ty); 
                         updateUI(); 
@@ -839,7 +838,7 @@ export class SpecialUnitCommands {
                 icon: 'target',
                 hotkey: 'R',
                 onClick: () => {
-                    const tx = Transform.x[shipId] + (simulationRandom() - 0.5) * 150;
+                    const tx = Transform.x[shipId] + (Math.random() - 0.5) * 150;
                     const ty = Transform.y[shipId] - 250;
                     game.combatManager.fireShoreBombardment(shipId, tx, ty);
                     updateUI();
@@ -900,7 +899,7 @@ export class SpecialUnitCommands {
                 hotkey: 'R',
                 disabled: cd > 0,
                 onClick: () => {
-                    const tx = Transform.x[shipId] + (simulationRandom() - 0.5) * 150;
+                    const tx = Transform.x[shipId] + (Math.random() - 0.5) * 150;
                     const ty = Transform.y[shipId] - 250;
                     game.combatManager.fireShoreBombardment(shipId, tx, ty);
                     updateUI();
