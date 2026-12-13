@@ -2,6 +2,7 @@ import { simulationRandom } from '../core/DeterministicRandom';
 import { Masks, ComponentMask, Combat, Faction, UnitType, MAX_ENTITIES, Transform, HeroCooldowns, HitFlashTimer, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, HeroProgression, GroundItems, OutpostState, HeroRunes, PetCompanionState, ObeliskState, RelicVaultState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects } from '../ecs/Components';
 import { GameConfig } from '../config/GameConfig';
 import type { Game } from '../Game';
+import { isTownHall, isBuildingType } from '../ecs/structureTypes';
 export class AIDirector {
     private game: Game;
     /** When true this director controls the player side (faction 0). */
@@ -446,7 +447,7 @@ export class AIDirector {
                 for (let i = 0; i < MAX_ENTITIES; i++) {
                     if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 1 && Combat.hp[i] > 0) {
                         if (UnitType[i] === 168) coastalBatteriesAlive++;
-                        if (UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 79) enemyBaseAlive = true;
+                        if (isTownHall(UnitType[i])) enemyBaseAlive = true;
                     }
                 }
 
@@ -532,7 +533,7 @@ export class AIDirector {
         
         let myBases: {x: number, y: number}[] = [];
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 5) {
+            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && isTownHall(UnitType[i])) {
                 myBases.push({x: Transform.x[i], y: Transform.y[i]});
             }
         }
@@ -924,8 +925,7 @@ export class AIDirector {
         const myFac = this.myFactionId;
         const enemyFac = this.enemyFactionId;
 
-        const buildingTypes = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74];
-
+        
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.Faction) !== 0) {
                 if (Faction[i] === enemyFac) {
@@ -933,7 +933,7 @@ export class AIDirector {
                         wx += Transform.x[i];
                         wy += Transform.y[i];
                         wCount++;
-                    } else if (UnitType[i] === 5) { // Opponent base fallback
+                    } else if (isTownHall(UnitType[i])) { // Opponent base fallback
                         wx += Transform.x[i] * 0.1;
                         wy += Transform.y[i] * 0.1;
                         wCount += 0.1;
@@ -952,10 +952,10 @@ export class AIDirector {
                     if (UnitType[i] === 46 || UnitType[i] === 72 || UnitType[i] === 73 || UnitType[i] === 74) myDocks.push({id: i, x: Transform.x[i], y: Transform.y[i]});
                     if (UnitType[i] === 68 || UnitType[i] === 69 || UnitType[i] === 70 || UnitType[i] === 71) myAirBuildings.push({id: i, x: Transform.x[i], y: Transform.y[i]});
                     if (UnitType[i] === 19) necroId = i;
-                    if (UnitType[i] === 4 || UnitType[i] === 5 || UnitType[i] === 45) myTowers.push({x: Transform.x[i], y: Transform.y[i]});
+                    if (UnitType[i] === 4 || UnitType[i] === 45 || isTownHall(UnitType[i])) myTowers.push({x: Transform.x[i], y: Transform.y[i]});
                     
                     if ((Masks[i] & ComponentMask.Combat) !== 0) {
-                        if (!buildingTypes.includes(UnitType[i])) {
+                        if (!isBuildingType(UnitType[i])) {
                             myTotalHP += Combat.hp[i];
                             if (UnitType[i] !== 1 && UnitType[i] !== 29 && UnitType[i] !== 30 && UnitType[i] !== 31) {
                                 currentArmySize++;
@@ -1006,7 +1006,7 @@ export class AIDirector {
 
         let myBaseId = -1;
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === myFac && UnitType[i] === 5) {
+            if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === myFac && isTownHall(UnitType[i])) {
                 myBaseId = i; break;
             }
         }
@@ -1049,10 +1049,9 @@ export class AIDirector {
                             for(let p=0; p<15; p++) {
                                 this.game.combatManager.spawnParticle(Transform.x[targetId], Transform.y[targetId], 0x00ff00, 4, 0.8, (simulationRandom()-0.5)*150, (simulationRandom()-0.5)*150);
                             }
-                            if (Combat.hp[targetId] <= 0) {
-                                this.game.ecs.destroyEntity(targetId);
-                                if (UnitType[targetId] === 5 || UnitType[targetId] === 15) this.game.onGameOver(this.enemyFactionId);
-                            }
+                            // A target at 0 hp is resolved by CombatSystem's death sweep on the
+                            // next tick (game over for any hall tier, corpse, XP and bounty).
+                            if (Combat.hp[targetId] < 0) Combat.hp[targetId] = 0;
                         }
                     });
                 }
@@ -1995,7 +1994,7 @@ export class AIDirector {
                         const ut = UnitType[e];
                         const dSq = (Transform.x[e] - Transform.x[i]) ** 2 + (Transform.y[e] - Transform.y[i]) ** 2;
                         if (dSq <= 90 * 90) {
-                            if (ut === 5 || ut === 10 || ut === 75 || ut === 76 || ut === 77 || ut === 78 || ut === 79 || ut === 80 || ut === 81) {
+                            if (isTownHall(ut)) {
                                 if (EspionageState.goldSiphonCooldown[i] <= 0) {
                                     this.game.combatManager.siphonGoldVault(i, e);
                                 } else if (EspionageState.poisonWellCooldown[i] <= 0) {

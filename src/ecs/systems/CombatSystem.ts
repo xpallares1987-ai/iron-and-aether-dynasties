@@ -1,11 +1,11 @@
 ﻿import { simulationRandom } from '../../core/DeterministicRandom';
 import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, ActiveEntities } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, ActiveEntities } from '../Components';
 
 import { getTargetPriorityScore } from '../../combat/TargetingSystem';
 import { calculateDamage as calcDamageModular, isBiologicalUnit } from '../../combat/DamageCalculator';
-import { isStaticStructure } from '../structureTypes';
+import { isStaticStructure, isBuildingType, isFlyingType } from '../structureTypes';
 
 
 export function combatSystem(ctx: GameContext) {
@@ -129,7 +129,7 @@ export function combatSystem(ctx: GameContext) {
         // Audio & Visual Death Effects
         ctx.audio.playSpatial('die', dx, dy, (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
         
-        const isBld = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 95, 96, 97, 260, 261, 262, 263].includes(uType);
+        const isBld = isBuildingType(uType);
         if (isBld) {
             ctx.toggleObstacle(dx, dy, false);
             if (ctx.cameraShake) ctx.cameraShake(10);
@@ -179,8 +179,10 @@ export function combatSystem(ctx: GameContext) {
         ctx.destroyEntity(deadId);
     };
 
+    // Iterate over a snapshot: deaths during the loop swap-and-pop ActiveEntities.dense,
+    // which would otherwise skip the entity moved into the freed slot this tick.
     const activeCount = ActiveEntities.count;
-    const dense = ActiveEntities.dense;
+    const dense = ActiveEntities.dense.slice(0, activeCount);
 
     // Titan's Heart: factions owning a living Relic Vault (UnitType 117) with a filled pedestal.
     // Computed once per tick instead of scanning MAX_ENTITIES for every living unit (was O(N * MAX_ENTITIES)).
@@ -927,16 +929,9 @@ export function combatSystem(ctx: GameContext) {
                     continue;
                 }
 
-                // Caravan Ambush Raid Bounties
+                // Caravan ambush: the loot is paid once, as the plunder chest that
+                // EconomyManager.onCaravanDestroyed drops from Game.destroyEntity.
                 if (UnitType[i] === 108) {
-                    const bounty = Math.max(75, Math.floor(TradeCaravanState.cargoValue[i] * 0.5));
-                    const killerFaction = Faction[i] === 0 ? 1 : 0;
-                    if (killerFaction === 0) {
-                        ctx.addResource(bounty, 0);
-                        ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 20, `💰 AMBUSH BOUNTY! +${bounty}g`, false, 0xfbbf24);
-                    } else {
-                        ctx.addResourceAI(bounty, 0);
-                    }
                     if (Faction[i] === 0 && ctx.onAttackAlert) {
                         ctx.onAttackAlert(Transform.x[i], Transform.y[i]);
                     }
@@ -1503,7 +1498,8 @@ export function combatSystem(ctx: GameContext) {
                                     let damageAmount = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[j]);
                                     Combat.hp[j] -= damageAmount;
                                     ctx.spawnDamageText(Transform.x[j], Transform.y[j], damageAmount, Faction[j] === 0);
-                                    if (Combat.hp[j] <= 0) ctx.destroyEntity(j);
+                                    // Full death path: game over, corpses, XP and bounty.
+                                    if (Combat.hp[j] <= 0) handleEntityDeath(j, Faction[i]);
                                 }
                             }
                         }
@@ -1524,6 +1520,12 @@ export function combatSystem(ctx: GameContext) {
 
             if (GarrisonedIn[i] !== -1) continue; // Garrisoned inside a building or transport
             if (!hasCombat) continue;
+            // Passive units and buildings under construction skip the rest of the loop,
+            // so the death sweep further down never sees them: resolve their death here.
+            if (Combat.hp[i] <= 0 && (UnitStance[i] === 2 || ConstructionProgress[i] > 0)) {
+                handleEntityDeath(i, -1);
+                continue;
+            }
             if (UnitStance[i] === 2) continue; // Passive units do not attack
             if (ConstructionProgress[i] > 0) continue; // Building under construction
             
@@ -1545,13 +1547,13 @@ export function combatSystem(ctx: GameContext) {
                     // Creeps only aggro if enemy enters their 250px camp zone
                     if (Faction[i] === 2 && distSq > 250 * 250) continue;
 
-                    const isTargetFlying = UnitType[neighborId] === 24 || UnitType[neighborId] === 25 || UnitType[neighborId] === 50 || UnitType[neighborId] === 62 || UnitType[neighborId] === 63 || UnitType[neighborId] === 64 || UnitType[neighborId] === 65 || UnitType[neighborId] === 66 || UnitType[neighborId] === 67 || UnitType[neighborId] === 89 || UnitType[neighborId] === 93;
-                    const amIFlyer = UnitType[i] === 24 || UnitType[i] === 25 || UnitType[i] === 50 || UnitType[i] === 62 || UnitType[i] === 63 || UnitType[i] === 64 || UnitType[i] === 65 || UnitType[i] === 66 || UnitType[i] === 67 || UnitType[i] === 89 || UnitType[i] === 93;
+                    const isTargetFlying = isFlyingType(UnitType[neighborId]);
+                    const amIFlyer = isFlyingType(UnitType[i]);
                     const amIRanged = Combat.attackRange[i] > 30 || UnitType[i] === 4 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 45 || UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 56 || UnitType[i] === 57 || UnitType[i] === 58 || UnitType[i] === 59 || UnitType[i] === 60 || UnitType[i] === 61 || UnitType[i] === 62 || UnitType[i] === 63 || UnitType[i] === 64 || UnitType[i] === 65 || UnitType[i] === 66 || UnitType[i] === 67 || UnitType[i] === 78 || UnitType[i] === 79 || UnitType[i] === 84 || UnitType[i] === 86 || UnitType[i] === 89 || UnitType[i] === 93 || UnitType[i] === 94;
                     if (isTargetFlying && !amIFlyer && !amIRanged) continue; // Melee cannot attack flyers
                     
                     const isSiegeWeapon = UnitType[i] === 26 || UnitType[i] === 27;
-                    const isBuilding = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81].includes(UnitType[neighborId]);
+                    const isBuilding = isBuildingType(UnitType[neighborId]);
                     if (isSiegeWeapon && !isBuilding) continue; // Siege weapons ONLY attack buildings
                     
                     let score = -distSq * 0.1;
@@ -2106,7 +2108,7 @@ export function combatSystem(ctx: GameContext) {
 
                             // Rime Drake Freezing Breath
                             if (UnitType[i] === 63) {
-                                const targetIsBld = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81].includes(UnitType[targetEnemy]);
+                                const targetIsBld = isBuildingType(UnitType[targetEnemy]);
                                 if (targetIsBld) {
                                     StatusEffects.freezeTimer[targetEnemy] = 5.0;
                                     ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Frozen!', false, 0x38bdf8);
@@ -2142,7 +2144,7 @@ export function combatSystem(ctx: GameContext) {
 
                             // Twinmaw Acid Siege vs Buildings
                             if (UnitType[i] === 67) {
-                                const targetIsBld = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81].includes(UnitType[targetEnemy]);
+                                const targetIsBld = isBuildingType(UnitType[targetEnemy]);
                                 if (targetIsBld) rangedDmg *= 2.0;
                             }
 

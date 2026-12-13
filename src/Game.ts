@@ -46,7 +46,9 @@ import { WeatherManager } from './weather/WeatherManager';
 import { EconomyManager } from './economy/EconomyManager';
 import { CelestialManager } from './celestial/CelestialManager';
 import { GlobalCelestialState } from './ecs/Components';
-import { TOWN_HALL_TIER, isTownHall } from './ecs/structureTypes';
+import { TOWN_HALL_TIER, isTownHall, isBuildingType, isPopulationUnit } from './ecs/structureTypes';
+import { UnitTypeId } from './core/Constants';
+import { readStoredJson, isStringArray, isNumberRecord } from './core/storage';
 import { NavalManager } from './managers/NavalManager';
 import { saveEntry } from './ui/LeaderboardManager';
 import { BoonManager } from './relics/BoonManager';
@@ -83,6 +85,8 @@ export interface StartGameOptions {
     seed?: number;
     /** Record this match as a replay (default true; replay playback passes false). */
     record?: boolean;
+    /** Set only by startWorldConquestBattle: keeps the conquest flags for this match. */
+    worldConquest?: boolean;
 }
 
 export class Game {
@@ -399,13 +403,16 @@ export class Game {
         let customMap: CustomMapData | null = null;
         if (typeof scenarioIdOrConfig === 'string') {
             if (Scenarios[scenarioIdOrConfig]) {
-                scenario = Scenarios[scenarioIdOrConfig];
+                // Clone: objectives are marked complete on currentScenario during
+                // play, and the static table must stay pristine for restarts and replays.
+                scenario = structuredClone(Scenarios[scenarioIdOrConfig]);
             } else {
                 customMap = CustomMapStorage.getMap(scenarioIdOrConfig);
                 scenario = customMap;
             }
         } else {
-            scenario = scenarioIdOrConfig;
+            // Same reason as above: a replay passes the same object on every seek.
+            scenario = structuredClone(scenarioIdOrConfig);
             if ('tileGrid' in scenario) {
                 customMap = scenario as CustomMapData;
             }
@@ -431,6 +438,12 @@ export class Game {
         this.nextQueueItemId = 1;
         this.ecs.reset();
         this.effectManager.reset();
+        this.resetMatchState();
+        if (!options.worldConquest) {
+            this.isWorldConquestBattle = false;
+            this.worldConquestProvince = null;
+            this.isWorldConquestDefending = false;
+        }
         this.currentScenario = scenario;
         this.currentCustomMap = customMap;
         this.cols = scenario.mapSize ? scenario.mapSize.cols : (scenario.cols || 100);
@@ -505,6 +518,60 @@ export class Game {
         if ((window as any).zzfxX && (window as any).zzfxX.state === 'suspended') {
             (window as any).zzfxX.resume();
         }
+    }
+
+    /**
+     * Returns every per-match field of Game to its initial value, so a restart,
+     * the next chapter or a replay never inherits queues, upgrades, doctrines,
+     * resources or alerts from the previous match. Settings chosen before the
+     * match (factions, difficulty, fog, speed, multiplayer seat) are kept.
+     */
+    private resetMatchState(): void {
+        this.productionQueues.clear();
+        this.lastAttackAlertTime = -10;
+        this.activeAlertLocation = null;
+        this.alertTimer = 0;
+        this.minimapPings = [];
+        this.timeSinceAiUpdate = 0;
+        this.timeSinceBlightUpdate = 0;
+        this.interactionMode = 'Select';
+        this.salvagedShipwreckCount = 0;
+        this.activeMiracleObeliskId = -1;
+        this.currentViewLayer = 0;
+        this.spawnMode = 'None';
+        this.playerDoctrine = null;
+        this.aiDoctrine = null;
+        this.resources = 250;
+        this.wood = 100;
+        this.stone = 50;
+        this.food = 300;
+        this.favor = 50;
+        this.aiResources = 200;
+        this.aiWood = 200;
+        this.aiStone = 200;
+        this.aiFood = 0;
+        this.aiFavor = 50;
+        this.upgradeMelee = 0;
+        this.upgradeRanged = 0;
+        this.upgradeArmor = 0;
+        this.upgradeOrcCleave = false;
+        this.upgradeOrcEnsnare = false;
+        this.upgradeHumanDefend = false;
+        this.upgradeHumanLongbows = false;
+        this.upgradeGuardTower = false;
+        this.upgradeImprovedHarvesting = false;
+        this.upgradeReinforcedMasonry = false;
+        this.upgradeSpikedBarricades = false;
+        this.upgradeGunpowder = false;
+        this.upgradeBurningArrows = false;
+        this.upgradeNavalArmor = false;
+        this.upgradeHeavyBroadsides = false;
+        this.upgradeArrowSlits = false;
+        this.currentWave = 0;
+        this.waveTimer = 20;
+        this.cameraShake = 0;
+        this.darkness = 0;
+        if (!this.lockstepController.isMultiplayerActive) this.isPaused = false;
     }
 
     public start() {
@@ -582,7 +649,7 @@ export class Game {
         };
 
         this.fowEnabled = true;
-        this.startGame(conquestScenario);
+        this.startGame(conquestScenario, { worldConquest: true });
         const px = this.mapManager.playerBase.x;
         const py = this.mapManager.playerBase.y;
         const hState = campaignManager.heroState;
@@ -719,14 +786,12 @@ export class Game {
                     subtitle.innerHTML = `<div style="font-size: 1.5rem; color: #fbbf24; margin-bottom: 6px;">${starsDisplay}</div><div style="font-weight: bold; color: #93c5fd;">${subText}</div><div style="font-size: 0.9rem; color: #d1d5db; margin-top: 4px;">Time: ${Math.floor(this.gameTime/60)}m ${Math.floor(this.gameTime%60)}s | Kills: ${this.killsBlue} | Losses: ${this.lossesBlue}</div>`;
                 }
                 if (this.currentScenario?.id) {
-                    const savedProgress = localStorage.getItem('rts_completed_scenarios');
-                    const completed: string[] = savedProgress ? JSON.parse(savedProgress) : [];
+                    const completed: string[] = readStoredJson('rts_completed_scenarios', [], isStringArray);
                     if (!completed.includes(this.currentScenario.id)) {
                         completed.push(this.currentScenario.id);
                         localStorage.setItem('rts_completed_scenarios', JSON.stringify(completed));
                     }
-                    const savedStars = localStorage.getItem('rts_scenario_stars');
-                    const starRecord: Record<string, number> = savedStars ? JSON.parse(savedStars) : {};
+                    const starRecord: Record<string, number> = readStoredJson('rts_scenario_stars', {}, isNumberRecord);
                     starRecord[this.currentScenario.id] = Math.max(starRecord[this.currentScenario.id] || 0, stars);
                     localStorage.setItem('rts_scenario_stars', JSON.stringify(starRecord));
                 }
@@ -835,7 +900,7 @@ export class Game {
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
                 const type = UnitType[i];
-                if (type !== 4 && type !== 5 && type !== 7 && type !== 9 && type !== 10 && type !== 11 && type !== 22 && type !== 23 && type !== 29 && type !== 30 && type !== 31 && type !== 32 && type !== 39) {
+                if (isPopulationUnit(type)) {
                     pop++;
                 }
             }
@@ -887,9 +952,9 @@ export class Game {
             else if (uType === 8) refundFood = costs.cavalry.food * 0.5;
             else if (uType === 12) refundFood = costs.pikeman.food * 0.5;
             else if (uType === 1) refundFood = costs.worker.food * 0.5;
-            else if (uType === 3) refundFood = costs.healer.food * 0.5;
+            else if (uType === UnitTypeId.Healer) refundFood = costs.healer.food * 0.5;
             else if (uType === 28) refundFood = costs.mage.food * 0.5;
-            else if (uType === 13) refundFood = costs.gryphon.food * 0.5;
+            else if (uType === UnitTypeId.Stormwing) refundFood = costs.gryphon.food * 0.5;
             if (refundFood > 0) this.food += refundFood;
         }
         this.ecs.destroyEntity(id);
@@ -901,8 +966,7 @@ export class Game {
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.UnitType) !== 0 && (Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
                 const uType = UnitType[i];
-                const isBuilding = uType === 4 || uType === 5 || uType === 7 || uType === 9 || uType === 10 || uType === 11 || uType === 22 || uType === 23 || uType === 29 || uType === 30 || uType === 31 || uType === 32 || uType === 39;
-                if (!isBuilding && uType !== 3 && uType !== 14 && uType !== 38) {
+                if (isPopulationUnit(uType)) {
                     counts[uType] = (counts[uType] || 0) + 1;
                     total++;
                 }
@@ -1183,7 +1247,7 @@ export class Game {
             const isAINE = this.aiFaction === 'NightElves';
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0) {
-                    const isBuilding = UnitType[i] === 4 || UnitType[i] === 5 || UnitType[i] === 7 || UnitType[i] === 9 || UnitType[i] === 10 || UnitType[i] === 11 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 29 || UnitType[i] === 30 || UnitType[i] === 31 || UnitType[i] === 39;
+                    const isBuilding = isBuildingType(UnitType[i]);
                     if (isBuilding) {
                         const isUndead = (Faction[i] === 0 && isPlayerUndead) || (Faction[i] === 1 && isAIUndead);
                         const isNE = (Faction[i] === 0 && isPlayerNE) || (Faction[i] === 1 && isAINE);

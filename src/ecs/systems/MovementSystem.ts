@@ -1,7 +1,7 @@
 import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities } from '../Components';
-import { isStaticStructure } from '../structureTypes';
+import { isStaticStructure, isFlyingType } from '../structureTypes';
 
 // Flow field imports handled via ctx type assuming ctx has them. 
 let currentMovementCtx: GameContext | null = null;
@@ -241,7 +241,7 @@ export function movementSystem(ctx: GameContext) {
             let desiredX = 0;
             let desiredY = 0;
             
-            const isFlying = UnitType[i] === 24 || UnitType[i] === 25 || UnitType[i] === 50;
+            const isFlying = isFlyingType(UnitType[i]);
             const isNaval = UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 49;
             
             if (Patrol.active[i] === 1) {
@@ -434,7 +434,7 @@ export function movementSystem(ctx: GameContext) {
             if (UnitStance[i] !== 2) { // Not Passive
                 for (const neighborId of neighbors) {
                     if (neighborId !== i && UnitType[neighborId] !== 3 && Faction[neighborId] !== Faction[i] && Combat.hp[neighborId] > 0 && (Masks[neighborId] & ComponentMask.Combat) !== 0) {
-                        const isTargetFlying = UnitType[neighborId] === 24 || UnitType[neighborId] === 25;
+                        const isTargetFlying = isFlyingType(UnitType[neighborId]);
                         const amIRanged = Combat.attackRange[i] > 30 || UnitType[i] === 4 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 5 || UnitType[i] === 10;
                         if (isTargetFlying && !isFlying && !amIRanged) continue; // Melee cannot attack flyers
                         

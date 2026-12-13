@@ -1,4 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
+import { isBuildingType } from '../ecs/structureTypes';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { MAX_ENTITIES } from '../core/Constants';
@@ -728,7 +729,7 @@ export class AbilityExecutor {
                 for (let j = 0; j < MAX_ENTITIES; j++) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction && !this.game.heroManager.isHero(j)) {
                         const u = UnitType[j];
-                        const isBuilding = u === 4 || u === 5 || u === 7 || u === 9 || u === 10 || u === 11 || u === 22 || u === 23 || u === 29 || u === 30 || u === 31 || u === 50 || u === 51 || u === 52;
+                        const isBuilding = isBuildingType(u);
                         if (!isBuilding) {
                             const dx = Transform.x[j] - hx;
                             const dy = Transform.y[j] - hy;

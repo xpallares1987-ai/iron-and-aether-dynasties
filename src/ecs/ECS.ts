@@ -1,4 +1,5 @@
 import { Masks, MAX_ENTITIES, AutoCastState, TacticalMicroState, ActiveEntities } from './Components';
+import { resetEntityColumns } from './componentColumns';
 
 export class ECS {
     private nextEntityId = 0;
@@ -16,14 +17,9 @@ export class ECS {
             id = this.nextEntityId++;
         }
         
+        // A recycled ID must not inherit any component data from its previous owner.
+        resetEntityColumns(id);
         Masks[id] = mask;
-        AutoCastState.flags[id] = 0;
-        TacticalMicroState.fallbackTimer[id] = 0;
-        TacticalMicroState.kiteTimer[id] = 0;
-        TacticalMicroState.kiteDirX[id] = 0;
-        TacticalMicroState.kiteDirY[id] = 0;
-        TacticalMicroState.lastTacticalDecision[id] = 0;
-        TacticalMicroState.targetEntity[id] = -1;
 
         // O(1) Dense Active Entity Insertion
         if (ActiveEntities.indices[id] === -1) {

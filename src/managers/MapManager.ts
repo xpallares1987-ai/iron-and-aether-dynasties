@@ -1,4 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
+import { isFlyingType } from '../ecs/structureTypes';
 import * as PIXI from 'pixi.js';
 import { Game } from '../Game';
 import { MapGenerator, TileType } from '../map/MapGenerator';
@@ -630,7 +631,7 @@ export class MapManager {
             for (let i = 0; i < MAX_ENTITIES; i++) {
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     const uType = UnitType[i];
-                    const isFlyer = (Flying[i] === 1) || [24, 25, 50, 62, 63, 64, 65, 66, 67, 139, 140].includes(uType);
+                    const isFlyer = (Flying[i] === 1) || isFlyingType(uType);
                     const isNaval = NavalCombatState.isShip[i] === 1;
                     if (!isFlyer && !isNaval) {
                         const tileX = Math.floor(Transform.x[i] / 20);

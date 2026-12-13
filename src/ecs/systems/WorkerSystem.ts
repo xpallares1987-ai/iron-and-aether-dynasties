@@ -1,5 +1,6 @@
 import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
+import { isTownHall } from '../structureTypes';
 import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, Combat } from '../Components';
 
 export function workerSystem(ctx: GameContext) {
@@ -59,7 +60,7 @@ export function workerSystem(ctx: GameContext) {
                     for (let j = 0; j < MAX_ENTITIES; j++) {
                         if ((Masks[j] & ComponentMask.Faction) !== 0 && Faction[j] === Faction[i]) {
                             const uT = UnitType[j];
-                            if (uT === 5 || uT === 10 || uT === 76 || uT === 78) {
+                            if (isTownHall(uT)) {
                                 const dSq = Math.pow(Transform.x[i] - Transform.x[j], 2) + Math.pow(Transform.y[i] - Transform.y[j], 2);
                                 if (dSq < nearestBaseSq) {
                                     nearestBaseSq = dSq;

@@ -1,4 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
+import { isBuildingType } from '../ecs/structureTypes';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { GameConfig } from '../config/GameConfig';
@@ -200,7 +201,7 @@ export class EspionageManager {
 
         const uType = UnitType[targetUnitId];
         const isHero = uType === 15 || uType === 21 || uType === 28 || uType === 34 || uType === 36 || uType === 37 || uType === 40 || uType === 53 || uType === 54;
-        const isBuilding = uType === 4 || uType === 5 || uType === 7 || uType === 9 || uType === 10 || uType === 11 || uType === 22 || uType === 23 || uType === 29 || uType === 30 || uType === 31 || uType === 32 || uType === 45 || uType === 46 || uType === 51 || uType === 52 || uType === 68 || uType === 69 || uType === 70 || uType === 71 || uType === 72 || uType === 73 || uType === 74 || uType === 75 || uType === 76 || uType === 77 || uType === 78 || uType === 79 || uType === 80 || uType === 81 || uType === 129 || uType === 130 || uType === 139 || uType === 141 || uType === 145 || uType === 148;
+        const isBuilding = isBuildingType(uType) || uType === 130 || uType === 139 || uType === 141 || uType === 145;
 
         if (isHero || isBuilding || Combat.maxHp[targetUnitId] > 700) {
             this.game.renderManager.spawnDamageText(Transform.x[saboteurId], Transform.y[saboteurId] - 20, '❌ Unit immune to bribery!', false, 0xef4444);

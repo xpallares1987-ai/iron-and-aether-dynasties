@@ -1,4 +1,6 @@
 ﻿import './style.css';
+import { isTypingTarget } from './core/keyboard';
+import { readStoredJson, isStringArray, isNumberRecord, isPlainObject } from './core/storage';
 import { TacticalMoraleHUD } from './ui/hud/TacticalMoraleHUD';
 import { CastleLifeModal } from './ui/modals/CastleLifeModal';
 import { DynasticAgeModal } from './ui/modals/DynasticAgeModal';
@@ -751,11 +753,8 @@ function renderCampaignScenarios() {
         return;
     }
 
-    const savedProgress = localStorage.getItem('rts_completed_scenarios');
-    const completedScenarios: string[] = savedProgress ? JSON.parse(savedProgress) : [];
-
-    const savedStars = localStorage.getItem('rts_scenario_stars');
-    const starRecord: Record<string, number> = savedStars ? JSON.parse(savedStars) : {};
+    const completedScenarios: string[] = readStoredJson('rts_completed_scenarios', [], isStringArray);
+    const starRecord: Record<string, number> = readStoredJson('rts_scenario_stars', {}, isNumberRecord);
 
     // Determine unlocked scenarios
     const unlocked = new Set<string>();
@@ -1421,7 +1420,7 @@ const pauseSettingsBtn = document.getElementById('pause-settings-btn');
 const settingsCloseBtn = document.getElementById('settings-close-btn');
 
 // Load saved settings
-const savedSettings = JSON.parse(localStorage.getItem('rts_settings') || '{}');
+const savedSettings = readStoredJson<Record<string, any>>('rts_settings', {}, isPlainObject);
 let showFps = savedSettings.showFps ?? false;
 let isFullscreen = false;
 
@@ -1594,13 +1593,6 @@ if (layerToggleBtn) {
     });
 }
 
-/** True when the key event comes from a text field, so game hotkeys must not fire. */
-function isTypingTarget(e: KeyboardEvent): boolean {
-    const t = e.target as HTMLElement | null;
-    if (!t) return false;
-    const tag = t.tagName;
-    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable;
-}
 
 window.addEventListener('keydown', (e) => {
     if (isTypingTarget(e)) return;
