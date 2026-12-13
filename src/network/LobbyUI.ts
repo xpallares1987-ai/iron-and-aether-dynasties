@@ -14,6 +14,15 @@ function cryptoRandomInt(maxExclusive: number): number {
 export interface LobbyCallbacks {
     onStartGame: (lobbyState: LobbyStatePayload, seed: number, isHost: boolean) => void;
     onExitToMenu: () => void;
+    /**
+     * A packet arrived while a match is running. Lobby packets are not
+     * handled by the lobby once the match has started.
+     */
+    onGamePacket?: (packet: NetworkPacket) => void;
+    /** The connection dropped while a match was running. */
+    onGameDisconnected?: (reason: string) => void;
+    /** Round-trip time update, in milliseconds. */
+    onPingUpdated?: (pingMs: number) => void;
 }
 
 export class LobbyUI {
@@ -28,6 +37,8 @@ export class LobbyUI {
     public currentLobbyState!: LobbyStatePayload;
 
     private chatMessages: ChatMessagePayload[] = [];
+    /** True from GAME_START until the connection drops: packets go to the match. */
+    public matchInProgress: boolean = false;
 
     constructor(peerConn: PeerConnection, callbacks: LobbyCallbacks) {
         this.peerConn = peerConn;
@@ -70,6 +81,12 @@ export class LobbyUI {
                 this.renderLobbyRoom();
             },
             onDisconnected: (reason) => {
+                if (this.matchInProgress) {
+                    this.matchInProgress = false;
+                    this.remoteSlot = null;
+                    this.callbacks.onGameDisconnected?.(reason || 'Connection lost');
+                    return;
+                }
                 alert(`Multiplayer Disconnected: ${reason || 'Connection lost'}`);
                 this.remoteSlot = null;
                 this.renderLobbyRoom();
@@ -84,6 +101,7 @@ export class LobbyUI {
                 this.localSlot.pingMs = ping;
                 const pingElem = this.container.querySelector('#lobby-local-ping');
                 if (pingElem) pingElem.textContent = `${ping}ms`;
+                this.callbacks.onPingUpdated?.(ping);
             }
         });
     }
@@ -453,6 +471,7 @@ export class LobbyUI {
             });
 
             this.container.classList.add('hidden');
+            this.matchInProgress = true;
             this.callbacks.onStartGame(this.currentLobbyState, randomSeed, true);
         });
 
@@ -502,6 +521,10 @@ export class LobbyUI {
     }
 
     private handlePacket(packet: NetworkPacket) {
+        if (this.matchInProgress) {
+            this.callbacks.onGamePacket?.(packet);
+            return;
+        }
         if (packet.type === 'LOBBY_STATE') {
             this.currentLobbyState = packet.payload;
             const other = packet.payload.slots.find(s => s.isHost !== this.isHost);
@@ -528,6 +551,7 @@ export class LobbyUI {
             this.appendChatMessage(packet.payload);
         } else if (packet.type === 'GAME_START') {
             this.container.classList.add('hidden');
+            this.matchInProgress = true;
             this.callbacks.onStartGame(packet.lobbyState, packet.seed, false);
         }
     }

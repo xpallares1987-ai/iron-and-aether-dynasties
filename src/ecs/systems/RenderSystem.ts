@@ -118,6 +118,9 @@ export function renderSystem(gameCtx: GameContext) {
     const uiRigKey = camRig.yaw * 1000 + camRig.tilt;
 
     const shouldUpdateFow = gameCtx.fowEnabled && gameCtx.fowNeedsUpdate !== false;
+    // Whose eyes the fog is drawn through: the local player, or the side a
+    // replay viewer picked. Purely visual, never read by the simulation.
+    const visionFaction = gameCtx.fowVisionFaction ?? 0;
     let hasNewExplored = false;
     const stampExplored = (wx: number, wy: number, radius: number) => {
         if (gameCtx.exploredGrid && gameCtx.exploredGridCols && gameCtx.exploredGridRows) {
@@ -147,7 +150,7 @@ export function renderSystem(gameCtx: GameContext) {
                 ActiveObserverWards.wards.splice(w, 1);
                 continue;
             }
-            if (shouldUpdateFow && ward.faction === 0) {
+            if (shouldUpdateFow && ward.faction === visionFaction) {
                 gameCtx.fowVisionGraphics.circle(ward.x, ward.y, ward.radius).fill({ color: 0xffffff, alpha: 1 });
                 stampExplored(ward.x, ward.y, ward.radius);
             }
@@ -1494,11 +1497,11 @@ export function renderSystem(gameCtx: GameContext) {
 
             // Determine if unit is visible in Fog of War
             let isVisibleInFow = true;
-            if (gameCtx.fowEnabled && curFac !== 0) {
+            if (gameCtx.fowEnabled && curFac !== visionFaction) {
                 isVisibleInFow = false;
                 const nearby = gameCtx.grid.query(x, y, 650); // Max vision is now 650 (Radar Tower)
                 for (const pid of nearby) {
-                    const isAlly = Faction[pid] === 0 || (gameCtx.allyVisionEnabled && Faction[pid] === 3);
+                    const isAlly = Faction[pid] === visionFaction || (gameCtx.allyVisionEnabled && Faction[pid] === 3);
                     if (isAlly && (Masks[pid] & mask) === mask) {
                         let pVision = getVisionRadius(pid);
 
@@ -1515,7 +1518,7 @@ export function renderSystem(gameCtx: GameContext) {
                 // Also check active Observer Ward vision
                 if (!isVisibleInFow) {
                     for (const ward of ActiveObserverWards.wards) {
-                        if (ward.faction === 0 || (gameCtx.allyVisionEnabled && ward.faction === 3)) {
+                        if (ward.faction === visionFaction || (gameCtx.allyVisionEnabled && ward.faction === 3)) {
                             const distSq = (x - ward.x) ** 2 + (y - ward.y) ** 2;
                             if (distSq <= ward.radius * ward.radius) {
                                 isVisibleInFow = true;
@@ -1538,7 +1541,7 @@ export function renderSystem(gameCtx: GameContext) {
             }
 
             // Always update FOW vision for player & allied units, even if offscreen
-            const contributesFowVision = curFac === 0 || (gameCtx.allyVisionEnabled && curFac === 3);
+            const contributesFowVision = curFac === visionFaction || (gameCtx.allyVisionEnabled && curFac === 3);
             if (gameCtx.fowEnabled && contributesFowVision) {
                 if (shouldUpdateFow) {
                     let visionRadius = getVisionRadius(i);

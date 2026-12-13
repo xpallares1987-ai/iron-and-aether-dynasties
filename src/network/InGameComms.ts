@@ -136,6 +136,23 @@ export class InGameComms {
         this.game.replayManager?.recordChat(payload.senderName, payload.senderColor, payload.message, this.game.gameTime * 1000);
     }
 
+    /** Tells the peer this player paused or resumed (multiplayer pause is shared). */
+    public broadcastPause(isPaused: boolean) {
+        this.peerConn?.sendPacket({ type: 'PLAYER_PAUSE', isPaused, requestedBy: this.localPlayerName });
+    }
+
+    /** A local-only notice in the chat log (pause, desync, disconnect). */
+    public showSystemMessage(message: string) {
+        this.displayChatMessage({
+            senderId: 'System',
+            senderName: 'System',
+            senderColor: '#fbbf24',
+            message,
+            channel: 'all',
+            timestamp: Date.now()
+        });
+    }
+
     public displayChatMessage(payload: ChatMessagePayload) {
         this.chatOverlayElem.classList.remove('hidden');
         const item = document.createElement('div');

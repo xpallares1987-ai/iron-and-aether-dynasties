@@ -20,6 +20,7 @@ import { escapeHtml } from './network/sanitize';
 import { Scenarios } from './config/Scenarios';
 import { LobbyUI } from './network/LobbyUI';
 import { PeerConnection } from './network/PeerConnection';
+import { routeGamePacket } from './network/GameNetRouter';
 import { WorldCampaignUI } from './campaign/WorldCampaignUI';
 import { initLeaderboardUI } from './ui/LeaderboardManager';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
@@ -313,6 +314,31 @@ const lobbyUI = new LobbyUI(new PeerConnection(), {
     onExitToMenu: () => {
         if (mainMenu) mainMenu.classList.remove('hidden');
         renderCampaignScenarios();
+    },
+    // In-match packets: lockstep turns, chat, pings, shared pause, desync.
+    onGamePacket: (packet) => {
+        routeGamePacket(packet, {
+            handleRemoteTurnPacket: (payload) => game.lockstepController.handleRemoteTurnPacket(payload),
+            displayChatMessage: (payload) => game.inGameComms.displayChatMessage(payload),
+            displayTacticalPing: (payload) => game.inGameComms.displayTacticalPing(payload),
+            applyRemotePause: (isPaused, requestedBy) => {
+                game.setPaused(isPaused, true);
+                updatePauseDisplay();
+                game.inGameComms.showSystemMessage(`${requestedBy} ${isPaused ? 'paused' : 'resumed'} the game.`);
+            },
+            showRemoteDesync: (turn) => {
+                game.inGameComms.showSystemMessage(`The other player detected a desync on turn ${turn}.`);
+            }
+        });
+    },
+    onPingUpdated: (pingMs) => game.inGameComms.updatePingBadge(pingMs),
+    onGameDisconnected: (reason) => {
+        game.lockstepController.stopMultiplayer();
+        game.inGameComms.setLagModalVisible(false);
+        game.setPaused(true);
+        updatePauseDisplay();
+        game.inGameComms.showSystemMessage(`Disconnected: ${reason}`);
+        if (game.isPlaying && !game.isGameOver) pauseMenu.classList.remove('hidden');
     }
 });
 
@@ -1263,7 +1289,7 @@ const quitMenuBtn = document.getElementById('quit-menu-btn');
 if (resumeBtn) {
     resumeBtn.addEventListener('click', () => {
         game.audio.playUIClick();
-        game.isPaused = false;
+        game.setPaused(false);
         pauseMenu.classList.add('hidden');
     });
     resumeBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
@@ -1288,7 +1314,7 @@ const menuBtn = document.getElementById('menu-btn');
 function togglePauseMenu() {
     if (game.isPlaying && !game.isGameOver) {
         game.audio.playUIClick();
-        game.isPaused = !game.isPaused;
+        game.setPaused(!game.isPaused);
         if (game.isPaused) {
             pauseMenu.classList.remove('hidden');
         } else {
@@ -1332,7 +1358,7 @@ function updatePauseDisplay() {
 
 function togglePause() {
     game.audio.playUIClick();
-    game.isPaused = !game.isPaused;
+    game.setPaused(!game.isPaused);
     updatePauseDisplay();
 }
 
@@ -1625,7 +1651,7 @@ window.addEventListener('keydown', (e) => {
         }
         if (game.isPlaying && !game.isGameOver) {
             game.audio.playUIClick();
-            game.isPaused = !game.isPaused;
+            game.setPaused(!game.isPaused);
             if (game.isPaused) {
                 pauseMenu.classList.remove('hidden');
             } else {
@@ -1637,7 +1663,7 @@ window.addEventListener('keydown', (e) => {
     if (e.key === ' ' && game.isPlaying && !game.isGameOver) {
         e.preventDefault();
         game.audio.playUIClick();
-        game.isPaused = !game.isPaused;
+        game.setPaused(!game.isPaused);
         updatePauseDisplay();
     }
     if (e.key.toLowerCase() === 'o' && game.isPlaying && !game.isGameOver) {
@@ -2692,7 +2718,7 @@ function updateUI() {
                     slotEl.addEventListener('click', () => {
                         const qIdx = parseInt(slotEl.getAttribute('data-qidx')!);
                         game.audio.playUIClick();
-                        game.cancelQueueItem(selectedPlayerBuildingId, qIdx);
+                        game.issueOrder({ type: 'CANCEL_TRAIN', targetEntityId: selectedPlayerBuildingId, slotIndex: qIdx });
                     });
                 });
             }

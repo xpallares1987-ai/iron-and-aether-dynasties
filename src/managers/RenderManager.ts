@@ -708,6 +708,7 @@ export class RenderManager {
             playerFaction: this.game.playerFaction,
             aiFaction: this.game.aiFaction,
             fowEnabled: this.game.fowEnabled,
+            fowVisionFaction: this.game.fowVisionFaction,
             darkness: this.game.darkness,
             playerSquadFlowFields: this.game.pathfindingManager.playerSquadFlowFields,
             enemyFlowField: this.game.pathfindingManager.enemyFlowField,

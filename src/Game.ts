@@ -39,6 +39,8 @@ import { ReplayManager } from './replay/ReplayManager';
 import { IDENTITY_RIG, screenToWorld as camScreenToWorld, worldToScreen as camWorldToScreen, type CameraRig } from './core/CameraView';
 import { LockstepController, LOCKSTEP_TICKS_PER_TURN } from './network/LockstepController';
 import { InGameComms } from './network/InGameComms';
+import type { NetworkCommand } from './network/NetworkTypes';
+import { PRODUCTION_BUILDING_TYPES, type TrainableUnitName } from './config/TrainableUnits';
 import { ReplayViewer } from './replay/ReplayViewer';
 import { WeatherManager } from './weather/WeatherManager';
 import { EconomyManager } from './economy/EconomyManager';
@@ -124,10 +126,15 @@ export class Game {
     public aiDifficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium';
     public playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Humans';
     public aiFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Undead';
-    public spawnMode: 'Fighter' | 'Archer' | 'Healer' | 'Worker' | 'Cavalry' | 'Pikeman' | 'Catapult' | 'Stormwing' | 'BatteringRam' | 'Mage' | 'Paladin' | 'Stormseer' | 'GraveKnight' | 'Rimecaller' | 'ForestAvatar' | 'Caskwarden' | 'DarkRanger' | 'Battleship' | 'Frigate' | 'TransportShip' | 'AirTransport' | 'BoneGalleon' | 'WraithRaider' | 'OrcJuggernaut' | 'RaiderSkiff' | 'DragonTurtle' | 'GlaiveClipper' | 'Stoneshrike' | 'RimeDrake' | 'AshwingRider' | 'AetherSkiff' | 'ThornwingRider' | 'Twinmaw' | 'SiegeTower' | 'ScarletInquisitor' | 'ArcaneGolem' | 'IronJuggernaut' | 'VoidSoulEater' | 'PlagueFleshhulk' | 'DreadKnight' | 'DruidOfTheWild' | 'ShadowWarden' | 'SkyCitadel' | 'CarpetBomber' | 'FlakCannon' | 'Paratrooper' | 'TunnelBorer' | 'EarthShaker' | 'TransitTube' | 'ShadowInfiltrator' | 'MasterSaboteur' | 'ShadowGuild' | 'ScoutSkiff' | 'WarGalleon' | 'LandingGalleon' | 'BombardGalleass' | 'FactionFlagship' | 'TownHallTier2' | 'TownHallTier3' | 'Militia' | 'HeavyMortarTeam' | 'GatlingHMGTeam' | 'AntiArmorCannonTeam' | 'None' = 'None';
+    public spawnMode: TrainableUnitName | 'None' = 'None';
     public playerDoctrine: string | null = null;
     public aiDoctrine: string | null = null;
     public fowEnabled: boolean = true;
+    /**
+     * Faction the fog of war is drawn for: the local player, or the side a
+     * replay viewer watches. Render-only; the simulation never reads it.
+     */
+    public fowVisionFaction: number = 0;
     public isPaused: boolean = false;
     public gameSpeed: number = 1;
     public killsBlue: number = 0;
@@ -236,7 +243,8 @@ export class Game {
         this.replayManager = new ReplayManager();
         this.lockstepController = new LockstepController(this, this.replayManager, {
             onDesync: (report) => {
-                alert(`⚠️ Match Desync Alert (Turn ${report.turn}): Local state (${report.localChecksum}) differed from remote (${report.remoteChecksum}).`);
+                // Not alert(): a modal dialog would freeze this peer's loop.
+                this.inGameComms.showSystemMessage(`Desync detected on turn ${report.turn}: the two games have diverged.`);
             },
             onLagStateChanged: (isLagging, _waitingFor) => {
                 this.inGameComms.setLagModalVisible(isLagging);
@@ -276,12 +284,50 @@ export class Game {
         return 0;
     }
 
-    public setSelectionStance(stance: number) {
+    /**
+     * Pauses or resumes the match. In multiplayer the pause is shared: a
+     * local change is sent to the peer, and a remote one (fromRemote) is
+     * applied without echoing it back.
+     */
+    public setPaused(paused: boolean, fromRemote: boolean = false) {
+        if (this.isPaused === paused) return;
+        this.isPaused = paused;
+        if (this.lockstepController.isMultiplayerActive) {
+            if (!fromRemote) this.inGameComms.broadcastPause(paused);
+            if (!paused) this.lockstepController.restartWaitClock();
+        }
+    }
+
+    /**
+     * Issues a player order. Orders never touch the simulation directly: they
+     * go through the lockstep controller and run at a turn boundary, on both
+     * peers in multiplayer, and are recorded for replays. Ignored while a
+     * replay is being watched.
+     */
+    public issueOrder(cmd: Omit<NetworkCommand, 'playerIndex' | 'timestamp'>) {
+        if (this.replayViewer?.isActive) return;
+        this.lockstepController.queueLocalCommand(cmd);
+    }
+
+    /** Ids of the local player's selected entities, in ascending order. */
+    public getLocalSelectedIds(): number[] {
+        const ids: number[] = [];
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
-                UnitStance[i] = stance;
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === this.localPlayerIndex) {
+                ids.push(i);
             }
         }
+        return ids;
+    }
+
+    public setSelectionStance(stance: number) {
+        const entityIds = this.getLocalSelectedIds();
+        if (entityIds.length > 0) this.issueOrder({ type: 'SET_STANCE', entityIds, stance });
+    }
+
+    /** Applies a SET_STANCE order (lockstep side): ids are already owner-checked. */
+    public applyStance(entityIds: readonly number[], stance: number) {
+        for (const id of entityIds) UnitStance[id] = stance;
     }
 
     public hasBuilding(typeId: number, faction: number = 0): boolean {
@@ -369,6 +415,10 @@ export class Game {
             this.lockstepController.stopMultiplayer();
             this.inGameComms.setLagModalVisible(false);
         }
+        this.fowVisionFaction = this.isMultiplayer ? this.localPlayerIndex : 0;
+        // Squad ids are assigned when a move order executes; every peer (and
+        // a replay) must start the rotation from the same value.
+        this.inputManager.orderCommandHandler.nextSquadId = 0;
         // Seed before anything below draws from the generator (AI setup, map
         // generation, spawns), and record that exact seed: a replay re-seeds
         // with it, and both lockstep peers start from the shared lobby seed.
@@ -769,6 +819,8 @@ export class Game {
                 if (!this.lockstepController.update(this.fixedDelta)) return false;
             } else if (this.replayViewer?.isActive) {
                 this.replayViewer.applyTurn(turn);
+            } else {
+                this.lockstepController.runLocalTurn(turn);
             }
         }
         this.gameTime += this.fixedDelta;
@@ -1044,20 +1096,20 @@ export class Game {
             const unitName = this.spawnMode;
             this.spawnMode = 'None';
             let buildingId = -1;
-            const validBuildingTypes = [5, 7, 9, 10, 29, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 148];
+            const me = this.localPlayerIndex;
             for (let i = 0; i < MAX_ENTITIES; i++) {
-                if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
-                    if (validBuildingTypes.includes(UnitType[i])) { buildingId = i; break; }
+                if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === me) {
+                    if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) { buildingId = i; break; }
                 }
             }
             if (buildingId === -1) {
                 for (let i = 0; i < MAX_ENTITIES; i++) {
-                    if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 0 && (Masks[i] & ComponentMask.Transform) !== 0) {
-                        if (validBuildingTypes.includes(UnitType[i])) { buildingId = i; break; }
+                    if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === me && (Masks[i] & ComponentMask.Transform) !== 0) {
+                        if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) { buildingId = i; break; }
                     }
                 }
             }
-            if (buildingId !== -1) this.queueUnit(buildingId, unitName, 0);
+            if (buildingId !== -1) this.issueOrder({ type: 'TRAIN_UNIT', targetEntityId: buildingId, unitName });
         }
 
         if (this.alertTimer > 0) {

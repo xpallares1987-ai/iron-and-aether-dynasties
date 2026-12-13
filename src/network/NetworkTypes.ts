@@ -42,6 +42,8 @@ export interface NetworkCommand {
     spellName?: string;
     unitType?: number;
     buildingType?: string;
+    /** TRAIN_UNIT: name of the unit to queue (validated against TRAINABLE_UNIT_NAMES). */
+    unitName?: string;
     itemId?: string;
     slotIndex?: number;
     stance?: number;
