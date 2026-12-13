@@ -4,6 +4,9 @@ import { resetEntityColumns } from './componentColumns';
 export class ECS {
     private nextEntityId = 0;
     private freeIds: number[] = [];
+    // Bumped every time an ID is handed out, so state keyed by entity ID (production
+    // queues, for instance) can tell a recycled ID from the entity it was stored for.
+    private readonly generations = new Uint32Array(MAX_ENTITIES);
 
     createEntity(mask: number): number {
         let id = -1;
@@ -19,6 +22,7 @@ export class ECS {
         
         // A recycled ID must not inherit any component data from its previous owner.
         resetEntityColumns(id);
+        this.generations[id]++;
         Masks[id] = mask;
 
         // O(1) Dense Active Entity Insertion
@@ -66,5 +70,11 @@ export class ECS {
         ActiveEntities.count = 0;
         this.nextEntityId = 0;
         this.freeIds = [];
+        this.generations.fill(0);
+    }
+
+    /** How many times `id` has been handed out; changes whenever the ID is recycled. */
+    getGeneration(id: number): number {
+        return this.generations[id];
     }
 }

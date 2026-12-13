@@ -24,7 +24,8 @@ import { LobbyUI } from './network/LobbyUI';
 import { PeerConnection } from './network/PeerConnection';
 import { routeGamePacket } from './network/GameNetRouter';
 import { WorldCampaignUI } from './campaign/WorldCampaignUI';
-import { initLeaderboardUI } from './ui/LeaderboardManager';
+import { initLeaderboardUI, saveEntry } from './ui/LeaderboardManager';
+import { recordScenarioVictory, type MatchEndResult } from './core/matchResult';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
 import { installImageFallback } from './ui/imageFallback';
 
@@ -1251,13 +1252,88 @@ function updateSuperweaponTopBar() {
     }
 }
 
+// --- Match end, restart and quit (no page reloads) ---
+
+function hideMatchOverlays() {
+    document.getElementById('game-over-screen')?.classList.add('hidden');
+    document.getElementById('pause-menu')?.classList.add('hidden');
+    updatePauseDisplay();
+}
+
+/** Shows the result screen and saves progress; Game only reports the result. */
+function showMatchResult(result: MatchEndResult) {
+    const conquestBtn = document.getElementById('return-conquest-btn');
+    if (conquestBtn) conquestBtn.style.display = result.isWorldConquestBattle ? 'block' : 'none';
+    const menuBtn = document.getElementById('return-menu-btn');
+    if (menuBtn) menuBtn.style.display = result.isWorldConquestBattle ? 'none' : 'block';
+
+    const title = document.getElementById('game-over-title');
+    const subtitle = document.getElementById('game-over-subtitle');
+    if (result.outcome === 'Defeat') {
+        if (title) { title.innerText = 'DEFEAT'; title.style.color = '#ef4444'; }
+        if (subtitle) subtitle.innerText = 'Your forces were overwhelmed.';
+    } else {
+        if (title) { title.innerText = 'VICTORY'; title.style.color = '#3b82f6'; }
+        if (subtitle) {
+            const starsEl = document.createElement('div');
+            starsEl.style.cssText = 'font-size: 1.5rem; color: #fbbf24; margin-bottom: 6px;';
+            starsEl.textContent = '⭐'.repeat(result.stars);
+            const nameEl = document.createElement('div');
+            nameEl.style.cssText = 'font-weight: bold; color: #93c5fd;';
+            nameEl.textContent = result.scenarioSubtitle || 'Objective Completed';
+            const statsEl = document.createElement('div');
+            statsEl.style.cssText = 'font-size: 0.9rem; color: #d1d5db; margin-top: 4px;';
+            statsEl.textContent = `Time: ${Math.floor(result.gameTime / 60)}m ${Math.floor(result.gameTime % 60)}s | Kills: ${result.kills} | Losses: ${result.losses}`;
+            subtitle.replaceChildren(starsEl, nameEl, statsEl);
+        }
+        if (result.scenarioId) recordScenarioVictory(result.scenarioId, result.stars);
+    }
+    document.getElementById('game-over-screen')?.classList.remove('hidden');
+
+    try {
+        saveEntry({
+            mode: result.scenarioId || 'Sandbox',
+            outcome: result.outcome,
+            waves: result.wave,
+            kills: result.kills,
+            unitsLost: result.losses,
+            goldEarned: result.gold,
+            timeSurvived: Math.floor(result.gameTime),
+            timestamp: Date.now()
+        });
+    } catch (err) {
+        console.warn('Failed to record leaderboard entry:', err);
+    }
+}
+game.onMatchEnded = showMatchResult;
+
+/** Back to the main menu in-app; the next startGame resets the world. */
+function quitToMainMenu() {
+    game.quitToMenu();
+    hideMatchOverlays();
+    if (mainMenu) mainMenu.classList.remove('hidden');
+    renderCampaignScenarios(); // refresh completed marks and stars
+}
+
+/**
+ * Restarts the current scenario in-app. A multiplayer restart is not
+ * coordinated between peers, so there it falls back to the menu.
+ */
+function restartCurrentScenario() {
+    const curId = game.currentScenario?.id;
+    if (!curId || game.isMultiplayer || game.lockstepController.isMultiplayerActive) {
+        quitToMainMenu();
+        return;
+    }
+    game.quitToMenu();
+    hideMatchOverlays();
+    game.startGame(curId);
+}
+
 const restartBtn = document.getElementById('restart-game-btn');
 if (restartBtn) restartBtn.addEventListener('click', () => {
     game.audio.playUIClick();
-    const curId = game.currentScenario?.id || 'human_ch1';
-    const gameOverScreen = document.getElementById('game-over-screen');
-    if (gameOverScreen) gameOverScreen.classList.add('hidden');
-    game.startGame(curId);
+    restartCurrentScenario();
 });
 
 if (nextChapterBtn) {
@@ -1265,11 +1341,10 @@ if (nextChapterBtn) {
         game.audio.playUIClick();
         const nextId = game.currentScenario?.unlocks?.[0];
         if (nextId && Scenarios[nextId]) {
-            const gameOverScreen = document.getElementById('game-over-screen');
-            if (gameOverScreen) gameOverScreen.classList.add('hidden');
+            hideMatchOverlays();
             game.startGame(nextId);
         } else {
-            location.reload();
+            quitToMainMenu();
         }
     });
 }
@@ -1277,7 +1352,7 @@ if (nextChapterBtn) {
 if (returnMenuBtn) {
     returnMenuBtn.addEventListener('click', () => {
         game.audio.playUIClick();
-        location.reload();
+        quitToMainMenu();
     });
 }
 
@@ -1296,14 +1371,14 @@ if (resumeBtn) {
 if (restartLevelBtn) {
     restartLevelBtn.addEventListener('click', () => {
         game.audio.playUIClick();
-        location.reload();
+        restartCurrentScenario();
     });
     restartLevelBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
 }
 if (quitMenuBtn) {
     quitMenuBtn.addEventListener('click', () => {
         game.audio.playUIClick();
-        location.reload(); // Hard reload acts as quit to menu since the game auto starts at menu
+        quitToMainMenu();
     });
     quitMenuBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
 }

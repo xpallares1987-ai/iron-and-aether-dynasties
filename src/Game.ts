@@ -46,21 +46,16 @@ import { WeatherManager } from './weather/WeatherManager';
 import { EconomyManager } from './economy/EconomyManager';
 import { CelestialManager } from './celestial/CelestialManager';
 import { GlobalCelestialState } from './ecs/Components';
+import { resetMatchGlobals } from './ecs/matchGlobals';
+import { ProductionQueueStore, type ProductionQueueItem } from './economy/productionQueues';
+import { restoreFreshState } from './core/freshState';
 import { TOWN_HALL_TIER, isTownHall, isBuildingType, isPopulationUnit } from './ecs/structureTypes';
 import { UnitTypeId } from './core/Constants';
-import { readStoredJson, isStringArray, isNumberRecord } from './core/storage';
+import { computeVictoryStars, type MatchEndResult } from './core/matchResult';
 import { NavalManager } from './managers/NavalManager';
-import { saveEntry } from './ui/LeaderboardManager';
 import { BoonManager } from './relics/BoonManager';
 
-export interface ProductionQueueItem {
-    id: string;
-    unitName: string;
-    faction: number;
-    trainTime: number;
-    progress: number;
-    costs: { gold: number, wood: number, stone: number, food: number };
-}
+export type { ProductionQueueItem } from './economy/productionQueues';
 
 /** New unit name (lowercased) -> the cost key it had before the rename. */
 const RENAMED_UNIT_COST_KEYS: Record<string, string> = {
@@ -113,7 +108,8 @@ export class Game {
     public aiDirector!: AIDirector;
     public isAIVsAI: boolean = false;
     public playerAIDirector?: AIDirector;
-    public productionQueues: Map<number, ProductionQueueItem[]> = new Map();
+    private readonly productionQueueStore: ProductionQueueStore;
+    public get productionQueues(): Map<number, ProductionQueueItem[]> { return this.productionQueueStore.queues; }
     public lastAttackAlertTime: number = -10;
     public activeAlertLocation: { x: number, y: number } | null = null;
     public alertTimer: number = 0;
@@ -235,6 +231,7 @@ export class Game {
     constructor(canvas: HTMLCanvasElement) {
         this.canvas = canvas;
         this.ecs = new ECS();
+        this.productionQueueStore = new ProductionQueueStore(this.ecs, item => this.refundQueueItem(item));
         this.cols = Math.ceil(window.innerWidth / 20);
         this.rows = Math.ceil(window.innerHeight / 20);
         this.grid = new SpatialHashGrid(this.cols, this.rows, 20, MAX_ENTITIES);
@@ -436,6 +433,7 @@ export class Game {
         this.simTick = 0;
         this.accumulator = 0;
         this.nextQueueItemId = 1;
+        this.resetMatchGlobals();
         this.ecs.reset();
         this.effectManager.reset();
         this.resetMatchState();
@@ -526,8 +524,35 @@ export class Game {
      * resources or alerts from the previous match. Settings chosen before the
      * match (factions, difficulty, fog, speed, multiplayer seat) are kept.
      */
+    private resetMatchGlobals(): void {
+        // Components.ts match state first: the manager constructors below re-run
+        // their init*() methods (commanders, dynasties, morale, superweapons),
+        // which write into those globals.
+        resetMatchGlobals();
+        restoreFreshState(this.weatherManager, new WeatherManager(this));
+        restoreFreshState(this.economyManager, new EconomyManager(this));
+        restoreFreshState(this.celestialManager, new CelestialManager(this));
+        restoreFreshState(this.commanderManager, new CommanderManager(this));
+        restoreFreshState(this.dynasticManager, new DynasticManager(this));
+        restoreFreshState(this.moraleManager, new MoraleManager(this));
+        restoreFreshState(this.tdManager, new TowerDefenseManager(this));
+        restoreFreshState(this.superweaponManager, new SuperweaponManager(this));
+        restoreFreshState(this.tacticalCoverManager, new TacticalCoverManager(this));
+        restoreFreshState(this.radarManager, new RadarManager(this));
+        restoreFreshState(this.castleManager, new CastleManager(this));
+        restoreFreshState(this.powerManager, new PowerManager(this));
+        restoreFreshState(this.heroManager, new HeroManager(this));
+        restoreFreshState(this.creepManager, new CreepManager(this));
+        // setupMap() destroys the previous terrain sprite itself, so keep the handle.
+        restoreFreshState(this.mapManager, new MapManager(this), ['terrainSprite']);
+        restoreFreshState(this.aiDirector, new AIDirector(this));
+        this.playerAIDirector = undefined;
+        this.combatManager.navalManager.maelstroms = [];
+        this.boonManager.reset();
+    }
+
     private resetMatchState(): void {
-        this.productionQueues.clear();
+        this.productionQueueStore.clear();
         this.lastAttackAlertTime = -10;
         this.activeAlertLocation = null;
         this.alertTimer = 0;
@@ -722,6 +747,9 @@ export class Game {
         }
     }
 
+    /** Set by the UI to show the result screen and save progress when a match ends. */
+    public onMatchEnded: ((result: MatchEndResult) => void) | null = null;
+
     public onGameOver = (losingFaction: number, losingEntityId?: number) => {
         if (this.isGameOver) return;
         this.isGameOver = true;
@@ -750,69 +778,48 @@ export class Game {
                 }
             }
             this.worldCampaignManager.onBattleResolved(playerWon, this.worldConquestProvince.id, heroUpdate, this.killsBlue);
-            const conquestBtn = document.getElementById('return-conquest-btn');
-            if (conquestBtn) conquestBtn.style.display = 'block';
-            const returnMenuBtn = document.getElementById('return-menu-btn');
-            if (returnMenuBtn) returnMenuBtn.style.display = 'none';
-        } else {
-            const conquestBtn = document.getElementById('return-conquest-btn');
-            if (conquestBtn) conquestBtn.style.display = 'none';
-            const returnMenuBtn = document.getElementById('return-menu-btn');
-            if (returnMenuBtn) returnMenuBtn.style.display = 'block';
         }
-        const gameOverScreen = document.getElementById('game-over-screen');
-        if (gameOverScreen) {
-            gameOverScreen.classList.remove('hidden');
-            const title = document.getElementById('game-over-title');
-            const subtitle = document.getElementById('game-over-subtitle');
-            if (losingFaction === 0) {
-                if (title) { title.innerText = 'DEFEAT'; title.style.color = '#ef4444'; }
-                if (subtitle) subtitle.innerText = 'Your forces were overwhelmed.';
-            } else {
-                if (title) { title.innerText = 'VICTORY'; title.style.color = '#3b82f6'; }
-                let stars = 1;
-                if (this.currentScenario?.id === 'siege_citadel') {
-                    if (this.gameTime < 600) stars++; // Under 10 minutes
-                    if (this.lossesBlue < 15) stars++; // Fewer than 15 casualties
-                } else {
-                    const bonusObj = this.currentScenario?.objectives.find(o => o.isOptional);
-                    if (bonusObj && bonusObj.type === 'ClearCreeps' && this.creepManager.camps.length > 0 && this.creepManager.camps.every(c => c.isCleared)) stars++;
-                    else if (this.gameTime < 480) stars++;
-                    if (this.lossesBlue < 8) stars++;
-                }
-                if (subtitle) {
-                    const starsDisplay = '⭐'.repeat(stars);
-                    const subText = this.currentScenario?.subtitle || 'Objective Completed';
-                    subtitle.innerHTML = `<div style="font-size: 1.5rem; color: #fbbf24; margin-bottom: 6px;">${starsDisplay}</div><div style="font-weight: bold; color: #93c5fd;">${subText}</div><div style="font-size: 0.9rem; color: #d1d5db; margin-top: 4px;">Time: ${Math.floor(this.gameTime/60)}m ${Math.floor(this.gameTime%60)}s | Kills: ${this.killsBlue} | Losses: ${this.lossesBlue}</div>`;
-                }
-                if (this.currentScenario?.id) {
-                    const completed: string[] = readStoredJson('rts_completed_scenarios', [], isStringArray);
-                    if (!completed.includes(this.currentScenario.id)) {
-                        completed.push(this.currentScenario.id);
-                        localStorage.setItem('rts_completed_scenarios', JSON.stringify(completed));
-                    }
-                    const starRecord: Record<string, number> = readStoredJson('rts_scenario_stars', {}, isNumberRecord);
-                    starRecord[this.currentScenario.id] = Math.max(starRecord[this.currentScenario.id] || 0, stars);
-                    localStorage.setItem('rts_scenario_stars', JSON.stringify(starRecord));
-                }
-            }
-            
-            // Record run stats into local leaderboard
-            try {
-                saveEntry({
-                    mode: this.currentScenario?.id || 'Sandbox',
-                    outcome: losingFaction === 0 ? 'Defeat' : 'Victory',
-                    waves: this.currentWave || 0,
-                    kills: this.killsBlue,
-                    unitsLost: this.lossesBlue,
-                    goldEarned: Math.max(this.resources, 0),
-                    timeSurvived: Math.floor(this.gameTime),
-                    timestamp: Date.now()
-                });
-            } catch (err) {
-                console.warn('Failed to record leaderboard entry:', err);
-            }
+        const victory = losingFaction !== 0;
+        const bonusObj = this.currentScenario?.objectives.find(o => o.isOptional);
+        const result: MatchEndResult = {
+            outcome: victory ? 'Victory' : 'Defeat',
+            losingFaction,
+            scenarioId: this.currentScenario?.id ?? null,
+            scenarioSubtitle: this.currentScenario?.subtitle ?? null,
+            stars: victory ? computeVictoryStars({
+                scenarioId: this.currentScenario?.id ?? null,
+                gameTime: this.gameTime,
+                losses: this.lossesBlue,
+                bonusObjectiveType: bonusObj?.type ?? null,
+                allCampsCleared: this.creepManager.camps.length > 0 && this.creepManager.camps.every(c => c.isCleared)
+            }) : 0,
+            gameTime: this.gameTime,
+            kills: this.killsBlue,
+            losses: this.lossesBlue,
+            wave: this.currentWave || 0,
+            gold: Math.max(this.resources, 0),
+            isWorldConquestBattle: this.isWorldConquestBattle
+        };
+        // Result screen, saved progress and leaderboard belong to the UI layer.
+        this.onMatchEnded?.(result);
+    }
+
+    /**
+     * Leaves the current match for the main menu without reloading the page.
+     * The simulation stops, a multiplayer session is closed, and an unfinished
+     * replay recording is dropped. The next startGame resets the world.
+     */
+    public quitToMenu() {
+        if (this.replayManager?.isRecording) this.replayManager.cancelRecording();
+        if (this.lockstepController.isMultiplayerActive) {
+            this.lockstepController.peerConn?.disconnect();
+            this.lockstepController.stopMultiplayer();
+            this.inGameComms.setLagModalVisible(false);
         }
+        this.isMultiplayer = false;
+        this.isPlaying = false;
+        this.isGameOver = false;
+        this.isPaused = false;
     }
 
     public onWaveCleared = (waveNum: number) => {
@@ -1030,8 +1037,15 @@ export class Game {
     }
 
     public getBuildingQueue(buildingId: number): ProductionQueueItem[] {
-        if (!this.productionQueues.has(buildingId)) this.productionQueues.set(buildingId, []);
-        return this.productionQueues.get(buildingId)!;
+        return this.productionQueueStore.get(buildingId);
+    }
+
+    private refundQueueItem(item: ProductionQueueItem): void {
+        if (item.faction === 0) {
+            this.resources += item.costs.gold; this.wood += item.costs.wood; this.stone += item.costs.stone; this.food += item.costs.food;
+        } else {
+            this.aiResources += item.costs.gold; this.aiWood += item.costs.wood; this.aiStone += item.costs.stone; this.aiFood += item.costs.food;
+        }
     }
 
     public getUnitCost(unitName: string, faction: number): { gold: number, wood: number, stone: number, food: number, trainTime: number } {
@@ -1140,12 +1154,7 @@ export class Game {
     public cancelQueueItem(buildingId: number, itemIndex: number): boolean {
         const queue = this.getBuildingQueue(buildingId);
         if (itemIndex < 0 || itemIndex >= queue.length) return false;
-        const item = queue[itemIndex];
-        if (item.faction === 0) {
-            this.resources += item.costs.gold; this.wood += item.costs.wood; this.stone += item.costs.stone; this.food += item.costs.food;
-        } else {
-            this.aiResources += item.costs.gold; this.aiWood += item.costs.wood; this.aiStone += item.costs.stone; this.aiFood += item.costs.food;
-        }
+        this.refundQueueItem(queue[itemIndex]);
         queue.splice(itemIndex, 1);
         return true;
     }
@@ -1187,7 +1196,7 @@ export class Game {
         }
 
         for (const [buildingId, queue] of this.productionQueues.entries()) {
-            if (Masks[buildingId] === 0 || Combat.hp[buildingId] <= 0) { this.productionQueues.delete(buildingId); continue; }
+            if (this.productionQueueStore.releaseIfStale(buildingId)) continue;
             if (ConstructionProgress[buildingId] > 0) continue;
             if (queue.length === 0) continue;
             const current = queue[0];
