@@ -120,6 +120,7 @@ export class Game {
     
     private lastTime: number = 0;
     private rafId: number = 0;
+    private backgroundPumpId: number = 0;
     private timeSinceAiUpdate: number = 0;
     private timeSinceBlightUpdate: number = 0;
     public interactionMode: InteractionMode = 'Select';
@@ -712,11 +713,35 @@ export class Game {
     public start() {
         this.lastTime = performance.now();
         this.rafId = requestAnimationFrame(this.loop);
+        if (!this.backgroundPumpId) {
+            this.backgroundPumpId = window.setInterval(this.pumpBackgroundTicks, 100);
+        }
     }
 
     public stop() {
         cancelAnimationFrame(this.rafId);
+        window.clearInterval(this.backgroundPumpId);
+        this.backgroundPumpId = 0;
     }
+
+    /**
+     * Keeps a multiplayer match running while this tab is hidden. Browsers
+     * stop requestAnimationFrame in background tabs, so without this a peer
+     * that switches tab or minimises the window freezes the match for both
+     * players (the other one waits on its turns forever). Called from a
+     * timer (throttled to about once a second when hidden) and whenever a
+     * remote turn arrives; it advances the simulation by the real time that
+     * has passed, without rendering. Does nothing while the tab is visible.
+     */
+    public pumpBackgroundTicks = () => {
+        if (typeof document === 'undefined' || !document.hidden) return;
+        if (!this.lockstepController?.isMultiplayerActive) return;
+        if (!this.isPlaying || this.isGameOver || this.isPaused) return;
+        const now = performance.now();
+        this.accumulator += Math.min(Math.max((now - this.lastTime) / 1000, 0), 1);
+        this.lastTime = now;
+        this.runPendingTicks();
+    };
 
     public consecrateDoctrine(faction: number, doctrineId: string): void {
         if (faction === 0) {

@@ -53,6 +53,13 @@ export class LockstepController {
     private localChecksums: Map<number, number> = new Map();
     private remoteChecksums: Map<number, number> = new Map();
     /**
+     * Sampled checksums still to be sent to the peer, keyed by sampled turn.
+     * Kept apart from localChecksums: when the peer's checksum arrives first,
+     * compareChecksums drops the local entry at sample time, and the peer
+     * must still receive ours to run its own comparison.
+     */
+    private outgoingChecksums: Map<number, number> = new Map();
+    /**
      * Highest turn whose local commands were already sent. Turns below
      * turnDelay are never sent: both peers know they carry no commands.
      */
@@ -102,6 +109,7 @@ export class LockstepController {
         this.pendingLocalCommands = [];
         this.localChecksums.clear();
         this.remoteChecksums.clear();
+        this.outgoingChecksums.clear();
         if (this.isWaitingForRemote) {
             this.isWaitingForRemote = false;
             this.callbacks.onLagStateChanged?.(false, '');
@@ -204,7 +212,9 @@ export class LockstepController {
 
         // 1. Sample the state at the start of this turn (once), then send.
         if (this.currentTurn % CHECKSUM_INTERVAL_TURNS === 0 && !this.localChecksums.has(this.currentTurn)) {
-            this.localChecksums.set(this.currentTurn, this.calculateStateChecksum());
+            const checksum = this.calculateStateChecksum();
+            this.localChecksums.set(this.currentTurn, checksum);
+            this.outgoingChecksums.set(this.currentTurn, checksum);
             this.compareChecksums(this.currentTurn);
         }
         this.sendPendingTurns();
@@ -271,7 +281,8 @@ export class LockstepController {
         while (this.lastSentTurn < lastTurnToSend) {
             const turn = this.lastSentTurn + 1;
             const sampledTurn = turn - this.turnDelay;
-            const stateChecksum = this.localChecksums.get(sampledTurn);
+            const stateChecksum = this.outgoingChecksums.get(sampledTurn);
+            this.outgoingChecksums.delete(sampledTurn);
             this.peerConn?.sendPacket({
                 type: 'LOCKSTEP_TURN',
                 payload: {
@@ -594,6 +605,13 @@ export class LockstepController {
         const g = this.game;
         mix(Math.floor(g.resources)); mix(Math.floor(g.wood)); mix(Math.floor(g.stone)); mix(Math.floor(g.food));
         mix(Math.floor(g.aiResources)); mix(Math.floor(g.aiWood)); mix(Math.floor(g.aiStone)); mix(Math.floor(g.aiFood));
+
+        // Hash each faction's researched tech (levels and one-off flags).
+        if (g.tech) {
+            for (const state of g.tech) {
+                for (const key of UPGRADE_TECH_TYPES) mix(Number(state[key]));
+            }
+        }
 
         // Hash entities
         for (let i = 0; i < MAX_ENTITIES; i++) {

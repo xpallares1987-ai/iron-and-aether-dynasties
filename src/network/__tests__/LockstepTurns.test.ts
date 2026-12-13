@@ -140,6 +140,22 @@ describe('LockstepController.update', () => {
         expect(onDesync).toHaveBeenCalledWith(expect.objectContaining({ turn: 0, localChecksum: local }));
     });
 
+    it('still sends its checksum when the peer\'s checksum arrived first', () => {
+        const onDesync = vi.fn();
+        const { controller } = makeController({ onDesync });
+        const { peer, sent } = fakePeer();
+        controller.initMultiplayer(peer, 1, 7);
+        const local = controller.calculateStateChecksum();
+        // The peer's turn 2 (state at turn 0) lands before we sample turn 0.
+        controller.handleRemoteTurnPacket({ turn: 2, commands: [], stateChecksum: local });
+        controller.update(0); // samples turn 0, compares it, then sends turn 2
+
+        const turn2 = sent.find(p => p.type === 'LOCKSTEP_TURN' && p.payload.turn === 2);
+        const sentChecksum = turn2?.type === 'LOCKSTEP_TURN' ? turn2.payload.stateChecksum : undefined;
+        expect(sentChecksum).toBe(local);
+        expect(onDesync).not.toHaveBeenCalled();
+    });
+
     it('resetTurnState starts a new match from turn 0 with empty queues', () => {
         const { controller } = makeController();
         const { peer } = fakePeer();
