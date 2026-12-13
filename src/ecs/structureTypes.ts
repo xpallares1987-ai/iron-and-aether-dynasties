@@ -25,3 +25,19 @@ export const STATIC_STRUCTURE_TYPES: ReadonlySet<number> = new Set([
 export function isStaticStructure(unitType: number): boolean {
     return STATIC_STRUCTURE_TYPES.has(unitType);
 }
+
+/**
+ * Every town-hall tier with its income weight: Base (5) and the faction tier-1
+ * halls count 1, tier-2 halls 1.5, tier-3 halls 2. Income and "destroy the
+ * enemy base" objectives must both use this table, so upgrading a hall never
+ * makes it invisible to either.
+ */
+export const TOWN_HALL_TIER: ReadonlyMap<number, number> = new Map([
+    [5, 1],
+    [75, 1.5], [76, 1.5], [78, 1.5], [80, 1.5],
+    [10, 2], [77, 2], [79, 2], [81, 2],
+]);
+
+export function isTownHall(unitType: number): boolean {
+    return TOWN_HALL_TIER.has(unitType);
+}

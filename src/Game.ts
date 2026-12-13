@@ -44,6 +44,7 @@ import { WeatherManager } from './weather/WeatherManager';
 import { EconomyManager } from './economy/EconomyManager';
 import { CelestialManager } from './celestial/CelestialManager';
 import { GlobalCelestialState } from './ecs/Components';
+import { TOWN_HALL_TIER, isTownHall } from './ecs/structureTypes';
 import { NavalManager } from './managers/NavalManager';
 import { saveEntry } from './ui/LeaderboardManager';
 import { BoonManager } from './relics/BoonManager';
@@ -63,6 +64,15 @@ const RENAMED_UNIT_COST_KEYS: Record<string, string> = {
     stormseer: 'farseer', rimecaller: 'lich', graveknight: 'deathknight', caskwarden: 'brewmaster',
     stoneshrike: 'gargoyle', ashwingrider: 'wyvernrider', aetherskiff: 'flyingmachine', twinmaw: 'chimera',
     gearlingrocketeer: 'goblinrocketeer',
+};
+
+/** Lowercased unit name -> its entry in GameConfig.costs.units, for units without a dedicated cost branch. */
+const EXTRA_UNIT_COST_KEYS: Record<string, keyof typeof GameConfig.costs.units> = {
+    arcanegolem: 'arcane_golem', carpetbomber: 'carpet_bomber', dreadknight: 'dread_knight',
+    druidofthewild: 'druid_of_the_wild', ironjuggernaut: 'iron_juggernaut', plaguefleshhulk: 'plague_abomination',
+    scarletinquisitor: 'scarlet_inquisitor', shadowwarden: 'shadow_warden', siegetower: 'siege_tower',
+    skycitadel: 'sky_citadel', voidsouleater: 'void_soul_eater', centauroutrider: 'centaur_outrider',
+    goblinrocketeer: 'goblin_rocketeer', trolliceberserker: 'troll_ice_berserker',
 };
 
 export class Game {
@@ -890,6 +900,9 @@ export class Game {
         else if (key === 'heavymortarteam' || key === 'heavy_mortar_team') costDef = { gold: 180, wood: 80, stone: 0, food: 30 };
         else if (key === 'gatlinghmgteam' || key === 'gatling_hmg_team') costDef = { gold: 200, wood: 100, stone: 0, food: 30 };
         else if (key === 'antiarmorcannonteam' || key === 'anti_armor_cannon_team') costDef = { gold: 220, wood: 0, stone: 120, food: 40 };
+        // Late-tier and mercenary units have their cost in GameConfig.costs.units but used to have no
+        // branch above, so they trained for free.
+        else if (Object.hasOwn(EXTRA_UNIT_COST_KEYS, key)) costDef = GameConfig.costs.units[EXTRA_UNIT_COST_KEYS[key]];
         const trainTimes = GameConfig.costs.trainTimes;
         const keyMap: Record<string, keyof typeof trainTimes> = {
             'batteringram': 'battering_ram', 'airtransport': 'air_transport', 'transportship': 'transport_ship', 'deathknight': 'deathKnight',
@@ -1019,10 +1032,10 @@ export class Game {
         
         let playerBaseCount = 0;
         let aiBaseCount = 0;
-        const townHallTypes = [5, 10, 75, 76, 77, 78, 79, 80, 81];
-        for (let i = 0; i < 4096; i++) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && townHallTypes.includes(UnitType[i])) {
-                const tierVal = (UnitType[i] === 10 || UnitType[i] === 77 || UnitType[i] === 79 || UnitType[i] === 81) ? 2 : ((UnitType[i] === 75 || UnitType[i] === 76 || UnitType[i] === 78 || UnitType[i] === 80) ? 1.5 : 1);
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if ((Masks[i] & ComponentMask.Faction) === 0) continue;
+            const tierVal = TOWN_HALL_TIER.get(UnitType[i]);
+            if (tierVal !== undefined) {
                 if (Faction[i] === 0) playerBaseCount += tierVal;
                 else if (Faction[i] === 1) aiBaseCount += tierVal;
             }
@@ -1218,7 +1231,7 @@ export class Game {
                     } else {
                         let enemyBasesLeft = 0;
                         for (let i = 0; i < MAX_ENTITIES; i++) {
-                            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 5 || UnitType[i] === 4)) {
+                            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 4 || isTownHall(UnitType[i]))) {
                                 enemyBasesLeft++;
                             }
                         }
@@ -1227,7 +1240,7 @@ export class Game {
                 } else if (obj.type === 'DestroyEnemy') {
                     let enemyBasesLeft = 0;
                     for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 5 || UnitType[i] === 4)) {
+                        if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 4 || isTownHall(UnitType[i]))) {
                             enemyBasesLeft++;
                         }
                     }

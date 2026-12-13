@@ -472,7 +472,7 @@ function openObjectivesModal() {
             row.className = `obj-item ${isCompleted ? 'completed' : ''} ${obj.isOptional ? 'optional' : ''}`;
             const icon = isCompleted ? 'sparkles' : 'target';
             const label = (obj.isOptional ? '[Optional] ' : '[Primary] ') + (obj.description || (obj.type === 'DestroyEnemy' ? 'Destroy the Enemy Base' : obj.type === 'Survive' ? `Hold out for ${obj.targetTime! / 60} minutes` : obj.type === 'Gather' ? `Harvest ${obj.targetAmount} ${obj.targetResource}` : 'Escort the King to Safety'));
-            row.innerHTML = `<i data-lucide="${icon}"></i> <span>${label}</span>`;
+            row.innerHTML = `<i data-lucide="${icon}"></i> <span>${escapeHtml(label)}</span>`;
             objmodalList.appendChild(row);
         }
     }
@@ -1565,7 +1565,16 @@ if (layerToggleBtn) {
     });
 }
 
+/** True when the key event comes from a text field, so game hotkeys must not fire. */
+function isTypingTarget(e: KeyboardEvent): boolean {
+    const t = e.target as HTMLElement | null;
+    if (!t) return false;
+    const tag = t.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || t.isContentEditable;
+}
+
 window.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e)) return;
     if (e.key === 'Escape') {
         const docModal = document.getElementById('doctrine-modal') as HTMLDivElement;
         if (docModal && !docModal.classList.contains('hidden')) {
@@ -1649,7 +1658,9 @@ window.addEventListener('keydown', (e) => {
         game.gameSpeed = speedLevels[currentSpeedIdx];
         updateSpeedDisplay();
     }
-    if ((e.key === 'Tab' || e.key.toLowerCase() === 'u') && game.isPlaying && !game.isGameOver) {
+    const layerKey = (e.key === 'Tab' && game.getSelectionSummary().length === 0)
+        || (e.key.toLowerCase() === 'u' && !currentCommandSlots.some(c => c && c.hotkey === 'U'));
+    if (layerKey && game.isPlaying && !game.isGameOver) {
         e.preventDefault();
         game.audio.playUIClick();
         game.toggleViewLayer();
@@ -2326,24 +2337,20 @@ if (recipeModalDoneBtn) recipeModalDoneBtn.addEventListener('click', () => { gam
 
 const commandBuilder = new CommandBuilder({ openHeroSheetModal, openExchangeModal: () => stockMarketModal.open(), openDoctrineModal, openRecipeBookModal, updateUI: () => updateUI() });
 
+/**
+ * Single UI render pass. Safe to call any number of times: it never schedules
+ * frames itself — only uiLoop() does, so ad-hoc refreshes (Tab, clicks,
+ * command callbacks) can no longer stack extra requestAnimationFrame loops.
+ */
 function updateUI() {
     if (!game.isPlaying || game.isGameOver) {
         gameUi.classList.add('hidden');
         spectatorTopBar.classList.add('hidden');
         spectatorDashboard.classList.add('hidden');
-        requestAnimationFrame(updateUI);
         return;
     }
     gameUi.classList.remove('hidden');
 
-    // FPS counter
-    fpsFrames++;
-    const fpsNow = performance.now();
-    if (fpsNow - fpsLastTime >= 1000) {
-        if (showFps) fpsCounter.textContent = `FPS: ${fpsFrames}`;
-        fpsFrames = 0;
-        fpsLastTime = fpsNow;
-    }
 
     const cycleLength = 120;
     const timeInCycle = game.gameTime % cycleLength;
@@ -2357,7 +2364,6 @@ function updateUI() {
         spectatorDashboard.classList.remove('hidden');
         controlGroupsBar.classList.add('hidden');
         updateSpectatorUI(isNight, progress);
-        requestAnimationFrame(updateUI);
         return;
     } else {
         playerTopBar.classList.remove('hidden');
@@ -2698,7 +2704,6 @@ function updateUI() {
     
     currentCommandSlots = commandSlots;
     updateCommandCard(commandSlots);
-    requestAnimationFrame(updateUI);
 }
 
 
@@ -2714,58 +2719,57 @@ const HOTKEY_MAP: Record<string, number> = {
 let currentCommandSlots: (CommandDef | null)[] = Array(9).fill(null);
 
 window.addEventListener('keydown', (e) => {
-    if (e.key.toLowerCase() === 'a') {
-        const cmd = currentCommandSlots[4];
-        if (cmd && cmd.hotkey === 'A') cmd.onClick();
-        else {
-            const cmdA = currentCommandSlots.find(c => c && c.hotkey === 'A');
-            if (cmdA) cmdA.onClick();
-        }
-    }
-    if (e.key.toLowerCase() === 'h') {
-        const cmd = currentCommandSlots.find(c => c && c.hotkey === 'H');
-        if (cmd) cmd.onClick();
-    }
-    if (e.key.toLowerCase() === 'f') {
-        const cmd = currentCommandSlots[8];
-        if (cmd && cmd.hotkey === 'F') cmd.onClick();
-    }
-    if (e.key.toLowerCase() === 'p') {
-        const cmd = currentCommandSlots.find(c => c && c.hotkey === 'P');
-        if (cmd) cmd.onClick();
-    }
-    if (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'n') {
-        if (heroSheetModal.isOpen()) {
-            heroSheetModal.close();
-        } else {
-            openHeroSheetModal();
-        }
-    }
+    if (isTypingTarget(e)) return;
     if (e.code === 'Tab') {
-        e.preventDefault();
-        game.cycleSubSelection(e.shiftKey);
-        updateUI();
+        // Tab with a selection cycles the active sub-group (empty selection toggles the view layer above).
+        if (game.getSelectionSummary().length > 0) {
+            e.preventDefault();
+            game.cycleSubSelection(e.shiftKey);
+            updateUI();
+        }
+        return;
+    }
+    if (e.repeat) return; // Ignore held keys
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // Leave browser/control-group shortcuts alone
+
+    // A command's own letter hotkey wins; otherwise fall back to the QWE/ASD/ZXC grid position.
+    const k = e.key.toUpperCase();
+    let cmd = currentCommandSlots.find(c => c && c.hotkey === k && !c.disabled) ?? null;
+    if (!cmd) {
+        const slotIdx = HOTKEY_MAP[e.code];
+        if (slotIdx !== undefined) {
+            const slotCmd = currentCommandSlots[slotIdx];
+            if (slotCmd && !slotCmd.disabled) cmd = slotCmd;
+        }
+    }
+    if (cmd && cmd.onClick) {
+        cmd.onClick();
         return;
     }
 
-    if (e.repeat) return; // Ignore hold
-    const slotIdx = HOTKEY_MAP[e.code];
-    if (slotIdx !== undefined) {
-        const cmd = currentCommandSlots[slotIdx];
-        if (cmd && cmd.onClick && !cmd.disabled) {
-            cmd.onClick();
-        }
-    } else {
-        const k = e.key.toUpperCase();
-        const cmd = currentCommandSlots.find(c => c && c.hotkey === k && !c.disabled);
-        if (cmd && cmd.onClick) {
-            cmd.onClick();
-        }
+    // Hero sheet: N always, C only when no command claimed the key.
+    if (k === 'N' || k === 'C') {
+        if (heroSheetModal.isOpen()) heroSheetModal.close();
+        else openHeroSheetModal();
     }
 });
 
-// Start UI loop
-requestAnimationFrame(updateUI);
+// Start UI loop (the only place that schedules UI frames)
+function uiLoop() {
+    if (game.isPlaying && !game.isGameOver) {
+        // FPS counter
+        fpsFrames++;
+        const fpsNow = performance.now();
+        if (fpsNow - fpsLastTime >= 1000) {
+            if (showFps) fpsCounter.textContent = `FPS: ${fpsFrames}`;
+            fpsFrames = 0;
+            fpsLastTime = fpsNow;
+        }
+    }
+    updateUI();
+    requestAnimationFrame(uiLoop);
+}
+requestAnimationFrame(uiLoop);
 
 
 

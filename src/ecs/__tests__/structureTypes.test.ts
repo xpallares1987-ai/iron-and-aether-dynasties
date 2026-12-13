@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isStaticStructure } from '../structureTypes';
+import { isStaticStructure, isTownHall, TOWN_HALL_TIER } from '../structureTypes';
 
 describe('isStaticStructure', () => {
     it.each([
@@ -15,5 +15,16 @@ describe('isStaticStructure', () => {
         [49, 'transport ship'], [139, 'sky citadel'], [15, 'king'],
     ])('lets type %i (%s) move', (type) => {
         expect(isStaticStructure(type)).toBe(false);
+    });
+});
+
+describe('isTownHall / TOWN_HALL_TIER', () => {
+    it.each([5, 10, 75, 76, 77, 78, 79, 80, 81])('counts type %i as a town hall', (type) => {
+        expect(isTownHall(type)).toBe(true);
+        expect(TOWN_HALL_TIER.get(type)).toBeGreaterThan(0);
+    });
+
+    it.each([4, 45, 149, 150, 151, 1, 2])('does not count type %i as a town hall', (type) => {
+        expect(isTownHall(type)).toBe(false);
     });
 });

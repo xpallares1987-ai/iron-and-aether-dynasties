@@ -54,6 +54,9 @@ export class AbilityExecutor {
 
     public castHeroAbilityForEntity(i: number, ability: string) {
         if (i < 0 || i >= MAX_ENTITIES || (Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) return;
+        // Allies share the caster's faction, every other faction is hostile; summons and conversions
+        // belong to the caster. (This used to hard-code the player as 0 and the AI as 1.)
+        const casterFaction = Faction[i];
         const hx = Transform.x[i];
         const hy = Transform.y[i];
         const r1 = Math.max(1, HeroProgression.skill1Rank[i]);
@@ -72,7 +75,7 @@ export class AbilityExecutor {
 
                 const buffDuration = 6 + r1 * 2; // 8s, 10s, 12s
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 0) {
+                    if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 220 * 220) {
@@ -96,7 +99,7 @@ export class AbilityExecutor {
                 this.game.cameraShake = 14;
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 180 * 180) {
@@ -125,7 +128,7 @@ export class AbilityExecutor {
                 }
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 280 * 280) {
@@ -147,8 +150,8 @@ export class AbilityExecutor {
                 for (let s = 0; s < spawnCount; s++) {
                     const sx = bx + (simulationRandom() - 0.5) * 60;
                     const sy = by + 30 + (simulationRandom() - 0.5) * 40;
-                    if (s % 2 === 0) this.cm.spawnFighter(0, sx, sy);
-                    else this.cm.spawnArcher(0, sx, sy);
+                    if (s % 2 === 0) this.cm.spawnFighter(casterFaction, sx, sy);
+                    else this.cm.spawnArcher(casterFaction, sx, sy);
                     this.game.effectManager.addBeam(sx, sy - 100, sx, sy, 0xfbbf24, 0xffffff, 0.5, 14);
                 }
             }
@@ -163,7 +166,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addBeam(hx, hy - 80, hx, hy, 0x4ade80, 0xffffff, 0.5, 16);
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 0) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 180 * 180) {
@@ -179,7 +182,7 @@ export class AbilityExecutor {
                 let closestEnemy = -1;
                 let minSq = 200 * 200;
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         const distSq = dx * dx + dy * dy;
@@ -214,8 +217,8 @@ export class AbilityExecutor {
                 for (let k = 0; k < 6; k++) {
                     const rx = hx + (simulationRandom() - 0.5) * 120;
                     const ry = hy + (simulationRandom() - 0.5) * 120;
-                    if (k % 2 === 0) this.cm.spawnFighter(0, rx, ry);
-                    else this.cm.spawnArcher(0, rx, ry);
+                    if (k % 2 === 0) this.cm.spawnFighter(casterFaction, rx, ry);
+                    else this.cm.spawnArcher(casterFaction, rx, ry);
                     this.game.effectManager.addBeam(rx, ry - 80, rx, ry, 0x4ade80, 0xffffff, 0.5, 12);
                 }
             }
@@ -225,7 +228,7 @@ export class AbilityExecutor {
                 let closestEnemy = -1;
                 let minSq = 240 * 240;
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         const distSq = dx * dx + dy * dy;
@@ -261,7 +264,7 @@ export class AbilityExecutor {
                 this.game.cameraShake = 8;
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 250 * 250) {
@@ -281,7 +284,7 @@ export class AbilityExecutor {
                     this.game.effectManager.addBeam(hx, hy - 200, hx, hy, 0x38bdf8, 0xffffff, 0.8, 25);
                     Transform.x[i] = basePos.x; Transform.y[i] = basePos.y + 40;
                     for (let j = 0; j < MAX_ENTITIES; j++) {
-                        if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 0) {
+                        if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === casterFaction) {
                             const dx = hx - Transform.x[j];
                             const dy = hy - Transform.y[j];
                             if (dx * dx + dy * dy < 200 * 200) {
@@ -303,7 +306,7 @@ export class AbilityExecutor {
                 let hitTargets: number[] = [];
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         const distSq = dx * dx + dy * dy;
@@ -326,7 +329,7 @@ export class AbilityExecutor {
                         let nextTarget = -1;
                         let bounceMinSq = 160 * 160;
                         for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1 && !hitTargets.includes(j)) {
+                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction && !hitTargets.includes(j)) {
                                 const dx = Transform.x[currentTarget] - Transform.x[j];
                                 const dy = Transform.y[currentTarget] - Transform.y[j];
                                 const distSq = dx * dx + dy * dy;
@@ -356,8 +359,8 @@ export class AbilityExecutor {
                 HeroCooldowns.feralSpirit[i] = 35;
                 this.game.voice.onHeroCast(ability, i);
                 this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
-                this.cm.spawnTotemWolf(0, hx - 20, hy + 20);
-                this.cm.spawnTotemWolf(0, hx + 20, hy + 20);
+                this.cm.spawnTotemWolf(casterFaction, hx - 20, hy + 20);
+                this.cm.spawnTotemWolf(casterFaction, hx + 20, hy + 20);
                 this.game.effectManager.addShockwave(hx, hy, 80, 0x38bdf8, 0.5, 4, 0.25);
             } else if (ability === 'Earthquake' && rUlt >= 1 && HeroCooldowns.earthquake[i] <= 0) {
                 HeroCooldowns.earthquake[i] = 50; // Ultimate
@@ -368,7 +371,7 @@ export class AbilityExecutor {
                 this.game.cameraShake = 20;
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 350 * 350) {
@@ -396,9 +399,9 @@ export class AbilityExecutor {
                         const distSq = dx * dx + dy * dy;
                         if (distSq < minSq) {
                             const tIsUndead = [16, 17, 18, 19, 20, 25, 27, 36, 37].includes(UnitType[j]);
-                            if (Faction[j] === 0 && tIsUndead && Combat.hp[j] < Combat.maxHp[j]) {
+                            if (Faction[j] === casterFaction && tIsUndead && Combat.hp[j] < Combat.maxHp[j]) {
                                 minSq = distSq; bestTarget = j; isAlly = true;
-                            } else if (Faction[j] === 1 && !tIsUndead) {
+                            } else if (Faction[j] !== casterFaction && !tIsUndead) {
                                 minSq = distSq; bestTarget = j; isAlly = false;
                             }
                         }
@@ -438,7 +441,7 @@ export class AbilityExecutor {
                 for (let s = 0; s < 6; s++) {
                     const sx = hx + (simulationRandom() - 0.5) * 80;
                     const sy = hy + (simulationRandom() - 0.5) * 80;
-                    const skel = this.cm.spawnSkeleton(0, sx, sy);
+                    const skel = this.cm.spawnSkeleton(casterFaction, sx, sy);
                     BuffType[skel] = 99; BuffTimer[skel] = 35.0;
                     this.game.effectManager.addBeam(sx, sy - 80, sx, sy, 0x9333ea, 0x22c55e, 0.6, 12);
                 }
@@ -461,7 +464,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addMagicRune(hx, hy, 50, 0x0284c7, 'frost', 0.8);
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 200 * 200) {
@@ -489,7 +492,7 @@ export class AbilityExecutor {
                 this.game.cameraShake = 12;
 
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 300 * 300) {
@@ -567,7 +570,7 @@ export class AbilityExecutor {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 300 * 300) {
-                            if (Faction[j] === 0) {
+                            if (Faction[j] === casterFaction) {
                                 Combat.hp[j] = Math.min(Combat.maxHp[j], Combat.hp[j] + 200);
                                 this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], 200, false, 0x22c55e);
                             } else {
@@ -591,7 +594,7 @@ export class AbilityExecutor {
                     this.game.effectManager.spawnParticle(hx, hy, 0xff5500, 5, 0.8, (simulationRandom() - 0.5) * 160, (simulationRandom() - 0.5) * 160);
                 }
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== 0) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
                         if (dx * dx + dy * dy < 200 * 200) {
@@ -610,7 +613,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addMagicRune(hx, hy, 60, 0xd97706, 'circle', 2.0);
                 this.game.effectManager.addShockwave(hx, hy, 160, 0xd97706, 0.5, 4, 0.2);
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== 0) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
                         if (dx * dx + dy * dy < 180 * 180) {
@@ -630,7 +633,7 @@ export class AbilityExecutor {
                 for (let s = 0; s < 3; s++) {
                     const sx = hx + (simulationRandom() - 0.5) * 60;
                     const sy = hy + (simulationRandom() - 0.5) * 60;
-                    const spirit = this.cm.spawnFighter(0, sx, sy);
+                    const spirit = this.cm.spawnFighter(casterFaction, sx, sy);
                     Combat.maxHp[spirit] = 450;
                     Combat.hp[spirit] = 450;
                     Combat.damage[spirit] = 26;
@@ -650,7 +653,7 @@ export class AbilityExecutor {
                 let targetEnemy = -1;
                 let minD = 220 * 220;
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== 0) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
                         const d2 = dx * dx + dy * dy;
@@ -666,7 +669,7 @@ export class AbilityExecutor {
                             HitFlashTimer[targetEnemy] = 0.2;
                             this.game.renderManager.spawnDamageText(tx, ty, dmg, false, 0x9333ea);
                             if (Combat.hp[targetEnemy] <= 0) {
-                                this.cm.spawnSkeleton(0, tx, ty);
+                                this.cm.spawnSkeleton(casterFaction, tx, ty);
                                 this.game.destroyEntity(targetEnemy);
                             }
                         }
@@ -679,7 +682,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addMagicRune(hx, hy, 80, 0x6b21a8, 'circle', 2.5);
                 this.game.effectManager.addShockwave(hx, hy, 200, 0x6b21a8, 0.6, 5, 0.25);
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== 0) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
                         if (dx * dx + dy * dy < 200 * 200) {
@@ -697,7 +700,7 @@ export class AbilityExecutor {
                 let targetEnemy = -1;
                 let minD = 220 * 220;
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== 0) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
                         const d2 = dx * dx + dy * dy;
@@ -723,7 +726,7 @@ export class AbilityExecutor {
                 let targetEnemy = -1;
                 let minD = 240 * 240;
                 for (let j = 0; j < MAX_ENTITIES; j++) {
-                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== 0 && !this.game.heroManager.isHero(j)) {
+                    if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction && !this.game.heroManager.isHero(j)) {
                         const u = UnitType[j];
                         const isBuilding = u === 4 || u === 5 || u === 7 || u === 9 || u === 10 || u === 11 || u === 22 || u === 23 || u === 29 || u === 30 || u === 31 || u === 50 || u === 51 || u === 52;
                         if (!isBuilding) {
@@ -735,7 +738,7 @@ export class AbilityExecutor {
                     }
                 }
                 if (targetEnemy !== -1) {
-                    Faction[targetEnemy] = 0; // Convert to player!
+                    Faction[targetEnemy] = casterFaction; // Convert to the caster's side
                     const tx = Transform.x[targetEnemy];
                     const ty = Transform.y[targetEnemy];
                     this.game.effectManager.addBeam(hx, hy - 100, tx, ty, 0xa855f7, 0xffffff, 0.8, 16);

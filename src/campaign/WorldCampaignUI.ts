@@ -7,6 +7,12 @@ import { actForProvince } from './story/Lore';
 import { isFinalChoiceId, prologueFor } from './story/Chronicle';
 import type { ChronicleEntry } from './story/Chronicle';
 
+
+/** Renders 0-5 stars; tolerates corrupt/negative ranks from old saves instead of throwing RangeError. */
+function starRating(rank: unknown): string {
+    const n = Math.max(0, Math.min(5, Math.floor(Number(rank) || 0)));
+    return '★'.repeat(n);
+}
 export class WorldCampaignUI {
     public manager: WorldCampaignManager;
     private container: HTMLElement;
@@ -287,7 +293,7 @@ export class WorldCampaignUI {
             const buildingsCount = prov.buildings ? prov.buildings.length : 0;
 
             nodesHtml += `
-                <div class="province-node" data-id="${prov.id}" style="
+                <div class="province-node" data-id="${escapeHtml(prov.id)}" style="
                     position: absolute; 
                     left: ${prov.x - 32}px; 
                     top: ${prov.y - 32}px; 
@@ -314,7 +320,7 @@ export class WorldCampaignUI {
                         ${buildingsCount > 0 ? `<span style="font-size: 0.65rem; color: #facc15; background: rgba(0,0,0,0.6); padding: 1px 4px; border-radius: 3px;">🏛️ ${buildingsCount}</span>` : ''}
                     </div>
                     <div style="position: absolute; bottom: -18px; font-size: 0.7rem; font-weight: bold; color: #f3f4f6; text-shadow: 1px 1px 3px #000; white-space: nowrap;">
-                        ${prov.name}
+                        ${escapeHtml(prov.name)}
                     </div>
                 </div>
             `;
@@ -358,15 +364,15 @@ export class WorldCampaignUI {
         drawer.innerHTML = `
             <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
                 <div>
-                    <h3 style="margin: 0; color: ${isPlayer ? '#60a5fa' : '#f87171'}; font-size: 1.2rem;">${prov.name}</h3>
-                    <div style="font-size: 0.8rem; color: #a1a1aa;">Biome: ${prov.biome} | Control: ${isPlayer ? 'Friendly Territory' : 'Enemy Controlled'}</div>
+                    <h3 style="margin: 0; color: ${isPlayer ? '#60a5fa' : '#f87171'}; font-size: 1.2rem;">${escapeHtml(prov.name)}</h3>
+                    <div style="font-size: 0.8rem; color: #a1a1aa;">Biome: ${escapeHtml(prov.biome)} | Control: ${isPlayer ? 'Friendly Territory' : 'Enemy Controlled'}</div>
                 </div>
                 <button id="drawer-close-btn" class="icon-btn" style="padding: 2px 6px;">✕</button>
             </div>
 
             ${prov.landmark ? `
                 <div style="background: rgba(251, 191, 36, 0.1); border-left: 3px solid #fbbf24; padding: 6px 10px; border-radius: 0 4px 4px 0; margin-bottom: 10px; font-size: 0.8rem;">
-                    <strong style="color: #fbbf24;">🏛️ ${prov.landmark.name}:</strong> ${prov.landmark.description}
+                    <strong style="color: #fbbf24;">🏛️ ${escapeHtml(prov.landmark.name)}:</strong> ${escapeHtml(prov.landmark.description)}
                 </div>
             ` : ''}
 
@@ -412,7 +418,7 @@ export class WorldCampaignUI {
                     ${prov.garrison.map(g => `
                         <div style="display: flex; justify-content: space-between; background: rgba(255,255,255,0.05); padding: 3px 8px; border-radius: 4px; font-size: 0.75rem;">
                             <span>${g.count}x Battalion (Type ${g.unitType})</span>
-                            <span style="color: #fbbf24;">${'★'.repeat(g.rank)}</span>
+                            <span style="color: #fbbf24;">${starRating(g.rank)}</span>
                         </div>
                     `).join('')}
                 </div>
@@ -557,7 +563,7 @@ export class WorldCampaignUI {
         modal.classList.remove('hidden');
         content.innerHTML = `
             <div style="border-bottom: 2px solid #854d0e; padding-bottom: 8px; margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin: 0; color: #fbbf24; font-size: 1.5rem;">⚔️ Territory Resolution: ${prov.name}</h3>
+                <h3 style="margin: 0; color: #fbbf24; font-size: 1.5rem;">⚔️ Territory Resolution: ${escapeHtml(prov.name)}</h3>
                 <button id="battle-modal-close-btn" class="icon-btn" style="padding: 2px 6px;">✕</button>
             </div>
 
@@ -786,7 +792,7 @@ export class WorldCampaignUI {
             <div style="background: rgba(0,0,0,0.5); border: 1px solid #854d0e; border-radius: 8px; padding: 16px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                     <div>
-                        <h3 style="margin: 0; color: #fbbf24; font-size: 1.3rem;">👑 ${hero.heroName} (Level ${hero.level})</h3>
+                        <h3 style="margin: 0; color: #fbbf24; font-size: 1.3rem;">👑 ${escapeHtml(hero.heroName)} (Level ${escapeHtml(hero.level)})</h3>
                         <div style="font-size: 0.85rem; color: #a1a1aa;">XP: ${hero.xp} / ${hero.maxXp} | Unused Skill Points: ${hero.skillPoints}</div>
                     </div>
                 </div>
@@ -800,7 +806,7 @@ export class WorldCampaignUI {
                             }
                             const def = ITEM_DATABASE[itemId];
                             return `
-                                <div style="width: 44px; height: 44px; background: rgba(0,0,0,0.6); border: 2px solid #${def?.color.toString(16).padStart(6, '0') || 'fbbf24'}; border-radius: 4px; display: flex; align-items: center; justify-content: center;" title="${def?.name || itemId}">
+                                <div style="width: 44px; height: 44px; background: rgba(0,0,0,0.6); border: 2px solid #${def ? def.color.toString(16).padStart(6, '0') : 'fbbf24'}; border-radius: 4px; display: flex; align-items: center; justify-content: center;" title="${escapeHtml(def?.name || itemId)}">
                                     <span style="font-size: 1.1rem;">💎</span>
                                 </div>
                             `;
@@ -816,11 +822,11 @@ export class WorldCampaignUI {
                     ${this.manager.veterans.map(vet => `
                         <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 4px;">
                             <div>
-                                <strong style="color: #f3f4f6;">${vet.name}</strong>
+                                <strong style="color: #f3f4f6;">${escapeHtml(vet.name)}</strong>
                                 <div style="font-size: 0.75rem; color: #a1a1aa;">Battles Survived: ${vet.battlesSurvived} | Total Kills: ${vet.kills}</div>
                             </div>
                             <div style="display: flex; align-items: center; gap: 4px; color: #fbbf24; font-size: 1.1rem;">
-                                <span>${'★'.repeat(vet.rank)}</span>
+                                <span>${starRating(vet.rank)}</span>
                                 <span style="font-size: 0.75rem; color: #34d399;">(+${vet.rank * 15}% HP/Dmg)</span>
                             </div>
                         </div>
