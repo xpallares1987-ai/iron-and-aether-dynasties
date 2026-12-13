@@ -644,8 +644,10 @@ export const SacredSiteState = {
 };
 
 export const MoraleState = {
-    morale: new Float32Array(MAX_ENTITIES), // 0-100 (Default 100)
-    maxMorale: new Float32Array(MAX_ENTITIES), // Default 100
+    // Defaults live in the declaration: createEntity restores every column to its
+    // load-time value (componentColumns.ts), so a 0 here would spawn units routing.
+    morale: new Float32Array(MAX_ENTITIES).fill(100), // 0-100
+    maxMorale: new Float32Array(MAX_ENTITIES).fill(100),
     isRouting: new Uint8Array(MAX_ENTITIES), // 0 or 1
     isShattered: new Uint8Array(MAX_ENTITIES), // 0 or 1
     routTimer: new Float32Array(MAX_ENTITIES), // seconds left routing
