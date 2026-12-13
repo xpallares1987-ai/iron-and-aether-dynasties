@@ -15,6 +15,7 @@ export interface PlayerSlot {
 }
 
 export type NetworkCommandType = 
+    | 'UI_ACTION'
     | 'MOVE'
     | 'ATTACK_TARGET'
     | 'ATTACK_MOVE'
@@ -61,6 +62,12 @@ export interface NetworkCommand {
     abilityName?: string;
     /** Integer argument of an ability: formation, archetype or mastery value. */
     value?: number;
+    /** UI_ACTION: registered action name (see UiActionRegistry). */
+    actionName?: string;
+    /** UI_ACTION: acting entity (own unit or usable neutral structure). */
+    actorId?: number;
+    /** UI_ACTION: string argument (fallen hero id, item id, commodity...). */
+    param?: string;
     timestamp: number;
 }
 

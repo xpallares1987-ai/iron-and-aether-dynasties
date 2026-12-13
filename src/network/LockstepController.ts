@@ -9,6 +9,7 @@ import {
     HERO_ABILITY_TYPES, UPGRADE_TECH_TYPES, TOWER_UPGRADE_TYPES, OFFICER_ABILITIES, isOneOfNames,
 } from '../config/CommandAllowlists';
 import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
+import { getUiAction, isEntityIndex, type UiActionContext, type UiActionCost } from './UiActionRegistry';
 
 /**
  * Fixed simulation ticks per lockstep turn. The game runs logic at 60 Hz, so
@@ -457,7 +458,74 @@ export class LockstepController {
                     this.game.heroManager.useItem(cmd.entityIds[0], cmd.slotIndex);
                 }
                 break;
+            case 'UI_ACTION':
+                this.executeUiAction(cmd);
+                break;
         }
+    }
+
+    /**
+     * Runs a registered command-card action for the issuer after checking its
+     * actor, target and arguments against the registry entry. Anything that
+     * does not match is dropped, on every peer alike.
+     */
+    private executeUiAction(cmd: NetworkCommand) {
+        const spec = getUiAction(cmd.actionName);
+        if (!spec) return;
+        const player = cmd.playerIndex;
+
+        let actor = -1;
+        if (spec.actor !== 'none') {
+            if (!isEntityIndex(cmd.actorId)) return;
+            actor = cmd.actorId;
+            if (spec.actor === 'owned' ? !this.isOwnedBy(actor, player) : !this.isUsableBy(actor, player)) return;
+            if ((Masks[actor] & ComponentMask.Combat) !== 0 && Combat.hp[actor] <= 0) return;
+            if (spec.actorTypes && !spec.actorTypes.includes(UnitType[actor])) return;
+        }
+
+        let target = -1;
+        if (spec.target) {
+            if (!isEntityIndex(cmd.targetEntityId) || Masks[cmd.targetEntityId] === 0) return;
+            target = cmd.targetEntityId;
+            if (spec.target !== 'exists' && !this.isAlive(target)) return;
+            if (spec.target === 'enemy' && Faction[target] === player) return;
+            if (spec.target === 'ally' && Faction[target] !== player) return;
+            if (spec.targetTypes && !spec.targetTypes.includes(UnitType[target])) return;
+        }
+
+        if (spec.point && !(Number.isFinite(cmd.targetX) && Number.isFinite(cmd.targetY))) return;
+        const value = cmd.value ?? 0;
+        if (spec.values && !spec.values.includes(value)) return;
+        const param = cmd.param ?? '';
+        if (spec.params && !spec.params.includes(param)) return;
+
+        const ctx: UiActionContext = {
+            game: this.game, player, actor, target,
+            x: cmd.targetX ?? 0, y: cmd.targetY ?? 0, value, param,
+            canAfford: (cost: UiActionCost) => this.canAfford(player, normalizeCost(cost)),
+            spend: (cost: UiActionCost) => this.trySpend(player, normalizeCost(cost)),
+        };
+        if (spec.check && !spec.check(ctx)) return;
+        spec.run(ctx);
+    }
+
+    /** An existing entity that is the player's own or neutral (not the opponent's). */
+    private isUsableBy(entityId: number, playerIndex: number): boolean {
+        if (Masks[entityId] === 0) return false;
+        if ((Masks[entityId] & ComponentMask.Faction) === 0) return true;
+        const f = Faction[entityId];
+        return f === playerIndex || (f !== 0 && f !== 1);
+    }
+
+    private isAlive(entityId: number): boolean {
+        return (Masks[entityId] & ComponentMask.Combat) !== 0 && Combat.hp[entityId] > 0;
+    }
+
+    private canAfford(playerIndex: number, cost: CommandCost): boolean {
+        const g = this.game;
+        return playerIndex === 0
+            ? g.resources >= cost.gold && g.wood >= cost.wood && g.stone >= cost.stone && g.food >= cost.food
+            : g.aiResources >= cost.gold && g.aiWood >= cost.wood && g.aiStone >= cost.stone && g.aiFood >= cost.food;
     }
 
     /**

@@ -1,0 +1,327 @@
+import type { Game } from '../Game';
+import { AutoCastAbility, MAX_ENTITIES, Transform } from '../ecs/Components';
+import { ITEM_DATABASE } from '../items/ItemDatabase';
+
+/**
+ * Closed registry of the command-card actions that are not plain unit orders
+ * (abilities, toggles, neutral shops, markets, relics, city-states...).
+ *
+ * The UI never calls these managers itself: it sends a UI_ACTION command
+ * through the lockstep controller, which looks the action up here, checks
+ * the actor, target and arguments against the entry, and only then runs it
+ * for the issuing player on every peer at the same turn. A name that is not
+ * in this table is ignored, so a peer can only trigger what the command card
+ * offers.
+ */
+
+/** Resource cost paid from the issuer's pool. */
+export interface UiActionCost {
+    gold?: number;
+    wood?: number;
+    stone?: number;
+    food?: number;
+}
+
+/** Everything an action runs with, already validated. */
+export interface UiActionContext {
+    game: Game;
+    /** Index of the issuing player (0 or 1): the faction the action acts for. */
+    player: number;
+    /** Acting entity, or -1 when the action has none. */
+    actor: number;
+    /** Target entity, or -1 when the action has none. */
+    target: number;
+    x: number;
+    y: number;
+    value: number;
+    param: string;
+    /** True when the issuer can pay the cost now. */
+    canAfford(cost: UiActionCost): boolean;
+    /** Pays the cost from the issuer's pool; false (nothing paid) when unaffordable. */
+    spend(cost: UiActionCost): boolean;
+}
+
+/**
+ * - `owned`: an entity of the issuer, alive if it has combat stats.
+ * - `usable`: an existing entity that is the issuer's or neutral (not the
+ *   opponent's), such as a tavern, market, vault or city-state.
+ * - `none`: no acting entity.
+ */
+export type UiActorRule = 'owned' | 'usable' | 'none';
+
+/**
+ * - `enemy` / `ally`: a living entity of another faction / of the issuer.
+ * - `alive`: any living entity.
+ * - `exists`: any existing entity.
+ */
+export type UiTargetRule = 'enemy' | 'ally' | 'alive' | 'exists';
+
+export interface UiActionSpec {
+    actor: UiActorRule;
+    /** When set, the actor's UnitType must be one of these. */
+    actorTypes?: readonly number[];
+    target?: UiTargetRule;
+    /** When set, the target's UnitType must be one of these. */
+    targetTypes?: readonly number[];
+    /** The action needs a finite targetX / targetY. */
+    point?: boolean;
+    /** When set, `value` must be one of these. */
+    values?: readonly number[];
+    /** When set, `param` must be one of these. */
+    params?: readonly string[];
+    /** Extra check that needs game state; runs after the generic checks. */
+    check?: (c: UiActionContext) => boolean;
+    run: (c: UiActionContext) => void;
+}
+
+const AUTO_CAST_FLAGS: readonly number[] = Object.values(AutoCastAbility);
+const INVENTORY_SLOTS = [0, 1, 2, 3, 4, 5] as const;
+const ESPIONAGE_TECHS = ['deepCover', 'shrapnelSatchels', 'nightshadeToxins', 'spyNetwork'] as const;
+const TRADE_HUB_TYPES = [5, 10, 106, 107] as const;
+const CITY_STATE_TYPES = [149, 150, 151] as const;
+
+/** An action of one of the issuer's units with no other argument. */
+function own(run: (c: UiActionContext) => void, actorTypes?: readonly number[]): UiActionSpec {
+    return { actor: 'owned', actorTypes, run };
+}
+
+/** An action of one of the issuer's units against another entity. */
+function ownAt(target: UiTargetRule, run: (c: UiActionContext) => void): UiActionSpec {
+    return { actor: 'owned', target, run };
+}
+
+/** An action of one of the issuer's units aimed at a point. */
+function ownPoint(run: (c: UiActionContext) => void): UiActionSpec {
+    return { actor: 'owned', point: true, run };
+}
+
+function isFallenHeroOf(c: UiActionContext): boolean {
+    return c.game.heroManager.getFallenHeroes(c.player).some(h => h.id === c.param);
+}
+
+/** Hires one of the tavern heroes next to the tavern for 500 gold and 100 wood. */
+function hireTavernHero(c: UiActionContext, spawn: (faction: number, x: number, y: number) => number) {
+    if (!c.spend({ gold: 500, wood: 100 })) return;
+    const x = Transform.x[c.actor];
+    const y = Transform.y[c.actor];
+    spawn(c.player, x + 40, y + 40);
+    if (c.player === c.game.localPlayerIndex) c.game.audio.playSpatial('build', x, y, 0, 0);
+}
+
+export const UI_ACTIONS = {
+    // ── Buildings ──────────────────────────────────────────────────────────
+    toggleTreeRoot: own(c => c.game.combatManager.toggleTreeRoot(c.actor)),
+    callToArms: own(c => c.game.combatManager.callToArms(c.actor)),
+    returnToWork: own(c => c.game.combatManager.returnToWork(c.actor)),
+    setGateState: { actor: 'owned', values: [0, 1, 2], run: c => c.game.combatManager.setGateState(c.actor, c.value as 0 | 1 | 2) },
+    dismountWall: own(c => c.game.combatManager.dismountWall(c.actor)),
+    upgradeTdTower: {
+        actor: 'owned',
+        check: c => c.game.tdManager.isUpgradeOption(c.actor, c.value),
+        run: c => { c.game.tdManager.upgradeTower(c.actor, c.value); },
+    },
+    toggleDrawbridge: own(c => c.game.castleManager.toggleDrawbridge(c.actor)),
+    ignitePitchTrap: own(c => c.game.castleManager.ignitePitchTrap(c.actor)),
+
+    // ── Heroes ─────────────────────────────────────────────────────────────
+    dropItem: { actor: 'owned', values: INVENTORY_SLOTS, run: c => { c.game.heroManager.dropItem(c.actor, c.value); } },
+    toggleAutoCast: { actor: 'owned', values: AUTO_CAST_FLAGS, run: c => c.game.combatManager.toggleAutoCast(c.actor, c.value) },
+    chooseAscendancy: {
+        actor: 'owned', values: [1, 2],
+        run: c => { c.game.heroManager.chooseAscendancy(c.actor, c.value as 1 | 2); },
+    },
+    respecAscendancy: own(c => { c.game.heroManager.respecAscendancy(c.actor); }),
+    toggleMount: own(c => { c.game.combatManager.toggleMount(c.actor); }),
+    depositHeroRelics: own(c => { c.game.combatManager.depositHeroRelicsIntoNearestVault(c.actor); }),
+
+    // ── Hero altar: revival and divine rites ───────────────────────────────
+    startRevive: {
+        actor: 'usable', actorTypes: [52], values: [0, 1], check: isFallenHeroOf,
+        run: c => { c.game.heroManager.startRevive(c.param, c.actor, c.value === 1); },
+    },
+    cancelRevive: { actor: 'none', check: isFallenHeroOf, run: c => { c.game.heroManager.cancelRevive(c.param); } },
+    invokeDivineBlessing: {
+        actor: 'usable', actorTypes: [52],
+        run: c => { c.game.combatManager.invokeDivineBlessing(c.player); },
+    },
+    summonDivineAvatar: {
+        actor: 'usable', actorTypes: [52], point: true,
+        run: c => { c.game.combatManager.summonDivineAvatar(c.player, c.x, c.y); },
+    },
+
+    // ── Neutral buildings ──────────────────────────────────────────────────
+    hireCaskwarden: {
+        actor: 'usable', actorTypes: [51],
+        run: c => hireTavernHero(c, (f, x, y) => c.game.combatManager.spawnCaskwarden(f, x, y)),
+    },
+    hireDarkRanger: {
+        actor: 'usable', actorTypes: [51],
+        run: c => hireTavernHero(c, (f, x, y) => c.game.combatManager.spawnDarkRanger(f, x, y)),
+    },
+    buyShopItem: {
+        // The actor is the issuer's hero receiving the item; the target is the shop.
+        actor: 'owned', target: 'exists', targetTypes: [97],
+        check: c => Object.prototype.hasOwnProperty.call(ITEM_DATABASE, c.param) && c.game.heroManager.isHero(c.actor),
+        run: c => {
+            const def = ITEM_DATABASE[c.param];
+            const cost = { gold: def.cost.gold, wood: def.cost.wood };
+            if (!c.canAfford(cost) || !c.game.heroManager.addItem(c.actor, c.param)) return;
+            c.spend(cost);
+            if (c.player === c.game.localPlayerIndex) {
+                c.game.audio.playSpatial('build', Transform.x[c.actor], Transform.y[c.actor], 0, 0);
+            }
+        },
+    },
+    hireMercenary: {
+        actor: 'usable', actorTypes: [103, 104], values: [99, 100, 101, 102, 105],
+        run: c => { c.game.combatManager.hireMercenary(c.actor, c.value, c.player); },
+    },
+    gearlingMapReveal: {
+        actor: 'usable', actorTypes: [104], point: true,
+        run: c => { c.game.combatManager.triggerGearlingMapReveal(c.player, c.x, c.y); },
+    },
+    spawnCaravan: {
+        actor: 'usable', actorTypes: [107], target: 'exists', targetTypes: TRADE_HUB_TYPES, values: [1, 2, 3],
+        run: c => { c.game.economyManager.spawnCaravan(c.player, c.actor, c.target, c.value as 1 | 2 | 3); },
+    },
+    buyCommodity: {
+        actor: 'usable', actorTypes: [107], params: ['wood', 'stone'],
+        run: c => { c.game.economyManager.buyCommodity(c.player, c.param as 'wood' | 'stone', 100); },
+    },
+    sellCommodity: {
+        actor: 'usable', actorTypes: [107], params: ['wood', 'stone'],
+        run: c => { c.game.economyManager.sellCommodity(c.player, c.param as 'wood' | 'stone', 100); },
+    },
+    sendGoldTribute: {
+        actor: 'usable', actorTypes: [107],
+        run: c => { c.game.economyManager.sendTribute(c.player, 1 - c.player, 'gold', 100); },
+    },
+    socketRune: {
+        // Runes 1-4 go into the weapon socket, rune 5 (Earth) into the armor.
+        actor: 'usable', actorTypes: [109], values: [1, 2, 3, 4, 5],
+        run: c => { c.game.combatManager.craftAndSocketNearestHero(c.actor, c.value === 5 ? 'armor' : 'weapon', c.value); },
+    },
+    tamePet: {
+        actor: 'usable', actorTypes: [110], values: [1, 2, 3, 4],
+        run: c => { c.game.combatManager.tamePetForHero(c.actor, c.value); },
+    },
+    activateRelicPower: {
+        actor: 'usable', actorTypes: [117], values: [1, 2, 3],
+        run: c => { c.game.combatManager.activateRelicPower(c.actor, c.value as 1 | 2 | 3); },
+    },
+    unsocketRelic: {
+        actor: 'usable', actorTypes: [117], values: [1, 2, 3],
+        run: c => { c.game.combatManager.unsocketRelic(c.actor, c.value as 1 | 2 | 3); },
+    },
+    undockSiegeTower: own(c => c.game.combatManager.undockSiegeTower(c.actor), [128]),
+    dockSiegeTower: {
+        actor: 'owned', actorTypes: [128], target: 'alive', targetTypes: [11],
+        run: c => c.game.combatManager.dockSiegeTower(c.actor, c.target),
+    },
+    repairBridge: {
+        actor: 'usable', actorTypes: [129],
+        run: c => { if (c.spend({ wood: 50, stone: 30 })) c.game.combatManager.repairBridge(c.actor); },
+    },
+
+    // ── City-states ────────────────────────────────────────────────────────
+    cityStateCallToArms: {
+        actor: 'usable', actorTypes: CITY_STATE_TYPES,
+        run: c => { c.game.combatManager.callCityStateToArms(c.actor, c.player); },
+    },
+    cityStateGoldTribute: {
+        actor: 'usable', actorTypes: CITY_STATE_TYPES,
+        run: c => { c.game.combatManager.sendCityStateGoldTribute(c.actor, c.player); },
+    },
+    cityStateMaterialTribute: {
+        actor: 'usable', actorTypes: CITY_STATE_TYPES,
+        run: c => { c.game.combatManager.sendCityStateMaterialTribute(c.actor, c.player); },
+    },
+    subjugateCityState: {
+        actor: 'usable', actorTypes: CITY_STATE_TYPES,
+        run: c => { c.game.combatManager.subjugateCityState(c.actor, c.player); },
+    },
+    razeCityState: {
+        actor: 'usable', actorTypes: CITY_STATE_TYPES,
+        run: c => { c.game.combatManager.razeCityState(c.actor, c.player); },
+    },
+
+    // ── Espionage ──────────────────────────────────────────────────────────
+    researchEspionageTech: {
+        actor: 'none', params: ESPIONAGE_TECHS,
+        run: c => { c.game.combatManager.researchEspionageTech(c.param as typeof ESPIONAGE_TECHS[number], c.player); },
+    },
+    toggleWorkerDisguise: own(c => c.game.combatManager.toggleWorkerDisguise(c.actor)),
+    siphonGoldVault: ownAt('enemy', c => { c.game.combatManager.siphonGoldVault(c.actor, c.target); }),
+    poisonWell: ownAt('enemy', c => { c.game.combatManager.poisonWell(c.actor, c.target); }),
+    plantSatchelCharge: ownAt('enemy', c => { c.game.combatManager.plantSatchelCharge(c.actor, c.target); }),
+    sabotageProductionQueue: ownAt('enemy', c => { c.game.combatManager.sabotageProductionQueue(c.actor, c.target); }),
+    bribeEnemyUnit: ownAt('enemy', c => { c.game.combatManager.bribeEnemyUnit(c.actor, c.target); }),
+
+    // ── Workers ────────────────────────────────────────────────────────────
+    assignWorkerToPray: own(c => { c.game.combatManager.assignWorkerToPray(c.actor); }, [1]),
+
+    // ── Special units ──────────────────────────────────────────────────────
+    castHolyPyreCleave: own(c => { c.game.combatManager.castHolyPyreCleave(c.actor); }),
+    castSpellReflection: own(c => { c.game.combatManager.castSpellReflection(c.actor); }),
+    castFlamethrowerBarrage: ownPoint(c => { c.game.combatManager.castFlamethrowerBarrage(c.actor, c.x, c.y); }),
+    castSoulDrain: ownAt('enemy', c => { c.game.combatManager.castSoulDrain(c.actor, c.target); }),
+    castBileBarrelToss: ownPoint(c => { c.game.combatManager.castBileBarrelToss(c.actor, c.x, c.y); }),
+    castDarkSlumber: ownAt('enemy', c => { c.game.combatManager.castDarkSlumber(c.actor, c.target); }),
+    toggleDruidBearForm: own(c => { c.game.combatManager.toggleDruidBearForm(c.actor); }),
+    castFanOfKnives: own(c => { c.game.combatManager.castFanOfKnives(c.actor); }),
+    spawnSmokeScreen: own(c => { c.game.tacticalCoverManager.spawnSmokeScreen(Transform.x[c.actor], Transform.y[c.actor]); }, [230]),
+    launchParatrooperDrop: ownPoint(c => { c.game.combatManager.launchParatrooperDrop(c.actor, c.x, c.y); }),
+    fireBroadsideVolley: own(c => { c.game.combatManager.fireBroadsideVolley(c.actor); }),
+    initiateBombingRun: ownPoint(c => { c.game.combatManager.initiateBombingRun(c.actor, c.x, c.y); }),
+    toggleBorerBurrow: own(c => { c.game.combatManager.toggleBorerBurrow(c.actor); }),
+    excavateTransitTube: own(c => { c.game.combatManager.excavateTransitTube(c.actor); }),
+    triggerSeismicFissure: own(c => { c.game.combatManager.triggerSeismicFissure(c.actor); }),
+    emergeFromTube: own(c => { c.game.combatManager.emergeFromTube(c.actor); }),
+    assignTradeRoute: ownPoint(c => { c.game.combatManager.assignTradeRoute(c.actor, c.x, c.y); }),
+    castNagaEnsnare: ownAt('enemy', c => { c.game.combatManager.castNagaEnsnare(c.actor, c.target); }),
+    castOgreBloodlust: ownAt('ally', c => { c.game.combatManager.castOgreBloodlust(c.actor, c.target); }),
+    sapperDemolish: ownAt('enemy', c => { c.game.combatManager.sapperDemolish(c.actor, c.target); }),
+    toggleStoneshrikeStoneForm: own(c => c.game.combatManager.toggleStoneshrikeStoneForm(c.actor), [62]),
+    toggleTurtleSubmerge: own(c => c.game.combatManager.toggleTurtleSubmerge(c.actor), [60]),
+    castWolfPounce: ownAt('enemy', c => { c.game.combatManager.castWolfPounce(c.actor, c.target); }),
+    castBearRoar: own(c => { c.game.combatManager.castBearRoar(c.actor); }),
+    castHawkDive: ownAt('enemy', c => { c.game.combatManager.castHawkDive(c.actor, c.target); }),
+    castPantherAmbush: ownAt('enemy', c => { c.game.combatManager.castPantherAmbush(c.actor, c.target); }),
+    rushObeliskCharge: own(c => { c.game.combatManager.rushObeliskCharge(c.actor); }),
+
+    // ── Naval ──────────────────────────────────────────────────────────────
+    fireBroadside: {
+        actor: 'owned', params: ['auto', 'port', 'starboard'],
+        run: c => { c.game.navalManager.fireBroadside(c.actor, c.param as 'auto' | 'port' | 'starboard'); },
+    },
+    castFlagshipAbility: own(c => { c.game.navalManager.castFlagshipAbility(c.actor); }),
+    grapplingBoarding: ownAt('enemy', c => { c.game.navalManager.executeGrapplingBoarding(c.actor, c.target); }),
+    fireChainShot: ownAt('enemy', c => { c.game.navalManager.fireChainShot(c.actor, c.target); }),
+    fireShoreBombardment: ownPoint(c => { c.game.combatManager.fireShoreBombardment(c.actor, c.x, c.y); }),
+    deploySeaMine: own(c => { c.game.combatManager.deploySeaMine(c.actor); }),
+    triggerSonarPing: own(c => { c.game.combatManager.triggerSonarPing(c.actor); }),
+    amphibiousLanding: ownPoint(c => { c.game.combatManager.executeAmphibiousLanding(c.actor, c.x, c.y); }),
+} satisfies Record<string, UiActionSpec>;
+
+export type UiActionName = keyof typeof UI_ACTIONS;
+
+/** Arguments of a UI action, as the UI sends them. */
+export interface UiActionArgs {
+    actor?: number;
+    target?: number;
+    x?: number;
+    y?: number;
+    value?: number;
+    param?: string;
+}
+
+/** The registry entry for a name, or undefined for anything not registered. */
+export function getUiAction(name: unknown): UiActionSpec | undefined {
+    if (typeof name !== 'string' || !Object.prototype.hasOwnProperty.call(UI_ACTIONS, name)) return undefined;
+    return (UI_ACTIONS as Record<string, UiActionSpec>)[name];
+}
+
+/** True for an integer entity id inside the ECS arrays. */
+export function isEntityIndex(id: unknown): id is number {
+    return typeof id === 'number' && Number.isInteger(id) && id >= 0 && id < MAX_ENTITIES;
+}

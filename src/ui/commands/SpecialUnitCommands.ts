@@ -51,19 +51,19 @@ export class SpecialUnitCommands {
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
             if (primaryType === 131) { // Scarlet Inquisitor
-                commandSlots[0] = { label: 'Holy Pyre Cleave', icon: 'flame', hotkey: 'Q', onClick: () => { game.combatManager.castHolyPyreCleave(uId); updateUI(); }, tooltip: { title: 'Holy Pyre Cleave', desc: 'Strikes all nearby enemies with blazing holy fire dealing 120 damage and burning them for 4s.' } };
+                commandSlots[0] = { label: 'Holy Pyre Cleave', icon: 'flame', hotkey: 'Q', onClick: () => { game.requestUiAction('castHolyPyreCleave', { actor: uId }); updateUI(); }, tooltip: { title: 'Holy Pyre Cleave', desc: 'Strikes all nearby enemies with blazing holy fire dealing 120 damage and burning them for 4s.' } };
             } else if (primaryType === 132) { // Arcane Golem
-                commandSlots[0] = { label: 'Spell Reflection (10s)', icon: 'zap', hotkey: 'Q', onClick: () => { game.combatManager.castSpellReflection(uId); updateUI(); }, tooltip: { title: 'Spell Reflection Shield', desc: 'Erects an arcane barrier reflecting 50% of incoming magic damage back at attackers for 10s.' } };
+                commandSlots[0] = { label: 'Spell Reflection (10s)', icon: 'zap', hotkey: 'Q', onClick: () => { game.requestUiAction('castSpellReflection', { actor: uId }); updateUI(); }, tooltip: { title: 'Spell Reflection Shield', desc: 'Erects an arcane barrier reflecting 50% of incoming magic damage back at attackers for 10s.' } };
             } else if (primaryType === 133) { // Iron Juggernaut
                 commandSlots[0] = { label: 'Flamethrower Barrage', icon: 'flame', hotkey: 'Q', onClick: () => { 
                     const tx = Transform.x[uId] + 40; const ty = Transform.y[uId];
-                    game.combatManager.castFlamethrowerBarrage(uId, tx, ty); updateUI(); 
+                    game.requestUiAction('castFlamethrowerBarrage', { actor: uId, x: tx, y: ty }); updateUI(); 
                 }, tooltip: { title: 'Flamethrower Barrage', desc: 'Unleashes a torrent of steam and napalm dealing 150 AoE damage.' } };
             } else if (primaryType === 134) { // Void Soul-Eater
                 commandSlots[0] = { label: 'Soul Drain', icon: 'moon', hotkey: 'Q', onClick: () => {
                     const enemies = game.grid.query(Transform.x[uId], Transform.y[uId], 150);
                     for (const e of enemies) {
-                        if (Faction[e] !== Faction[uId] && Combat.hp[e] > 0) { game.combatManager.castSoulDrain(uId, e); break; }
+                        if (Faction[e] !== Faction[uId] && Combat.hp[e] > 0) { game.requestUiAction('castSoulDrain', { actor: uId, target: e }); break; }
                     }
                     updateUI();
                 }, tooltip: { title: 'Soul Drain', desc: 'Drains 140 HP from target enemy and transfers it to the Void Soul-Eater.' } };
@@ -71,7 +71,7 @@ export class SpecialUnitCommands {
                 commandSlots[0] = { label: 'Bile Barrel Toss', icon: 'skull', hotkey: 'Q', onClick: () => {
                     const enemies = game.grid.query(Transform.x[uId], Transform.y[uId], 160);
                     for (const e of enemies) {
-                        if (Faction[e] !== Faction[uId] && Combat.hp[e] > 0) { game.combatManager.castBileBarrelToss(uId, Transform.x[e], Transform.y[e]); break; }
+                        if (Faction[e] !== Faction[uId] && Combat.hp[e] > 0) { game.requestUiAction('castBileBarrelToss', { actor: uId, x: Transform.x[e], y: Transform.y[e] }); break; }
                     }
                     updateUI();
                 }, tooltip: { title: 'Bile Barrel Toss', desc: 'Hurls a toxic cask dealing 110 AoE damage and poisoning units for 6s.' } };
@@ -79,15 +79,15 @@ export class SpecialUnitCommands {
                 commandSlots[0] = { label: 'Dark Slumber (4s)', icon: 'shield-alert', hotkey: 'Q', onClick: () => {
                     const enemies = game.grid.query(Transform.x[uId], Transform.y[uId], 140);
                     for (const e of enemies) {
-                        if (Faction[e] !== Faction[uId] && Combat.hp[e] > 0) { game.combatManager.castDarkSlumber(uId, e); break; }
+                        if (Faction[e] !== Faction[uId] && Combat.hp[e] > 0) { game.requestUiAction('castDarkSlumber', { actor: uId, target: e }); break; }
                     }
                     updateUI();
                 }, tooltip: { title: 'Dark Slumber', desc: 'Puts target enemy into a deep dark sleep for 4s, incapacitating them.' } };
             } else if (primaryType === 137) { // Druid of the Wild
                 const isBear = Combat.maxHp[uId] > 600;
-                commandSlots[0] = { label: isBear ? 'Druid Form (Caster)' : 'Bear Form (+500 HP)', icon: isBear ? 'trees' : 'shield', hotkey: 'Q', onClick: () => { game.combatManager.toggleDruidBearForm(uId); updateUI(); }, tooltip: { title: 'Shapeshift Form', desc: isBear ? 'Return to elven caster form with ranged attacks.' : 'Transforms into a hulking armored Bear with +500 HP and 45 Melee Damage.' } };
+                commandSlots[0] = { label: isBear ? 'Druid Form (Caster)' : 'Bear Form (+500 HP)', icon: isBear ? 'trees' : 'shield', hotkey: 'Q', onClick: () => { game.requestUiAction('toggleDruidBearForm', { actor: uId }); updateUI(); }, tooltip: { title: 'Shapeshift Form', desc: isBear ? 'Return to elven caster form with ranged attacks.' : 'Transforms into a hulking armored Bear with +500 HP and 45 Melee Damage.' } };
             } else if (primaryType === 138) { // Shadow Warden
-                commandSlots[0] = { label: 'Fan of Knives (180 AoE)', icon: 'swords', hotkey: 'Q', onClick: () => { game.combatManager.castFanOfKnives(uId); updateUI(); }, tooltip: { title: 'Fan of Knives', desc: 'Flings a ring of deadly razor chakrams dealing 180 AoE damage.' } };
+                commandSlots[0] = { label: 'Fan of Knives (180 AoE)', icon: 'swords', hotkey: 'Q', onClick: () => { game.requestUiAction('castFanOfKnives', { actor: uId }); updateUI(); }, tooltip: { title: 'Fan of Knives', desc: 'Flings a ring of deadly razor chakrams dealing 180 AoE damage.' } };
             }
             commandSlots[7] = { label: 'Move / Attack', icon: 'target', hotkey: 'X', onClick: () => { game.interactionMode = 'Command'; }, isActive: game.interactionMode === 'Command' };
             commandSlots[8] = { label: 'Patrol', icon: 'route', hotkey: 'F', onClick: () => { game.interactionMode = 'Patrol'; }, isActive: game.interactionMode === 'Patrol' };
@@ -102,7 +102,7 @@ export class SpecialUnitCommands {
                     icon: 'cloud',
                     hotkey: 'Q',
                     onClick: () => {
-                        game.tacticalCoverManager.spawnSmokeScreen(Transform.x[uId], Transform.y[uId]);
+                        game.requestUiAction('spawnSmokeScreen', { actor: uId });
                         updateUI();
                     },
                     tooltip: { title: 'Deploy Smoke Screen', desc: 'Fires an opaque 110px smoke shell breaking line-of-sight and rapidly clearing squad suppression.' }
@@ -149,7 +149,7 @@ export class SpecialUnitCommands {
                 icon: 'shield',
                 hotkey: 'Q',
                 onClick: () => {
-                    game.castleManager.toggleDrawbridge(uId);
+                    game.requestUiAction('toggleDrawbridge', { actor: uId });
                     updateUI();
                 },
                 tooltip: { title: 'Toggle Castle Drawbridge', desc: isRaised ? 'Lowers the wooden drawbridge over the moat, restoring troop passage.' : 'Raises the fortified drawbridge, creating an impassable barrier against enemy ground assaults.' }
@@ -178,7 +178,7 @@ export class SpecialUnitCommands {
                 icon: 'flame',
                 hotkey: 'Q',
                 onClick: () => {
-                    game.castleManager.ignitePitchTrap(uId);
+                    game.requestUiAction('ignitePitchTrap', { actor: uId });
                     updateUI();
                 },
                 tooltip: { title: 'Manual Detonation', desc: 'Ignites this concealed tar puddle into a raging 18s pitch inferno dealing 45 fire dmg/s.' }
@@ -203,7 +203,7 @@ export class SpecialUnitCommands {
                     onClick: () => { 
                         const tx = Transform.x[uId] + (Math.random() - 0.5) * 80;
                         const ty = Transform.y[uId] + 100;
-                        game.combatManager.launchParatrooperDrop(uId, tx, ty); 
+                        game.requestUiAction('launchParatrooperDrop', { actor: uId, x: tx, y: ty }); 
                         updateUI(); 
                     }, 
                     tooltip: { title: 'Paratrooper Airborne Drop', desc: 'Airdrops 4 Paratrooper Commandos directly into combat via parachutes.' } 
@@ -214,7 +214,7 @@ export class SpecialUnitCommands {
                     hotkey: 'W', 
                     disabled: bCd > 0,
                     onClick: () => { 
-                        game.combatManager.fireBroadsideVolley(uId); 
+                        game.requestUiAction('fireBroadsideVolley', { actor: uId }); 
                         updateUI(); 
                     }, 
                     tooltip: { title: 'Broadside Cannon Volley', desc: 'Fires heavy broadside artillery batteries dealing 220 AoE damage in 180px.' } 
@@ -239,7 +239,7 @@ export class SpecialUnitCommands {
                     onClick: () => { 
                         const tx = Transform.x[uId] + (Math.random() - 0.5) * 60;
                         const ty = Transform.y[uId] + 250;
-                        game.combatManager.initiateBombingRun(uId, tx, ty); 
+                        game.requestUiAction('initiateBombingRun', { actor: uId, x: tx, y: ty }); 
                         updateUI(); 
                     }, 
                     tooltip: { title: 'Linear Carpet Bombing Run', desc: 'Streaks forward at high speed dropping 5 high-explosive bombs dealing 120 AoE damage each.' } 
@@ -285,7 +285,7 @@ export class SpecialUnitCommands {
                     icon: isBur ? 'mountain' : 'compass',
                     hotkey: 'Q',
                     isActive: isBur,
-                    onClick: () => { game.combatManager.toggleBorerBurrow(uId); updateUI(); },
+                    onClick: () => { game.requestUiAction('toggleBorerBurrow', { actor: uId }); updateUI(); },
                     tooltip: { title: isBur ? 'Surface Drill Tank' : 'Subterranean Burrow Dive', desc: isBur ? 'Surfaces the drill tank back into standard combat form.' : 'Burrows underground gaining untargetable stealth, +25% move speed, and dirt particle trails.' }
                 };
                 commandSlots[1] = {
@@ -293,7 +293,7 @@ export class SpecialUnitCommands {
                     icon: 'door-open',
                     hotkey: 'W',
                     disabled: tCd > 0,
-                    onClick: () => { game.combatManager.excavateTransitTube(uId); updateUI(); },
+                    onClick: () => { game.requestUiAction('excavateTransitTube', { actor: uId }); updateUI(); },
                     tooltip: { title: 'Excavate Subterranean Transit Tube', desc: 'Digs a permanent 2-way Subterranean Transit Tube Node at this location. Troops can garrison inside and emerge at any connected tube node.', cost: { gold: 100, stone: 50 } }
                 };
                 commandSlots[2] = {
@@ -313,7 +313,7 @@ export class SpecialUnitCommands {
                     icon: 'mountain',
                     hotkey: 'Q',
                     disabled: fCd > 0,
-                    onClick: () => { game.combatManager.triggerSeismicFissure(uId); updateUI(); },
+                    onClick: () => { game.requestUiAction('triggerSeismicFissure', { actor: uId }); updateUI(); },
                     tooltip: { title: 'Seismic Fissure Earthquake (30s CD)', desc: 'Strikes the earth triggering a 250px earthquake fissure that deals 350 siege damage to structures, stuns units for 1.5s, slows by -60%, and shakes the screen!' }
                 };
                 commandSlots[1] = {
@@ -341,7 +341,7 @@ export class SpecialUnitCommands {
                     icon: 'log-out',
                     hotkey: 'E',
                     disabled: gCount === 0,
-                    onClick: () => { game.combatManager.emergeFromTube(uId); updateUI(); },
+                    onClick: () => { game.requestUiAction('emergeFromTube', { actor: uId }); updateUI(); },
                     tooltip: { title: 'Emerge All Strike Units', desc: 'Transports and unloads all subterranean passengers at this tube node with a +20% surprise movement surge!' }
                 };
             }
@@ -358,7 +358,7 @@ export class SpecialUnitCommands {
                 icon: 'eye',
                 hotkey: 'Q',
                 isActive: isDis,
-                onClick: () => { game.combatManager.toggleWorkerDisguise(uId); updateUI(); },
+                onClick: () => { game.requestUiAction('toggleWorkerDisguise', { actor: uId }); updateUI(); },
                 tooltip: { title: 'Worker Disguise (Active)', desc: 'Disguises this spy as an enemy worker, ignoring standard automated enemy turret targeting until unmasked or attacking.' }
             };
             commandSlots[1] = {
@@ -377,7 +377,7 @@ export class SpecialUnitCommands {
                             }
                         }
                     }
-                    if (targetBld !== -1) game.combatManager.siphonGoldVault(uId, targetBld);
+                    if (targetBld !== -1) game.requestUiAction('siphonGoldVault', { actor: uId, target: targetBld });
                     updateUI();
                 },
                 tooltip: { title: 'Siphon Gold Vault (15s CD)', desc: 'Infiltrates within 90px of an enemy Town Hall / Castle, siphoning 120 gold directly into your treasury!' }
@@ -398,7 +398,7 @@ export class SpecialUnitCommands {
                             }
                         }
                     }
-                    if (targetBld !== -1) game.combatManager.poisonWell(uId, targetBld);
+                    if (targetBld !== -1) game.requestUiAction('poisonWell', { actor: uId, target: targetBld });
                     updateUI();
                 },
                 tooltip: { title: 'Poison Well / Granary (25s CD)', desc: 'Poisons the target enemy town hall or mill for 25s, infecting workers who deliver resources with lethal poison & slow.' }
@@ -430,7 +430,7 @@ export class SpecialUnitCommands {
                             }
                         }
                     }
-                    if (targetBld !== -1) game.combatManager.plantSatchelCharge(uId, targetBld);
+                    if (targetBld !== -1) game.requestUiAction('plantSatchelCharge', { actor: uId, target: targetBld });
                     updateUI();
                 },
                 tooltip: { title: 'Plant Satchel Charge (20s CD)', desc: 'Attaches a ticking dynamite charge dealing 550 (or 800 with Shrapnel upgrade) siege damage after 6s unless defused.' }
@@ -451,7 +451,7 @@ export class SpecialUnitCommands {
                             }
                         }
                     }
-                    if (targetBld !== -1) game.combatManager.sabotageProductionQueue(uId, targetBld);
+                    if (targetBld !== -1) game.requestUiAction('sabotageProductionQueue', { actor: uId, target: targetBld });
                     updateUI();
                 },
                 tooltip: { title: 'Sabotage Production Queue (30s CD)', desc: 'Jams an enemy military structure for 20s, stopping unit production and dealing 150 damage.' }
@@ -474,7 +474,7 @@ export class SpecialUnitCommands {
                             }
                         }
                     }
-                    if (targetUnit !== -1) game.combatManager.bribeEnemyUnit(uId, targetUnit);
+                    if (targetUnit !== -1) game.requestUiAction('bribeEnemyUnit', { actor: uId, target: targetUnit });
                     updateUI();
                 },
                 tooltip: { title: 'Turncoat Bribery (45s CD, 100 Gold)', desc: 'Bribes a target non-hero enemy ground combat unit (HP <= 700) to permanently defect and join your army!' }
@@ -507,7 +507,7 @@ export class SpecialUnitCommands {
                 label: pTech.deepCover ? 'Deep Cover (Researched)' : 'Deep Cover [150g,100w]', 
                 icon: 'eye', 
                 hotkey: 'E', 
-                onClick: () => { if (!pTech.deepCover) game.combatManager.researchEspionageTech('deepCover', 0); updateUI(); }, 
+                onClick: () => { if (!pTech.deepCover) game.requestUiAction('researchEspionageTech', { param: 'deepCover' }); updateUI(); }, 
                 isActive: pTech.deepCover, 
                 tooltip: { title: 'Deep Cover Disguises', desc: '+20% movement speed while disguised as worker and permanent disguise cover.' } 
             };
@@ -515,7 +515,7 @@ export class SpecialUnitCommands {
                 label: pTech.shrapnelSatchels ? 'Shrapnel Satchels (Researched)' : 'Shrapnel Satchels [200g,120s]', 
                 icon: 'flame', 
                 hotkey: 'R', 
-                onClick: () => { if (!pTech.shrapnelSatchels) game.combatManager.researchEspionageTech('shrapnelSatchels', 0); updateUI(); }, 
+                onClick: () => { if (!pTech.shrapnelSatchels) game.requestUiAction('researchEspionageTech', { param: 'shrapnelSatchels' }); updateUI(); }, 
                 isActive: pTech.shrapnelSatchels, 
                 tooltip: { title: 'Shrapnel Satchels', desc: 'Satchel Charges deal 800 damage (up from 550) with expanded 130px blast radius.' } 
             };
@@ -523,7 +523,7 @@ export class SpecialUnitCommands {
                 label: pTech.nightshadeToxins ? 'Nightshade Toxins (Researched)' : 'Nightshade Toxins [180g,100w]', 
                 icon: 'skull', 
                 hotkey: 'T', 
-                onClick: () => { if (!pTech.nightshadeToxins) game.combatManager.researchEspionageTech('nightshadeToxins', 0); updateUI(); }, 
+                onClick: () => { if (!pTech.nightshadeToxins) game.requestUiAction('researchEspionageTech', { param: 'nightshadeToxins' }); updateUI(); }, 
                 isActive: pTech.nightshadeToxins, 
                 tooltip: { title: 'Deadly Nightshade Toxins', desc: 'Poisoned Well DPS doubled to 24/s and slows enemy worker gathering speed.' } 
             };
@@ -531,7 +531,7 @@ export class SpecialUnitCommands {
                 label: pTech.spyNetwork ? 'Spy Network (Researched)' : 'Spy Network [250g,150w,50s]', 
                 icon: 'target', 
                 hotkey: 'Y', 
-                onClick: () => { if (!pTech.spyNetwork) game.combatManager.researchEspionageTech('spyNetwork', 0); updateUI(); }, 
+                onClick: () => { if (!pTech.spyNetwork) game.requestUiAction('researchEspionageTech', { param: 'spyNetwork' }); updateUI(); }, 
                 isActive: pTech.spyNetwork, 
                 tooltip: { title: 'Counter-Espionage Spy Network', desc: 'Automatically reveals enemy disguised spies near friendly bases with radar alerts.' } 
             };
@@ -556,7 +556,7 @@ export class SpecialUnitCommands {
                     icon: 'swords',
                     hotkey: 'Q',
                     disabled: !isSuzerain || cd > 0,
-                    onClick: () => { game.combatManager.callCityStateToArms(csId, 0); updateUI(); },
+                    onClick: () => { game.requestUiAction('cityStateCallToArms', { actor: csId }); updateUI(); },
                     tooltip: { title: 'Call to Arms (60s CD)', desc: 'Dispatches 4 elite auxiliary strike units from this city-state to march alongside your army and assault the enemy base!' }
                 };
 
@@ -565,7 +565,7 @@ export class SpecialUnitCommands {
                     icon: 'coins',
                     hotkey: 'W',
                     disabled: cs.playerInfluence >= 100,
-                    onClick: () => { game.combatManager.sendCityStateGoldTribute(csId, 0); updateUI(); },
+                    onClick: () => { game.requestUiAction('cityStateGoldTribute', { actor: csId }); updateUI(); },
                     tooltip: { title: 'Send Gold Tribute (+25 Influence)', desc: 'Gifts 100 Gold to improve relations. Reaching 70+ Influence grants Suzerainty and empire perks!', cost: { gold: 100 } }
                 };
 
@@ -574,7 +574,7 @@ export class SpecialUnitCommands {
                     icon: 'trees',
                     hotkey: 'E',
                     disabled: cs.playerInfluence >= 100,
-                    onClick: () => { game.combatManager.sendCityStateMaterialTribute(csId, 0); updateUI(); },
+                    onClick: () => { game.requestUiAction('cityStateMaterialTribute', { actor: csId }); updateUI(); },
                     tooltip: { title: 'Send Material Tribute (+25 Influence)', desc: 'Delivers building materials (100 Wood, 50 Stone) to increase diplomatic standing.', cost: { wood: 100, stone: 50 } }
                 };
 
@@ -583,7 +583,7 @@ export class SpecialUnitCommands {
                     icon: 'shield-alert',
                     hotkey: 'R',
                     disabled: cs.isPuppet,
-                    onClick: () => { game.combatManager.subjugateCityState(csId, 0); updateUI(); },
+                    onClick: () => { game.requestUiAction('subjugateCityState', { actor: csId }); updateUI(); },
                     tooltip: { title: 'Subjugate as Puppet', desc: 'Enslaves this settlement by force as a permanent vassal granting 50 Influence and half tribute.' }
                 };
 
@@ -591,7 +591,7 @@ export class SpecialUnitCommands {
                     label: 'Raze & Plunder [+500g,+400w,+200s]',
                     icon: 'flame',
                     hotkey: 'T',
-                    onClick: () => { game.combatManager.razeCityState(csId, 0); updateUI(); },
+                    onClick: () => { game.requestUiAction('razeCityState', { actor: csId }); updateUI(); },
                     tooltip: { title: 'Raze & Plunder Settlement', desc: 'Demolishes this neutral settlement permanently and loots a massive lump sum of 500 Gold, 400 Wood, and 200 Stone!' }
                 };
             }
@@ -685,7 +685,7 @@ export class SpecialUnitCommands {
                         if (e !== carId && (Masks[e] & ComponentMask.Transform) !== 0 && (UnitType[e] === 5 || UnitType[e] === 10 || UnitType[e] === 107 || UnitType[e] === 106)) {
                             const dSq = (Transform.x[e] - Transform.x[carId]) ** 2 + (Transform.y[e] - Transform.y[carId]) ** 2;
                             if (dSq >= 250 * 250) {
-                                game.combatManager.assignTradeRoute(carId, Transform.x[e], Transform.y[e]);
+                                game.requestUiAction('assignTradeRoute', { actor: carId, x: Transform.x[e], y: Transform.y[e] });
                                 break;
                             }
                         }
@@ -709,7 +709,7 @@ export class SpecialUnitCommands {
                         if (Faction[e] !== Faction[nagaId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const dSq = (Transform.x[e] - Transform.x[nagaId]) ** 2 + (Transform.y[e] - Transform.y[nagaId]) ** 2;
                             if (dSq <= 150 * 150) {
-                                game.combatManager.castNagaEnsnare(nagaId, e);
+                                game.requestUiAction('castNagaEnsnare', { actor: nagaId, target: e });
                                 break;
                             }
                         }
@@ -730,7 +730,7 @@ export class SpecialUnitCommands {
                         if (Faction[e] === Faction[ogreId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const dSq = (Transform.x[e] - Transform.x[ogreId]) ** 2 + (Transform.y[e] - Transform.y[ogreId]) ** 2;
                             if (dSq <= 160 * 160) {
-                                game.combatManager.castOgreBloodlust(ogreId, e);
+                                game.requestUiAction('castOgreBloodlust', { actor: ogreId, target: e });
                                 break;
                             }
                         }
@@ -751,7 +751,7 @@ export class SpecialUnitCommands {
                         if (Faction[e] !== Faction[sapperId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const dSq = (Transform.x[e] - Transform.x[sapperId]) ** 2 + (Transform.y[e] - Transform.y[sapperId]) ** 2;
                             if (dSq <= 80 * 80) {
-                                game.combatManager.sapperDemolish(sapperId, e);
+                                game.requestUiAction('sapperDemolish', { actor: sapperId, target: e });
                                 break;
                             }
                         }
@@ -766,7 +766,7 @@ export class SpecialUnitCommands {
                 label: 'Stone Form', 
                 icon: 'shield', 
                 hotkey: 'Q', 
-                onClick: () => { selection.forEach(id => { if (UnitType[id] === 62) game.combatManager.toggleStoneshrikeStoneForm(id); }); }, 
+                onClick: () => { selection.forEach(id => { if (UnitType[id] === 62) game.requestUiAction('toggleStoneshrikeStoneForm', { actor: id }); }); }, 
                 tooltip: { title: 'Stone Form', desc: 'Land as stone statue. Rapidly regenerates HP (+35/s) but cannot move or attack.' } 
             };
             return;
@@ -776,7 +776,7 @@ export class SpecialUnitCommands {
                 label: 'Submerge', 
                 icon: 'shield', 
                 hotkey: 'Q', 
-                onClick: () => { selection.forEach(id => { if (UnitType[id] === 60) game.combatManager.toggleTurtleSubmerge(id); }); }, 
+                onClick: () => { selection.forEach(id => { if (UnitType[id] === 60) game.requestUiAction('toggleTurtleSubmerge', { actor: id }); }); }, 
                 tooltip: { title: 'Submerge', desc: 'Dive beneath waves. Takes 40% reduced damage.' } 
             };
             return;
@@ -800,7 +800,7 @@ export class SpecialUnitCommands {
                 icon: 'flame',
                 hotkey: 'Q',
                 onClick: () => {
-                    game.navalManager.fireBroadside(shipId, 'auto');
+                    game.requestUiAction('fireBroadside', { actor: shipId, param: 'auto' });
                     updateUI();
                 },
                 tooltip: { title: 'Full Broadside Salvo', desc: 'Unleashes a 4-cannon heavy broadside salvo from active battery flank.' }
@@ -811,7 +811,7 @@ export class SpecialUnitCommands {
                 hotkey: 'W',
                 disabled: fAbilityCd > 0,
                 onClick: () => {
-                    game.navalManager.castFlagshipAbility(shipId);
+                    game.requestUiAction('castFlagshipAbility', { actor: shipId });
                     updateUI();
                 },
                 tooltip: { title: abilityTitles[fClass] || 'Flagship Power', desc: abilityDescs[fClass] || 'Colossal flagship special ability.' }
@@ -825,7 +825,7 @@ export class SpecialUnitCommands {
                         if (Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const dSq = (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2;
                             if (dSq <= 90 * 90) {
-                                game.navalManager.executeGrapplingBoarding(shipId, e);
+                                game.requestUiAction('grapplingBoarding', { actor: shipId, target: e });
                                 break;
                             }
                         }
@@ -840,7 +840,7 @@ export class SpecialUnitCommands {
                 onClick: () => {
                     const tx = Transform.x[shipId] + (Math.random() - 0.5) * 150;
                     const ty = Transform.y[shipId] - 250;
-                    game.combatManager.fireShoreBombardment(shipId, tx, ty);
+                    game.requestUiAction('fireShoreBombardment', { actor: shipId, x: tx, y: ty });
                     updateUI();
                 },
                 tooltip: { title: 'Shore Bombardment', desc: 'Long-range 3-shell artillery barrage onto land fortifications.' }
@@ -860,7 +860,7 @@ export class SpecialUnitCommands {
                 hotkey: 'Q',
                 disabled: portCd > 0,
                 onClick: () => {
-                    game.navalManager.fireBroadside(shipId, 'port');
+                    game.requestUiAction('fireBroadside', { actor: shipId, param: 'port' });
                     updateUI();
                 },
                 tooltip: { title: 'Port Broadside (Left Flank)', desc: 'Fires a 4-cannon volley in a 60° cone out of the left hull flank.' }
@@ -871,7 +871,7 @@ export class SpecialUnitCommands {
                 hotkey: 'W',
                 disabled: stbdCd > 0,
                 onClick: () => {
-                    game.navalManager.fireBroadside(shipId, 'starboard');
+                    game.requestUiAction('fireBroadside', { actor: shipId, param: 'starboard' });
                     updateUI();
                 },
                 tooltip: { title: 'Starboard Broadside (Right Flank)', desc: 'Fires a 4-cannon volley in a 60° cone out of the right hull flank.' }
@@ -885,7 +885,7 @@ export class SpecialUnitCommands {
                         if (Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const dSq = (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2;
                             if (dSq <= 90 * 90) {
-                                game.navalManager.executeGrapplingBoarding(shipId, e);
+                                game.requestUiAction('grapplingBoarding', { actor: shipId, target: e });
                                 break;
                             }
                         }
@@ -901,7 +901,7 @@ export class SpecialUnitCommands {
                 onClick: () => {
                     const tx = Transform.x[shipId] + (Math.random() - 0.5) * 150;
                     const ty = Transform.y[shipId] - 250;
-                    game.combatManager.fireShoreBombardment(shipId, tx, ty);
+                    game.requestUiAction('fireShoreBombardment', { actor: shipId, x: tx, y: ty });
                     updateUI();
                 },
                 tooltip: { title: 'Shore Bombardment', desc: 'Heavy 3-shell long range artillery barrage onto land targets.' }
@@ -919,7 +919,7 @@ export class SpecialUnitCommands {
                 hotkey: 'Q',
                 disabled: mineCd > 0,
                 onClick: () => {
-                    game.combatManager.deploySeaMine(shipId);
+                    game.requestUiAction('deploySeaMine', { actor: shipId });
                     updateUI();
                 },
                 tooltip: { title: 'Deploy Sea Mine', desc: 'Lays a stealth floating naval mine. Explodes for 300 AoE damage upon enemy contact.', cost: { gold: 50, wood: 20 } }
@@ -934,7 +934,7 @@ export class SpecialUnitCommands {
                         if (Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const dSq = (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2;
                             if (dSq <= 280 * 280) {
-                                game.navalManager.fireChainShot(shipId, e);
+                                game.requestUiAction('fireChainShot', { actor: shipId, target: e });
                                 break;
                             }
                         }
@@ -948,7 +948,7 @@ export class SpecialUnitCommands {
                 icon: 'zap',
                 hotkey: 'E',
                 onClick: () => {
-                    game.combatManager.triggerSonarPing(shipId);
+                    game.requestUiAction('triggerSonarPing', { actor: shipId });
                     updateUI();
                 },
                 tooltip: { title: 'Sonar Radar Ping', desc: 'Scans surrounding waters to detect stealth mines and submerged units for 10s.' }
@@ -965,7 +965,7 @@ export class SpecialUnitCommands {
                 onClick: () => {
                     const tx = Transform.x[shipId] + 50;
                     const ty = Transform.y[shipId] - 50;
-                    game.combatManager.executeAmphibiousLanding(shipId, tx, ty);
+                    game.requestUiAction('amphibiousLanding', { actor: shipId, x: tx, y: ty });
                 },
                 tooltip: { title: 'Amphibious Beachhead Landing', desc: 'Assault ramp arms: deploys all carried troops onto the beach with +30% Speed and Cover Armor for 6s.' }
             };
@@ -996,7 +996,7 @@ export class SpecialUnitCommands {
                             if (dSq <= 140 * 140) { tId = i; break; }
                         }
                     }
-                    if (tId !== -1) game.combatManager.castWolfPounce(wolfId, tId);
+                    if (tId !== -1) game.requestUiAction('castWolfPounce', { actor: wolfId, target: tId });
                     updateUI();
                 },
                 tooltip: { title: 'Pounce & Hamstring', desc: 'Leaps at nearby enemy target, dealing 35 damage and rooting them for 2.0s.' }
@@ -1009,7 +1009,7 @@ export class SpecialUnitCommands {
                 label: 'Intimidating Roar',
                 icon: 'shield-alert',
                 hotkey: 'Q',
-                onClick: () => { game.combatManager.castBearRoar(bearId); updateUI(); },
+                onClick: () => { game.requestUiAction('castBearRoar', { actor: bearId }); updateUI(); },
                 tooltip: { title: 'Intimidating Roar', desc: 'Unleashes a fearsome roar, reducing all nearby enemies attack damage by 25% for 4.0s.' }
             };
             return;
@@ -1028,7 +1028,7 @@ export class SpecialUnitCommands {
                             if (dSq <= 160 * 160) { tId = i; break; }
                         }
                     }
-                    if (tId !== -1) game.combatManager.castHawkDive(hawkId, tId);
+                    if (tId !== -1) game.requestUiAction('castHawkDive', { actor: hawkId, target: tId });
                     updateUI();
                 },
                 tooltip: { title: 'Dive Bomb Stun', desc: 'Swoops from the sky, stunning target enemy for 1.5s and dealing 25 damage.' }
@@ -1049,7 +1049,7 @@ export class SpecialUnitCommands {
                             if (dSq <= 120 * 120) { tId = i; break; }
                         }
                     }
-                    if (tId !== -1) game.combatManager.castPantherAmbush(panId, tId);
+                    if (tId !== -1) game.requestUiAction('castPantherAmbush', { actor: panId, target: tId });
                     updateUI();
                 },
                 tooltip: { title: 'Ambush Strike', desc: 'Strikes from stealth, delivering 72 critical damage to the target.' }
@@ -1098,7 +1098,7 @@ export class SpecialUnitCommands {
                     hotkey: 'W',
                     disabled: isReady,
                     onClick: () => {
-                        game.combatManager.rushObeliskCharge(obId);
+                        game.requestUiAction('rushObeliskCharge', { actor: obId });
                         updateUI();
                     },
                     tooltip: { title: 'Sacrifice Divine Rush', desc: 'Instantly charge the Ancient Obelisk to 100% via resource offering.', cost: { gold: 150, wood: 100 } }

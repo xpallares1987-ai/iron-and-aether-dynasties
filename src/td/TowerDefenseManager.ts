@@ -360,6 +360,11 @@ export class TowerDefenseManager {
         }
     }
 
+    /** True when targetType is one of the upgrade branches of the tower's current type. */
+    public isUpgradeOption(towerId: number, targetType: number): boolean {
+        return TD_TOWER_DATABASE[UnitType[towerId]]?.upgradeOptions?.includes(targetType) === true;
+    }
+
     public upgradeTower(towerId: number, targetType: number): boolean {
         const def = TD_TOWER_DATABASE[targetType];
         if (!def) return false;

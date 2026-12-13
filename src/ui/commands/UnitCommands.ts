@@ -47,7 +47,7 @@ export class UnitCommands {
                             onClick: () => {
                                 selection.forEach(id => {
                                     if (UnitType[id] === primaryType) {
-                                        game.tdManager.upgradeTower(id, upType);
+                                        game.requestUiAction('upgradeTdTower', { actor: id, value: upType });
                                     }
                                 });
                                 updateUI();
@@ -75,7 +75,7 @@ export class UnitCommands {
                 autoCastActive: game.combatManager.isAutoCastEnabled(uId, AutoCastAbility.Heal),
                 onRightClick: () => {
                     selection.forEach(id => {
-                        if (UnitType[id] === 6) game.combatManager.toggleAutoCast(id, AutoCastAbility.Heal);
+                        if (UnitType[id] === 6) game.requestUiAction('toggleAutoCast', { actor: id, value: AutoCastAbility.Heal });
                     });
                 },
                 onClick: () => {},
@@ -91,7 +91,7 @@ export class UnitCommands {
                 autoCastActive: game.combatManager.isAutoCastEnabled(uId, AutoCastAbility.RaiseDead),
                 onRightClick: () => {
                     selection.forEach(id => {
-                        if (UnitType[id] === 19) game.combatManager.toggleAutoCast(id, AutoCastAbility.RaiseDead);
+                        if (UnitType[id] === 19) game.requestUiAction('toggleAutoCast', { actor: id, value: AutoCastAbility.RaiseDead });
                     });
                 },
                 onClick: () => {},

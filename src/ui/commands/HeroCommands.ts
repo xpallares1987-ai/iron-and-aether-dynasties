@@ -124,7 +124,7 @@ export class HeroCommands {
                     slotEl.oncontextmenu = (e) => {
                         e.preventDefault();
                         game.audio.playUIClick();
-                        game.heroManager.dropItem(selectedHeroId, slotIdx);
+                        game.requestUiAction('dropItem', { actor: selectedHeroId, value: slotIdx });
                     };
                     slotEl.onmouseenter = () => {
                         game.audio.playUIHover();
@@ -183,7 +183,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.HolyLight),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.HolyLight); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.HolyLight }); },
                 onClick: () => { if(cd.heal <= 0) game.requestHeroAbility('Heal'); },
                 tooltip: { title: 'Holy Light', desc: 'Heals friendly unit or damages enemy undead for 150/300/450 HP.' }
             };
@@ -193,7 +193,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Smite),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Smite); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.Smite }); },
                 onClick: () => { if(cd.smite <= 0) game.requestHeroAbility('Smite'); },
                 tooltip: { title: 'Holy Smite', desc: 'Strikes target enemy with holy light for 140/280/420 damage.' }
             };
@@ -215,7 +215,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Fireball),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Fireball); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.Fireball }); },
                 onClick: () => { if(cd.fireball <= 0) game.requestHeroAbility('Fireball'); },
                 tooltip: { title: 'Fireball', desc: 'Hurls a fiery blast for 120/240/360 direct magic damage.' }
             };
@@ -225,7 +225,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Blizzard),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Blizzard); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.Blizzard }); },
                 onClick: () => { if(cd.blizzard <= 0) game.requestHeroAbility('Blizzard'); },
                 tooltip: { title: 'Blizzard', desc: 'Summons freezing ice shards on target area, slowing and dealing damage.' }
             };
@@ -247,7 +247,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.ChainLightning),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.ChainLightning); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.ChainLightning }); },
                 onClick: () => { if(cd.chainLightning <= 0) game.requestHeroAbility('ChainLightning'); },
                 tooltip: { title: 'Chain Lightning', desc: 'Discharges lightning leaping between up to 4 enemy units.' }
             };
@@ -257,7 +257,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.FeralSpirit),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.FeralSpirit); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.FeralSpirit }); },
                 onClick: () => { if(cd.feralSpirit <= 0) game.requestHeroAbility('FeralSpirit'); },
                 tooltip: { title: 'Feral Spirits', desc: 'Summons two ethereal Totem Wolves with critical strike.' }
             };
@@ -279,7 +279,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.DeathCoil),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.DeathCoil); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.DeathCoil }); },
                 onClick: () => { if(cd.deathCoil <= 0) game.requestHeroAbility('DeathCoil'); },
                 tooltip: { title: 'Death Coil', desc: 'Heals friendly undead for 200/400/600 HP or deals 100/200/300 damage to enemies.' }
             };
@@ -289,7 +289,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.DeathPact),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.DeathPact); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.DeathPact }); },
                 onClick: () => { if(cd.deathPact <= 0) game.requestHeroAbility('DeathPact'); },
                 tooltip: { title: 'Death Pact', desc: 'Sacrifices a friendly undead minion to restore 100% of its max HP to the Grave Knight.' }
             };
@@ -311,7 +311,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.FrostNova),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.FrostNova); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.FrostNova }); },
                 onClick: () => { if(cd.frostNova <= 0) game.requestHeroAbility('FrostNova'); },
                 tooltip: { title: 'Frost Nova', desc: 'Explodes target with frost, dealing 100/180/260 AOE damage and freezing.' }
             };
@@ -321,7 +321,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.FrostArmor),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.FrostArmor); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.FrostArmor }); },
                 onClick: () => { if(cd.frostArmor <= 0) game.requestHeroAbility('FrostArmor'); },
                 tooltip: { title: 'Frost Armor', desc: 'Grants +5 armor to target friendly unit and slows melee attackers.' }
             };
@@ -343,7 +343,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Roots),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Roots); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.Roots }); },
                 onClick: () => { if(cd.entanglingRoots <= 0) game.requestHeroAbility('EntanglingRoots'); },
                 tooltip: { title: 'Entangling Roots', desc: 'Roots target enemy in place, immobilizing and dealing damage over time.' }
             };
@@ -353,7 +353,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Overgrowth),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Overgrowth); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.Overgrowth }); },
                 onClick: () => { if(cd.overgrowth <= 0) game.requestHeroAbility('Overgrowth'); },
                 tooltip: { title: 'Overgrowth', desc: 'Entangles nature around area, healing friendly units and slowing enemies.' }
             };
@@ -375,7 +375,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.BreathOfFire),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.BreathOfFire); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.BreathOfFire }); },
                 onClick: () => { if(cd.breathOfFire <= 0) game.requestHeroAbility('BreathOfFire'); },
                 tooltip: { title: 'Breath of Fire', desc: 'Breathes a cone of fire causing direct damage and burning inflicted units.' }
             };
@@ -385,7 +385,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.DrunkenHaze),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.DrunkenHaze); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.DrunkenHaze }); },
                 onClick: () => { if(cd.drunkenHaze <= 0) game.requestHeroAbility('DrunkenHaze'); },
                 tooltip: { title: 'Drunken Haze', desc: 'Douses enemies in alcohol, slowing movement and causing attacks to miss.' }
             };
@@ -407,7 +407,7 @@ export class HeroCommands {
                 hotkey: 'Q', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.BlackArrow),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.BlackArrow); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.BlackArrow }); },
                 onClick: () => { if(cd.blackArrow <= 0) game.requestHeroAbility('BlackArrow'); },
                 tooltip: { title: 'Black Arrow', desc: 'Imbues arrows with dark energy, raising dark minions from slain enemies.' }
             };
@@ -417,7 +417,7 @@ export class HeroCommands {
                 hotkey: 'W', 
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Silence),
-                onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Silence); },
+                onRightClick: () => { game.requestUiAction('toggleAutoCast', { actor: selectedHeroId, value: AutoCastAbility.Silence }); },
                 onClick: () => { if(cd.silence <= 0) game.requestHeroAbility('Silence'); },
                 tooltip: { title: 'Silence', desc: 'Silences all enemies in area, preventing ability casting for 4 seconds.' }
             };
@@ -435,20 +435,20 @@ export class HeroCommands {
         // Hero Ascendancy Choice Options at Level 6
         if (hLevel >= 6 && HeroProgression.ascendancyPath[selectedHeroId] === 0) {
             if (primaryType === 21) { // Paladin
-                commandSlots[3] = { label: '👑 Crusader', icon: 'crown', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Crusader', desc: '+300 HP, +4 Armor, Holy Radiance Aura dealing 20 holy dmg/s to enemies & healing allies 15 HP/s.' } };
-                commandSlots[4] = { label: '⚖️ Inquisitor', icon: 'zap', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Inquisitor', desc: '+30 Damage, +20 Speed, +40% Holy Smite Damage & 1.5s Silence.' } };
+                commandSlots[3] = { label: '👑 Crusader', icon: 'crown', hotkey: 'C', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 1 }); updateUI(); }, tooltip: { title: 'Ascend to Crusader', desc: '+300 HP, +4 Armor, Holy Radiance Aura dealing 20 holy dmg/s to enemies & healing allies 15 HP/s.' } };
+                commandSlots[4] = { label: '⚖️ Inquisitor', icon: 'zap', hotkey: 'V', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 2 }); updateUI(); }, tooltip: { title: 'Ascend to Inquisitor', desc: '+30 Damage, +20 Speed, +40% Holy Smite Damage & 1.5s Silence.' } };
             } else if (primaryType === 36 || primaryType === 15) { // Grave Knight / King
-                commandSlots[3] = { label: '🩸 Blood Reaver', icon: 'skull', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Blood Reaver', desc: '+300 HP, +30% Vampiric Army Lifesteal Aura.' } };
-                commandSlots[4] = { label: '💀 Dread Overlord', icon: 'ghost', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Dread Overlord', desc: '+30 Damage, +20 Speed, Animate Dead raises 6 elite frenzy ghouls.' } };
+                commandSlots[3] = { label: '🩸 Blood Reaver', icon: 'skull', hotkey: 'C', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 1 }); updateUI(); }, tooltip: { title: 'Ascend to Blood Reaver', desc: '+300 HP, +30% Vampiric Army Lifesteal Aura.' } };
+                commandSlots[4] = { label: '💀 Dread Overlord', icon: 'ghost', hotkey: 'V', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 2 }); updateUI(); }, tooltip: { title: 'Ascend to Dread Overlord', desc: '+30 Damage, +20 Speed, Animate Dead raises 6 elite frenzy ghouls.' } };
             } else if (primaryType === 34) { // Stormseer
-                commandSlots[3] = { label: '⚡ Stormcaller', icon: 'zap', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Stormcaller', desc: '+30 Damage, Chain Lightning strikes 8 targets with shock stun.' } };
-                commandSlots[4] = { label: '🌿 Earthwarden', icon: 'shield', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Earthwarden', desc: '+300 HP, Stoneform Earth Ward healing below 40% HP.' } };
+                commandSlots[3] = { label: '⚡ Stormcaller', icon: 'zap', hotkey: 'C', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 1 }); updateUI(); }, tooltip: { title: 'Ascend to Stormcaller', desc: '+30 Damage, Chain Lightning strikes 8 targets with shock stun.' } };
+                commandSlots[4] = { label: '🌿 Earthwarden', icon: 'shield', hotkey: 'V', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 2 }); updateUI(); }, tooltip: { title: 'Ascend to Earthwarden', desc: '+300 HP, Stoneform Earth Ward healing below 40% HP.' } };
             } else if (primaryType === 40) { // Forest Avatar
-                commandSlots[3] = { label: '☀️ Solar Warden', icon: 'sun', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Solar Warden', desc: '+300 HP, Sunfire Radiance heals allies for 20 HP/s.' } };
-                commandSlots[4] = { label: '🌑 Void Stalker', icon: 'moon', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Void Stalker', desc: '+30 Damage, +20 Speed, Void Chaos Splash Attacks.' } };
+                commandSlots[3] = { label: '☀️ Solar Warden', icon: 'sun', hotkey: 'C', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 1 }); updateUI(); }, tooltip: { title: 'Ascend to Solar Warden', desc: '+300 HP, Sunfire Radiance heals allies for 20 HP/s.' } };
+                commandSlots[4] = { label: '🌑 Void Stalker', icon: 'moon', hotkey: 'V', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 2 }); updateUI(); }, tooltip: { title: 'Ascend to Void Stalker', desc: '+30 Damage, +20 Speed, Void Chaos Splash Attacks.' } };
             } else {
-                commandSlots[3] = { label: '✨ Paragon', icon: 'crown', hotkey: 'C', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 1); updateUI(); }, tooltip: { title: 'Ascend to Paragon', desc: '+300 HP, +4 Armor, +15 Damage.' } };
-                commandSlots[4] = { label: '✨ Vanguard', icon: 'zap', hotkey: 'V', onClick: () => { game.heroManager.chooseAscendancy(selectedHeroId, 2); updateUI(); }, tooltip: { title: 'Ascend to Vanguard', desc: '+30 Damage, +20 Speed, +2 Armor.' } };
+                commandSlots[3] = { label: '✨ Paragon', icon: 'crown', hotkey: 'C', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 1 }); updateUI(); }, tooltip: { title: 'Ascend to Paragon', desc: '+300 HP, +4 Armor, +15 Damage.' } };
+                commandSlots[4] = { label: '✨ Vanguard', icon: 'zap', hotkey: 'V', onClick: () => { game.requestUiAction('chooseAscendancy', { actor: selectedHeroId, value: 2 }); updateUI(); }, tooltip: { title: 'Ascend to Vanguard', desc: '+30 Damage, +20 Speed, +2 Armor.' } };
             }
         }
 
@@ -457,7 +457,7 @@ export class HeroCommands {
                 label: isMounted ? 'Dismount' : 'Mount Beast',
                 icon: 'shield',
                 hotkey: 'V',
-                onClick: () => { game.combatManager.toggleMount(selectedHeroId); updateUI(); },
+                onClick: () => { game.requestUiAction('toggleMount', { actor: selectedHeroId }); updateUI(); },
                 tooltip: { title: isMounted ? 'Dismount Hero' : 'Mount Beast Companion', desc: 'Rides bonded Armored Bear or Shadow Panther for +40% movement speed and protective health buffer shield.' }
             };
         }
@@ -470,7 +470,7 @@ export class HeroCommands {
                 label: 'Deposit Relics',
                 icon: 'crown',
                 hotkey: 'G',
-                onClick: () => { game.combatManager.depositHeroRelicsIntoNearestVault(selectedHeroId); updateUI(); },
+                onClick: () => { game.requestUiAction('depositHeroRelics', { actor: selectedHeroId }); updateUI(); },
                 tooltip: { title: 'Deposit Mythic Relics', desc: 'Deposits any carried World Boss Relics into empty pedestals of the nearest friendly Relic Vault.' }
             };
         }
