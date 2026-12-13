@@ -565,8 +565,8 @@ export class DynamicMusicEngine {
         if (!this.isRunning || !this.ctx) return;
 
         // 1. Sync Faction
-        if (game.playerFaction && game.playerFaction !== this.currentFaction) {
-            this.currentFaction = game.playerFaction;
+        if (game.localFaction && game.localFaction !== this.currentFaction) {
+            this.currentFaction = game.localFaction;
         }
 
         // 2. Measure local on-screen combat intensity

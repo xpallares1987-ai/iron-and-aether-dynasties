@@ -46,9 +46,9 @@ export class NeutralCommands {
         heroInventoryPanel.classList.add('hidden');
 
         if (primaryType === 52) { // Hero Altar
-            const isOrc = game.playerFaction === 'Orcs';
-            const isU = game.playerFaction === 'Undead';
-            const isNE = game.playerFaction === 'NightElves';
+            const isOrc = game.localFaction === 'Orcs';
+            const isU = game.localFaction === 'Undead';
+            const isNE = game.localFaction === 'NightElves';
             const altarTitle = isNE ? 'Altar of Elders' : (isU ? 'Altar of Darkness' : (isOrc ? 'Altar of Storms' : 'Altar of Kings'));
             const newName = `<i data-lucide="crown" style="margin-right: 5px;"></i> ${altarTitle}`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }

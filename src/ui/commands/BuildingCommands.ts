@@ -32,9 +32,9 @@ export class BuildingCommands {
         openDoctrineModal: () => void
     ) {
         if (primaryType === 5 || primaryType === 75 || primaryType === 76 || primaryType === 77 || primaryType === 78 || primaryType === 79 || primaryType === 80 || primaryType === 81 || primaryType === 10) { // Town Hall / Keep / Castle / Fortress / Citadel / Ancients
-                    const isOrc = game.playerFaction === 'Orcs';
-                    const isU = game.playerFaction === 'Undead';
-                    const isNE = game.playerFaction === 'NightElves';
+                    const isOrc = game.localFaction === 'Orcs';
+                    const isU = game.localFaction === 'Undead';
+                    const isNE = game.localFaction === 'NightElves';
                     const isT3 = primaryType === 10 || primaryType === 77 || primaryType === 79 || primaryType === 81;
                     const isT2 = primaryType === 75 || primaryType === 76 || primaryType === 78 || primaryType === 80;
                     const isT1 = primaryType === 5;
@@ -131,8 +131,8 @@ export class BuildingCommands {
                         };
                     }
                 } else if (primaryType === 7) { // Barracks
-                    const isOrc = game.playerFaction === 'Orcs';
-                    const isU = game.playerFaction === 'Undead';
+                    const isOrc = game.localFaction === 'Orcs';
+                    const isU = game.localFaction === 'Undead';
                     const newName = `<i data-lucide="home" style="margin-right: 5px;"></i> ${isU ? 'Crypt' : (isOrc ? 'War Mill' : 'Barracks')}`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                     commandSlots[0] = { label: isU ? 'Skeleton' : (isOrc ? 'Grunt' : 'Fighter'), icon: 'sword', hotkey: 'Q', onClick: () => { game.spawnMode = 'Fighter'; }, isActive: game.spawnMode === 'Fighter', tooltip: { title: isU ? 'Skeleton' : (isOrc ? 'Grunt' : 'Fighter'), desc: isU ? 'Fragile but cheap melee unit.' : (isOrc ? 'Brutal Orc melee fighter.' : 'Basic melee combat unit.'), cost: { food: isU ? 10 : (isOrc ? 25 : 15) } } };
@@ -167,7 +167,7 @@ export class BuildingCommands {
                     commandSlots[7] = { label: 'Gatling HMG [200g,100w]', icon: 'crosshair', hotkey: 'B', onClick: () => { game.spawnMode = 'GatlingHMGTeam'; }, isActive: game.spawnMode === 'GatlingHMGTeam', tooltip: { title: 'Gatling HMG Team', desc: 'High-rate-of-fire heavy machine gun rapidly suppressing and pinning squads.', cost: { gold: 200, wood: 100 } } };
                     commandSlots[8] = { label: 'Anti-Armor [220g,120s]', icon: 'shield-alert', hotkey: 'N', onClick: () => { game.spawnMode = 'AntiArmorCannonTeam'; }, isActive: game.spawnMode === 'AntiArmorCannonTeam', tooltip: { title: 'Anti-Armor Cannon Team', desc: 'High-velocity direct kinetic armor-shredding artillery.', cost: { gold: 220, stone: 120 } } };
                 } else if (primaryType === 4 || primaryType === 22 || primaryType === 23 || primaryType === 45) { // Tower
-                    let name = game.playerFaction === 'Orcs' ? "Watch Tower" : "Tower";
+                    let name = game.localFaction === 'Orcs' ? "Watch Tower" : "Tower";
                     let icon = "shield";
                     if (primaryType === 22) { name = "Cannon Tower"; icon = "target"; }
                     else if (primaryType === 23) { name = "Magic Tower"; icon = "zap"; }
@@ -274,8 +274,8 @@ export class BuildingCommands {
                         tooltip: { title: 'Floating Sky Citadel', desc: reqT3 ? 'Requires Tier 3 Town Hall' : 'Colossal 2500 HP flying dreadnought with onboard aero-repair dock and paratrooper drops.', cost: { gold: 300, wood: 250, stone: 100 } } 
                     };
                 } else if (primaryType === 29) { // Siege Workshop
-                    const isOrc = game.playerFaction === 'Orcs';
-                    const isU = game.playerFaction === 'Undead';
+                    const isOrc = game.localFaction === 'Orcs';
+                    const isU = game.localFaction === 'Undead';
                     const newName = `<i data-lucide="hammer" style="margin-right: 5px;"></i> ${isU ? 'Slaughterhouse' : 'Siege Workshop'}`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                     
@@ -364,8 +364,8 @@ export class BuildingCommands {
                     const newName = `<i data-lucide="coins" style="margin-right: 5px;"></i> Gold Mine`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                 } else if (primaryType === 9) { // Blacksmith
-                    const isOrc = game.playerFaction === 'Orcs';
-                    const isU = game.playerFaction === 'Undead';
+                    const isOrc = game.localFaction === 'Orcs';
+                    const isU = game.localFaction === 'Undead';
                     const newName = `<i data-lucide="hammer" style="margin-right: 5px;"></i> ${isU ? 'Graveyard' : (isOrc ? 'War Mill' : 'Blacksmith')}`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                     
@@ -424,7 +424,7 @@ export class BuildingCommands {
                     };
                     
                     // Faction Specific Upgrades
-                    if (game.playerFaction === 'Orcs') {
+                    if (game.localFaction === 'Orcs') {
                         const cleaveCost = { gold: 150, wood: 100 };
                         const ensnareCost = { gold: 200, wood: 150 };
                         
@@ -442,7 +442,7 @@ export class BuildingCommands {
                             onClick: () => { if (!game.techOf(game.localPlayerIndex).OrcEnsnare) game.requestResearch('OrcEnsnare', bsId); },
                             isActive: game.techOf(game.localPlayerIndex).OrcEnsnare
                         };
-                    } else if (game.playerFaction === 'Humans') {
+                    } else if (game.localFaction === 'Humans') {
                         const defendCost = { gold: 150, wood: 100 };
                         const longbowsCost = { gold: 200, wood: 150 };
                         
