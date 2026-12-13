@@ -1,0 +1,124 @@
+# Fusión automática de PR con la etiqueta `automerge`.
+#
+# El repositorio es privado en el plan Free: sin reglas de rama no existe el
+# auto-merge nativo de GitHub, así que este workflow hace el mismo papel.
+#
+# Un PR se fusiona solo si:
+#   - está abierto, no es borrador y lleva la etiqueta `automerge`;
+#   - GitHub lo da por fusionable (sin conflictos);
+#   - tiene checks de todos los workflows de REQUIRED_WORKFLOWS;
+#   - todos sus checks (salvo este workflow) han terminado en verde.
+# La fusión usa --match-head-commit: si llega un commit nuevo entre la
+# comprobación y la fusión, GitHub la rechaza y se reintenta en el siguiente
+# evento.
+#
+# Nunca descarga ni ejecuta código del PR: solo usa la API mediante `gh`.
+name: Auto-merge
+
+on:
+  pull_request:
+    types: [labeled, ready_for_review, reopened]
+  workflow_run:
+    workflows: [CI, CodeQL, Secret scan]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+  statuses: read
+
+concurrency:
+  group: auto-merge
+  cancel-in-progress: false
+
+env:
+  LABEL: automerge
+  REQUIRED_WORKFLOWS: CI
+  # Workflows que se relanzan en main tras fusionar (los push hechos con
+  # GITHUB_TOKEN no disparan workflows por sí solos).
+  POST_MERGE_WORKFLOWS: ci.yml codeql.yml secret-scan.yml
+  MERGE_METHOD: merge
+
+jobs:
+  merge:
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'automerge')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fusionar los PR listos
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          merged=0
+          prs=$(gh pr list --state open --label "$LABEL" --limit 50 \
+                  --json number,isDraft --jq '.[] | select(.isDraft | not) | .number')
+          if [ -z "$prs" ]; then
+            echo "No hay PR abiertos con la etiqueta '$LABEL'."
+            exit 0
+          fi
+
+          for n in $prs; do
+            # GitHub calcula `mergeable` bajo demanda: la primera lectura
+            # suele devolver UNKNOWN.
+            for attempt in 1 2 3 4 5; do
+              data=$(gh pr view "$n" --json mergeable,headRefOid,statusCheckRollup)
+              mergeable=$(jq -r '.mergeable' <<<"$data")
+              [ "$mergeable" != "UNKNOWN" ] && break
+              sleep 3
+            done
+            sha=$(jq -r '.headRefOid' <<<"$data")
+
+            if [ "$mergeable" != "MERGEABLE" ]; then
+              echo "#$n: mergeable=$mergeable; se omite."
+              continue
+            fi
+
+            # Estado normalizado de cada check, sin contar este workflow.
+            checks=$(jq -c '[.statusCheckRollup[]
+              | select((.workflowName // "") != "Auto-merge")
+              | { wf: (.workflowName // ""), name: (.name // .context // ""),
+                  state: (if .__typename == "StatusContext" then .state
+                          elif .status == "COMPLETED" then (.conclusion // "")
+                          else "PENDING" end) }]' <<<"$data")
+
+            missing=""
+            for wf in $REQUIRED_WORKFLOWS; do
+              if [ "$(jq --arg wf "$wf" '[.[] | select(.wf == $wf)] | length' <<<"$checks")" -eq 0 ]; then
+                missing="$missing $wf"
+              fi
+            done
+            if [ -n "$missing" ]; then
+              echo "#$n: aún no hay checks de:$missing; se omite."
+              continue
+            fi
+
+            pending=$(jq '[.[] | select(.state == "PENDING" or .state == "EXPECTED" or .state == "")] | length' <<<"$checks")
+            failed=$(jq -r '[.[] | select(.state as $s | ["SUCCESS","NEUTRAL","SKIPPED","PENDING","EXPECTED",""] | index($s) | not)
+                             | "\(.name)=\(.state)"] | join(", ")' <<<"$checks")
+            if [ -n "$failed" ]; then
+              echo "#$n: checks fallidos: $failed; se omite."
+              continue
+            fi
+            if [ "$pending" -gt 0 ]; then
+              echo "#$n: $pending check(s) en curso; se reintentará al terminar."
+              continue
+            fi
+
+            echo "#$n: todo en verde en $sha; fusionando."
+            if gh pr merge "$n" "--$MERGE_METHOD" --match-head-commit "$sha"; then
+              merged=$((merged + 1))
+            else
+              echo "#$n: la fusión falló; se reintentará en el siguiente evento."
+            fi
+          done
+
+          if [ "$merged" -gt 0 ]; then
+            for wf in $POST_MERGE_WORKFLOWS; do
+              gh workflow run "$wf" --ref main || echo "No se pudo relanzar $wf en main."
+            done
+          fi
