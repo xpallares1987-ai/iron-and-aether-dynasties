@@ -53,7 +53,7 @@ export class NavalSpawner {
         initCombatTypes(id, UnitType[id]);
         Squad[id] = -1;
         Selected[id] = 0;
-        const hpBonus = (faction === 0 && this.game.upgradeNavalArmor) ? 200 : 0;
+        const hpBonus = this.game.techOf(faction).NavalArmor ? 200 : 0;
         Combat.hp[id] = 600 + hpBonus;
         Combat.maxHp[id] = 600 + hpBonus;
         Combat.damage[id] = 85;
@@ -80,7 +80,7 @@ export class NavalSpawner {
         initCombatTypes(id, UnitType[id]);
         Squad[id] = -1;
         Selected[id] = 0;
-        const hpBonus = (faction === 0 && this.game.upgradeNavalArmor) ? 150 : 0;
+        const hpBonus = this.game.techOf(faction).NavalArmor ? 150 : 0;
         Combat.hp[id] = 250 + hpBonus;
         Combat.maxHp[id] = 250 + hpBonus;
         Combat.damage[id] = 22;

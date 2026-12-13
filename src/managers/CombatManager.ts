@@ -362,8 +362,8 @@ export class CombatManager {
         this.techManager.upgradeTower(id, toType);
     };
 
-    public researchUpgrade = (type: UpgradeTechType, sourceId?: number) => {
-        this.techManager.researchUpgrade(type, sourceId);
+    public researchUpgrade = (type: UpgradeTechType, sourceId?: number, faction: number = 0): boolean => {
+        return this.techManager.researchUpgrade(type, sourceId, faction);
     };
 
     public spawnProjectile = (x: number, y: number, vx: number, vy: number, damage: number, faction: number, isExplosive: boolean = false, damageType?: number, targetDist: number = 0): number => {

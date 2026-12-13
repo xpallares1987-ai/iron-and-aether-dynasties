@@ -406,17 +406,11 @@ export class LockstepController {
                 break;
 
             case 'RESEARCH': {
-                // Technologies are still one global set of flags that only
-                // faction 0 benefits from, so only the host may research
-                // until research is per faction.
-                if (cmd.playerIndex !== 0) {
-                    console.warn('[LockstepController] Rejected RESEARCH from player', cmd.playerIndex, '(research is host-only for now)');
-                    break;
-                }
+                // Research is per faction: the issuer pays and gets the effect.
                 if (!isOneOfNames(cmd.techName, UPGRADE_TECH_TYPES)) break;
                 const source = cmd.targetEntityId;
                 if (source !== undefined && !this.isOwnedBy(source, cmd.playerIndex)) break;
-                this.game.combatManager.researchUpgrade(cmd.techName, source);
+                this.game.combatManager.researchUpgrade(cmd.techName, source, cmd.playerIndex);
                 break;
             }
 

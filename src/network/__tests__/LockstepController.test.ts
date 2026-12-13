@@ -274,18 +274,18 @@ describe('executeCommand creation costs', () => {
 });
 
 describe('executeCommand research, morale and commander', () => {
-    it('RESEARCH is host-only, allowlisted and needs an owned source', () => {
+    it('RESEARCH is allowlisted, needs an owned source and is charged to the issuer', () => {
         const { game, controller } = makeController(0);
         placeEntity(HOST_ENTITY, 0, 0, 0);
         placeEntity(GUEST_ENTITY, 1, 0, 0);
-        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        controller.executeCommand(cmd({ type: 'RESEARCH', playerIndex: 1, techName: 'Melee', targetEntityId: GUEST_ENTITY }));
-        expect(warn).toHaveBeenCalled();
         controller.executeCommand(cmd({ type: 'RESEARCH', playerIndex: 0, techName: 'NotATech' }));
         controller.executeCommand(cmd({ type: 'RESEARCH', playerIndex: 0, techName: 'Melee', targetEntityId: GUEST_ENTITY }));
+        controller.executeCommand(cmd({ type: 'RESEARCH', playerIndex: 1, techName: 'Melee', targetEntityId: HOST_ENTITY }));
         expect(game.combatManager.researchUpgrade).not.toHaveBeenCalled();
         controller.executeCommand(cmd({ type: 'RESEARCH', playerIndex: 0, techName: 'Melee', targetEntityId: HOST_ENTITY }));
-        expect(game.combatManager.researchUpgrade).toHaveBeenCalledWith('Melee', HOST_ENTITY);
+        expect(game.combatManager.researchUpgrade).toHaveBeenCalledWith('Melee', HOST_ENTITY, 0);
+        controller.executeCommand(cmd({ type: 'RESEARCH', playerIndex: 1, techName: 'Gunpowder', targetEntityId: GUEST_ENTITY }));
+        expect(game.combatManager.researchUpgrade).toHaveBeenCalledWith('Gunpowder', GUEST_ENTITY, 1);
     });
 
     it('MORALE_ABILITY triggers the issuer\'s officer shouts and own-squad formations', () => {

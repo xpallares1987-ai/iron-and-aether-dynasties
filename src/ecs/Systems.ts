@@ -1,4 +1,5 @@
 import type { CameraRig } from '../core/CameraView';
+import type { TechState } from '../combat/TechState';
 import * as PIXI from 'pixi.js';
 import { FlowField } from '../pathfinding/FlowField';
 import { SpatialHashGrid } from './SpatialHashGrid';
@@ -53,6 +54,8 @@ export interface GameContext {
     hasBuilding: (typeId: number, faction: number) => boolean;
     onAttackAlert?: (x: number, y: number) => void;
     cameraShake?: (val: number) => void;
+    /** Researched technologies per faction (index 0 and 1); read with techFor(ctx.tech, faction). */
+    tech: readonly TechState[];
     upgradeMelee: number;
     upgradeRanged: number;
     aiUpgradeMelee: number;

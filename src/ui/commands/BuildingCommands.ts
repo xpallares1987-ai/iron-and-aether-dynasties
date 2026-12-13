@@ -287,7 +287,7 @@ export class BuildingCommands {
                     commandSlots[0] = { label: isU ? 'Carrion Cart' : (isOrc ? 'Demolisher' : 'Catapult'), icon: 'target', hotkey: 'Q', onClick: () => { game.spawnMode = 'Catapult'; }, isActive: game.spawnMode === 'Catapult', tooltip: { title: isU ? 'Carrion Cart' : (isOrc ? 'Demolisher' : 'Catapult'), desc: 'Long range siege weapon.', cost: { gold: isOrc ? 150 : (isU ? 120 : 100), wood: isOrc ? 200 : (isU ? 200 : 150), stone: 50 } } };
                     commandSlots[1] = { label: 'Battering Ram', icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'BatteringRam'; }, isActive: game.spawnMode === 'BatteringRam', tooltip: { title: 'Battering Ram', desc: 'Heavy siege weapon for destroying buildings.', cost: { gold: 150, wood: 300 } } };
                     commandSlots[2] = { label: 'Air Transport [180g,120w]', icon: 'wind', hotkey: 'E', onClick: () => { game.spawnMode = 'AirTransport'; }, isActive: game.spawnMode === 'AirTransport', tooltip: { title: 'Air Transport (Zeppelin)', desc: 'Flying dropship that carries up to 6 units over any terrain.', cost: { gold: 180, wood: 120 } } };
-                    commandSlots[3] = { label: game.upgradeGunpowder ? 'Gunpowder (Researched)' : 'Gunpowder [200g,150w]', icon: 'flame', hotkey: 'R', onClick: () => { if (!game.upgradeGunpowder) game.requestResearch('Gunpowder', wsId); }, isActive: game.upgradeGunpowder, tooltip: { title: 'Gunpowder Mastery', desc: '+35% damage and expanded blast radius for Catapults, Cannon Towers, and Battleships.' } };
+                    commandSlots[3] = { label: game.techOf(game.localPlayerIndex).Gunpowder ? 'Gunpowder (Researched)' : 'Gunpowder [200g,150w]', icon: 'flame', hotkey: 'R', onClick: () => { if (!game.techOf(game.localPlayerIndex).Gunpowder) game.requestResearch('Gunpowder', wsId); }, isActive: game.techOf(game.localPlayerIndex).Gunpowder, tooltip: { title: 'Gunpowder Mastery', desc: '+35% damage and expanded blast radius for Catapults, Cannon Towers, and Battleships.' } };
                     commandSlots[4] = { label: 'Siege Tower [200g,150w]', icon: 'shield', hotkey: 'T', onClick: () => { game.spawnMode = 'SiegeTower'; }, isActive: game.spawnMode === 'SiegeTower', tooltip: { title: 'Construct Siege Tower', desc: 'Heavy mobile fortification that carries 6 troops and docks an assault ramp atop enemy walls.', cost: { gold: 200, wood: 150 } } };
                     commandSlots[5] = { label: 'Carpet Bomber [180g,140w]', icon: 'flame', hotkey: 'B', onClick: () => { game.spawnMode = 'CarpetBomber'; }, isActive: game.spawnMode === 'CarpetBomber', tooltip: { title: 'Gearling Carpet Bomber', desc: 'Heavy twin-rotor airship that performs devastating linear 5-bomb airstrikes.', cost: { gold: 180, wood: 140 } } };
                     commandSlots[6] = { label: 'Tunnel Borer [220g,160w,80s]', icon: 'pickaxe', hotkey: 'D', onClick: () => { game.spawnMode = 'TunnelBorer'; }, isActive: game.spawnMode === 'TunnelBorer', tooltip: { title: 'Dwarven Tunnel-Borer', desc: 'Heavy subterranean drill unit. Can burrow underground, excavate 2-way Transit Tubes, and grind structures with 180 siege DPS.', cost: { gold: 220, wood: 160, stone: 80 } } };
@@ -357,9 +357,9 @@ export class BuildingCommands {
                         if (Selected[i] === 1 && UnitType[i] === 30) lmId = i;
                     }
         
-                    commandSlots[0] = { label: game.upgradeImprovedHarvesting ? 'Harvesting (Researched)' : 'Imp. Harvesting [150g,80w]', icon: 'trees', hotkey: 'Q', onClick: () => { if (!game.upgradeImprovedHarvesting) game.requestResearch('ImprovedHarvesting', lmId); }, isActive: game.upgradeImprovedHarvesting, tooltip: { title: 'Improved Harvesting', desc: 'Workers gather +5 wood/gold per trip and carry +5 capacity.' } };
-                    commandSlots[1] = { label: game.upgradeReinforcedMasonry ? 'Masonry (Researched)' : 'Reinforced Masonry [180g,140w]', icon: 'hammer', hotkey: 'W', onClick: () => { if (!game.upgradeReinforcedMasonry) game.requestResearch('ReinforcedMasonry', lmId); }, isActive: game.upgradeReinforcedMasonry, tooltip: { title: 'Reinforced Masonry', desc: '+400 HP to all buildings, walls, and towers.' } };
-                    commandSlots[2] = { label: game.upgradeSpikedBarricades ? 'Spikes (Researched)' : 'Spiked Barricades [120g,100w]', icon: 'shield-alert', hotkey: 'E', onClick: () => { if (!game.upgradeSpikedBarricades) game.requestResearch('SpikedBarricades', lmId); }, isActive: game.upgradeSpikedBarricades, tooltip: { title: 'Spiked Barricades', desc: 'Walls and Gates reflect 35% melee damage back to attackers.' } };
+                    commandSlots[0] = { label: game.techOf(game.localPlayerIndex).ImprovedHarvesting ? 'Harvesting (Researched)' : 'Imp. Harvesting [150g,80w]', icon: 'trees', hotkey: 'Q', onClick: () => { if (!game.techOf(game.localPlayerIndex).ImprovedHarvesting) game.requestResearch('ImprovedHarvesting', lmId); }, isActive: game.techOf(game.localPlayerIndex).ImprovedHarvesting, tooltip: { title: 'Improved Harvesting', desc: 'Workers gather +5 wood/gold per trip and carry +5 capacity.' } };
+                    commandSlots[1] = { label: game.techOf(game.localPlayerIndex).ReinforcedMasonry ? 'Masonry (Researched)' : 'Reinforced Masonry [180g,140w]', icon: 'hammer', hotkey: 'W', onClick: () => { if (!game.techOf(game.localPlayerIndex).ReinforcedMasonry) game.requestResearch('ReinforcedMasonry', lmId); }, isActive: game.techOf(game.localPlayerIndex).ReinforcedMasonry, tooltip: { title: 'Reinforced Masonry', desc: '+400 HP to all buildings, walls, and towers.' } };
+                    commandSlots[2] = { label: game.techOf(game.localPlayerIndex).SpikedBarricades ? 'Spikes (Researched)' : 'Spiked Barricades [120g,100w]', icon: 'shield-alert', hotkey: 'E', onClick: () => { if (!game.techOf(game.localPlayerIndex).SpikedBarricades) game.requestResearch('SpikedBarricades', lmId); }, isActive: game.techOf(game.localPlayerIndex).SpikedBarricades, tooltip: { title: 'Spiked Barricades', desc: 'Walls and Gates reflect 35% melee damage back to attackers.' } };
                 } else if (primaryType === 31) { // Gold Mine
                     const newName = `<i data-lucide="coins" style="margin-right: 5px;"></i> Gold Mine`;
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
@@ -378,27 +378,27 @@ export class BuildingCommands {
                     }
                     
                     // Universal Upgrades
-                    const meleeCost = game.getUpgradeCost('Melee');
+                    const meleeCost = game.getUpgradeCost('Melee', game.localPlayerIndex);
                     commandSlots[0] = { 
-                        label: `Melee Lv${game.upgradeMelee+1} [${meleeCost.gold}g,${meleeCost.wood}w]`, 
+                        label: `Melee Lv${game.techOf(game.localPlayerIndex).Melee+1} [${meleeCost.gold}g,${meleeCost.wood}w]`, 
                         icon: 'sword', 
                         hotkey: 'Q', 
                         onClick: () => { game.requestResearch('Melee', bsId); },
                         tooltip: { title: 'Upgrade Melee Weapons', desc: 'Increases damage of all melee units.' }
                     };
                     
-                    const rangedCost = game.getUpgradeCost('Ranged');
+                    const rangedCost = game.getUpgradeCost('Ranged', game.localPlayerIndex);
                     commandSlots[1] = { 
-                        label: `Ranged Lv${game.upgradeRanged+1} [${rangedCost.gold}g,${rangedCost.wood}w]`, 
+                        label: `Ranged Lv${game.techOf(game.localPlayerIndex).Ranged+1} [${rangedCost.gold}g,${rangedCost.wood}w]`, 
                         icon: 'crosshair', 
                         hotkey: 'W', 
                         onClick: () => { game.requestResearch('Ranged', bsId); },
                         tooltip: { title: 'Upgrade Ranged Weapons', desc: 'Increases damage of all ranged units.' }
                     };
                     
-                    const armorCost = game.getUpgradeCost('Armor');
+                    const armorCost = game.getUpgradeCost('Armor', game.localPlayerIndex);
                     commandSlots[2] = { 
-                        label: `Armor Lv${(game.upgradeArmor/10)+1} [${armorCost.gold}g,${armorCost.wood}w]`, 
+                        label: `Armor Lv${(game.techOf(game.localPlayerIndex).Armor/10)+1} [${armorCost.gold}g,${armorCost.wood}w]`, 
                         icon: 'shield', 
                         hotkey: 'E', 
                         onClick: () => { game.requestResearch('Armor', bsId); },
@@ -407,19 +407,19 @@ export class BuildingCommands {
         
                     // Burning Arrows & Arrow Slits
                     commandSlots[3] = {
-                        label: game.upgradeBurningArrows ? 'Burning Arrows (Researched)' : 'Burning Arrows [175g,125w]',
+                        label: game.techOf(game.localPlayerIndex).BurningArrows ? 'Burning Arrows (Researched)' : 'Burning Arrows [175g,125w]',
                         icon: 'flame',
                         hotkey: 'R',
-                        onClick: () => { if (!game.upgradeBurningArrows) game.requestResearch('BurningArrows', bsId); },
-                        isActive: game.upgradeBurningArrows,
+                        onClick: () => { if (!game.techOf(game.localPlayerIndex).BurningArrows) game.requestResearch('BurningArrows', bsId); },
+                        isActive: game.techOf(game.localPlayerIndex).BurningArrows,
                         tooltip: { title: 'Burning Arrows', desc: 'Archers ignite targets, dealing burn damage over 3.5 seconds.' }
                     };
                     commandSlots[4] = {
-                        label: game.upgradeArrowSlits ? 'Arrow Slits (Researched)' : 'Arrow Slits [140g,100w]',
+                        label: game.techOf(game.localPlayerIndex).ArrowSlits ? 'Arrow Slits (Researched)' : 'Arrow Slits [140g,100w]',
                         icon: 'target',
                         hotkey: 'T',
-                        onClick: () => { if (!game.upgradeArrowSlits) game.requestResearch('ArrowSlits', bsId); },
-                        isActive: game.upgradeArrowSlits,
+                        onClick: () => { if (!game.techOf(game.localPlayerIndex).ArrowSlits) game.requestResearch('ArrowSlits', bsId); },
+                        isActive: game.techOf(game.localPlayerIndex).ArrowSlits,
                         tooltip: { title: 'Reinforced Arrow Slits', desc: '+30 attack range and +30% attack speed for all Watch Towers, Guard Towers, and Keeps.' }
                     };
                     
@@ -429,36 +429,36 @@ export class BuildingCommands {
                         const ensnareCost = { gold: 200, wood: 150 };
                         
                         commandSlots[5] = { 
-                            label: game.upgradeOrcCleave ? 'Cleave (Researched)' : `Cleave [${cleaveCost.gold}g,${cleaveCost.wood}w]`, 
+                            label: game.techOf(game.localPlayerIndex).OrcCleave ? 'Cleave (Researched)' : `Cleave [${cleaveCost.gold}g,${cleaveCost.wood}w]`, 
                             icon: 'axe', 
                             hotkey: 'Y', 
-                            onClick: () => { if (!game.upgradeOrcCleave) game.requestResearch('OrcCleave', bsId); },
-                            isActive: game.upgradeOrcCleave
+                            onClick: () => { if (!game.techOf(game.localPlayerIndex).OrcCleave) game.requestResearch('OrcCleave', bsId); },
+                            isActive: game.techOf(game.localPlayerIndex).OrcCleave
                         };
                         commandSlots[6] = { 
-                            label: game.upgradeOrcEnsnare ? 'Ensnare (Researched)' : `Ensnare [${ensnareCost.gold}g,${ensnareCost.wood}w]`, 
+                            label: game.techOf(game.localPlayerIndex).OrcEnsnare ? 'Ensnare (Researched)' : `Ensnare [${ensnareCost.gold}g,${ensnareCost.wood}w]`, 
                             icon: 'lasso', 
                             hotkey: 'U', 
-                            onClick: () => { if (!game.upgradeOrcEnsnare) game.requestResearch('OrcEnsnare', bsId); },
-                            isActive: game.upgradeOrcEnsnare
+                            onClick: () => { if (!game.techOf(game.localPlayerIndex).OrcEnsnare) game.requestResearch('OrcEnsnare', bsId); },
+                            isActive: game.techOf(game.localPlayerIndex).OrcEnsnare
                         };
                     } else if (game.playerFaction === 'Humans') {
                         const defendCost = { gold: 150, wood: 100 };
                         const longbowsCost = { gold: 200, wood: 150 };
                         
                         commandSlots[5] = { 
-                            label: game.upgradeHumanDefend ? 'Defend (Researched)' : `Defend [${defendCost.gold}g,${defendCost.wood}w]`, 
+                            label: game.techOf(game.localPlayerIndex).HumanDefend ? 'Defend (Researched)' : `Defend [${defendCost.gold}g,${defendCost.wood}w]`, 
                             icon: 'shield-half', 
                             hotkey: 'Y', 
-                            onClick: () => { if (!game.upgradeHumanDefend) game.requestResearch('HumanDefend', bsId); },
-                            isActive: game.upgradeHumanDefend
+                            onClick: () => { if (!game.techOf(game.localPlayerIndex).HumanDefend) game.requestResearch('HumanDefend', bsId); },
+                            isActive: game.techOf(game.localPlayerIndex).HumanDefend
                         };
                         commandSlots[6] = { 
-                            label: game.upgradeHumanLongbows ? 'Longbows (Researched)' : `Longbows [${longbowsCost.gold}g,${longbowsCost.wood}w]`, 
+                            label: game.techOf(game.localPlayerIndex).HumanLongbows ? 'Longbows (Researched)' : `Longbows [${longbowsCost.gold}g,${longbowsCost.wood}w]`, 
                             icon: 'crosshair', 
                             hotkey: 'U', 
-                            onClick: () => { if (!game.upgradeHumanLongbows) game.requestResearch('HumanLongbows', bsId); },
-                            isActive: game.upgradeHumanLongbows
+                            onClick: () => { if (!game.techOf(game.localPlayerIndex).HumanLongbows) game.requestResearch('HumanLongbows', bsId); },
+                            isActive: game.techOf(game.localPlayerIndex).HumanLongbows
                         };
                     }
                 }

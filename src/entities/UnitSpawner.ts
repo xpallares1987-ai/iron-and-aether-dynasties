@@ -115,7 +115,7 @@ export class UnitSpawner {
         Combat.hp[id] = isOrc ? 35 : 25;
         Combat.maxHp[id] = isOrc ? 35 : 25;
         Combat.damage[id] = isOrc ? 10 : 8;
-        Combat.attackRange[id] = isOrc ? 130 : (this.game.upgradeHumanLongbows && faction === 0 ? 180 : 150);
+        Combat.attackRange[id] = isOrc ? 130 : (this.game.techOf(faction).HumanLongbows ? 180 : 150);
         return id;
     }
 

@@ -1,4 +1,5 @@
 ﻿import { simulationRandom } from '../../core/DeterministicRandom';
+import { techFor } from '../../combat/TechState';
 import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, ActiveEntities } from '../Components';
@@ -1340,7 +1341,7 @@ export function combatSystem(ctx: GameContext) {
                                             if (BuffType[idToDamage] === 1 && BuffTimer[idToDamage] > 0) damageAmount *= 0.5;
                                             if (BuffType[idToDamage] === 2 && BuffTimer[idToDamage] > 0) damageAmount *= 1.2;
                                             const targetIsOrc = (Faction[idToDamage] === 0 && ctx.playerFaction === 'Orcs') || (Faction[idToDamage] === 1 && ctx.playerFaction === 'Humans');
-                                            if (!targetIsOrc && UnitType[idToDamage] === 0 && ctx.upgradeHumanDefend && Combat.damageType[i] === 1) damageAmount *= 0.5;
+                                            if (!targetIsOrc && UnitType[idToDamage] === 0 && techFor(ctx.tech, Faction[idToDamage]).HumanDefend && Combat.damageType[i] === 1) damageAmount *= 0.5;
 
                                             // Company of Heroes-Style Directional Micro-Cover Damage Reduction & Suppression
                                             if (ctx.tacticalCoverManager) {
@@ -1595,10 +1596,10 @@ export function combatSystem(ctx: GameContext) {
                 const distSq = dx * dx + dy * dy;
 
                 let effectiveRange = Combat.attackRange[i];
-                if ((UnitType[i] === 4 || UnitType[i] === 45 || UnitType[i] === 10) && ctx.upgradeArrowSlits && Faction[i] === 0) {
+                if ((UnitType[i] === 4 || UnitType[i] === 45 || UnitType[i] === 10) && techFor(ctx.tech, Faction[i]).ArrowSlits) {
                     effectiveRange += 30;
                 }
-                if ((UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 56 || UnitType[i] === 58) && ctx.upgradeHeavyBroadsides && Faction[i] === 0) {
+                if ((UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 56 || UnitType[i] === 58) && techFor(ctx.tech, Faction[i]).HeavyBroadsides) {
                     effectiveRange += 40;
                 }
 
@@ -1612,7 +1613,7 @@ export function combatSystem(ctx: GameContext) {
                     if (Combat.attackCooldown[i] <= 0) {
                         if (Combat.attackRange[i] <= 25) {
                             const baseDmg = Combat.damage[i];
-                            const upgradeBonus = (Faction[i] === 0 ? ctx.upgradeMelee : ctx.aiUpgradeMelee);
+                            const upgradeBonus = ((Faction[i] === 0 ? 0 : ctx.aiUpgradeMelee) + techFor(ctx.tech, Faction[i]).Melee);
                             let dmg = baseDmg + ((UnitType[i] === 0 || UnitType[i] === 8 || UnitType[i] === 12 || UnitType[i] === 15) ? upgradeBonus : 0);
                             
                             const isUndead = (Faction[i] === 0 && ctx.playerFaction === 'Undead');
@@ -1761,7 +1762,7 @@ export function combatSystem(ctx: GameContext) {
                             
                             dmg = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[targetEnemy]);
                             const targetIsOrc2 = (Faction[targetEnemy] === 0 && ctx.playerFaction === 'Orcs') || (Faction[targetEnemy] === 1 && ctx.playerFaction === 'Humans');
-                            if (!targetIsOrc2 && UnitType[targetEnemy] === 0 && ctx.upgradeHumanDefend && Combat.damageType[i] === 1) dmg *= 0.5;
+                            if (!targetIsOrc2 && UnitType[targetEnemy] === 0 && techFor(ctx.tech, Faction[targetEnemy]).HumanDefend && Combat.damageType[i] === 1) dmg *= 0.5;
                             // Night defensive reduction for Undead targets (up to 20% less damage)
                             if (Faction[targetEnemy] === 0 && ctx.playerFaction === 'Undead' && ctx.darkness > 0) {
                                 dmg *= 1 - (ctx.darkness / 0.6) * 0.2;
@@ -1984,7 +1985,7 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             // Orc Cleave
-                            if (UnitType[i] === 0 && isOrc && ctx.upgradeOrcCleave && Faction[i] === 0) {
+                            if (UnitType[i] === 0 && isOrc && techFor(ctx.tech, Faction[i]).OrcCleave) {
                                 const splashRadius = 40;
                                 const splashMult = 0.4;
                                 const neighbors = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], splashRadius);
@@ -2002,7 +2003,7 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             // Spiked Barricades reflection
-                            if ((UnitType[targetEnemy] === 11 || UnitType[targetEnemy] === 32) && ctx.upgradeSpikedBarricades && Faction[targetEnemy] === 0) {
+                            if ((UnitType[targetEnemy] === 11 || UnitType[targetEnemy] === 32) && techFor(ctx.tech, Faction[targetEnemy]).SpikedBarricades) {
                                 const reflectDmg = dmg * 0.35;
                                 Combat.hp[i] -= reflectDmg;
                                 HitFlashTimer[i] = 0.1;
@@ -2013,7 +2014,7 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             // Ensnare (Wolf Rider)
-                            if (UnitType[i] === 8 && isOrc && ctx.upgradeOrcEnsnare && simulationRandom() < 0.15) {
+                            if (UnitType[i] === 8 && isOrc && techFor(ctx.tech, Faction[i]).OrcEnsnare && simulationRandom() < 0.15) {
                                 StatusEffects.rootTimer[targetEnemy] = 2.0;
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Ensnared!', false, 0xaaaaaa);
                             }
@@ -2061,15 +2062,15 @@ export function combatSystem(ctx: GameContext) {
                             const projSpeed = (UnitType[i] === 13 || UnitType[i] === 47 || UnitType[i] === 56 || UnitType[i] === 58 || UnitType[i] === 63 || UnitType[i] === 67) ? 140 : 220;
                             const vx = (dx / dist) * projSpeed; 
                             const vy = (dy / dist) * projSpeed;
-                            const upgradeBonus = (Faction[i] === 0 ? ctx.upgradeRanged : ctx.aiUpgradeRanged);
+                            const upgradeBonus = ((Faction[i] === 0 ? 0 : ctx.aiUpgradeRanged) + techFor(ctx.tech, Faction[i]).Ranged);
                             let rangedDmg = Combat.damage[i] + ((UnitType[i] === 2 || UnitType[i] === 4 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 45 || UnitType[i] === 10 || UnitType[i] === 13 || UnitType[i] === 48 || UnitType[i] === 57 || UnitType[i] === 59 || UnitType[i] === 61 || UnitType[i] === 64 || UnitType[i] === 65 || UnitType[i] === 66) ? upgradeBonus : 0);
                             
                             // Gunpowder upgrade (+35% siege damage)
-                            if ((UnitType[i] === 13 || UnitType[i] === 22 || UnitType[i] === 47 || UnitType[i] === 58) && ctx.upgradeGunpowder && Faction[i] === 0) {
+                            if ((UnitType[i] === 13 || UnitType[i] === 22 || UnitType[i] === 47 || UnitType[i] === 58) && techFor(ctx.tech, Faction[i]).Gunpowder) {
                                 rangedDmg *= 1.35;
                             }
                             // Heavy broadsides upgrade
-                            if ((UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 56 || UnitType[i] === 58) && ctx.upgradeHeavyBroadsides && Faction[i] === 0) {
+                            if ((UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 56 || UnitType[i] === 58) && techFor(ctx.tech, Faction[i]).HeavyBroadsides) {
                                 rangedDmg *= 1.30;
                             }
 
@@ -2091,7 +2092,7 @@ export function combatSystem(ctx: GameContext) {
                             if (BuffTimer[i] > 0) rangedDmg *= 1.5;
                             
                             // Burning Arrows DOT
-                            if ((UnitType[i] === 2 || UnitType[i] === 17 || UnitType[i] === 42) && ctx.upgradeBurningArrows && Faction[i] === 0) {
+                            if ((UnitType[i] === 2 || UnitType[i] === 17 || UnitType[i] === 42) && techFor(ctx.tech, Faction[i]).BurningArrows) {
                                 StatusEffects.burnTimer[targetEnemy] = 3.5;
                             }
 
@@ -2196,7 +2197,7 @@ export function combatSystem(ctx: GameContext) {
                         }
                         
                         let baseCooldown = (UnitType[i] === 23) ? 0.3 : (UnitType[i] === 45 ? 0.7 : (UnitType[i] === 47 ? 2.2 : 1.0));
-                        if ((UnitType[i] === 4 || UnitType[i] === 45 || UnitType[i] === 10) && ctx.upgradeArrowSlits && Faction[i] === 0) {
+                        if ((UnitType[i] === 4 || UnitType[i] === 45 || UnitType[i] === 10) && techFor(ctx.tech, Faction[i]).ArrowSlits) {
                             baseCooldown *= 0.7; // +30% attack speed with arrow slits
                         }
                         const isDefStructure = UnitType[i] === 152 || (UnitType[i] >= 205 && UnitType[i] <= 208) || (UnitType[i] >= 215 && UnitType[i] <= 221);
