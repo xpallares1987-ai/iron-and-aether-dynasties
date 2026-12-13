@@ -223,7 +223,10 @@ export class RenderManager {
         this.pixiApp.stage.addChild(this.uiText);
         
         this.nightIcon = new PIXI.Sprite(assets['/assets/moon.png'] || PIXI.Texture.WHITE);
-        this.nightIcon.alpha = 0; 
+        this.nightIcon.alpha = 0;
+        // Invisible hover zone for the night tooltip: keep it icon-sized, not the texture's size.
+        this.nightIcon.width = 32;
+        this.nightIcon.height = 32;
         this.nightIcon.interactive = true;
         this.nightIcon.eventMode = 'static';
         this.pixiApp.stage.addChild(this.nightIcon);
