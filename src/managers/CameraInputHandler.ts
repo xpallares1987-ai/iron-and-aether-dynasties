@@ -1,4 +1,5 @@
 import type { Game } from '../Game';
+import { isTypingTarget } from '../core/keyboard';
 import { clampTilt, pannedCamera, wrapYaw, zoomCameraAt } from '../core/CameraView';
 
 /** Keys that steer the 3D camera rig (held keys rotate/tilt smoothly). */
@@ -103,8 +104,7 @@ export class CameraInputHandler {
         this.canvas.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
         window.addEventListener('keydown', (e) => {
             if (!RIG_KEYS.has(e.code) || !this.rigAvailable) return;
-            const t = e.target as HTMLElement | null;
-            if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
+            if (isTypingTarget(e)) return;
             e.preventDefault();
             if (e.code === 'Home') this.resetCameraRig();
             else this.rigKeys.add(e.code);

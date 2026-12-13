@@ -18,6 +18,8 @@ export const STATIC_STRUCTURE_TYPES: ReadonlySet<number> = new Set([
     // Production, economy and special buildings
     7, 9, 29, 30, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 95, 96, 97,
     103, 104, 106, 107, 109, 110, 117, 148, 245, 246,
+    // Castle-life economy and defences (bakery to moat) and power generators
+    247, 248, 249, 250, 251, 252, 253, 254, 255, 260, 261, 262, 263,
     // Crystals and bridges
     120, 129,
 ]);
@@ -40,4 +42,32 @@ export const TOWN_HALL_TIER: ReadonlyMap<number, number> = new Map([
 
 export function isTownHall(unitType: number): boolean {
     return TOWN_HALL_TIER.has(unitType);
+}
+
+/**
+ * Single answer to "is this unit type a building?". Every system (death effects,
+ * targeting, population, AI planning, espionage) asks this instead of keeping its own list.
+ */
+export function isBuildingType(unitType: number): boolean {
+    return STATIC_STRUCTURE_TYPES.has(unitType);
+}
+
+/** Unit types that fly: anti-air rules, melee reach and ground collision use this list. */
+export const FLYING_UNIT_TYPES: ReadonlySet<number> = new Set([
+    24, 25, 50, 62, 63, 64, 65, 66, 67, 89, 93, 139, 140,
+]);
+
+export function isFlyingType(unitType: number): boolean {
+    return FLYING_UNIT_TYPES.has(unitType);
+}
+
+/**
+ * Entities that carry a unit type but are not units: projectiles, corpses, loot and
+ * pickups. They never count toward population or unit breakdowns.
+ */
+export const NON_UNIT_TYPES: ReadonlySet<number> = new Set([3, 14, 38, 55, 161, 233]);
+
+/** True for units that count toward population (not buildings, projectiles or loot). */
+export function isPopulationUnit(unitType: number): boolean {
+    return !STATIC_STRUCTURE_TYPES.has(unitType) && !NON_UNIT_TYPES.has(unitType);
 }

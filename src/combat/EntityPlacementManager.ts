@@ -30,11 +30,11 @@ export class EntityPlacementManager {
             case 'hero_darkranger': this.combatManager.spawnDarkRanger(f, x, y); break;
 
             // Standard Units
-            case 'unit_worker': case 'unit_peon': case 'unit_acolyte': case 'unit_wisp':
+            case 'unit_worker': case 'unit_peasant': case 'unit_peon': case 'unit_acolyte': case 'unit_wisp':
                 this.combatManager.spawnWorker(x, y, f); break;
             case 'unit_footman': case 'unit_grunt':
                 this.combatManager.spawnFighter(f, x, y); break;
-            case 'unit_archer': case 'unit_spearthrower':
+            case 'unit_archer': case 'unit_rifleman': case 'unit_spearthrower': case 'unit_troll_spear':
                 this.combatManager.spawnArcher(f, x, y); break;
             case 'unit_knight': case 'unit_raider':
                 this.combatManager.spawnCavalry(f, x, y); break;

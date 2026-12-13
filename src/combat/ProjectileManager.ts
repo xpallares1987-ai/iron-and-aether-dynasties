@@ -35,6 +35,8 @@ export class ProjectileManager {
             ComponentMask.Transform | ComponentMask.Velocity | ComponentMask.Render |
             ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
         );
+        // Entity pool exhausted: drop the shot instead of writing to index -1.
+        if (id === -1) return -1;
 
         Transform.x[id] = opts.x;
         Transform.y[id] = opts.y;

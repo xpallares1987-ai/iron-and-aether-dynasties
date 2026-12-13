@@ -1,4 +1,5 @@
 ﻿import { Masks, ComponentMask, Selected, Faction, Transform, UnitType, Combat } from '../ecs/Components';
+import { isTypingTarget } from '../core/keyboard';
 import { BuildInteractionModeHandler } from './BuildInteractionModeHandler';
 import { CameraInputHandler } from './CameraInputHandler';
 import { pannedCamera } from '../core/CameraView';
@@ -56,6 +57,8 @@ export class InputManager {
     private setupKeyboard() {
         window.addEventListener('keydown', (e) => {
             if (this.game.isGameOver) return;
+            // Typing in chat, lobby or editor fields must never trigger gameplay hotkeys.
+            if (isTypingTarget(e)) return;
             this.keys[e.code] = true;
             if (this.game.isAIVsAI) return; // Spectator mode: ignore gameplay keys
             

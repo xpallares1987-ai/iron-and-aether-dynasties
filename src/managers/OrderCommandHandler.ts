@@ -1,5 +1,7 @@
 import type { Game } from '../Game';
 import { MAX_ENTITIES } from '../ecs/Components';
+import { UnitTypeId } from '../core/Constants';
+import { isStaticStructure } from '../ecs/structureTypes';
 import {
     Masks, ComponentMask, Selected, Faction, Transform, UnitType,
     WorkerState, Squad, Patrol, SquadTargetX, SquadTargetY,
@@ -85,10 +87,10 @@ export class OrderCommandHandler {
                     if (u === 32 && Faction[i] === faction) { // Interactive Gate
                         clickedGate = i;
                         break;
-                    } else if (u === 44 && Faction[i] === faction) { // Rooted Gold Mine
+                    } else if (u === UnitTypeId.RootedGoldMine && Faction[i] === faction) { // Rooted Gold Mine
                         clickedRootedMine = i;
                         break;
-                    } else if (Faction[i] === faction && (u === 4 || u === 5 || u === 7 || u === 8 || u === 9 || u === 10 || u === 11 || u === 22 || u === 23 || u === 29 || u === 45 || u === 46 || u === 68 || u === 69 || u === 70 || u === 71 || u === 72 || u === 73 || u === 74 || u === 144 || u === 148)) {
+                    } else if (Faction[i] === faction && (isStaticStructure(u) || u === UnitTypeId.TransitTube)) {
                         clickedFriendlyBuilding = i;
                         break;
                     }
@@ -138,7 +140,7 @@ export class OrderCommandHandler {
             } else if (clickedFriendlyBuilding !== -1 && UnitType[clickedFriendlyBuilding] === 11 && (UnitType[i] === 2 || UnitType[i] === 17 || UnitType[i] === 42 || UnitType[i] === 19 || UnitType[i] === 6 || UnitType[i] === 28 || UnitType[i] === 37 || UnitType[i] === 43 || UnitType[i] === 54)) {
                 // Mount archer / ranged unit onto wall parapet platform
                 this.game.combatManager.mountArcherOnWall(i, clickedFriendlyBuilding);
-            } else if (clickedFriendlyBuilding !== -1 && UnitType[clickedFriendlyBuilding] === 144) {
+            } else if (clickedFriendlyBuilding !== -1 && UnitType[clickedFriendlyBuilding] === UnitTypeId.TransitTube) {
                 // Enter Subterranean Transit Tube Hub
                 this.game.combatManager.garrisonIntoTube(clickedFriendlyBuilding, i);
             } else if (clickedFriendlyBuilding !== -1 && (UnitType[clickedFriendlyBuilding] === 4 || UnitType[clickedFriendlyBuilding] === 5 || UnitType[clickedFriendlyBuilding] === 7 || UnitType[clickedFriendlyBuilding] === 10 || UnitType[clickedFriendlyBuilding] === 29 || UnitType[clickedFriendlyBuilding] === 45 || UnitType[clickedFriendlyBuilding] === 75 || UnitType[clickedFriendlyBuilding] === 76 || UnitType[clickedFriendlyBuilding] === 77 || UnitType[clickedFriendlyBuilding] === 78 || UnitType[clickedFriendlyBuilding] === 79 || UnitType[clickedFriendlyBuilding] === 80 || UnitType[clickedFriendlyBuilding] === 81)) {

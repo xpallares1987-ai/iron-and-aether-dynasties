@@ -1,14 +1,13 @@
 import {
     Faction, Combat, Flying, StealthState
 } from '../ecs/Components';
+import { isBuildingType } from '../ecs/structureTypes';
 
 
 /** Check if a unit type is a static building/structure */
 export function isStructureTarget(type: number): boolean {
-    return type === 4 || type === 5 || type === 7 || type === 9 || type === 10 ||
-           type === 11 || type === 22 || type === 23 || type === 32 || type === 45 ||
-           type === 46 || type === 168 || (type >= 200 && type <= 240) ||
-           (type >= 260 && type <= 263);
+    // 200-240 keeps the legacy targeting rule for that ID block (weapon teams included).
+    return isBuildingType(type) || (type >= 200 && type <= 240);
 }
 
 /**

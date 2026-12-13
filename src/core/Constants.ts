@@ -187,7 +187,11 @@ export const UnitTypeId = {
     BoilingOilPot: 252,
     WorkingDrawbridge: 253,
     PitchTarTrap: 254,
-    WaterMoat: 255
+    WaterMoat: 255,
+    SteamTurbine: 260,
+    ArcaneDynamo: 261,
+    AetheriumFusionCore: 262,
+    BatteryBank: 263
 } as const;
 
 export type UnitTypeId = typeof UnitTypeId[keyof typeof UnitTypeId];
