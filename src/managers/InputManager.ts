@@ -64,22 +64,15 @@ export class InputManager {
             
             if (e.key === 'g' || e.key === 'G') { this.game.spawnMode = 'Stormwing'; return; }
             if (e.key === 'r' || e.key === 'R') { this.game.spawnMode = 'BatteringRam'; return; }
-            if (e.key === 'u' || e.key === 'U') {
-                for (let i = 0; i < MAX_ENTITIES; i++) {
-                    if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
-                        this.game.combatManager.ungarrisonAll(i);
-                    }
-                }
-                return;
-            }
-            if (e.key === 'F1') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 1); return; }
-            if (e.key === 'F2') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 2); return; }
-            if (e.key === 'F3') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 3); return; }
-            if (e.key === 'F4') { e.preventDefault(); this.game.commanderManager?.startTargeting(0, 4); return; }
+            if (e.key === 'u' || e.key === 'U') { this.game.requestUngarrisonSelected(); return; }
+            if (e.key === 'F1') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 1); return; }
+            if (e.key === 'F2') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 2); return; }
+            if (e.key === 'F3') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 3); return; }
+            if (e.key === 'F4') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 4); return; }
 
-            if (e.key === 'v' || e.key === 'V') { this.game.moraleManager?.triggerRallyHorn(0); return; }
-            if (e.key === 'b' || e.key === 'B') { this.game.moraleManager?.triggerFearRoar(0); return; }
-            if (e.key === 'h' || e.key === 'H') { this.game.moraleManager?.triggerHoldLine(0); return; }
+            if (e.key === 'v' || e.key === 'V') { this.game.requestOfficerAbility('rallyHorn'); return; }
+            if (e.key === 'b' || e.key === 'B') { this.game.requestOfficerAbility('fearRoar'); return; }
+            if (e.key === 'h' || e.key === 'H') { this.game.requestOfficerAbility('holdLine'); return; }
 
             if (e.key >= '0' && e.key <= '9') {
                 const groupIdx = parseInt(e.key);
@@ -148,9 +141,12 @@ export class InputManager {
                     this.game.commanderManager.cancelTargeting();
                     return;
                 }
+                // startTargeting already checked energy and cooldown; the
+                // power itself runs as a lockstep order (checked again there).
                 const slot = this.game.commanderManager.activeTargetingSlot.slot;
-                const success = this.game.commanderManager.executePower(0, slot, wx, wy);
-                if (success) return;
+                this.game.commanderManager.cancelTargeting();
+                this.game.requestCommanderPower(slot, wx, wy);
+                return;
             }
 
             if (e.button === 2) {
@@ -340,7 +336,8 @@ export class InputManager {
                 }
             } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'Patrol') {
                 if (!this.isDragging) {
-                    this.issueMoveCommand(wx, wy);
+                    if (this.game.interactionMode === 'Patrol') this.issuePatrolCommand(wx, wy);
+                    else this.issueMoveCommand(wx, wy);
                 }
             }
             

@@ -1,4 +1,3 @@
-import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, 
@@ -168,7 +167,7 @@ export class EconomyManager {
         this.game.audio.playSpatial('deposit', hx, hy, 0, 0);
 
         this.tradeRoutes.push({
-            id: `route_${Date.now()}_${id}`,
+            id: `route_${this.game.nextSimId()}_${id}`,
             caravanId: id,
             faction,
             tier,
@@ -411,7 +410,7 @@ export class EconomyManager {
         }
 
         const contract: FuturesContract = {
-            id: `contract_${Date.now()}_${simulationRandom().toString(36).substr(2, 4)}`,
+            id: `contract_${this.game.nextSimId()}`,
             faction,
             type,
             commodity,

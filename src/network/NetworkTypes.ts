@@ -29,8 +29,13 @@ export type NetworkCommandType =
     | 'BUY_ITEM'
     | 'DROP_ITEM'
     | 'USE_ITEM'
-    | 'BUY_HERO'
-    | 'REVIVE_HERO';
+    | 'REVIVE_HERO'
+    | 'PATROL'
+    | 'POSSESS'
+    | 'UNGARRISON'
+    | 'RESEARCH'
+    | 'MORALE_ABILITY'
+    | 'COMMANDER_ABILITY';
 
 export interface NetworkCommand {
     type: NetworkCommandType;
@@ -47,6 +52,15 @@ export interface NetworkCommand {
     itemId?: string;
     slotIndex?: number;
     stance?: number;
+    /** RESEARCH: the technology (validated against RESEARCH_TECHS). */
+    techName?: string;
+    /**
+     * MORALE_ABILITY / COMMANDER_ABILITY: which ability (validated against
+     * MORALE_ABILITIES / COMMANDER_ABILITIES).
+     */
+    abilityName?: string;
+    /** Integer argument of an ability: formation, archetype or mastery value. */
+    value?: number;
     timestamp: number;
 }
 

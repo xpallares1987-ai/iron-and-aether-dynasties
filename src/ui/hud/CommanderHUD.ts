@@ -57,11 +57,14 @@ export class CommanderHUD {
         if (this.modal) this.modal.classList.add('hidden');
     }
 
+    /** Archetype shown by the last renderModal (-1 before the first). */
+    private renderedArchetype = -1;
+
     public renderModal(): void {
         if (!this.contentBody) return;
 
-        const cm = this.game.commanderManager;
         const currentArch = CommanderState.archetype[0];
+        this.renderedArchetype = currentArch;
         const lvl = CommanderState.level[0] || 5;
         const m1 = CommanderState.mastery1[0];
         const m2 = CommanderState.mastery2[0];
@@ -148,8 +151,7 @@ export class CommanderHUD {
             btn.addEventListener('click', () => {
                 const arch = parseInt(btn.getAttribute('data-arch')!);
                 this.game.audio.playUIClick();
-                cm.setArchetype(0, arch);
-                this.renderModal();
+                this.game.requestCommanderArchetype(arch);
             });
         });
 
@@ -157,22 +159,19 @@ export class CommanderHUD {
         const s2 = this.contentBody.querySelector('#mastery2-slider') as HTMLInputElement;
         const s3 = this.contentBody.querySelector('#mastery3-slider') as HTMLInputElement;
 
-        if (s1) s1.oninput = () => {
-            CommanderState.mastery1[0] = parseInt(s1.value);
-            const v = this.contentBody?.querySelector('#mastery1-val');
-            if (v) v.textContent = `+${s1.value}%`;
+        // Dragging only updates the label; the value is sent as one lockstep
+        // order when the slider is released.
+        const bindMastery = (slider: HTMLInputElement | null, mastery: 1 | 2 | 3) => {
+            if (!slider) return;
+            slider.oninput = () => {
+                const v = this.contentBody?.querySelector(`#mastery${mastery}-val`);
+                if (v) v.textContent = `+${slider.value}%`;
+            };
+            slider.onchange = () => this.game.requestCommanderMastery(mastery, parseInt(slider.value));
         };
-        if (s2) s2.oninput = () => {
-            CommanderState.mastery2[0] = parseInt(s2.value);
-            CommanderState.energyRegen[0] = 0.75 * (1 + parseInt(s2.value) / 100);
-            const v = this.contentBody?.querySelector('#mastery2-val');
-            if (v) v.textContent = `+${s2.value}%`;
-        };
-        if (s3) s3.oninput = () => {
-            CommanderState.mastery3[0] = parseInt(s3.value);
-            const v = this.contentBody?.querySelector('#mastery3-val');
-            if (v) v.textContent = `+${s3.value}%`;
-        };
+        bindMastery(s1, 1);
+        bindMastery(s2, 2);
+        bindMastery(s3, 3);
 
         refreshIcons(this.contentBody);
     }
@@ -180,6 +179,12 @@ export class CommanderHUD {
     public update(): void {
         const cm = this.game.commanderManager;
         if (!cm) return;
+
+        // A new archetype is applied by a lockstep order a few ticks after
+        // the click: redraw the open picker once it has landed.
+        if (this.modal && !this.modal.classList.contains('hidden') && CommanderState.archetype[0] !== this.renderedArchetype) {
+            this.renderModal();
+        }
 
         const prof = cm.getProfile(0);
         const energy = CommanderState.energy[0] || 0;
@@ -217,7 +222,7 @@ export class CommanderHUD {
                 this.powersContainer.querySelectorAll('.commander-power-btn').forEach(btn => {
                     btn.addEventListener('click', () => {
                         const slot = parseInt(btn.getAttribute('data-slot')!) as 1 | 2 | 3 | 4;
-                        cm.startTargeting(0, slot);
+                        cm.startTargeting(this.game.localPlayerIndex, slot);
                     });
                 });
             }

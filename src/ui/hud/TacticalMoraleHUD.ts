@@ -1,6 +1,5 @@
 import type { Game } from '../../Game';
-import { MAX_ENTITIES } from '../../core/Constants';
-import { Masks, ComponentMask, Selected, Faction, OfficerCooldowns } from '../../ecs/Components';
+import { OfficerCooldowns } from '../../ecs/Components';
 
 export class TacticalMoraleHUD {
     private game: Game;
@@ -19,16 +18,8 @@ export class TacticalMoraleHUD {
 
         document.querySelectorAll('.formation-btn').forEach(btn => {
             btn.addEventListener('click', () => {
-                const formType = parseInt(btn.getAttribute('data-form')!) as any;
-                const selectedIds: number[] = [];
-                for (let i = 0; i < MAX_ENTITIES; i++) {
-                    if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
-                        selectedIds.push(i);
-                    }
-                }
-                if (selectedIds.length > 0) {
-                    this.game.moraleManager.setSquadFormation(selectedIds, formType);
-                }
+                const formType = parseInt(btn.getAttribute('data-form')!);
+                this.game.requestFormation(formType);
                 document.querySelectorAll('.formation-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
                 if (this.activeFormationName) {
@@ -40,17 +31,17 @@ export class TacticalMoraleHUD {
 
         if (this.rallyHornBtn) {
             this.rallyHornBtn.addEventListener('click', () => {
-                this.game.moraleManager.triggerRallyHorn(0);
+                this.game.requestOfficerAbility('rallyHorn');
             });
         }
         if (this.fearRoarBtn) {
             this.fearRoarBtn.addEventListener('click', () => {
-                this.game.moraleManager.triggerFearRoar(0);
+                this.game.requestOfficerAbility('fearRoar');
             });
         }
         if (this.holdLineBtn) {
             this.holdLineBtn.addEventListener('click', () => {
-                this.game.moraleManager.triggerHoldLine(0);
+                this.game.requestOfficerAbility('holdLine');
             });
         }
     }

@@ -126,7 +126,15 @@ export class Game {
     public aiDifficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium';
     public playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Humans';
     public aiFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves' = 'Undead';
-    public spawnMode: TrainableUnitName | 'None' = 'None';
+    /**
+     * Train hotkeys and buttons set this to a unit name. The setter turns it
+     * straight into a TRAIN_UNIT order (input layer), so the simulation tick
+     * never reads the selection; the getter always reports 'None'.
+     */
+    public get spawnMode(): TrainableUnitName | 'None' { return 'None'; }
+    public set spawnMode(unitName: TrainableUnitName | 'None') {
+        if (unitName !== 'None') this.requestTrainFromSelection(unitName);
+    }
     public playerDoctrine: string | null = null;
     public aiDoctrine: string | null = null;
     public fowEnabled: boolean = true;
@@ -203,6 +211,7 @@ export class Game {
     public replayViewer: ReplayViewer;
     public isMultiplayer: boolean = false;
     public localPlayerIndex: number = 0;
+    private simIdCounter: number = 0;
     public currentWave: number = 0;
     public waveTimer: number = 20;
     public cameraShake: number = 0;
@@ -326,6 +335,89 @@ export class Game {
         if (entityIds.length > 0) this.issueOrder({ type: 'SET_STANCE', entityIds, stance });
     }
 
+    /**
+     * Orders a unit from the local player's selected production building, or
+     * from the first production building they own when none is selected.
+     */
+    public requestTrainFromSelection(unitName: TrainableUnitName) {
+        const me = this.localPlayerIndex;
+        let buildingId = this.getLocalSelectedIds().find(id => PRODUCTION_BUILDING_TYPES.includes(UnitType[id])) ?? -1;
+        if (buildingId === -1) {
+            for (let i = 0; i < MAX_ENTITIES; i++) {
+                if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === me && (Masks[i] & ComponentMask.Transform) !== 0) {
+                    if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) { buildingId = i; break; }
+                }
+            }
+        }
+        if (buildingId !== -1) this.issueOrder({ type: 'TRAIN_UNIT', targetEntityId: buildingId, unitName });
+    }
+
+    /** Casts a hero ability with the local player's first selected unit. */
+    public requestHeroAbility(spellName: string) {
+        const caster = this.getLocalSelectedIds()[0];
+        if (caster !== undefined) this.issueOrder({ type: 'CAST_SPELL', entityIds: [caster], spellName });
+    }
+
+    /** Uses the item in an inventory slot of one of the local player's heroes. */
+    public requestUseItem(heroId: number, slotIndex: number) {
+        this.issueOrder({ type: 'USE_ITEM', entityIds: [heroId], slotIndex });
+    }
+
+    /** Unloads every unit garrisoned in a building, ship or transport. */
+    public requestUngarrison(hostId: number) {
+        this.issueOrder({ type: 'UNGARRISON', targetEntityId: hostId });
+    }
+
+    /** Unloads every garrison host in the local player's selection. */
+    public requestUngarrisonSelected() {
+        for (const id of this.getLocalSelectedIds()) this.requestUngarrison(id);
+    }
+
+    /** Upgrades a tower: 'CannonTower', 'MagicTower', 'GuardTower' or 'Flak'. */
+    public requestTowerUpgrade(towerId: number, toType: 'CannonTower' | 'MagicTower' | 'GuardTower' | 'Flak') {
+        this.issueOrder({ type: 'UPGRADE_BUILDING', targetEntityId: towerId, buildingType: toType });
+    }
+
+    /** Researches a technology, optionally at a given building. */
+    public requestResearch(techName: string, sourceId?: number) {
+        this.issueOrder({ type: 'RESEARCH', techName, targetEntityId: sourceId });
+    }
+
+    /** Officer shout of the local player: 'rallyHorn', 'fearRoar' or 'holdLine'. */
+    public requestOfficerAbility(abilityName: 'rallyHorn' | 'fearRoar' | 'holdLine') {
+        this.issueOrder({ type: 'MORALE_ABILITY', abilityName });
+    }
+
+    /** Sets the formation (0-5) of the local player's selected units. */
+    public requestFormation(formation: number) {
+        const entityIds = this.getLocalSelectedIds();
+        if (entityIds.length > 0) this.issueOrder({ type: 'MORALE_ABILITY', abilityName: 'formation', entityIds, value: formation });
+    }
+
+    /** Fires a commander power (slot 1-4) of the local player at a point. */
+    public requestCommanderPower(slot: 1 | 2 | 3 | 4, targetX: number, targetY: number) {
+        this.issueOrder({ type: 'COMMANDER_ABILITY', abilityName: 'power', slotIndex: slot, targetX, targetY });
+    }
+
+    /** Picks the local player's commander archetype (0-3). */
+    public requestCommanderArchetype(archetype: number) {
+        this.issueOrder({ type: 'COMMANDER_ABILITY', abilityName: 'archetype', value: archetype });
+    }
+
+    /** Sets one of the local player's commander masteries (1-3) to 0-30 %. */
+    public requestCommanderMastery(mastery: 1 | 2 | 3, value: number) {
+        this.issueOrder({ type: 'COMMANDER_ABILITY', abilityName: `mastery${mastery}`, value });
+    }
+
+    /**
+     * Deterministic id for simulation objects (heroes, trade routes,
+     * contracts, satchels). Restarts at every match so both peers and a
+     * replay hand out the same ids; never use Date.now() in the simulation.
+     */
+    public nextSimId(): number {
+        return ++this.simIdCounter;
+    }
+
     /** Applies a SET_STANCE order (lockstep side): ids are already owner-checked. */
     public applyStance(entityIds: readonly number[], stance: number) {
         for (const id of entityIds) UnitStance[id] = stance;
@@ -423,6 +515,7 @@ export class Game {
         // Squad ids are assigned when a move order executes; every peer (and
         // a replay) must start the rotation from the same value.
         this.inputManager.orderCommandHandler.nextSquadId = 0;
+        this.inputManager.orderCommandHandler.possessMarkers.clear();
         // Seed before anything below draws from the generator (AI setup, map
         // generation, spawns), and record that exact seed: a replay re-seeds
         // with it, and both lockstep peers start from the shared lobby seed.
@@ -477,6 +570,7 @@ export class Game {
         this.renderManager.fowUpdateTimer = 1;
         this.renderManager.minimapUpdateTimer = 1;
         this.mapNeedsRedraw = true;
+        this.simIdCounter = 0;
         this.combatManager.spawnInitialEntities(customMap?.placedUnits, customMap?.placedBuildings);
         this.creepManager.initCamps(customMap?.camps, customMap?.shops);
         this.isPlaying = true;
@@ -1165,26 +1259,6 @@ export class Game {
     }
 
     private updateLogic(dt: number) {
-        if (this.spawnMode !== 'None') {
-            const unitName = this.spawnMode;
-            this.spawnMode = 'None';
-            let buildingId = -1;
-            const me = this.localPlayerIndex;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === me) {
-                    if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) { buildingId = i; break; }
-                }
-            }
-            if (buildingId === -1) {
-                for (let i = 0; i < MAX_ENTITIES; i++) {
-                    if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === me && (Masks[i] & ComponentMask.Transform) !== 0) {
-                        if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) { buildingId = i; break; }
-                    }
-                }
-            }
-            if (buildingId !== -1) this.issueOrder({ type: 'TRAIN_UNIT', targetEntityId: buildingId, unitName });
-        }
-
         if (this.alertTimer > 0) {
             this.alertTimer -= dt;
             if (this.alertTimer <= 0) this.activeAlertLocation = null;

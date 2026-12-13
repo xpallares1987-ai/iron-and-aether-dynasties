@@ -119,7 +119,7 @@ export class HeroCommands {
                     }
                     slotEl.onclick = () => {
                         game.audio.playUIClick();
-                        game.heroManager.useItem(selectedHeroId, slotIdx);
+                        game.requestUseItem(selectedHeroId, slotIdx);
                     };
                     slotEl.oncontextmenu = (e) => {
                         e.preventDefault();
@@ -162,10 +162,10 @@ export class HeroCommands {
             const newName = `<i data-lucide="crown" style="margin-right: 5px;"></i> King (Lv ${hLevel})`;
             if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
 
-            commandSlots[0] = { label: `Battle Cry (${r1}/3)${formatCd(cd.battleCry)}`, icon: 'megaphone', hotkey: 'Q', onClick: () => { if(cd.battleCry <= 0) game.combatManager.castHeroAbility('BattleCry'); } };
-            commandSlots[1] = { label: `Reinforce (${r2}/3)${formatCd(cd.reinforce)}`, icon: 'users', hotkey: 'W', onClick: () => { if(cd.reinforce <= 0) game.combatManager.castHeroAbility('Reinforce'); } };
-            commandSlots[2] = { label: `Meteor (${r3}/3)${formatCd(cd.meteor)}`, icon: 'flame', hotkey: 'E', onClick: () => { if(cd.meteor <= 0) game.combatManager.castHeroAbility('Meteor'); } };
-            commandSlots[3] = { label: rUlt > 0 ? `Meteor Swarm${formatCd(cd.meteorSwarm)}` : `Ult (Lv 6 Required)`, icon: 'flame', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.meteorSwarm <= 0) game.combatManager.castHeroAbility('MeteorSwarm'); } };
+            commandSlots[0] = { label: `Battle Cry (${r1}/3)${formatCd(cd.battleCry)}`, icon: 'megaphone', hotkey: 'Q', onClick: () => { if(cd.battleCry <= 0) game.requestHeroAbility('BattleCry'); } };
+            commandSlots[1] = { label: `Reinforce (${r2}/3)${formatCd(cd.reinforce)}`, icon: 'users', hotkey: 'W', onClick: () => { if(cd.reinforce <= 0) game.requestHeroAbility('Reinforce'); } };
+            commandSlots[2] = { label: `Meteor (${r3}/3)${formatCd(cd.meteor)}`, icon: 'flame', hotkey: 'E', onClick: () => { if(cd.meteor <= 0) game.requestHeroAbility('Meteor'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Meteor Swarm${formatCd(cd.meteorSwarm)}` : `Ult (Lv 6 Required)`, icon: 'flame', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.meteorSwarm <= 0) game.requestHeroAbility('MeteorSwarm'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Upgrade Cry', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -184,7 +184,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.HolyLight),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.HolyLight); },
-                onClick: () => { if(cd.heal <= 0) game.combatManager.castHeroAbility('Heal'); },
+                onClick: () => { if(cd.heal <= 0) game.requestHeroAbility('Heal'); },
                 tooltip: { title: 'Holy Light', desc: 'Heals friendly unit or damages enemy undead for 150/300/450 HP.' }
             };
             commandSlots[1] = { 
@@ -194,11 +194,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Smite),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Smite); },
-                onClick: () => { if(cd.smite <= 0) game.combatManager.castHeroAbility('Smite'); },
+                onClick: () => { if(cd.smite <= 0) game.requestHeroAbility('Smite'); },
                 tooltip: { title: 'Holy Smite', desc: 'Strikes target enemy with holy light for 140/280/420 damage.' }
             };
             commandSlots[2] = { label: `Devotion (${r3}/3)`, icon: 'shield', hotkey: '', disabled: true, onClick: () => {} };
-            commandSlots[3] = { label: rUlt > 0 ? `Resurrection${formatCd(cd.resurrection)}` : `Ult (Lv 6 Required)`, icon: 'cross', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.resurrection <= 0) game.combatManager.castHeroAbility('Resurrection'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Resurrection${formatCd(cd.resurrection)}` : `Ult (Lv 6 Required)`, icon: 'cross', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.resurrection <= 0) game.requestHeroAbility('Resurrection'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Holy Light', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -216,7 +216,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Fireball),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Fireball); },
-                onClick: () => { if(cd.fireball <= 0) game.combatManager.castHeroAbility('Fireball'); },
+                onClick: () => { if(cd.fireball <= 0) game.requestHeroAbility('Fireball'); },
                 tooltip: { title: 'Fireball', desc: 'Hurls a fiery blast for 120/240/360 direct magic damage.' }
             };
             commandSlots[1] = { 
@@ -226,11 +226,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Blizzard),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Blizzard); },
-                onClick: () => { if(cd.blizzard <= 0) game.combatManager.castHeroAbility('Blizzard'); },
+                onClick: () => { if(cd.blizzard <= 0) game.requestHeroAbility('Blizzard'); },
                 tooltip: { title: 'Blizzard', desc: 'Summons freezing ice shards on target area, slowing and dealing damage.' }
             };
             commandSlots[2] = { label: `Brilliance (${r3}/3)`, icon: 'sparkles', hotkey: '', disabled: true, onClick: () => {} };
-            commandSlots[3] = { label: rUlt > 0 ? `Mass Teleport${formatCd(cd.massTeleport)}` : `Ult (Lv 6 Required)`, icon: 'compass', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.massTeleport <= 0) game.combatManager.castHeroAbility('MassTeleport'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Mass Teleport${formatCd(cd.massTeleport)}` : `Ult (Lv 6 Required)`, icon: 'compass', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.massTeleport <= 0) game.requestHeroAbility('MassTeleport'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Fireball', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -248,7 +248,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.ChainLightning),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.ChainLightning); },
-                onClick: () => { if(cd.chainLightning <= 0) game.combatManager.castHeroAbility('ChainLightning'); },
+                onClick: () => { if(cd.chainLightning <= 0) game.requestHeroAbility('ChainLightning'); },
                 tooltip: { title: 'Chain Lightning', desc: 'Discharges lightning leaping between up to 4 enemy units.' }
             };
             commandSlots[1] = { 
@@ -258,11 +258,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.FeralSpirit),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.FeralSpirit); },
-                onClick: () => { if(cd.feralSpirit <= 0) game.combatManager.castHeroAbility('FeralSpirit'); },
+                onClick: () => { if(cd.feralSpirit <= 0) game.requestHeroAbility('FeralSpirit'); },
                 tooltip: { title: 'Feral Spirits', desc: 'Summons two ethereal Totem Wolves with critical strike.' }
             };
             commandSlots[2] = { label: `Command Aura (${r3}/3)`, icon: 'swords', hotkey: '', disabled: true, onClick: () => {} };
-            commandSlots[3] = { label: rUlt > 0 ? `Earthquake${formatCd(cd.earthquake)}` : `Ult (Lv 6 Required)`, icon: 'mountain', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.earthquake <= 0) game.combatManager.castHeroAbility('Earthquake'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Earthquake${formatCd(cd.earthquake)}` : `Ult (Lv 6 Required)`, icon: 'mountain', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.earthquake <= 0) game.requestHeroAbility('Earthquake'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Chain Lght', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -280,7 +280,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.DeathCoil),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.DeathCoil); },
-                onClick: () => { if(cd.deathCoil <= 0) game.combatManager.castHeroAbility('DeathCoil'); },
+                onClick: () => { if(cd.deathCoil <= 0) game.requestHeroAbility('DeathCoil'); },
                 tooltip: { title: 'Death Coil', desc: 'Heals friendly undead for 200/400/600 HP or deals 100/200/300 damage to enemies.' }
             };
             commandSlots[1] = { 
@@ -290,11 +290,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.DeathPact),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.DeathPact); },
-                onClick: () => { if(cd.deathPact <= 0) game.combatManager.castHeroAbility('DeathPact'); },
+                onClick: () => { if(cd.deathPact <= 0) game.requestHeroAbility('DeathPact'); },
                 tooltip: { title: 'Death Pact', desc: 'Sacrifices a friendly undead minion to restore 100% of its max HP to the Grave Knight.' }
             };
             commandSlots[2] = { label: `Unholy Aura (${r3}/3)`, icon: 'activity', hotkey: '', disabled: true, onClick: () => {} };
-            commandSlots[3] = { label: rUlt > 0 ? `Animate Dead${formatCd(cd.animateDead)}` : `Ult (Lv 6 Required)`, icon: 'ghost', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.animateDead <= 0) game.combatManager.castHeroAbility('AnimateDead'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Animate Dead${formatCd(cd.animateDead)}` : `Ult (Lv 6 Required)`, icon: 'ghost', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.animateDead <= 0) game.requestHeroAbility('AnimateDead'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Death Coil', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -312,7 +312,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.FrostNova),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.FrostNova); },
-                onClick: () => { if(cd.frostNova <= 0) game.combatManager.castHeroAbility('FrostNova'); },
+                onClick: () => { if(cd.frostNova <= 0) game.requestHeroAbility('FrostNova'); },
                 tooltip: { title: 'Frost Nova', desc: 'Explodes target with frost, dealing 100/180/260 AOE damage and freezing.' }
             };
             commandSlots[1] = { 
@@ -322,11 +322,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.FrostArmor),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.FrostArmor); },
-                onClick: () => { if(cd.frostArmor <= 0) game.combatManager.castHeroAbility('FrostArmor'); },
+                onClick: () => { if(cd.frostArmor <= 0) game.requestHeroAbility('FrostArmor'); },
                 tooltip: { title: 'Frost Armor', desc: 'Grants +5 armor to target friendly unit and slows melee attackers.' }
             };
-            commandSlots[2] = { label: `Dark Ritual (${r3}/3)${formatCd(cd.darkRitual)}`, icon: 'zap', hotkey: 'E', onClick: () => { if(cd.darkRitual <= 0) game.combatManager.castHeroAbility('DarkRitual'); } };
-            commandSlots[3] = { label: rUlt > 0 ? `Death & Decay${formatCd(cd.deathAndDecay)}` : `Ult (Lv 6 Required)`, icon: 'flame', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.deathAndDecay <= 0) game.combatManager.castHeroAbility('DeathAndDecay'); } };
+            commandSlots[2] = { label: `Dark Ritual (${r3}/3)${formatCd(cd.darkRitual)}`, icon: 'zap', hotkey: 'E', onClick: () => { if(cd.darkRitual <= 0) game.requestHeroAbility('DarkRitual'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Death & Decay${formatCd(cd.deathAndDecay)}` : `Ult (Lv 6 Required)`, icon: 'flame', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.deathAndDecay <= 0) game.requestHeroAbility('DeathAndDecay'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Frost Nova', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -344,7 +344,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Roots),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Roots); },
-                onClick: () => { if(cd.entanglingRoots <= 0) game.combatManager.castHeroAbility('EntanglingRoots'); },
+                onClick: () => { if(cd.entanglingRoots <= 0) game.requestHeroAbility('EntanglingRoots'); },
                 tooltip: { title: 'Entangling Roots', desc: 'Roots target enemy in place, immobilizing and dealing damage over time.' }
             };
             commandSlots[1] = { 
@@ -354,11 +354,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Overgrowth),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Overgrowth); },
-                onClick: () => { if(cd.overgrowth <= 0) game.combatManager.castHeroAbility('Overgrowth'); },
+                onClick: () => { if(cd.overgrowth <= 0) game.requestHeroAbility('Overgrowth'); },
                 tooltip: { title: 'Overgrowth', desc: 'Entangles nature around area, healing friendly units and slowing enemies.' }
             };
             commandSlots[2] = { label: `Thorns Aura (${r3}/3)`, icon: 'shield', hotkey: '', disabled: true, onClick: () => {} };
-            commandSlots[3] = { label: rUlt > 0 ? `Starfall${formatCd(cd.starfall)}` : `Ult (Lv 6 Required)`, icon: 'star', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.starfall <= 0) game.combatManager.castHeroAbility('Starfall'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Starfall${formatCd(cd.starfall)}` : `Ult (Lv 6 Required)`, icon: 'star', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.starfall <= 0) game.requestHeroAbility('Starfall'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Roots', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -376,7 +376,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.BreathOfFire),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.BreathOfFire); },
-                onClick: () => { if(cd.breathOfFire <= 0) game.combatManager.castHeroAbility('BreathOfFire'); },
+                onClick: () => { if(cd.breathOfFire <= 0) game.requestHeroAbility('BreathOfFire'); },
                 tooltip: { title: 'Breath of Fire', desc: 'Breathes a cone of fire causing direct damage and burning inflicted units.' }
             };
             commandSlots[1] = { 
@@ -386,11 +386,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.DrunkenHaze),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.DrunkenHaze); },
-                onClick: () => { if(cd.drunkenHaze <= 0) game.combatManager.castHeroAbility('DrunkenHaze'); },
+                onClick: () => { if(cd.drunkenHaze <= 0) game.requestHeroAbility('DrunkenHaze'); },
                 tooltip: { title: 'Drunken Haze', desc: 'Douses enemies in alcohol, slowing movement and causing attacks to miss.' }
             };
             commandSlots[2] = { label: `Brawler (${r3}/3)`, icon: 'shield', hotkey: '', disabled: true, onClick: () => {} };
-            commandSlots[3] = { label: rUlt > 0 ? `Storm/Earth/Fire${formatCd(cd.stormEarthFire)}` : `Ult (Lv 6 Required)`, icon: 'zap', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.stormEarthFire <= 0) game.combatManager.castHeroAbility('StormEarthFire'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Storm/Earth/Fire${formatCd(cd.stormEarthFire)}` : `Ult (Lv 6 Required)`, icon: 'zap', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.stormEarthFire <= 0) game.requestHeroAbility('StormEarthFire'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Breath Fire', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
@@ -408,7 +408,7 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.BlackArrow),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.BlackArrow); },
-                onClick: () => { if(cd.blackArrow <= 0) game.combatManager.castHeroAbility('BlackArrow'); },
+                onClick: () => { if(cd.blackArrow <= 0) game.requestHeroAbility('BlackArrow'); },
                 tooltip: { title: 'Black Arrow', desc: 'Imbues arrows with dark energy, raising dark minions from slain enemies.' }
             };
             commandSlots[1] = { 
@@ -418,11 +418,11 @@ export class HeroCommands {
                 isAutoCast: true,
                 autoCastActive: game.combatManager.isAutoCastEnabled(selectedHeroId, AutoCastAbility.Silence),
                 onRightClick: () => { game.combatManager.toggleAutoCast(selectedHeroId, AutoCastAbility.Silence); },
-                onClick: () => { if(cd.silence <= 0) game.combatManager.castHeroAbility('Silence'); },
+                onClick: () => { if(cd.silence <= 0) game.requestHeroAbility('Silence'); },
                 tooltip: { title: 'Silence', desc: 'Silences all enemies in area, preventing ability casting for 4 seconds.' }
             };
-            commandSlots[2] = { label: `Life Drain (${r3}/3)${formatCd(cd.lifeDrain)}`, icon: 'heart', hotkey: 'E', onClick: () => { if(cd.lifeDrain <= 0) game.combatManager.castHeroAbility('LifeDrain'); } };
-            commandSlots[3] = { label: rUlt > 0 ? `Charm${formatCd(cd.charm)}` : `Ult (Lv 6 Required)`, icon: 'heart-handshake', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.charm <= 0) game.combatManager.castHeroAbility('Charm'); } };
+            commandSlots[2] = { label: `Life Drain (${r3}/3)${formatCd(cd.lifeDrain)}`, icon: 'heart', hotkey: 'E', onClick: () => { if(cd.lifeDrain <= 0) game.requestHeroAbility('LifeDrain'); } };
+            commandSlots[3] = { label: rUlt > 0 ? `Charm${formatCd(cd.charm)}` : `Ult (Lv 6 Required)`, icon: 'heart-handshake', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.charm <= 0) game.requestHeroAbility('Charm'); } };
 
             if (hPts > 0) {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Black Arrow', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };

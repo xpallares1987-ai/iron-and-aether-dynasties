@@ -1,4 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
+import type { UpgradeTechName } from '../config/CommandAllowlists';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { GameConfig } from '../config/GameConfig';
@@ -6,11 +7,8 @@ import {
     UnitType, Transform, Combat, Masks, ComponentMask, Faction, MAX_ENTITIES
 } from '../ecs/Components';
 
-export type UpgradeTechType =
-    | 'Melee' | 'Ranged' | 'Armor' | 'OrcCleave' | 'OrcEnsnare' | 'HumanDefend'
-    | 'HumanLongbows' | 'GuardTower' | 'ImprovedHarvesting' | 'ReinforcedMasonry'
-    | 'SpikedBarricades' | 'Gunpowder' | 'BurningArrows' | 'NavalArmor'
-    | 'HeavyBroadsides' | 'ArrowSlits';
+/** Technology names (the runtime list lives in CommandAllowlists). */
+export type UpgradeTechType = UpgradeTechName;
 
 export class TechManager {
     private game: Game;
@@ -29,17 +27,21 @@ export class TechManager {
             this.game.resources -= cost.gold;
             this.game.wood -= cost.wood;
             this.game.stone -= cost.stone;
-
-            UnitType[id] = toType === 'CannonTower' ? 22 : (toType === 'MagicTower' ? 23 : 45);
-            this.combatManager.initCombatTypes(id, UnitType[id]);
-            Combat.maxHp[id] += 600;
-            Combat.hp[id] += 600;
-            Combat.damage[id] = toType === 'CannonTower' ? 40 : (toType === 'MagicTower' ? 15 : 28);
-            Combat.attackRange[id] = toType === 'CannonTower' ? 120 : (toType === 'MagicTower' ? 150 : 210);
-
-            this.combatManager.spawnParticle(Transform.x[id], Transform.y[id], 0xffff00, 4, 1.0, 0, -50);
-            this.game.audio.playSpatial('hit', 0, 0, 0, 0);
+            this.applyTowerUpgrade(id, toType);
         }
+    }
+
+    /** Turns a tower into one of its upgrades; the caller has already paid. */
+    public applyTowerUpgrade(id: number, toType: 'CannonTower' | 'MagicTower' | 'GuardTower'): void {
+        UnitType[id] = toType === 'CannonTower' ? 22 : (toType === 'MagicTower' ? 23 : 45);
+        this.combatManager.initCombatTypes(id, UnitType[id]);
+        Combat.maxHp[id] += 600;
+        Combat.hp[id] += 600;
+        Combat.damage[id] = toType === 'CannonTower' ? 40 : (toType === 'MagicTower' ? 15 : 28);
+        Combat.attackRange[id] = toType === 'CannonTower' ? 120 : (toType === 'MagicTower' ? 150 : 210);
+
+        this.combatManager.spawnParticle(Transform.x[id], Transform.y[id], 0xffff00, 4, 1.0, 0, -50);
+        this.game.audio.playSpatial('hit', 0, 0, 0, 0);
     }
 
     public researchUpgrade(type: UpgradeTechType, sourceId?: number): void {

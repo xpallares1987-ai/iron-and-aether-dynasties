@@ -73,6 +73,19 @@ describe('parseNetworkPacket', () => {
         expect(parseNetworkPacket({ type: 'CHAT_MESSAGE', payload: { ...chat, message: 'x'.repeat(201) } })).toBeNull();
     });
 
+    it('accepts the lockstep command types and fields added for block 7', () => {
+        const turn = (command: Record<string, unknown>) =>
+            parseNetworkPacket({ type: 'LOCKSTEP_TURN', payload: { turn: 1, commands: [{ playerIndex: 0, timestamp: 1, ...command }] } });
+        expect(turn({ type: 'PATROL', entityIds: [1], targetX: 1, targetY: 2 })).not.toBeNull();
+        expect(turn({ type: 'RESEARCH', techName: 'Melee', targetEntityId: 3 })).not.toBeNull();
+        expect(turn({ type: 'MORALE_ABILITY', abilityName: 'formation', value: 2, entityIds: [1] })).not.toBeNull();
+        expect(turn({ type: 'COMMANDER_ABILITY', abilityName: 'power', slotIndex: 1, targetX: 0, targetY: 0 })).not.toBeNull();
+        expect(turn({ type: 'BUY_HERO', unitType: 21 })).toBeNull();
+        expect(turn({ type: 'RESEARCH', techName: 'x'.repeat(65) })).toBeNull();
+        expect(turn({ type: 'MORALE_ABILITY', abilityName: 'formation', value: 1.5 })).toBeNull();
+        expect(turn({ type: 'COMMANDER_ABILITY', abilityName: 42 })).toBeNull();
+    });
+
     it('rejects malformed maps and commands', () => {
         expect(parseNetworkPacket({ type: 'MAP_DATA_TRANSFER', payload: map({ cols: 100000 }) })).toBeNull();
         expect(parseNetworkPacket({ type: 'MAP_DATA_TRANSFER', payload: map({ tileGrid: [[0]] }) })).toBeNull();
