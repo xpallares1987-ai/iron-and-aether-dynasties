@@ -499,7 +499,6 @@ export class LockstepController {
         const ctx: UiActionContext = {
             game: this.game, player, actor, target,
             x: cmd.targetX ?? 0, y: cmd.targetY ?? 0, value, param,
-            units: this.ownedIds(cmd.entityIds, player),
             canAfford: (cost: UiActionCost) => this.canAfford(player, normalizeCost(cost)),
             spend: (cost: UiActionCost) => this.trySpend(player, normalizeCost(cost)),
         };

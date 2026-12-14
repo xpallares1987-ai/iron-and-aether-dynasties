@@ -21,13 +21,9 @@ function makeController() {
         combatManager: {
             toggleAutoCast: vi.fn(), hireMercenary: vi.fn(), castSoulDrain: vi.fn(),
             spawnCaskwarden: vi.fn(), repairBridge: vi.fn(), researchEspionageTech: vi.fn(),
-            buildWallDragLine: vi.fn(), proposeNonAggressionPact: vi.fn(), sendDiplomaticGift: vi.fn(),
+            proposeNonAggressionPact: vi.fn(), sendDiplomaticGift: vi.fn(),
             payExtortionTribute: vi.fn(),
         },
-        cols: 10, rows: 8,
-        inputManager: { buildingPlacementHandler: { placeStructureFor: vi.fn() } },
-        tdManager: { buildElementalTower: vi.fn() },
-        superweaponManager: { buildSuperweaponFor: vi.fn() },
         heroManager: { getFallenHeroes: vi.fn(() => [{ id: 'hero-a' }]), cancelRevive: vi.fn() },
         economyManager: { sendTribute: vi.fn() },
     };
@@ -122,37 +118,6 @@ describe('UI_ACTION', () => {
         run({ actionName: 'cancelRevive', param: 'hero-a' });
         expect(game.heroManager.getFallenHeroes).toHaveBeenCalledWith(1);
         expect(game.heroManager.cancelRevive).toHaveBeenCalledWith('hero-a');
-    });
-
-    it('builds a structure for the issuer with only their own selected units', () => {
-        const { game, run } = makeController();
-        place(HOST_UNIT, 0, 1); place(GUEST_UNIT, 1, 1);
-        const build = game.inputManager.buildingPlacementHandler.placeStructureFor;
-        run({ actionName: 'placeStructure', param: 'Barracks', entityIds: [HOST_UNIT, GUEST_UNIT], targetX: 50, targetY: 60 });
-        expect(build).toHaveBeenCalledWith(1, 50, 60, 'Barracks', [GUEST_UNIT]);
-        run({ actionName: 'placeStructure', param: 'Palace', targetX: 50, targetY: 60 });
-        run({ actionName: 'placeStructure', param: 'Barracks' }); // no point
-        expect(build).toHaveBeenCalledTimes(1);
-    });
-
-    it('accepts wall lines only from a cell inside the map', () => {
-        const { game, run } = makeController();
-        run({ actionName: 'buildWallLine', value: 13, targetX: 150, targetY: 30 });
-        expect(game.combatManager.buildWallDragLine).toHaveBeenCalledWith(70, 30, 150, 30, 1); // col 3, row 1
-        run({ actionName: 'buildWallLine', value: 80, targetX: 150, targetY: 30 });
-        run({ actionName: 'buildWallLine', value: -1, targetX: 150, targetY: 30 });
-        run({ actionName: 'buildWallLine', value: 2.5, targetX: 150, targetY: 30 });
-        expect(game.combatManager.buildWallDragLine).toHaveBeenCalledTimes(1);
-    });
-
-    it('builds elemental spires and superweapons for the issuer', () => {
-        const { game, run } = makeController();
-        run({ actionName: 'buildElementalTower', value: 202, targetX: 40, targetY: 40 });
-        run({ actionName: 'buildElementalTower', value: 222, targetX: 40, targetY: 40 });
-        expect(game.tdManager.buildElementalTower).toHaveBeenCalledTimes(1);
-        expect(game.tdManager.buildElementalTower).toHaveBeenCalledWith(202, 40, 40, 1);
-        run({ actionName: 'buildSuperweapon', targetX: 40, targetY: 40 });
-        expect(game.superweaponManager.buildSuperweaponFor).toHaveBeenCalledWith(1, 40, 40);
     });
 
     it('routes major diplomacy to the issuer, and extortion only to side 0', () => {

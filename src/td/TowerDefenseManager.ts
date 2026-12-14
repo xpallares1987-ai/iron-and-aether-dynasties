@@ -387,10 +387,9 @@ export class TowerDefenseManager {
         return true;
     }
 
-    /** Builds an elemental spire for a faction (default: the host), paid from its gold. */
-    public buildElementalTower(unitType: number, x: number, y: number, faction = 0): boolean {
+    public buildElementalTower(unitType: number, x: number, y: number, faction: number = 0): boolean {
         const def = TD_TOWER_DATABASE[unitType];
-        if (!def || !this.game.canAffordFor(faction, { gold: def.cost })) return false;
+        if (!def) return false;
 
         const tid = this.game.ecs.createEntity(
             ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
@@ -401,7 +400,6 @@ export class TowerDefenseManager {
             return false;
         }
 
-        this.game.spendFor(faction, { gold: def.cost });
         Transform.x[tid] = x;
         Transform.y[tid] = y;
         Faction[tid] = faction;
@@ -415,7 +413,7 @@ export class TowerDefenseManager {
         Combat.attackCooldown[tid] = def.cooldown;
         TowerElementalData.tier[tid] = def.tier;
 
-        if (faction === this.game.localPlayerIndex) this.game.audio.playSpatial('build', x, y, 0, 0);
+        this.game.audio.playSpatial('build', x, y, 0, 0);
         return true;
     }
 

@@ -1,9 +1,8 @@
 import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
-import { raceOfFaction } from '../core/FactionSeats';
 import { 
     SuperweaponState, AetheriumCrystalState, Masks, ComponentMask, Transform, 
-    Combat, Faction, UnitType, StatusEffects, Selected, MAX_ENTITIES, Render 
+    Combat, Faction, UnitType, StatusEffects, Selected, MAX_ENTITIES 
 } from '../ecs/Components';
 
 export interface SuperweaponDef {
@@ -95,35 +94,6 @@ export class SuperweaponManager {
             { x: 650, y: 350, amount: 2000, maxAmount: 2000, growthTimer: 45.0 },
             { x: 500, y: 650, amount: 2500, maxAmount: 2500, growthTimer: 45.0 }
         ];
-    }
-
-    /**
-     * Builds the faction's racial superweapon at a point: 1500 gold plus 800
-     * wood (Night Elves) or 800 stone (everyone else), from the faction's pool.
-     * Runs on every peer from lockstep (UI_ACTION 'buildSuperweapon').
-     */
-    public buildSuperweaponFor(faction: number, x: number, y: number): boolean {
-        const race = raceOfFaction(faction, this.game.playerFaction, this.game.aiFaction);
-        const ut = race === 'Humans' ? 222 : (race === 'Orcs' ? 223 : (race === 'NightElves' ? 224 : 225));
-        const cost = race === 'NightElves' ? { gold: 1500, wood: 800 } : { gold: 1500, stone: 800 };
-        if (!this.game.canAffordFor(faction, cost)) return false;
-
-        const sid = this.game.ecs.createEntity(
-            ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
-        );
-        if (sid === -1) return false;
-        this.game.spendFor(faction, cost);
-        Transform.x[sid] = x;
-        Transform.y[sid] = y;
-        Faction[sid] = faction;
-        Render.radius[sid] = 38;
-        Render.color[sid] = ut === 222 ? 0x38bdf8 : (ut === 223 ? 0xf59e0b : (ut === 224 ? 0xa855f7 : 0xec4899));
-        UnitType[sid] = ut;
-        Combat.hp[sid] = 4000;
-        Combat.maxHp[sid] = 4000;
-        this.registerSuperweaponBuilt(faction, sid, ut);
-        if (faction === this.game.localPlayerIndex) this.game.audio.playSpatial('build', x, y, 0, 0);
-        return true;
     }
 
     public registerSuperweaponBuilt(faction: number, entityId: number, unitType: number) {

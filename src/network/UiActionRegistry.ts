@@ -1,7 +1,6 @@
 import type { Game } from '../Game';
-import { AutoCastAbility, ComponentMask, Faction, Masks, MAX_ENTITIES, ObeliskState, Transform, UnitType } from '../ecs/Components';
+import { AutoCastAbility, ComponentMask, Faction, Masks, MAX_ENTITIES, Transform, UnitType } from '../ecs/Components';
 import type { CommodityType } from '../economy/EconomyManager';
-import { STRUCTURE_BUILD_TYPES, type StructureBuildType } from '../managers/BuildingPlacementHandler';
 import { ITEM_DATABASE } from '../items/ItemDatabase';
 
 /**
@@ -37,8 +36,6 @@ export interface UiActionContext {
     y: number;
     value: number;
     param: string;
-    /** Units of the issuer the order names (alive or not), deduplicated, lowest id first. */
-    units: number[];
     /** True when the issuer can pay the cost now. */
     canAfford(cost: UiActionCost): boolean;
     /** Pays the cost from the issuer's pool; false (nothing paid) when unaffordable. */
@@ -84,18 +81,8 @@ const ESPIONAGE_TECHS = ['deepCover', 'shrapnelSatchels', 'nightshadeToxins', 's
 const TRADE_HUB_TYPES = [5, 10, 106, 107] as const;
 const CITY_STATE_TYPES = [149, 150, 151] as const;
 const COMMODITIES: readonly CommodityType[] = ['wood', 'stone', 'food', 'mithril'];
-const FLARE_UNIT_TYPES = [8, 21, 35, 152] as const;
-/** Fire, Frost, Shock and Earth spires of tower-defense mode. */
-const ELEMENTAL_SPIRE_TYPES = [200, 201, 202, 203] as const;
-const BOILING_OIL_POT_TYPE = 252;
 /** The side the AI director's extortion demands target (AIDirector). */
 const EXTORTED_FACTION = 0;
-const MIRACLE_OBELISK_TYPE = 116;
-
-/** A map cell index (row * cols + col) inside the current map. */
-function isMapCell(c: UiActionContext): boolean {
-    return Number.isInteger(c.value) && c.value >= 0 && c.value < c.game.cols * c.game.rows;
-}
 
 /**
  * Trade hubs a player may route a caravan between, lowest id first: markets,
@@ -345,10 +332,6 @@ export const UI_ACTIONS = {
         actor: 'owned', check: c => c.game.heroManager.isHero(c.actor),
         run: c => { c.game.heroManager.respecTalents(c.actor); },
     },
-    fireFlareGun: {
-        actor: 'owned', actorTypes: FLARE_UNIT_TYPES, point: true,
-        run: c => { c.game.combatManager.fireFlareGun(c.actor, c.x, c.y); },
-    },
 
     // ── Workers ────────────────────────────────────────────────────────────
     assignWorkerToPray: own(c => { c.game.combatManager.assignWorkerToPray(c.actor); }, [1]),
@@ -407,48 +390,6 @@ export const UI_ACTIONS = {
         run: c => { c.game.combatManager.rejectExtortionTribute(c.player); },
     },
 
-    // ── Construction ───────────────────────────────────────────────────────
-    /** A build-menu structure at a point; `units` are the workers sent to raise it. */
-    placeStructure: {
-        actor: 'none', point: true, params: STRUCTURE_BUILD_TYPES,
-        run: c => {
-            c.game.inputManager.buildingPlacementHandler.placeStructureFor(c.player, c.x, c.y, c.param as StructureBuildType, c.units);
-        },
-    },
-    /** A line of walls from the cell packed in `value` to the point. */
-    buildWallLine: {
-        actor: 'none', point: true, check: isMapCell,
-        run: c => {
-            const col = c.value % c.game.cols;
-            const row = Math.floor(c.value / c.game.cols);
-            c.game.combatManager.buildWallDragLine(col * 20 + 10, row * 20 + 10, c.x, c.y, c.player);
-        },
-    },
-    buildElementalTower: {
-        actor: 'none', point: true, values: ELEMENTAL_SPIRE_TYPES,
-        run: c => { c.game.tdManager.buildElementalTower(c.value, c.x, c.y, c.player); },
-    },
-    buildSuperweapon: {
-        actor: 'none', point: true,
-        run: c => { c.game.superweaponManager.buildSuperweaponFor(c.player, c.x, c.y); },
-    },
-    pourBoilingOil: {
-        actor: 'owned', actorTypes: [BOILING_OIL_POT_TYPE], point: true,
-        run: c => { c.game.castleManager.pourBoilingOil(c.actor, c.x, c.y); },
-    },
-
-    // ── Faith ──────────────────────────────────────────────────────────────
-    invokeCelestialWrath: {
-        actor: 'none', point: true,
-        run: c => { c.game.combatManager.invokeCelestialWrath(c.player, c.x, c.y); },
-    },
-    /** A miracle of an obelisk the issuer controls. */
-    invokeDivineMiracle: {
-        actor: 'usable', actorTypes: [MIRACLE_OBELISK_TYPE], point: true,
-        check: c => ObeliskState.controllingFaction[c.actor] === c.player,
-        run: c => { c.game.combatManager.invokeDivineMiracle(c.actor, c.x, c.y); },
-    },
-
     // ── Naval ──────────────────────────────────────────────────────────────
     fireBroadside: {
         actor: 'owned', params: ['auto', 'port', 'starboard'],
@@ -473,8 +414,6 @@ export interface UiActionArgs {
     y?: number;
     value?: number;
     param?: string;
-    /** Units of the issuer the action involves (such as the builders of a structure). */
-    units?: number[];
 }
 
 /** The registry entry for a name, or undefined for anything not registered. */
