@@ -1,6 +1,7 @@
 import { cosmeticRandom } from '../../core/DeterministicRandom';
 import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, worldToScreen } from '../../core/CameraView';
 import type { GameContext } from '../Systems';
+import { constructionStage, STAGE_HEIGHT } from '../../economy/ConstructionRules';
 import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
 import * as PIXI from 'pixi.js';
 
@@ -1412,6 +1413,8 @@ export function renderSystem(gameCtx: GameContext) {
                     }
                 }
                 
+                drawConstructionSite(g, i, curConst);
+
                 if (HitFlashTimer[i] > 0) {
                     HitFlashTimer[i] -= gameCtx.dt;
                     if (HitFlashTimer[i] <= 0) {
@@ -1423,8 +1426,7 @@ export function renderSystem(gameCtx: GameContext) {
                     }
                 } else {
                     if (curConst > 0) {
-                        g.sprite.tint = 0x88ccff;
-                        g.sprite.alpha = 0.7;
+                        g.sprite.tint = STAGE_TINT[constructionStage(curConst)];
                     }
                     else if (isStunned) g.sprite.tint = 0x888888;
                     else if (isBurned) g.sprite.tint = 0xff7700;
@@ -2892,3 +2894,58 @@ export function renderSystem(gameCtx: GameContext) {
     // UI
     uiText.text = `Resources: ${Math.floor((gameCtx as any).resources || 0)}`;
 }
+
+/** Sprite tint per construction stage: raw timber, framed, plastered, nearly finished. */
+const STAGE_TINT: readonly number[] = [0x8b7355, 0xb8a27a, 0xd8ccb0, 0xf2eee4];
+
+/**
+ * Draws a structure under construction rising from its base: the sprite is cut
+ * down to the current stage's height (bottom edge fixed) and a foundation plus
+ * scaffolding is drawn over the part still to build. Restores the sprite once
+ * the site is finished.
+ */
+interface ConstructionGfx {
+    sprite: PIXI.Sprite;
+    ui: PIXI.Graphics;
+    /** Sprite scale.y before construction squashed it; undefined when not under construction. */
+    constBaseScaleY?: number;
+}
+
+function drawConstructionSite(g: ConstructionGfx, i: number, progress: number): void {
+    const sprite = g.sprite;
+    if (progress <= 0) {
+        if (g.constBaseScaleY !== undefined) {
+            sprite.scale.y = g.constBaseScaleY;
+            sprite.y = 0;
+            g.constBaseScaleY = undefined;
+        }
+        return;
+    }
+    if (g.constBaseScaleY === undefined) g.constBaseScaleY = sprite.scale.y;
+    const stage = constructionStage(progress);
+    const frac = STAGE_HEIGHT[stage];
+    const fullH = Math.abs(sprite.texture.height * g.constBaseScaleY);
+    sprite.scale.y = g.constBaseScaleY * frac;
+    sprite.y = fullH * (1 - frac) / 2; // keep the bottom edge where the finished building stands
+
+    const r = Math.max(12, Render.radius[i]);
+    const top = -fullH / 2;
+    const bottom = fullH / 2;
+    const builtTop = bottom - fullH * frac;
+    // Foundation slab
+    g.ui.rect(-r, bottom - 4, r * 2, 5).fill({ color: 0x6b5b45, alpha: 0.9 });
+    // Scaffold poles over the whole height, planks over the unbuilt part
+    const poles = [-r, -r / 3, r / 3, r];
+    for (const x of poles) {
+        g.ui.moveTo(x, bottom).lineTo(x, top).stroke({ width: 1.5, color: 0x8b5a2b, alpha: 0.9 });
+    }
+    for (let y = builtTop; y > top; y -= 8) {
+        g.ui.moveTo(-r, y).lineTo(r, y).stroke({ width: 1, color: 0xa0703c, alpha: 0.8 });
+    }
+    if (stage < 2) {
+        // Cross-bracing while the frame is still open
+        g.ui.moveTo(-r, bottom).lineTo(r, top).stroke({ width: 1, color: 0x8b5a2b, alpha: 0.6 });
+        g.ui.moveTo(r, bottom).lineTo(-r, top).stroke({ width: 1, color: 0x8b5a2b, alpha: 0.6 });
+    }
+}
+

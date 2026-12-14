@@ -2,10 +2,38 @@ import { simulationRandom } from '../../core/DeterministicRandom';
 import { techFor } from '../../combat/TechState';
 import type { GameContext } from '../Systems';
 import { isTownHall } from '../structureTypes';
-import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, Combat } from '../Components';
+import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, ConstructionAutoBuild, ConstructionTime, Combat, GarrisonedIn, Selected, Render } from '../Components';
+import { builderEffort, progressGain } from '../../economy/ConstructionRules';
+
+/**
+ * Puts a builder housed in `site` back into the world, on a ring around the site
+ * (slot `k` of `n`), and leaves it idle.
+ */
+function releaseBuilder(id: number, site: number, k: number, n: number): void {
+    const angle = (k / Math.max(1, n)) * Math.PI * 2;
+    const r = Math.max(20, Render.radius[site]) + 14;
+    Transform.x[id] = Transform.x[site] + Math.cos(angle) * r;
+    Transform.y[id] = Transform.y[site] + Math.sin(angle) * r;
+    Transform.prevX[id] = Transform.x[id];
+    Transform.prevY[id] = Transform.y[id];
+    GarrisonedIn[id] = -1;
+    WorkerState[id] = 0;
+    WorkerTargetEntity[id] = -1;
+}
+
+/** Releases every builder housed in `site`, in id order (deterministic). */
+function releaseAllBuilders(site: number): void {
+    const ids: number[] = [];
+    for (let j = 0; j < MAX_ENTITIES; j++) {
+        if (GarrisonedIn[j] === site && WorkerState[j] === 6 && (Masks[j] & ComponentMask.Transform) !== 0) ids.push(j);
+    }
+    for (let k = 0; k < ids.length; k++) releaseBuilder(ids[k], site, k, ids.length);
+}
 
 export function workerSystem(ctx: GameContext) {
     const activeMask = ComponentMask.Transform;
+    // Site id -> builders housed inside this tick. Filled in ascending entity order.
+    const housedBuilders = new Map<number, number>();
     for (let i = 0; i < MAX_ENTITIES; i++) {
         if ((Masks[i] & activeMask) === activeMask) {
             if (UnitType[i] === 1 || UnitType[i] === 102) { // Worker or Gearling Shredder
@@ -80,30 +108,22 @@ export function workerSystem(ctx: GameContext) {
                         CarryAmount[i] = 0;
                         WorkerState[i] = CarryType[i] === 0 ? 0 : (CarryType[i] === 1 ? 2 : 4);
                     }
-                } else if (WorkerState[i] === 6) { // Building
+                } else if (WorkerState[i] === 6) { // Building: walk to the site, move in, work from inside
                     const target = WorkerTargetEntity[i];
                     if (target >= 0 && target < MAX_ENTITIES && (Masks[target] & ComponentMask.Transform) !== 0 && ConstructionProgress[target] > 0) {
-                        const dx = Transform.x[i] - Transform.x[target];
-                        const dy = Transform.y[i] - Transform.y[target];
-                        if (dx * dx + dy * dy < 6400) { // Within 80px
-                            MineCooldown[i] += ctx.dt;
-                            if (MineCooldown[i] > 0.5) { 
-                                MineCooldown[i] = 0;
-                                ConstructionProgress[target] += 5; // 5% per 0.5s -> 10s total for one worker
-                                const hpGain = (Combat.maxHp[target] * 0.05);
-                                Combat.hp[target] = Math.min(Combat.maxHp[target], Combat.hp[target] + hpGain);
-                                
-                                ctx.spawnParticle(Transform.x[target], Transform.y[target], 0xaaaaaa, 3, 0.5, (simulationRandom()-0.5)*50, -20);
-                                if (simulationRandom() < 0.2) ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
-                                
-                                if (ConstructionProgress[target] >= 100) {
-                                    ConstructionProgress[target] = 0; // Finished!
-                                    Combat.hp[target] = Combat.maxHp[target];
-                                    WorkerState[i] = 0; // Back to idle/gold
-                                }
+                        if (GarrisonedIn[i] !== target) {
+                            const dx = Transform.x[i] - Transform.x[target];
+                            const dy = Transform.y[i] - Transform.y[target];
+                            if (GarrisonedIn[i] === -1 && dx * dx + dy * dy < 6400) { // Within 80px: housed inside the site
+                                GarrisonedIn[i] = target;
+                                Selected[i] = 0;
                             }
                         }
+                        if (GarrisonedIn[i] === target) {
+                            housedBuilders.set(target, (housedBuilders.get(target) ?? 0) + 1);
+                        }
                     } else {
+                        if (target >= 0 && target < MAX_ENTITIES && GarrisonedIn[i] === target) releaseBuilder(i, target, 0, 1);
                         WorkerState[i] = 0; // Target is gone or finished, go idle
                         WorkerTargetEntity[i] = -1;
                     }
@@ -242,21 +262,29 @@ export function workerSystem(ctx: GameContext) {
             if (ConstructionProgress[i] > 0) {
             const isNightElf = (Faction[i] === 0 && ctx.playerFaction === 'NightElves') || (Faction[i] === 1 && ctx.aiFaction === 'NightElves');
             const isUndead = (Faction[i] === 0 && ctx.playerFaction === 'Undead') || (Faction[i] === 1 && ctx.aiFaction === 'Undead');
-            
-            if (isNightElf || isUndead) {
-                // We can use another property to track auto-build cooldown, or just use dt directly.
-                // Since we don't have a specific timer on the building for construction, we can just add dt * 10 (10% per second)
-                ConstructionProgress[i] += ctx.dt * 10;
-                const hpGain = (Combat.maxHp[i] * 0.1) * ctx.dt;
+            const builders = housedBuilders.get(i) ?? 0;
+            const autoBuild = ConstructionAutoBuild[i] === 1 || isNightElf || isUndead;
+            const effort = builderEffort(builders) + (autoBuild ? 1 : 0);
+
+            if (effort > 0) {
+                const before = ConstructionProgress[i];
+                const after = Math.min(100, before + progressGain(effort, ConstructionTime[i], ctx.dt));
+                ConstructionProgress[i] = after;
+                const hpGain = Combat.maxHp[i] * (after - before) / 100;
                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + hpGain);
-                
-                if (simulationRandom() < 0.1) {
-                    ctx.spawnParticle(Transform.x[i], Transform.y[i], isUndead ? 0x8a2be2 : 0x00ff00, 3, 0.5, (simulationRandom()-0.5)*50, -20);
+
+                if (simulationRandom() < 0.1 + 0.05 * builders) {
+                    const color = isUndead ? 0x8a2be2 : (isNightElf ? 0x00ff00 : 0xaaaaaa);
+                    ctx.spawnParticle(Transform.x[i] + (simulationRandom() - 0.5) * 30, Transform.y[i], color, 3, 0.5, (simulationRandom() - 0.5) * 50, -20);
                 }
-                
-                if (ConstructionProgress[i] >= 100) {
-                    ConstructionProgress[i] = 0;
-                    Combat.hp[i] = Combat.maxHp[i];
+                if (builders > 0 && simulationRandom() < 0.02 * builders) {
+                    ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                }
+
+                if (after >= 100) {
+                    ConstructionProgress[i] = 0; // Finished!
+                    ConstructionAutoBuild[i] = 0;
+                    releaseAllBuilders(i);
                 }
             }
         }

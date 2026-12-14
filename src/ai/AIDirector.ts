@@ -3,6 +3,8 @@ import { Masks, ComponentMask, Combat, Faction, UnitType, MAX_ENTITIES, Transfor
 import { GameConfig } from '../config/GameConfig';
 import type { Game } from '../Game';
 import { isTownHall, isBuildingType } from '../ecs/structureTypes';
+import { beginConstruction } from '../economy/Construction';
+import { buildTimeSeconds } from '../economy/ConstructionRules';
 export class AIDirector {
     private game: Game;
     /** When true this director controls the player side (faction 0). */
@@ -657,7 +659,7 @@ export class AIDirector {
             
             this.myWood -= barracksCostWood;
             this.myStone -= barracksCostStone;
-            this.game.combatManager.spawnBarracks(this.myFactionId, bx, by);
+            beginConstruction(this.game.combatManager.spawnBarracks(this.myFactionId, bx, by), buildTimeSeconds('Barracks'), true); // AI has no builders: the site raises itself
             // Spawn some particles/audio effect so the player can see it if nearby
             for(let p=0; p<20; p++) {
                 this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
@@ -672,7 +674,7 @@ export class AIDirector {
             let by = base.y - 100 - simulationRandom() * 100;
             this.gold -= bsCost.gold;
             this.myWood -= bsCost.wood;
-            this.game.combatManager.spawnBlacksmith(this.myFactionId, bx, by);
+            beginConstruction(this.game.combatManager.spawnBlacksmith(this.myFactionId, bx, by), buildTimeSeconds('Blacksmith'), true); // AI has no builders: the site raises itself
             for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
         }
 
@@ -681,7 +683,7 @@ export class AIDirector {
             const base = myBases[0];
             this.gold -= 180;
             this.myWood -= 50;
-            this.game.combatManager.spawnAltar(this.myFactionId, base.x - 80, base.y + 60);
+            beginConstruction(this.game.combatManager.spawnAltar(this.myFactionId, base.x - 80, base.y + 60), buildTimeSeconds('Altar'), true); // AI has no builders: the site raises itself
             for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(base.x - 80, base.y + 60, 0xfbbf24, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
         }
 
@@ -694,7 +696,7 @@ export class AIDirector {
             this.gold -= swCost.gold;
             this.myWood -= swCost.wood;
             this.myStone -= swCost.stone;
-            this.game.combatManager.spawnSiegeWorkshop(this.myFactionId, bx, by);
+            beginConstruction(this.game.combatManager.spawnSiegeWorkshop(this.myFactionId, bx, by), buildTimeSeconds('SiegeWorkshop'), true); // AI has no builders: the site raises itself
             for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
         }
 
@@ -725,7 +727,7 @@ export class AIDirector {
             if (dockX === -1) { dockX = base.x - 120; dockY = base.y; }
             this.gold -= 160;
             this.myWood -= 200;
-            this.game.combatManager.spawnFactionDock(this.myFactionId, dockX, dockY);
+            beginConstruction(this.game.combatManager.spawnFactionDock(this.myFactionId, dockX, dockY), buildTimeSeconds('Shipyard'), true); // AI has no builders: the site raises itself
             for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(dockX, dockY, 0x0284c7, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
         }
 
@@ -738,7 +740,7 @@ export class AIDirector {
             by = Math.max(100, Math.min(this.game.rows * 20 - 100, by));
             this.gold -= 180;
             this.myWood -= 200;
-            this.game.combatManager.spawnAirBuilding(this.myFactionId, bx, by);
+            beginConstruction(this.game.combatManager.spawnAirBuilding(this.myFactionId, bx, by), buildTimeSeconds('AirBuilding'), true); // AI has no builders: the site raises itself
             for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(bx, by, 0x38bdf8, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
         }
 
@@ -761,7 +763,7 @@ export class AIDirector {
             
             this.myWood -= towerCostWood;
             this.myStone -= towerCostStone;
-            this.game.combatManager.spawnTower(this.myFactionId, tx, ty);
+            beginConstruction(this.game.combatManager.spawnTower(this.myFactionId, tx, ty), buildTimeSeconds('Tower'), true); // AI has no builders: the site raises itself
             for(let p=0; p<20; p++) {
                 this.game.combatManager.spawnParticle(tx, ty, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
             }
@@ -807,7 +809,7 @@ export class AIDirector {
                 this.gold -= 175;
                 this.myWood -= 100;
                 this.myStone -= 50;
-                this.game.combatManager.spawnRelicVault(this.myFactionId, vx, vy);
+                beginConstruction(this.game.combatManager.spawnRelicVault(this.myFactionId, vx, vy), buildTimeSeconds('RelicVault'), true); // AI has no builders: the site raises itself
             }
         }
         
@@ -1930,7 +1932,7 @@ export class AIDirector {
             this.myStone -= 50;
             const gx = this.myBase.x + (simulationRandom() - 0.5) * 80;
             const gy = this.myBase.y + 40;
-            this.game.combatManager.spawnShadowGuild(this.myFactionId, gx, gy);
+            beginConstruction(this.game.combatManager.spawnShadowGuild(this.myFactionId, gx, gy), buildTimeSeconds('ShadowGuild'), true); // AI has no builders: the site raises itself
         }
 
         // 2. Train Operatives & Research Upgrades from Shadow Guild

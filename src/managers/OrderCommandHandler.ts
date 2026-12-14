@@ -5,7 +5,7 @@ import { isStaticStructure } from '../ecs/structureTypes';
 import {
     Masks, ComponentMask, Selected, Faction, Transform, UnitType,
     WorkerState, Squad, Patrol, SquadTargetX, SquadTargetY,
-    FormationOffsetX, FormationOffsetY, Combat, WorkerTargetEntity, CarryType
+    FormationOffsetX, FormationOffsetY, Combat, WorkerTargetEntity, CarryType, ConstructionProgress
 } from '../ecs/Components';
 
 export class OrderCommandHandler {
@@ -147,6 +147,10 @@ export class OrderCommandHandler {
                 // Wisps entering Rooted Gold Mine
                 WorkerState[i] = 7; // Moving to Entangle
                 WorkerTargetEntity[i] = clickedRootedMine;
+            } else if (UnitType[i] === 1 && clickedFriendlyBuilding !== -1 && ConstructionProgress[clickedFriendlyBuilding] > 0) {
+                // Join the construction site: the worker moves in and speeds it up
+                WorkerState[i] = 6;
+                WorkerTargetEntity[i] = clickedFriendlyBuilding;
             } else if (UnitType[i] === 1 && clickedFriendlyBuilding !== -1 && Combat.hp[clickedFriendlyBuilding] < Combat.maxHp[clickedFriendlyBuilding]) {
                 // Worker repair wall / gate / building
                 WorkerState[i] = 9; // Repair state

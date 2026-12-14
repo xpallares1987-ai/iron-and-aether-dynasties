@@ -474,7 +474,7 @@ export class Game {
 
     public hasBuilding(typeId: number, faction: number = 0): boolean {
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.UnitType) !== 0 && (Masks[i] & ComponentMask.Faction) !== 0 && Combat.hp[i] > 0) {
+            if ((Masks[i] & ComponentMask.UnitType) !== 0 && (Masks[i] & ComponentMask.Faction) !== 0 && Combat.hp[i] > 0 && ConstructionProgress[i] === 0) {
                 if (Faction[i] === faction) {
                     const uT = UnitType[i];
                     if (uT === typeId) return true;
