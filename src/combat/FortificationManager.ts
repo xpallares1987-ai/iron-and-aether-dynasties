@@ -1,6 +1,5 @@
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
-import { MAX_ENTITIES } from '../core/Constants';
 import {
     Masks, ComponentMask, Transform, Combat, UnitType,
     FortificationState, UnitStance, Garrison, GarrisonedIn, WorkerState
@@ -8,11 +7,9 @@ import {
 
 export class FortificationManager {
     private game: Game;
-    private cm: CombatManager;
 
-    constructor(game: Game, cm: CombatManager) {
+    constructor(game: Game, _cm: CombatManager) {
         this.game = game;
-        this.cm = cm;
     }
 
     public toggleGate(gateId: number) {
@@ -44,73 +41,6 @@ export class FortificationManager {
             this.game.renderManager.spawnDamageText(Transform.x[gateId], Transform.y[gateId], 'Auto Gate (Smart)', false, 0x10b981);
         }
         this.game.audio.playSpatial('build', Transform.x[gateId], Transform.y[gateId], 0, 0);
-    }
-
-    public buildWallDragLine(startX: number, startY: number, endX: number, endY: number, faction: number): number {
-        const startCol = Math.floor(startX / 20);
-        const startRow = Math.floor(startY / 20);
-        const endCol = Math.floor(endX / 20);
-        const endRow = Math.floor(endY / 20);
-
-        const dx = Math.abs(endCol - startCol);
-        const dy = Math.abs(endRow - startRow);
-        const sx = startCol < endCol ? 1 : -1;
-        const sy = startRow < endRow ? 1 : -1;
-        let err = dx - dy;
-
-        let curCol = startCol;
-        let curRow = startRow;
-        const cells: { col: number; row: number }[] = [];
-
-        while (true) {
-            if (curCol >= 0 && curCol < this.game.cols && curRow >= 0 && curRow < this.game.rows) {
-                cells.push({ col: curCol, row: curRow });
-            }
-            if (curCol === endCol && curRow === endRow) break;
-            const e2 = 2 * err;
-            if (e2 > -dy) { err -= dy; curCol += sx; }
-            if (e2 < dx) { err += dx; curRow += sy; }
-        }
-
-        const stoneCostPerWall = 20;
-        const woodCostPerWall = 10;
-        let wallsBuilt = 0;
-
-        for (const cell of cells) {
-            const wx = cell.col * 20 + 10;
-            const wy = cell.row * 20 + 10;
-
-            // Check if tile already has a building/wall
-            let occupied = false;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if ((Masks[i] & ComponentMask.Transform) !== 0 && Combat.hp[i] > 0) {
-                    const c = Math.floor(Transform.x[i] / 20);
-                    const r = Math.floor(Transform.y[i] / 20);
-                    if (c === cell.col && r === cell.row) {
-                        occupied = true;
-                        break;
-                    }
-                }
-            }
-            if (occupied) continue;
-
-            if (faction === 0) {
-                if (this.game.stone < stoneCostPerWall || this.game.wood < woodCostPerWall) {
-                    this.game.renderManager.spawnDamageText(wx, wy, 'Not Enough Stone/Wood!', false, 0xef4444);
-                    break;
-                }
-                this.game.stone -= stoneCostPerWall;
-                this.game.wood -= woodCostPerWall;
-            }
-
-            this.cm.spawnWall(faction, wx, wy);
-            wallsBuilt++;
-        }
-
-        if (wallsBuilt > 0) {
-            this.game.mapNeedsRedraw = true;
-        }
-        return wallsBuilt;
     }
 
     public mountArcherOnWall(unitId: number, wallId: number): boolean {

@@ -1,7 +1,7 @@
 import { canAffordFor, spendFor, refundFor, type ResourceCost } from './economy/ResourcePools';
 import { createTechState, techFor, researchCost, type TechState } from './combat/TechState';
 import { simulationRandom, seedSimulationRandom, createSimulationSeed } from './core/DeterministicRandom';
-import { raceOfFaction } from './core/FactionSeats';
+import { aiDirectorRuns, raceOfFaction } from './core/FactionSeats';
 import { ECS } from './ecs/ECS';
 import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
 import { workerSystem } from './ecs/systems/WorkerSystem';
@@ -604,7 +604,7 @@ export class Game {
         this.killsRed = 0;
         this.lossesRed = 0;
         this.aiDirector.resetForScenario();
-        if (scenario.aiVsAI) {
+        if (scenario.aiVsAI && aiDirectorRuns(this.isMultiplayer)) {
             this.isAIVsAI = true;
             this.pathfindingManager.initPlayerAIFlowFields();
             this.playerAIDirector = new AIDirector(this, true);
@@ -1430,8 +1430,12 @@ export class Game {
             }
         }
 
-        this.aiDirector.update(dt);
-        if (this.isAIVsAI && this.playerAIDirector) this.playerAIDirector.update(dt);
+        // Multiplayer factions are both human: no AI director (including its
+        // scripted scenario events) may drive either of them, on any peer.
+        if (aiDirectorRuns(this.isMultiplayer)) {
+            this.aiDirector.update(dt);
+            if (this.isAIVsAI && this.playerAIDirector) this.playerAIDirector.update(dt);
+        }
         this.effectManager.update(dt);
 
         const gameCtx: GameContext = {

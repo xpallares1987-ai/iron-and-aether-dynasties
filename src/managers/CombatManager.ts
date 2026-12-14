@@ -245,10 +245,6 @@ export class CombatManager {
         this.fortificationManager.setGateState(gateId, state);
     }
 
-    public buildWallDragLine(startX: number, startY: number, endX: number, endY: number, faction: number): number {
-        return this.fortificationManager.buildWallDragLine(startX, startY, endX, endY, faction);
-    }
-
     public mountArcherOnWall(unitId: number, wallId: number): boolean {
         return this.fortificationManager.mountArcherOnWall(unitId, wallId);
     }
@@ -799,8 +795,8 @@ export class CombatManager {
         return this.runeforgeManager.spawnAncientObelisk(obeliskType, x, y);
     }
 
-    public invokeDivineMiracle(obeliskId: number, targetX: number, targetY: number): boolean {
-        return this.runeforgeManager.invokeDivineMiracle(obeliskId, targetX, targetY);
+    public invokeDivineMiracle(obeliskId: number, targetX: number, targetY: number, faction?: number): boolean {
+        return this.runeforgeManager.invokeDivineMiracle(obeliskId, targetX, targetY, faction);
     }
 
     public rushObeliskCharge(obeliskId: number): boolean {

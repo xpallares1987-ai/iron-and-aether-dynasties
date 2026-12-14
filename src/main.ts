@@ -124,7 +124,7 @@ if (fallenHeroAlert) {
     fallenHeroAlert.onclick = () => {
         // Find player's Altar
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 0 && UnitType[i] === 52) {
+            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === game.localPlayerIndex && UnitType[i] === 52) {
                 game.inputManager.clearSelection();
                 Selected[i] = 1;
                 game.camera.x = -Transform.x[i] + window.innerWidth / 2;
@@ -1217,24 +1217,24 @@ const superweaponLaunchBtn = document.getElementById('superweapon-launch-btn') a
 
 if (superweaponLaunchBtn) {
     superweaponLaunchBtn.addEventListener('click', () => {
-        game.superweaponManager.startTargeting(0);
+        game.superweaponManager.startTargeting(game.localPlayerIndex);
     });
 }
 
 function updateSuperweaponTopBar() {
     if (!superweaponTopbarWidget) return;
 
-    const sid = SuperweaponState.structureEntityId[0];
+    const sid = SuperweaponState.structureEntityId[game.localPlayerIndex];
     if (sid !== -1) {
         superweaponTopbarWidget.classList.remove('hidden');
-        const sType = SuperweaponState.superweaponType[0];
+        const sType = SuperweaponState.superweaponType[game.localPlayerIndex];
         const def = SUPERWEAPON_DATABASE[sType];
 
         if (superweaponHudTitle && def) {
             superweaponHudTitle.textContent = `☢️ ${def.name.toUpperCase()}`;
         }
 
-        if (SuperweaponState.isReady[0] === 1) {
+        if (SuperweaponState.isReady[game.localPlayerIndex] === 1) {
             if (superweaponHudTimer) superweaponHudTimer.textContent = 'READY TO LAUNCH!';
             if (superweaponLaunchBtn) {
                 superweaponLaunchBtn.disabled = false;
@@ -1243,7 +1243,7 @@ function updateSuperweaponTopBar() {
                 superweaponLaunchBtn.style.cursor = 'pointer';
             }
         } else {
-            const timer = SuperweaponState.chargeTimer[0];
+            const timer = SuperweaponState.chargeTimer[game.localPlayerIndex];
             const mins = Math.floor(timer / 60);
             const secs = Math.floor(timer % 60);
             if (superweaponHudTimer) superweaponHudTimer.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
@@ -2356,14 +2356,14 @@ function openRecipeBookModal() {
     // Find selected hero or primary player hero
     let activeHeroId = -1;
     for (let i = 0; i < MAX_ENTITIES; i++) {
-        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0 && game.heroManager.isHero(i)) {
+        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex && game.heroManager.isHero(i)) {
             activeHeroId = i;
             break;
         }
     }
     if (activeHeroId === -1) {
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if (Faction[i] === 0 && game.heroManager.isHero(i) && Combat.hp[i] > 0) {
+            if (Faction[i] === game.localPlayerIndex && game.heroManager.isHero(i) && Combat.hp[i] > 0) {
                 activeHeroId = i;
                 break;
             }
@@ -2758,7 +2758,7 @@ function updateUI() {
     let selectedPlayerBuildingId = -1;
     const prodBlds = [5, 7, 10, 29, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 148];
     for (let i = 0; i < MAX_ENTITIES; i++) {
-        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === 0) {
+        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex) {
             const u = UnitType[i];
             if (prodBlds.includes(u)) {
                 selectedPlayerBuildingId = i;

@@ -20,7 +20,7 @@ function makeController(localPlayerIndex = 0) {
         heroManager: { useItem: vi.fn() },
         moraleManager: { triggerRallyHorn: vi.fn(), triggerFearRoar: vi.fn(), triggerHoldLine: vi.fn(), setSquadFormation: vi.fn() },
         commanderManager: { executePower: vi.fn(), setArchetype: vi.fn(), setMastery: vi.fn() },
-        inputManager: { orderCommandHandler: { executeMoveOrder: vi.fn(), executePatrolOrder: vi.fn(), executePossessOrder: vi.fn() } },
+        inputManager: { orderCommandHandler: { executeMoveOrder: vi.fn(), executePatrolOrder: vi.fn(), executePossessOrder: vi.fn() }, buildingPlacementHandler: { executeBuildStructure: vi.fn() } },
         hasBuilding: vi.fn(() => true),
         getTownHallTier: vi.fn(() => 3),
         applyStance: vi.fn(),
@@ -149,9 +149,9 @@ describe('executeCommand ownership', () => {
         const { game, controller } = makeController(0);
         placeEntity(HOST_ENTITY, 0, 1, 1);
         controller.executeCommand(cmd({ type: 'MOVE', playerIndex: 5, entityIds: [HOST_ENTITY], targetX: 9, targetY: 9 }));
-        controller.executeCommand(cmd({ type: 'BUILD_STRUCTURE', playerIndex: 5, buildingType: 'bld_barracks', targetX: 0, targetY: 0 }));
+        controller.executeCommand(cmd({ type: 'BUILD_STRUCTURE', playerIndex: 5, buildingType: 'Barracks', targetX: 0, targetY: 0 }));
         expect(game.inputManager.orderCommandHandler.executeMoveOrder).not.toHaveBeenCalled();
-        expect(game.combatManager.spawnPlacedEntity).not.toHaveBeenCalled();
+        expect(game.inputManager.buildingPlacementHandler.executeBuildStructure).not.toHaveBeenCalled();
     });
 
     it('CAST_SPELL casts with the issuer\'s own hero and allowlisted spells only', () => {
@@ -193,31 +193,25 @@ describe('executeCommand ownership', () => {
 });
 
 describe('executeCommand creation costs', () => {
-    it('BUILD_STRUCTURE rejects non-structure types (no free spawns)', () => {
+    it('BUILD_STRUCTURE rejects types outside the build catalogue (no free spawns)', () => {
         const { game, controller } = makeController(0);
-        for (const buildingType of ['unit_footman', 'hero_paladin', 'creep_gnoll', 'xxtowerxx', 'bld_unknown']) {
+        for (const buildingType of ['unit_footman', 'hero_paladin', 'creep_gnoll', 'xxtowerxx', 'bld_barracks', 'bld_castle']) {
             controller.executeCommand(cmd({ type: 'BUILD_STRUCTURE', playerIndex: 1, buildingType, targetX: 0, targetY: 0 }));
         }
-        expect(game.combatManager.spawnPlacedEntity).not.toHaveBeenCalled();
+        expect(game.inputManager.buildingPlacementHandler.executeBuildStructure).not.toHaveBeenCalled();
         expect(game.aiResources).toBe(1000);
     });
 
-    it('BUILD_STRUCTURE deducts the config cost from the issuer pool', () => {
+    it('BUILD_STRUCTURE executes for the issuer faction with only their workers', () => {
         const { game, controller } = makeController(0);
-        controller.executeCommand(cmd({ type: 'BUILD_STRUCTURE', playerIndex: 1, buildingType: 'bld_barracks', targetX: 10, targetY: 20 }));
-        expect(game.combatManager.spawnPlacedEntity).toHaveBeenCalledWith({
-            type: 'bld_barracks', faction: 1, x: 10, y: 20,
-        });
-        expect(game.aiResources).toBe(1000 - 150); // barracks gold cost
-        expect(game.resources).toBe(1000); // host pool untouched
-    });
-
-    it('BUILD_STRUCTURE is rejected when unaffordable, without deducting', () => {
-        const { game, controller } = makeController(0);
-        game.aiResources = 10;
-        controller.executeCommand(cmd({ type: 'BUILD_STRUCTURE', playerIndex: 1, buildingType: 'bld_barracks', targetX: 0, targetY: 0 }));
-        expect(game.combatManager.spawnPlacedEntity).not.toHaveBeenCalled();
-        expect(game.aiResources).toBe(10);
+        placeEntity(HOST_ENTITY, 0, 1, 1);
+        placeEntity(GUEST_ENTITY, 1, 2, 2);
+        controller.executeCommand(cmd({
+            type: 'BUILD_STRUCTURE', playerIndex: 1, buildingType: 'Barracks',
+            targetX: 10, targetY: 20, entityIds: [GUEST_ENTITY, HOST_ENTITY],
+        }));
+        expect(game.inputManager.buildingPlacementHandler.executeBuildStructure)
+            .toHaveBeenCalledWith(10, 20, 'Barracks', 1, [GUEST_ENTITY]);
     });
 
     it('UPGRADE_BUILDING upgrades the issuer\'s finished base tower and charges its pool', () => {

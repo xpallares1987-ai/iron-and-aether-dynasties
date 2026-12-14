@@ -141,8 +141,9 @@ export class RuneforgeManager {
         return id;
     }
 
-    public invokeDivineMiracle(obeliskId: number, targetX: number, targetY: number): boolean {
+    public invokeDivineMiracle(obeliskId: number, targetX: number, targetY: number, faction?: number): boolean {
         if (Masks[obeliskId] === 0 || UnitType[obeliskId] !== 116) return false;
+        if (faction !== undefined && ObeliskState.controllingFaction[obeliskId] !== faction) return false;
         if (ObeliskState.isReady[obeliskId] === 0) return false;
 
         const oType = ObeliskState.obeliskType[obeliskId];

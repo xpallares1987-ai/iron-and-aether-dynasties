@@ -1,7 +1,7 @@
 ﻿import type { Game } from '../Game';
 import type { StructureBuildType } from './BuildingPlacementHandler';
 import { MAX_ENTITIES } from '../core/Constants';
-import { ComponentMask, Selected, Faction, Transform, Render, UnitType, Combat } from '../ecs/Components';
+import { Selected, Faction, UnitType } from '../ecs/Components';
 
 export class BuildInteractionModeHandler {
     private game: Game;
@@ -15,38 +15,13 @@ export class BuildInteractionModeHandler {
     public handleInteractionMode(mode: string, wx: number, wy: number): boolean {
         if (mode === 'BuildTower') { this.buildStructureAt(wx, wy, 'Tower'); return true; }
         if (mode === 'BuildGuardTower') { this.buildStructureAt(wx, wy, 'GuardTower'); return true; }
-        if (mode === 'BuildFireSpire') { this.game.tdManager.buildElementalTower(200, wx, wy); this.game.interactionMode = 'Command'; return true; }
-        if (mode === 'BuildFrostSpire') { this.game.tdManager.buildElementalTower(201, wx, wy); this.game.interactionMode = 'Command'; return true; }
-        if (mode === 'BuildShockSpire') { this.game.tdManager.buildElementalTower(202, wx, wy); this.game.interactionMode = 'Command'; return true; }
-        if (mode === 'BuildEarthSpire') { this.game.tdManager.buildElementalTower(203, wx, wy); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildFireSpire') { this.buildStructureAt(wx, wy, 'FireSpire'); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildFrostSpire') { this.buildStructureAt(wx, wy, 'FrostSpire'); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildShockSpire') { this.buildStructureAt(wx, wy, 'ShockSpire'); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildEarthSpire') { this.buildStructureAt(wx, wy, 'EarthSpire'); this.game.interactionMode = 'Command'; return true; }
         
         if (mode === 'BuildSuperweapon') {
-            const fac = this.game.playerFaction;
-            const ut = fac === 'Humans' ? 222 : (fac === 'Orcs' ? 223 : (fac === 'NightElves' ? 224 : 225));
-            const costG = 1500;
-            const costMat = 800;
-
-            if (this.game.resources >= costG && (fac === 'NightElves' ? this.game.wood >= costMat : this.game.stone >= costMat)) {
-                this.game.resources -= costG;
-                if (fac === 'NightElves') this.game.wood -= costMat;
-                else this.game.stone -= costMat;
-
-                const sid = this.game.ecs.createEntity(
-                    ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
-                );
-                if (sid !== -1) {
-                    Transform.x[sid] = wx;
-                    Transform.y[sid] = wy;
-                    Faction[sid] = 0;
-                    Render.radius[sid] = 38;
-                    Render.color[sid] = ut === 222 ? 0x38bdf8 : (ut === 223 ? 0xf59e0b : (ut === 224 ? 0xa855f7 : 0xec4899));
-                    UnitType[sid] = ut;
-                    Combat.hp[sid] = 4000;
-                    Combat.maxHp[sid] = 4000;
-                    this.game.superweaponManager.registerSuperweaponBuilt(0, sid, ut);
-                    this.game.audio.playSpatial('build', wx, wy, 0, 0);
-                }
-            }
+            this.buildStructureAt(wx, wy, 'Superweapon');
             this.game.interactionMode = 'Select';
             return true;
         }
@@ -87,27 +62,18 @@ export class BuildInteractionModeHandler {
         if (mode === 'BuildBatteryBank') { this.buildStructureAt(wx, wy, 'BatteryBank'); return true; }
 
         if (mode === 'FlareTarget') {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if (Selected[i] === 1 && Faction[i] === 0) {
-                    if (this.game.combatManager.fireFlareGun(i, wx, wy)) {
-                        break;
-                    }
-                }
+            const actor = this.selectedLocalUnit([8, 21, 35, 152]);
+            if (actor !== -1) {
+                this.game.requestUiAction('fireFlareGun', { actor, x: wx, y: wy });
             }
             this.game.interactionMode = 'Select';
             return true;
         }
 
         if (mode === 'PourBoilingOil') {
-            let potId = -1;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if (Selected[i] === 1 && Faction[i] === 0 && UnitType[i] === 252) {
-                    potId = i;
-                    break;
-                }
-            }
-            if (potId !== -1) {
-                this.game.castleManager.pourBoilingOil(potId, wx, wy);
+            const actor = this.selectedLocalUnit([252]);
+            if (actor !== -1) {
+                this.game.requestUiAction('pourBoilingOil', { actor, x: wx, y: wy });
             }
             this.game.interactionMode = 'Command';
             return true;
@@ -115,7 +81,9 @@ export class BuildInteractionModeHandler {
 
         if (mode === 'InvokeMiracle') {
             if (this.game.activeMiracleObeliskId !== -1) {
-                this.game.combatManager.invokeDivineMiracle(this.game.activeMiracleObeliskId, wx, wy);
+                this.game.requestUiAction('invokeMiracle', {
+                    actor: this.game.activeMiracleObeliskId, x: wx, y: wy,
+                });
                 this.game.activeMiracleObeliskId = -1;
                 this.game.interactionMode = 'Select';
                 return true;
@@ -123,11 +91,21 @@ export class BuildInteractionModeHandler {
         }
 
         if (mode === 'InvokeCelestialWrath') {
-            this.game.combatManager.invokeCelestialWrath(0, wx, wy);
+            this.game.requestUiAction('invokeCelestialWrath', { x: wx, y: wy });
             this.game.interactionMode = 'Select';
             return true;
         }
 
         return false;
+    }
+
+    /** First selected unit of the local player with one of these types. */
+    private selectedLocalUnit(types: readonly number[]): number {
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if (Selected[i] === 1 && Faction[i] === this.game.localPlayerIndex && types.includes(UnitType[i])) {
+                return i;
+            }
+        }
+        return -1;
     }
 }
