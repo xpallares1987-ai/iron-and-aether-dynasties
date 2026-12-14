@@ -578,19 +578,21 @@ export class SpecialUnitCommands {
                     tooltip: { title: 'Send Material Tribute (+25 Influence)', desc: 'Delivers building materials (100 Wood, 50 Stone) to increase diplomatic standing.', cost: { wood: 100, stone: 50 } }
                 };
 
+                const weakened = Combat.hp[csId] > 0 && Combat.hp[csId] <= Combat.maxHp[csId] * 0.25;
                 commandSlots[3] = {
-                    label: cs.isPuppet ? 'Subjugated (Puppet)' : 'Subjugate as Puppet',
+                    label: cs.isPuppet ? 'Subjugated (Puppet)' : (weakened ? 'Subjugate as Puppet' : 'Subjugate (Req. HP ≤25%)'),
                     icon: 'shield-alert',
                     hotkey: 'R',
-                    disabled: cs.isPuppet,
+                    disabled: cs.isPuppet || !weakened,
                     onClick: () => { game.requestUiAction('subjugateCityState', { actor: csId }); updateUI(); },
                     tooltip: { title: 'Subjugate as Puppet', desc: 'Enslaves this settlement by force as a permanent vassal granting 50 Influence and half tribute.' }
                 };
 
                 commandSlots[4] = {
-                    label: 'Raze & Plunder [+500g,+400w,+200s]',
+                    label: weakened ? 'Raze & Plunder [+500g,+400w,+200s]' : 'Raze & Plunder (Req. HP ≤25%)',
                     icon: 'flame',
                     hotkey: 'T',
+                    disabled: !weakened || (cs.isPuppet && cs.suzerain === game.localPlayerIndex),
                     onClick: () => { game.requestUiAction('razeCityState', { actor: csId }); updateUI(); },
                     tooltip: { title: 'Raze & Plunder Settlement', desc: 'Demolishes this neutral settlement permanently and loots a massive lump sum of 500 Gold, 400 Wood, and 200 Stone!' }
                 };
