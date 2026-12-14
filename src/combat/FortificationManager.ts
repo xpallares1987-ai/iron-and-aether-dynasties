@@ -1,6 +1,5 @@
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
-import { MAX_ENTITIES } from '../core/Constants';
 import {
     Masks, ComponentMask, Transform, Combat, UnitType,
     FortificationState, UnitStance, Garrison, GarrisonedIn, WorkerState
@@ -8,11 +7,9 @@ import {
 
 export class FortificationManager {
     private game: Game;
-    private cm: CombatManager;
 
-    constructor(game: Game, cm: CombatManager) {
+    constructor(game: Game, _cm: CombatManager) {
         this.game = game;
-        this.cm = cm;
     }
 
     public toggleGate(gateId: number) {

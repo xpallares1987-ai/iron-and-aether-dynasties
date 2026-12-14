@@ -1,6 +1,6 @@
 import type { Game } from '../Game';
 import { MAX_ENTITIES } from '../core/Constants';
-import { Masks, ComponentMask, Selected, Combat } from '../ecs/Components';
+import { Masks, ComponentMask, Selected, Combat, Faction } from '../ecs/Components';
 
 export class ControlGroupHandler {
     private game: Game;
@@ -14,7 +14,7 @@ export class ControlGroupHandler {
         if (groupIdx < 0 || groupIdx > 9) return;
         this.controlGroups[groupIdx] = [];
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === this.game.localPlayerIndex) {
                 this.controlGroups[groupIdx].push(i);
             }
         }
@@ -30,7 +30,7 @@ export class ControlGroupHandler {
             }
         }
         for (const id of this.controlGroups[groupIdx]) {
-            if (Masks[id] !== 0 && Combat.hp[id] > 0) {
+            if (Masks[id] !== 0 && Combat.hp[id] > 0 && Faction[id] === this.game.localPlayerIndex) {
                 Selected[id] = 1;
             }
         }

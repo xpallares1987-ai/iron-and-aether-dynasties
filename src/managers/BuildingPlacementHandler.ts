@@ -1,10 +1,22 @@
 ﻿import type { Game } from '../Game';
 import { MAX_ENTITIES } from '../core/Constants';
+import { raceOfFaction, type FactionRace } from '../core/FactionSeats';
 import { GameConfig } from '../config/GameConfig';
 import { raceOfFaction } from '../core/FactionSeats';
 import { Masks, ComponentMask, Selected, Faction, UnitType, WorkerState, WorkerTargetEntity, ConstructionProgress } from '../ecs/Components';
 
 /** Every structure the build menu can place; the UI_ACTION 'placeStructure' allowlist. */
+import type { ResourceCost } from '../economy/ResourcePools';
+import {
+    Masks, ComponentMask, Selected, Faction, UnitType, WorkerState,
+    WorkerTargetEntity, ConstructionProgress, Transform, Render, Combat,
+} from '../ecs/Components';
+
+/**
+ * Closed catalogue of everything the build UI can place. A BUILD_STRUCTURE
+ * command carries one of these names; anything else is rejected at execution
+ * on every peer, so a modified peer cannot spawn arbitrary entities.
+ */
 export const STRUCTURE_BUILD_TYPES = [
     'Tower', 'GuardTower', 'CoastalCannon', 'Shipyard', 'AirBuilding',
     'Barracks', 'Blacksmith', 'Castle', 'Wall', 'Gate', 'SiegeWorkshop',
@@ -73,8 +85,15 @@ export class BuildingPlacementHandler {
                             }
                         }
                     }
-                    if (hasWater && hasLand) canBuildHere = true;
                 }
+            }
+            if (hasWater && hasLand) canBuildHere = true;
+        }
+        if (!canBuildHere) return false;
+        if (this.game.mapManager.blightMap[idx] === 1 && race !== 'Undead') return false;
+        // A wall segment never stacks on a living entity in its cell (the old
+        // drag builder skipped occupied cells; single placement now matches).
+        if (type === 'Wall' && this.cellOccupied(col, row)) return false;
 
                 if (canBuildHere) {
                     if (this.game.mapManager.blightMap[idx] === 1 && race !== 'Undead') {
@@ -189,9 +208,111 @@ export class BuildingPlacementHandler {
                             }
                         }
                     }
-                    this.game.pathfindingManager.toggleObstacle(col, row, true);
                 }
+            } else {
+                WorkerState[i] = 6;
+                WorkerTargetEntity[i] = id;
             }
         }
+    }
+
+    private spawnStructure(
+        type: StructureBuildType, faction: number, race: FactionRace, snapX: number, snapY: number,
+    ): number {
+        if (type === 'Superweapon') {
+            const ut = race === 'Humans' ? 222 : (race === 'Orcs' ? 223 : (race === 'NightElves' ? 224 : 225));
+            const sid = this.game.ecs.createEntity(
+                ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat
+                | ComponentMask.Faction | ComponentMask.UnitType,
+            );
+            if (sid === -1) return -1;
+            Transform.x[sid] = snapX;
+            Transform.y[sid] = snapY;
+            Faction[sid] = faction;
+            Render.radius[sid] = 38;
+            Render.color[sid] = ut === 222 ? 0x38bdf8 : (ut === 223 ? 0xf59e0b : (ut === 224 ? 0xa855f7 : 0xec4899));
+            UnitType[sid] = ut;
+            Combat.hp[sid] = 4000;
+            Combat.maxHp[sid] = 4000;
+            this.game.superweaponManager.registerSuperweaponBuilt(faction, sid, ut);
+            return sid;
+        }
+            let id = -1;
+            if (type === 'Tower') {
+                id = this.game.combatManager.spawnTower(faction, snapX, snapY);
+            } else if (type === 'GuardTower') {
+                id = this.game.combatManager.spawnGuardTower(faction, snapX, snapY);
+            } else if (type === 'CoastalCannon') {
+                id = this.game.combatManager.spawnCoastalCannon(faction, snapX, snapY);
+            } else if (type === 'Shipyard') {
+                id = this.game.combatManager.spawnFactionDock(faction, snapX, snapY);
+            } else if (type === 'AirBuilding') {
+                id = this.game.combatManager.spawnAirBuilding(faction, snapX, snapY);
+            } else if (type === 'Barracks') {
+                id = this.game.combatManager.spawnBarracks(faction, snapX, snapY);
+            } else if (type === 'Blacksmith') {
+                id = this.game.combatManager.spawnBlacksmith(faction, snapX, snapY);
+            } else if (type === 'Castle') {
+                id = this.game.combatManager.spawnCastle(faction, snapX, snapY);
+            } else if (type === 'SiegeWorkshop') {
+                id = this.game.combatManager.spawnSiegeWorkshop(faction, snapX, snapY);
+            } else if (type === 'LumberMill') {
+                id = this.game.combatManager.spawnLumberMill(faction, snapX, snapY);
+            } else if (type === 'GoldMine') {
+                id = this.game.combatManager.spawnGoldMine(faction, snapX, snapY);
+            } else if (type === 'Altar') {
+                id = this.game.combatManager.spawnAltar(faction, snapX, snapY);
+            } else if (type === 'Marketplace') {
+                id = this.game.combatManager.spawnMarketplace(faction, snapX, snapY);
+            } else if (type === 'Runeforge') {
+                id = this.game.combatManager.spawnRuneforge(faction, snapX, snapY);
+            } else if (type === 'BeastKennel') {
+                id = this.game.combatManager.spawnBeastKennel(faction, snapX, snapY);
+            } else if (type === 'RelicVault') {
+                id = this.game.combatManager.spawnRelicVault(faction, snapX, snapY);
+            } else if (type === 'TunnelShaft') {
+                id = this.game.combatManager.spawnTunnelShaft(faction, snapX, snapY, snapX, snapY, 1);
+            } else if (type === 'SentryWard') {
+                id = this.game.combatManager.spawnSentryWard(faction, snapX, snapY);
+            } else if (type === 'ObserverWard') {
+                id = this.game.combatManager.spawnObserverWard(faction, snapX, snapY);
+            } else if (type === 'ShadowGuild') {
+                id = this.game.combatManager.spawnShadowGuild(faction, snapX, snapY);
+            } else if (type === 'RadarTower') {
+                id = this.game.combatManager.spawnRadarTower(faction, snapX, snapY);
+            } else if (type === 'RadarJammer') {
+                id = this.game.combatManager.spawnMobileRadarJammer(faction, snapX, snapY);
+            } else if (type === 'Granary') {
+                id = this.game.combatManager.spawnGranary(faction, snapX, snapY);
+            } else if (type === 'Bakery') {
+                id = this.game.combatManager.spawnBakery(faction, snapX, snapY);
+            } else if (type === 'AppleOrchard') {
+                id = this.game.combatManager.spawnAppleOrchard(faction, snapX, snapY);
+            } else if (type === 'Brewery') {
+                id = this.game.combatManager.spawnBrewery(faction, snapX, snapY);
+            } else if (type === 'PitchRig') {
+                id = this.game.combatManager.spawnPitchRig(faction, snapX, snapY);
+            } else if (type === 'BoilingOil') {
+                id = this.game.combatManager.spawnBoilingOilPot(faction, snapX, snapY);
+            } else if (type === 'Drawbridge') {
+                id = this.game.combatManager.spawnDrawbridge(faction, snapX, snapY);
+            } else if (type === 'PitchTrap') {
+                id = this.game.combatManager.spawnPitchTrap(faction, snapX, snapY);
+            } else if (type === 'Moat') {
+                id = this.game.combatManager.spawnMoatSection(faction, snapX, snapY);
+            } else if (type === 'Tier1Generator') {
+                id = this.game.combatManager.spawnTier1Generator(faction, snapX, snapY);
+            } else if (type === 'Tier2Generator') {
+                id = this.game.combatManager.spawnTier2Generator(faction, snapX, snapY);
+            } else if (type === 'Tier3Generator') {
+                id = this.game.combatManager.spawnTier3Generator(faction, snapX, snapY);
+            } else if (type === 'BatteryBank') {
+                id = this.game.combatManager.spawnBatteryBank(faction, snapX, snapY);
+            } else if (type === 'Gate') {
+                id = this.game.combatManager.spawnGate(faction, snapX, snapY);
+            } else if (type === 'Wall') {
+                id = this.game.combatManager.spawnWall(faction, snapX, snapY);
+            }
+        return id;
     }
 }

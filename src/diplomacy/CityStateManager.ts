@@ -1,11 +1,17 @@
 import { simulationRandom } from '../core/DeterministicRandom';
+import { MAX_ENTITIES } from '../core/Constants';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
-    ComponentMask, Transform, Render, Combat, Faction,
+    Masks, ComponentMask, Transform, Render, Combat, Faction,
     UnitType, Selected, Squad, CityStates, type CityStateData,
     MajorDiplomacy, ActiveCallToArmsSquads
 } from '../ecs/Components';
+
+/** A city-state can only be forced once combat has weakened it to this HP share. */
+export const CITY_STATE_FORCE_HP_FRACTION = 0.25;
+/** The conqueror must have a living combat unit this close to force it. */
+export const CITY_STATE_FORCE_RANGE = 300;
 
 export class CityStateManager {
     private game: Game;
@@ -226,9 +232,36 @@ export class CityStateManager {
         return true;
     }
 
+    /**
+     * Shared preconditions for forcing a city-state, checked at lockstep
+     * execution (not only in the UI): it must be alive, weakened to
+     * CITY_STATE_FORCE_HP_FRACTION of its HP, and the conqueror must have a
+     * living combat unit nearby. Without this, raze/subjugate were free
+     * instant actions from turn 2.
+     */
+    private canForceCityState(cs: CityStateData, entityId: number, conquerorFaction: number): boolean {
+        if (conquerorFaction !== 0 && conquerorFaction !== 1) return false;
+        if (cs.isRazed) return false;
+        const hp = Combat.hp[entityId];
+        const maxHp = Combat.maxHp[entityId];
+        if (!(hp > 0) || !(maxHp > 0) || hp > maxHp * CITY_STATE_FORCE_HP_FRACTION) return false;
+        const rangeSq = CITY_STATE_FORCE_RANGE * CITY_STATE_FORCE_RANGE;
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if (i === entityId) continue;
+            if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0) continue;
+            if (Faction[i] !== conquerorFaction || Combat.hp[i] <= 0 || Combat.damage[i] <= 0) continue;
+            if (UnitType[i] === 1) continue; // workers alone cannot force a city-state
+            const dx = Transform.x[i] - cs.x;
+            const dy = Transform.y[i] - cs.y;
+            if (dx * dx + dy * dy <= rangeSq) return true;
+        }
+        return false;
+    }
+
     public subjugateCityState(entityId: number, conquerorFaction: number): boolean {
         const cs = this.getCityStateByEntityId(entityId);
-        if (!cs) return false;
+        if (!cs || cs.isPuppet) return false;
+        if (!this.canForceCityState(cs, entityId, conquerorFaction)) return false;
 
         cs.isPuppet = true;
         cs.suzerain = conquerorFaction;
@@ -250,6 +283,8 @@ export class CityStateManager {
     public razeCityState(entityId: number, conquerorFaction: number): boolean {
         const cs = this.getCityStateByEntityId(entityId);
         if (!cs) return false;
+        if (cs.isPuppet && cs.suzerain === conquerorFaction) return false;
+        if (!this.canForceCityState(cs, entityId, conquerorFaction)) return false;
 
         cs.isRazed = true;
         cs.suzerain = -1;

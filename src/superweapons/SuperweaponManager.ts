@@ -168,7 +168,7 @@ export class SuperweaponManager {
         // Reset Charge Timer
         SuperweaponState.chargeTimer[faction] = SuperweaponState.maxChargeTime[faction];
         SuperweaponState.isReady[faction] = 0;
-        this.activeTargetingFaction = -1;
+        if (this.activeTargetingFaction === faction) this.activeTargetingFaction = -1;
         return true;
     }
 

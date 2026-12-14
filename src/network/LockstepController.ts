@@ -11,6 +11,7 @@ import {
 } from '../config/CommandAllowlists';
 import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 import { getUiAction, isEntityIndex, type UiActionContext, type UiActionCost } from './UiActionRegistry';
+import { isStructureBuildType } from '../managers/BuildingPlacementHandler';
 
 /**
  * Fixed simulation ticks per lockstep turn. The game runs logic at 60 Hz, so
@@ -435,18 +436,16 @@ export class LockstepController {
 
             case 'BUILD_STRUCTURE': {
                 if (!cmd.buildingType || cmd.targetX === undefined || cmd.targetY === undefined) break;
-                const cost = buildingCommandCost(cmd.buildingType);
-                if (!cost) {
-                    console.warn('[LockstepController] Rejected BUILD_STRUCTURE with non-structure type:', cmd.buildingType);
+                if (!isStructureBuildType(cmd.buildingType)) {
+                    console.warn('[LockstepController] Rejected BUILD_STRUCTURE with non-catalogue type:', cmd.buildingType);
                     break;
                 }
-                if (!this.trySpend(cmd.playerIndex, cost)) break;
-                this.game.combatManager.spawnPlacedEntity({
-                    type: cmd.buildingType,
-                    faction: cmd.playerIndex,
-                    x: cmd.targetX,
-                    y: cmd.targetY
-                });
+                // Placement, terrain, cost (issuer's pool) and worker
+                // assignment run here, identically on both peers.
+                this.game.inputManager.buildingPlacementHandler.executeBuildStructure(
+                    cmd.targetX, cmd.targetY, cmd.buildingType, cmd.playerIndex,
+                    this.ownedIds(cmd.entityIds, cmd.playerIndex),
+                );
                 break;
             }
 
@@ -664,27 +663,3 @@ const TOWER_UPGRADE_COSTS: Record<'CannonTower' | 'MagicTower' | 'GuardTower', C
 
 /** Flak cannon price (AerialFleetManager.upgradeTowerToFlak). */
 const FLAK_UPGRADE_COST: CommandCost = { gold: 120, wood: 80, stone: 40, food: 0 };
-
-/**
- * Allowlisted BUILD_STRUCTURE types (the `bld_*` cases of spawnPlacedEntity)
- * mapped to their GameConfig building cost. Anything else — units, heroes,
- * creeps, or strings that would fall into spawnPlacedEntity's substring
- * default — is rejected, so a peer cannot spawn arbitrary entities for free.
- * `bld_townhall` has no config entry; it is priced as a Keep (town-hall tier).
- */
-const BUILDING_COST_ALIASES: Record<string, PartialCost> = {
-    bld_townhall: GameConfig.costs.buildings.keep,
-    bld_workshop: GameConfig.costs.buildings.siege_workshop,
-    bld_lumbermill: GameConfig.costs.buildings.lumber_mill,
-    bld_cannon_tower: GameConfig.costs.upgrades.cannonTower,
-    bld_magic_tower: GameConfig.costs.upgrades.magicTower,
-};
-
-function buildingCommandCost(buildingType: string): CommandCost | null {
-    const alias = BUILDING_COST_ALIASES[buildingType];
-    if (alias) return normalizeCost(alias);
-    if (!buildingType.startsWith('bld_')) return null;
-    const buildings = GameConfig.costs.buildings as Record<string, PartialCost>;
-    const cost = buildings[buildingType.slice('bld_'.length)];
-    return cost ? normalizeCost(cost) : null;
-}

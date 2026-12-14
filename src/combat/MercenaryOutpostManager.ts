@@ -380,8 +380,8 @@ export class MercenaryOutpostManager {
             say(`⏱ Flare CD: ${Math.ceil(FlareCooldowns[unitId])}s`, 0xfbbf24);
             return false;
         }
-        if (!this.game.spendFor(faction, { gold: 25 })) {
-            say('❌ Requires 25 Gold!', 0xef4444);
+        if (!this.game.spendFor(Faction[unitId], { gold: 25 })) {
+            this.game.renderManager.spawnDamageText(Transform.x[unitId], Transform.y[unitId] - 25, '❌ Requires 25 Gold!', false, 0xef4444);
             return false;
         }
         FlareCooldowns[unitId] = 60.0; // 60s cooldown

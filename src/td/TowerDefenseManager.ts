@@ -396,6 +396,10 @@ export class TowerDefenseManager {
             ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
         );
         if (tid === -1) return false;
+        if (!this.game.spendFor(faction, { gold: def.cost })) {
+            this.game.ecs.destroyEntity(tid);
+            return false;
+        }
 
         this.game.spendFor(faction, { gold: def.cost });
         Transform.x[tid] = x;

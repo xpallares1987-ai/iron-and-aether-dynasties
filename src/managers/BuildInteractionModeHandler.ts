@@ -106,4 +106,14 @@ export class BuildInteractionModeHandler {
 
         return false;
     }
+
+    /** First selected unit of the local player with one of these types. */
+    private selectedLocalUnit(types: readonly number[]): number {
+        for (let i = 0; i < MAX_ENTITIES; i++) {
+            if (Selected[i] === 1 && Faction[i] === this.game.localPlayerIndex && types.includes(UnitType[i])) {
+                return i;
+            }
+        }
+        return -1;
+    }
 }
