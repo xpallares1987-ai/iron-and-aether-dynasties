@@ -370,11 +370,10 @@ export class MercenaryOutpostManager {
             this.game.renderManager.spawnDamageText(Transform.x[unitId], Transform.y[unitId] - 25, `⏱ Flare CD: ${Math.ceil(FlareCooldowns[unitId])}s`, false, 0xfbbf24);
             return false;
         }
-        if (this.game.resources < 25) {
+        if (!this.game.spendFor(Faction[unitId], { gold: 25 })) {
             this.game.renderManager.spawnDamageText(Transform.x[unitId], Transform.y[unitId] - 25, '❌ Requires 25 Gold!', false, 0xef4444);
             return false;
         }
-        this.game.resources -= 25;
         FlareCooldowns[unitId] = 60.0; // 60s cooldown
 
         ActiveFlareReveals.flares.push({

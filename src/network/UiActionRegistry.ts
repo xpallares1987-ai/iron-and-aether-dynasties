@@ -223,6 +223,32 @@ export const UI_ACTIONS = {
         run: c => { if (c.spend({ wood: 50, stone: 30 })) c.game.combatManager.repairBridge(c.actor); },
     },
 
+    // ── Targeted interaction modes (flare, oil, miracle, wrath, strike) ──
+    fireFlareGun: {
+        actor: 'owned', actorTypes: [8, 21, 35, 152], point: true,
+        run: c => { c.game.combatManager.fireFlareGun(c.actor, c.x, c.y); },
+    },
+    pourBoilingOil: {
+        actor: 'owned', actorTypes: [252], point: true,
+        run: c => { c.game.castleManager.pourBoilingOil(c.actor, c.x, c.y); },
+    },
+    invokeMiracle: {
+        actor: 'usable', actorTypes: [116], point: true,
+        run: c => { c.game.combatManager.invokeDivineMiracle(c.actor, c.x, c.y, c.player); },
+    },
+    invokeCelestialWrath: {
+        actor: 'none', point: true,
+        run: c => { c.game.combatManager.invokeCelestialWrath(c.player, c.x, c.y); },
+    },
+    superweaponStrike: {
+        actor: 'none', point: true,
+        run: c => { c.game.superweaponManager.executeStrike(c.player, c.x, c.y); },
+    },
+    reCrewWeaponKit: {
+        actor: 'owned', actorTypes: [0, 1, 2, 6], target: 'exists', targetTypes: [233],
+        run: c => { c.game.tacticalCoverManager.reCrewWeaponKit(c.actor, c.target); },
+    },
+
     // ── City-states ────────────────────────────────────────────────────────
     cityStateCallToArms: {
         actor: 'usable', actorTypes: CITY_STATE_TYPES,
