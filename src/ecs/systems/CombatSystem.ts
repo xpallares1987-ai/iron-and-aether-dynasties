@@ -2606,107 +2606,108 @@ export function combatSystem(ctx: GameContext) {
                 }
             }
         }
-
-        // Active Flak Smoke Clouds Update
-        for (let idx = ActiveFlakClouds.length - 1; idx >= 0; idx--) {
-            const cloud = ActiveFlakClouds[idx];
-            cloud.life -= ctx.dt;
-            if (cloud.life <= 0) {
-                ActiveFlakClouds.splice(idx, 1);
-                continue;
-            }
-
-            const affected = ctx.grid.query(cloud.x, cloud.y, cloud.radius);
-            for (const a of affected) {
-                if (Faction[a] !== cloud.faction && Flying[a] === 1 && (Masks[a] & ComponentMask.Combat) !== 0 && Combat.hp[a] > 0) {
-                    Combat.hp[a] -= 25 * ctx.dt;
-                    StatusEffects.slowTimer[a] = 1.0;
-                    if (simulationRandom() < 0.1) {
-                        ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x475569, 1, 0.4, (simulationRandom()-0.5)*20, -10);
-                    }
-                }
-            }
-        }
-
-        // Active Seismic Fissures Update
-        for (let idx = ActiveSeismicFissures.length - 1; idx >= 0; idx--) {
-            const fissure = ActiveSeismicFissures[idx];
-            fissure.life -= ctx.dt;
-            if (fissure.life <= 0) {
-                ActiveSeismicFissures.splice(idx, 1);
-            }
-        }
-
-        // Active Satchel Charges Update & Detonation / Defusal
-        for (let idx = ActiveSatchelCharges.length - 1; idx >= 0; idx--) {
-            const charge = ActiveSatchelCharges[idx];
-            charge.isBeingDefused = false;
-            if (charge.targetEntity !== -1 && Masks[charge.targetEntity] !== 0) {
-                const workers = ctx.grid.query(charge.x, charge.y, 45);
-                for (const w of workers) {
-                    if (Faction[w] !== charge.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
-                        charge.isBeingDefused = true;
-                        charge.defuseProgress += ctx.dt;
-                        if (simulationRandom() < 0.2) {
-                            ctx.spawnParticle(charge.x, charge.y, 0x38bdf8, 2, 0.4, (simulationRandom() - 0.5) * 30, -20);
-                        }
-                        if (charge.defuseProgress >= 2.5) {
-                            ActiveSatchelCharges.splice(idx, 1);
-                            ctx.audio.playSpatial('build', charge.x, charge.y, 0, 0);
-                            ctx.spawnDamageText(charge.x, charge.y - 30, '🛡️ SATCHEL CHARGE DEFUSED!', true, 0x10b981);
-                            break;
-                        }
-                    }
-                }
-            }
-
-            if (!charge.isBeingDefused) {
-                charge.timer -= ctx.dt;
-                if (charge.timer <= 0) {
-                    // Detonate!
-                    ActiveSatchelCharges.splice(idx, 1);
-                    const victims = ctx.grid.query(charge.x, charge.y, charge.radius);
-                    for (const v of victims) {
-                        if (Faction[v] !== charge.faction && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
-                            Combat.hp[v] -= charge.damage;
-                            HitFlashTimer[v] = 0.4;
-                            ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xef4444, 4, 0.6, (simulationRandom()-0.5)*60, -40);
-                        }
-                    }
-                    if (ctx.effectManager) ctx.effectManager.addShockwave(charge.x, charge.y, charge.radius, 0xf97316, 0.7, 7, 0.3);
-                    ctx.audio.playSpatial('hit', charge.x, charge.y, 0, 0);
-                    if (ctx.cameraShake) ctx.cameraShake(18);
-                    ctx.spawnDamageText(charge.x, charge.y - 35, `💥 SATCHEL EXPLOSION (-${charge.damage})!`, true, 0xef4444);
-                }
-            }
-        }
-
-        // Poisoned Buildings Update
-        for (let idx = PoisonedBuildings.length - 1; idx >= 0; idx--) {
-            const pb = PoisonedBuildings[idx];
-            pb.timer -= ctx.dt;
-            if (pb.timer <= 0 || Masks[pb.entityId] === 0 || Combat.hp[pb.entityId] <= 0) {
-                PoisonedBuildings.splice(idx, 1);
-                continue;
-            }
-
-            const bx = Transform.x[pb.entityId]; const by = Transform.y[pb.entityId];
-            if (simulationRandom() < 0.2) {
-                ctx.spawnParticle(bx, by, 0x22c55e, 3, 0.6, (simulationRandom() - 0.5) * 30, -30);
-            }
-
-            // Poison any enemy workers delivering resources in 80px
-            const workers = ctx.grid.query(bx, by, 80);
-            for (const w of workers) {
-                if (Faction[w] !== pb.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
-                    Combat.hp[w] -= pb.dps * ctx.dt;
-                    StatusEffects.poisonTimer[w] = 3.0;
-                    StatusEffects.slowTimer[w] = 2.0;
-                }
-            }
-        }
-
-        // 5. Global Diplomacy, Treaties & Environmental Auras Pass
-        updateDiplomacyAndAurasPass(ctx);
     }
+
+    // Global (non-per-entity) passes: run once per tick, not once per live entity.
+    // Active Flak Smoke Clouds Update
+    for (let idx = ActiveFlakClouds.length - 1; idx >= 0; idx--) {
+        const cloud = ActiveFlakClouds[idx];
+        cloud.life -= ctx.dt;
+        if (cloud.life <= 0) {
+            ActiveFlakClouds.splice(idx, 1);
+            continue;
+        }
+
+        const affected = ctx.grid.query(cloud.x, cloud.y, cloud.radius);
+        for (const a of affected) {
+            if (Faction[a] !== cloud.faction && Flying[a] === 1 && (Masks[a] & ComponentMask.Combat) !== 0 && Combat.hp[a] > 0) {
+                Combat.hp[a] -= 25 * ctx.dt;
+                StatusEffects.slowTimer[a] = 1.0;
+                if (simulationRandom() < 0.1) {
+                    ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x475569, 1, 0.4, (simulationRandom()-0.5)*20, -10);
+                }
+            }
+        }
+    }
+
+    // Active Seismic Fissures Update
+    for (let idx = ActiveSeismicFissures.length - 1; idx >= 0; idx--) {
+        const fissure = ActiveSeismicFissures[idx];
+        fissure.life -= ctx.dt;
+        if (fissure.life <= 0) {
+            ActiveSeismicFissures.splice(idx, 1);
+        }
+    }
+
+    // Active Satchel Charges Update & Detonation / Defusal
+    for (let idx = ActiveSatchelCharges.length - 1; idx >= 0; idx--) {
+        const charge = ActiveSatchelCharges[idx];
+        charge.isBeingDefused = false;
+        if (charge.targetEntity !== -1 && Masks[charge.targetEntity] !== 0) {
+            const workers = ctx.grid.query(charge.x, charge.y, 45);
+            for (const w of workers) {
+                if (Faction[w] !== charge.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
+                    charge.isBeingDefused = true;
+                    charge.defuseProgress += ctx.dt;
+                    if (simulationRandom() < 0.2) {
+                        ctx.spawnParticle(charge.x, charge.y, 0x38bdf8, 2, 0.4, (simulationRandom() - 0.5) * 30, -20);
+                    }
+                    if (charge.defuseProgress >= 2.5) {
+                        ActiveSatchelCharges.splice(idx, 1);
+                        ctx.audio.playSpatial('build', charge.x, charge.y, 0, 0);
+                        ctx.spawnDamageText(charge.x, charge.y - 30, '🛡️ SATCHEL CHARGE DEFUSED!', true, 0x10b981);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!charge.isBeingDefused) {
+            charge.timer -= ctx.dt;
+            if (charge.timer <= 0) {
+                // Detonate!
+                ActiveSatchelCharges.splice(idx, 1);
+                const victims = ctx.grid.query(charge.x, charge.y, charge.radius);
+                for (const v of victims) {
+                    if (Faction[v] !== charge.faction && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
+                        Combat.hp[v] -= charge.damage;
+                        HitFlashTimer[v] = 0.4;
+                        ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xef4444, 4, 0.6, (simulationRandom()-0.5)*60, -40);
+                    }
+                }
+                if (ctx.effectManager) ctx.effectManager.addShockwave(charge.x, charge.y, charge.radius, 0xf97316, 0.7, 7, 0.3);
+                ctx.audio.playSpatial('hit', charge.x, charge.y, 0, 0);
+                if (ctx.cameraShake) ctx.cameraShake(18);
+                ctx.spawnDamageText(charge.x, charge.y - 35, `💥 SATCHEL EXPLOSION (-${charge.damage})!`, true, 0xef4444);
+            }
+        }
+    }
+
+    // Poisoned Buildings Update
+    for (let idx = PoisonedBuildings.length - 1; idx >= 0; idx--) {
+        const pb = PoisonedBuildings[idx];
+        pb.timer -= ctx.dt;
+        if (pb.timer <= 0 || Masks[pb.entityId] === 0 || Combat.hp[pb.entityId] <= 0) {
+            PoisonedBuildings.splice(idx, 1);
+            continue;
+        }
+
+        const bx = Transform.x[pb.entityId]; const by = Transform.y[pb.entityId];
+        if (simulationRandom() < 0.2) {
+            ctx.spawnParticle(bx, by, 0x22c55e, 3, 0.6, (simulationRandom() - 0.5) * 30, -30);
+        }
+
+        // Poison any enemy workers delivering resources in 80px
+        const workers = ctx.grid.query(bx, by, 80);
+        for (const w of workers) {
+            if (Faction[w] !== pb.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
+                Combat.hp[w] -= pb.dps * ctx.dt;
+                StatusEffects.poisonTimer[w] = 3.0;
+                StatusEffects.slowTimer[w] = 2.0;
+            }
+        }
+    }
+
+    // 5. Global Diplomacy, Treaties & Environmental Auras Pass
+    updateDiplomacyAndAurasPass(ctx);
 }
