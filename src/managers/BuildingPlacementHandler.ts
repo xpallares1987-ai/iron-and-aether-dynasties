@@ -1,11 +1,13 @@
 ﻿import type { Game } from '../Game';
 import { MAX_ENTITIES } from '../core/Constants';
 import { raceOfFaction, type FactionRace } from '../core/FactionSeats';
+import { beginConstruction } from '../economy/Construction';
+import { buildTimeSeconds, isSelfBuildingRace } from '../economy/ConstructionRules';
 import { GameConfig } from '../config/GameConfig';
 import type { ResourceCost } from '../economy/ResourcePools';
 import {
     Masks, ComponentMask, Selected, Faction, UnitType, WorkerState,
-    WorkerTargetEntity, ConstructionProgress, Transform, Render, Combat,
+    WorkerTargetEntity, Transform, Render, Combat,
 } from '../ecs/Components';
 
 /**
@@ -172,6 +174,10 @@ export class BuildingPlacementHandler {
             return false;
         }
 
+        // Worker races place a half-built site their workers finish; Undead and
+        // Night Elf structures rise from the foundation on their own.
+        beginConstruction(id, buildTimeSeconds(type), isSelfBuildingRace(race));
+
         if (faction === this.game.localPlayerIndex) {
             this.game.audio.playSpatial('build', snapX, snapY,
                 (-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale,
@@ -200,7 +206,7 @@ export class BuildingPlacementHandler {
             if ((Masks[i] & ComponentMask.Faction) === 0 || Faction[i] !== faction) continue;
             if (UnitType[i] !== 1 || Combat.hp[i] <= 0) continue;
             if (race === 'Undead') {
-                ConstructionProgress[id] = 1;
+                // Undead structures raise themselves (see beginConstruction).
                 WorkerState[i] = -1;
                 break;
             } else if (race === 'NightElves') {

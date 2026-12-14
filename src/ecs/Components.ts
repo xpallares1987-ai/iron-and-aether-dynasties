@@ -63,6 +63,8 @@ export const CreepState = {
 export const WorkerState = new Uint8Array(MAX_ENTITIES); // 0=Gold, 1=RetGold, 2=Wood, 3=RetWood, 4=Stone, 5=RetStone, 6=Build, 7=Entangle, 8=Possess, 9=Repair
 export const WorkerTargetEntity = new Int32Array(MAX_ENTITIES).fill(-1);
 export const ConstructionProgress = new Float32Array(MAX_ENTITIES); // 0 = done/not building, >0 = building progress
+export const ConstructionTime = new Float32Array(MAX_ENTITIES); // Seconds one builder needs for 0 -> 100 % (0 = use the default)
+export const ConstructionAutoBuild = new Uint8Array(MAX_ENTITIES); // 1 = the site raises itself (Undead / Night Elves / AI builds without workers)
 export const CarryAmount = new Uint8Array(MAX_ENTITIES); 
 export const CarryType = new Uint8Array(MAX_ENTITIES); // 0 = Gold, 1 = Wood, 2 = Stone
 export const MineCooldown = new Float32Array(MAX_ENTITIES);

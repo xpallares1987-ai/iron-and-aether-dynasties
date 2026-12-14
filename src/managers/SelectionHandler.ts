@@ -1,7 +1,7 @@
 import type { Game } from '../Game';
 import { worldToScreen } from '../core/CameraView';
 import { MAX_ENTITIES } from '../core/Constants';
-import { Masks, ComponentMask, Transform, Selected, Faction, UnitType } from '../ecs/Components';
+import { Masks, ComponentMask, Transform, Selected, Faction, UnitType, GarrisonedIn } from '../ecs/Components';
 
 export class SelectionHandler {
     private game: Game;
@@ -43,7 +43,8 @@ export class SelectionHandler {
         let primaryUnit = -1;
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & mask) === mask) {
-                if (Faction[i] === this.game.localPlayerIndex) { 
+                // Units housed in a building or transport (garrison, builders) are hidden: not selectable.
+                if (Faction[i] === this.game.localPlayerIndex && GarrisonedIn[i] === -1) { 
                     this.toScreen(Transform.x[i], Transform.y[i], p);
                     const x = p.x;
                     const y = p.y;
@@ -85,7 +86,7 @@ export class SelectionHandler {
 
             let firstId = -1;
             for (let i = 0; i < MAX_ENTITIES; i++) {
-                if ((Masks[i] & searchMask) === searchMask && Faction[i] === this.game.localPlayerIndex && UnitType[i] === clickedType) {
+                if ((Masks[i] & searchMask) === searchMask && Faction[i] === this.game.localPlayerIndex && UnitType[i] === clickedType && GarrisonedIn[i] === -1) {
                     this.toScreen(Transform.x[i], Transform.y[i], p);
                     if (p.x >= 0 && p.x <= vw && p.y >= 0 && p.y <= vh) {
                         Selected[i] = 1;
