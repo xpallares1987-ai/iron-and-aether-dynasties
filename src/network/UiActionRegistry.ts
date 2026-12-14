@@ -1,5 +1,6 @@
 import type { Game } from '../Game';
-import { AutoCastAbility, MAX_ENTITIES, Transform } from '../ecs/Components';
+import { AutoCastAbility, ComponentMask, Faction, Masks, MAX_ENTITIES, Transform, UnitType } from '../ecs/Components';
+import type { CommodityType } from '../economy/EconomyManager';
 import { ITEM_DATABASE } from '../items/ItemDatabase';
 
 /**
@@ -79,6 +80,26 @@ const INVENTORY_SLOTS = [0, 1, 2, 3, 4, 5] as const;
 const ESPIONAGE_TECHS = ['deepCover', 'shrapnelSatchels', 'nightshadeToxins', 'spyNetwork'] as const;
 const TRADE_HUB_TYPES = [5, 10, 106, 107] as const;
 const CITY_STATE_TYPES = [149, 150, 151] as const;
+const COMMODITIES: readonly CommodityType[] = ['wood', 'stone', 'food', 'mithril'];
+/** The side the AI director's extortion demands target (AIDirector). */
+const EXTORTED_FACTION = 0;
+
+/**
+ * Trade hubs a player may route a caravan between, lowest id first: markets,
+ * town halls and outposts that are the player's own or neutral.
+ */
+function tradeHubsOf(player: number): number[] {
+    const hubs: number[] = [];
+    for (let i = 0; i < MAX_ENTITIES; i++) {
+        if (Masks[i] === 0 || !(TRADE_HUB_TYPES as readonly number[]).includes(UnitType[i])) continue;
+        if ((Masks[i] & ComponentMask.Faction) !== 0) {
+            const f = Faction[i];
+            if (f !== player && (f === 0 || f === 1)) continue;
+        }
+        hubs.push(i);
+    }
+    return hubs;
+}
 
 /** An action of one of the issuer's units with no other argument. */
 function own(run: (c: UiActionContext) => void, actorTypes?: readonly number[]): UiActionSpec {
@@ -192,6 +213,29 @@ export const UI_ACTIONS = {
         actor: 'usable', actorTypes: [107], params: ['wood', 'stone'],
         run: c => { c.game.economyManager.sellCommodity(c.player, c.param as 'wood' | 'stone', 100); },
     },
+    // Commodity exchange window (not tied to a building).
+    exchangeBuy: {
+        actor: 'none', params: COMMODITIES,
+        run: c => { c.game.economyManager.buyCommodity(c.player, c.param as CommodityType, 100); },
+    },
+    exchangeSell: {
+        actor: 'none', params: COMMODITIES,
+        run: c => { c.game.economyManager.sellCommodity(c.player, c.param as CommodityType, 100); },
+    },
+    signFuturesContract: {
+        // value 1 = long, 0 = short.
+        actor: 'none', params: COMMODITIES, values: [0, 1],
+        run: c => { c.game.economyManager.buyFuturesContract(c.player, c.value === 1 ? 'long' : 'short', c.param as CommodityType, 100); },
+    },
+    dispatchCaravan: {
+        // Between the issuer's first two trade hubs, or a round trip from the only one.
+        actor: 'none', values: [1, 2, 3],
+        run: c => {
+            const hubs = tradeHubsOf(c.player);
+            if (hubs.length === 0) return;
+            c.game.economyManager.spawnCaravan(c.player, hubs[0], hubs[hubs.length >= 2 ? 1 : 0], c.value as 1 | 2 | 3);
+        },
+    },
     sendGoldTribute: {
         actor: 'usable', actorTypes: [107],
         run: c => { c.game.economyManager.sendTribute(c.player, 1 - c.player, 'gold', 100); },
@@ -283,6 +327,12 @@ export const UI_ACTIONS = {
     sabotageProductionQueue: ownAt('enemy', c => { c.game.combatManager.sabotageProductionQueue(c.actor, c.target); }),
     bribeEnemyUnit: ownAt('enemy', c => { c.game.combatManager.bribeEnemyUnit(c.actor, c.target); }),
 
+    // ── Heroes and scouts ──────────────────────────────────────────────────
+    respecTalents: {
+        actor: 'owned', check: c => c.game.heroManager.isHero(c.actor),
+        run: c => { c.game.heroManager.respecTalents(c.actor); },
+    },
+
     // ── Workers ────────────────────────────────────────────────────────────
     assignWorkerToPray: own(c => { c.game.combatManager.assignWorkerToPray(c.actor); }, [1]),
 
@@ -314,6 +364,31 @@ export const UI_ACTIONS = {
     castHawkDive: ownAt('enemy', c => { c.game.combatManager.castHawkDive(c.actor, c.target); }),
     castPantherAmbush: ownAt('enemy', c => { c.game.combatManager.castPantherAmbush(c.actor, c.target); }),
     rushObeliskCharge: own(c => { c.game.combatManager.rushObeliskCharge(c.actor); }),
+
+    // ── Major-faction diplomacy ────────────────────────────────────────────
+    // MajorDiplomacy is one shared relation between the two sides.
+    proposeNonAggressionPact: {
+        actor: 'none',
+        run: c => { c.game.combatManager.proposeNonAggressionPact(c.player); },
+    },
+    breakNonAggressionPact: {
+        actor: 'none',
+        run: c => { c.game.combatManager.breakNonAggressionPact(c.player); },
+    },
+    /** 100 gold to the other side. */
+    sendDiplomaticGift: {
+        actor: 'none',
+        run: c => { c.game.combatManager.sendDiplomaticGift(c.player, 1 - c.player, 100); },
+    },
+    /** The AI director demands tribute from side 0 only, so only side 0 answers it. */
+    payExtortionTribute: {
+        actor: 'none', check: c => c.player === EXTORTED_FACTION,
+        run: c => { c.game.combatManager.payExtortionTribute(c.player); },
+    },
+    rejectExtortionTribute: {
+        actor: 'none', check: c => c.player === EXTORTED_FACTION,
+        run: c => { c.game.combatManager.rejectExtortionTribute(c.player); },
+    },
 
     // ── Naval ──────────────────────────────────────────────────────────────
     fireBroadside: {

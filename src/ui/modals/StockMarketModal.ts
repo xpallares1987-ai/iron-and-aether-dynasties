@@ -1,6 +1,4 @@
 import type { Game } from '../../Game';
-import { MAX_ENTITIES } from '../../core/Constants';
-import { Masks, UnitType } from '../../ecs/Components';
 import type { CommodityType } from '../../economy/EconomyManager';
 import { refreshIcons } from '../IconHelper';
 
@@ -72,6 +70,9 @@ export class StockMarketModal {
         if (!this.contentBody) return;
 
         const p = this.game.economyManager.prices;
+        const me = this.game.localPlayerIndex;
+        const myFutures = this.game.economyManager.activeFutures.filter(f => f.faction === me);
+        const myRoutes = this.game.economyManager.tradeRoutes.filter(r => r.faction === me);
         const commodities: { id: CommodityType; name: string; icon: string; color: string }[] = [
             { id: 'wood', name: 'Timber (Wood)', icon: 'trees', color: '#10b981' },
             { id: 'stone', name: 'Granite (Stone)', icon: 'mountain', color: '#94a3b8' },
@@ -144,11 +145,11 @@ export class StockMarketModal {
                 </div>
 
                 <!-- Active Futures Contracts -->
-                ${this.game.economyManager.activeFutures.length > 0 ? `
+                ${myFutures.length > 0 ? `
                     <div style="border-top: 1px solid #334155; padding-top: 10px;">
                         <strong style="font-size: 0.8rem; color: #cbd5e1; display: block; margin-bottom: 6px;">Active Open Contracts:</strong>
                         <div style="display: flex; flex-direction: column; gap: 6px;">
-                            ${this.game.economyManager.activeFutures.map(f => {
+                            ${myFutures.map(f => {
                                 const curPrice = p[f.commodity].buy;
                                 const diff = curPrice - f.strikePrice;
                                 const inMoney = (f.type === 'long' && diff > 0) || (f.type === 'short' && diff < 0);
@@ -180,7 +181,7 @@ export class StockMarketModal {
             <div style="background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; border-radius: 8px; padding: 14px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                     <h3 style="margin: 0; font-size: 1.05rem; color: #38bdf8; display: flex; align-items: center; gap: 6px;">
-                        <i data-lucide="truck"></i> Trade Logistics & Caravan Fleet (${this.game.economyManager.tradeRoutes.length} Active Routes)
+                        <i data-lucide="truck"></i> Trade Logistics & Caravan Fleet (${myRoutes.length} Active Routes)
                     </h3>
                     <div style="display: flex; gap: 6px;">
                         <button class="primary-btn dispatch-mule-btn" style="padding: 4px 10px; font-size: 0.75rem; background: #f59e0b;">
@@ -196,9 +197,9 @@ export class StockMarketModal {
                 </div>
 
                 <!-- Routes Table -->
-                ${this.game.economyManager.tradeRoutes.length > 0 ? `
+                ${myRoutes.length > 0 ? `
                     <div style="display: flex; flex-direction: column; gap: 6px; max-height: 180px; overflow-y: auto;">
-                        ${this.game.economyManager.tradeRoutes.map(r => {
+                        ${myRoutes.map(r => {
                             const tierIcons = ['📦', '🛡️', '🚂'];
                             const tierName = r.tier === 1 ? 'Pack Mule' : (r.tier === 2 ? 'Armored Carriage' : 'Heavy Steam Wagon');
                             return `
@@ -224,93 +225,26 @@ export class StockMarketModal {
 
         this.contentBody.innerHTML = html;
 
-        // Attach Spot Buy/Sell Listeners
-        this.contentBody.querySelectorAll('.mkt-buy-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const res = btn.getAttribute('data-res') as CommodityType;
-                const amt = parseInt(btn.getAttribute('data-amt') || '100');
-                this.game.audio.playUIClick();
-                this.game.economyManager.buyCommodity(0, res, amt);
-                this.render();
-                if (this.onUpdateCallback) this.onUpdateCallback();
-            });
-        });
-
-        this.contentBody.querySelectorAll('.mkt-sell-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const res = btn.getAttribute('data-res') as CommodityType;
-                const amt = parseInt(btn.getAttribute('data-amt') || '100');
-                this.game.audio.playUIClick();
-                this.game.economyManager.sellCommodity(0, res, amt);
-                this.render();
-                if (this.onUpdateCallback) this.onUpdateCallback();
-            });
-        });
-
-        // Attach Futures Contract Listeners
-        this.contentBody.querySelectorAll('.fut-long-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const res = btn.getAttribute('data-res') as CommodityType;
-                this.game.audio.playUIClick();
-                this.game.economyManager.buyFuturesContract(0, 'long', res, 100);
-                this.render();
-                if (this.onUpdateCallback) this.onUpdateCallback();
-            });
-        });
-
-        this.contentBody.querySelectorAll('.fut-short-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const res = btn.getAttribute('data-res') as CommodityType;
-                this.game.audio.playUIClick();
-                this.game.economyManager.buyFuturesContract(0, 'short', res, 100);
-                this.render();
-                if (this.onUpdateCallback) this.onUpdateCallback();
-            });
-        });
-
-        // Attach Caravan Dispatch Listeners
-        const findHubs = () => {
-            const markets: number[] = [];
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if (Masks[i] !== 0 && (UnitType[i] === 107 || UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 106)) {
-                    markets.push(i);
-                }
-            }
-            return markets;
+        // Every trade goes through lockstep as a UI action, paid by the issuer on every peer.
+        const issue = (name: 'exchangeBuy' | 'exchangeSell' | 'signFuturesContract' | 'dispatchCaravan', param?: string, value?: number) => {
+            this.game.audio.playUIClick();
+            this.game.requestUiAction(name, { param, value });
+            this.render();
+            if (this.onUpdateCallback) this.onUpdateCallback();
         };
+        const bindAll = (selector: string, onClick: (res: CommodityType) => void) => {
+            this.contentBody!.querySelectorAll(selector).forEach(btn => {
+                btn.addEventListener('click', () => onClick(btn.getAttribute('data-res') as CommodityType));
+            });
+        };
+        bindAll('.mkt-buy-btn', res => issue('exchangeBuy', res));
+        bindAll('.mkt-sell-btn', res => issue('exchangeSell', res));
+        bindAll('.fut-long-btn', res => issue('signFuturesContract', res, 1));
+        bindAll('.fut-short-btn', res => issue('signFuturesContract', res, 0));
 
-        this.contentBody.querySelector('.dispatch-mule-btn')?.addEventListener('click', () => {
-            const hubs = findHubs();
-            if (hubs.length >= 2) {
-                this.game.economyManager.spawnCaravan(0, hubs[0], hubs[1], 1);
-            } else if (hubs.length === 1) {
-                this.game.economyManager.spawnCaravan(0, hubs[0], hubs[0], 1);
-            }
-            this.render();
-            if (this.onUpdateCallback) this.onUpdateCallback();
-        });
-
-        this.contentBody.querySelector('.dispatch-carriage-btn')?.addEventListener('click', () => {
-            const hubs = findHubs();
-            if (hubs.length >= 2) {
-                this.game.economyManager.spawnCaravan(0, hubs[0], hubs[1], 2);
-            } else if (hubs.length === 1) {
-                this.game.economyManager.spawnCaravan(0, hubs[0], hubs[0], 2);
-            }
-            this.render();
-            if (this.onUpdateCallback) this.onUpdateCallback();
-        });
-
-        this.contentBody.querySelector('.dispatch-steam-btn')?.addEventListener('click', () => {
-            const hubs = findHubs();
-            if (hubs.length >= 2) {
-                this.game.economyManager.spawnCaravan(0, hubs[0], hubs[1], 3);
-            } else if (hubs.length === 1) {
-                this.game.economyManager.spawnCaravan(0, hubs[0], hubs[0], 3);
-            }
-            this.render();
-            if (this.onUpdateCallback) this.onUpdateCallback();
-        });
+        this.contentBody.querySelector('.dispatch-mule-btn')?.addEventListener('click', () => issue('dispatchCaravan', undefined, 1));
+        this.contentBody.querySelector('.dispatch-carriage-btn')?.addEventListener('click', () => issue('dispatchCaravan', undefined, 2));
+        this.contentBody.querySelector('.dispatch-steam-btn')?.addEventListener('click', () => issue('dispatchCaravan', undefined, 3));
 
         refreshIcons(this.contentBody);
     }

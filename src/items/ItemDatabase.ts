@@ -163,7 +163,7 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
             const hx = Transform.x[heroId];
             const hy = Transform.y[heroId];
             FlareCooldowns[heroId] = 60;
-            ActiveFlareReveals.flares.push({ x: hx, y: hy, radius: 400, duration: 10 });
+            ActiveFlareReveals.flares.push({ faction: Faction[heroId], x: hx, y: hy, radius: 400, duration: 10 });
             game.renderManager.spawnDamageText(hx, hy - 40, '💥 FLARE LAUNCHED! 400px Reveal — 10s', false, 0xfbbf24);
             game.effectManager.addBeam(hx, hy - 300, hx, hy, 0xfbbf24, 0xffffff, 1.0, 20);
             game.effectManager.addShockwave(hx, hy, 150, 0xfbbf24, 0.7, 6, 0.4);

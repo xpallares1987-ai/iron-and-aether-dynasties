@@ -951,8 +951,9 @@ function renderDiplomacyUI() {
 
     for (const cs of CityStates) {
         if (cs.isRazed) continue;
-        const isSuzerain = cs.suzerain === 0;
-        const suzTitle = cs.suzerain === 0 ? '👑 YOU (Suzerain)' : (cs.suzerain === 1 ? '⚠️ ENEMY AI' : '🕊️ Autonomous');
+        const me = game.localPlayerIndex;
+        const isSuzerain = cs.suzerain === me;
+        const suzTitle = isSuzerain ? '👑 YOU (Suzerain)' : (cs.suzerain === 1 - me ? '⚠️ ENEMY' : '🕊️ Autonomous');
         const perkMap: Record<string, { title: string, desc: string }> = {
             'centaur': { title: 'Plains Strider', desc: '+15% Army Movement Speed' },
             'goblin': { title: 'Trade Monopoly', desc: '+25g/min trickle & 20% market/mercenary discount' },
@@ -998,56 +999,24 @@ function renderDiplomacyUI() {
     html += `</div>`;
     diplomacyContentBody.innerHTML = html;
 
-    // Attach Action Listeners
-    diplomacyContentBody.querySelector('.dip-propose-nap')?.addEventListener('click', () => {
+    // Attach Action Listeners. Each click is a lockstep action that runs a few
+    // ticks later on every peer, so the panel redraws once it has gone through.
+    const dipAction = (name: Parameters<typeof game.requestUiAction>[0], args: Parameters<typeof game.requestUiAction>[1] = {}) => {
         game.audio.playUIClick();
-        game.combatManager.proposeNonAggressionPact(0);
-        renderDiplomacyUI();
-        updateUI();
-    });
-    diplomacyContentBody.querySelector('.dip-break-nap')?.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.combatManager.breakNonAggressionPact(0);
-        renderDiplomacyUI();
-        updateUI();
-    });
-    diplomacyContentBody.querySelector('.dip-send-gift')?.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.combatManager.sendDiplomaticGift(0, 1, 100);
-        renderDiplomacyUI();
-        updateUI();
-    });
-    diplomacyContentBody.querySelector('.dip-pay-extortion')?.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.combatManager.payExtortionTribute(0);
-        renderDiplomacyUI();
-        updateUI();
-    });
-    diplomacyContentBody.querySelector('.dip-reject-extortion')?.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.combatManager.rejectExtortionTribute(0);
-        renderDiplomacyUI();
-        updateUI();
-    });
+        game.requestUiAction(name, args);
+        setTimeout(() => { renderDiplomacyUI(); updateUI(); }, 300);
+    };
+    diplomacyContentBody.querySelector('.dip-propose-nap')?.addEventListener('click', () => dipAction('proposeNonAggressionPact'));
+    diplomacyContentBody.querySelector('.dip-break-nap')?.addEventListener('click', () => dipAction('breakNonAggressionPact'));
+    diplomacyContentBody.querySelector('.dip-send-gift')?.addEventListener('click', () => dipAction('sendDiplomaticGift'));
+    diplomacyContentBody.querySelector('.dip-pay-extortion')?.addEventListener('click', () => dipAction('payExtortionTribute'));
+    diplomacyContentBody.querySelector('.dip-reject-extortion')?.addEventListener('click', () => dipAction('rejectExtortionTribute'));
 
     diplomacyContentBody.querySelectorAll('.dip-tribute-gold').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const csId = parseInt(btn.getAttribute('data-cs')!);
-            game.audio.playUIClick();
-            game.combatManager.sendCityStateGoldTribute(csId, 0);
-            renderDiplomacyUI();
-            updateUI();
-        });
+        btn.addEventListener('click', () => dipAction('cityStateGoldTribute', { actor: parseInt(btn.getAttribute('data-cs')!) }));
     });
-
     diplomacyContentBody.querySelectorAll('.dip-tribute-mat').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const csId = parseInt(btn.getAttribute('data-cs')!);
-            game.audio.playUIClick();
-            game.combatManager.sendCityStateMaterialTribute(csId, 0);
-            renderDiplomacyUI();
-            updateUI();
-        });
+        btn.addEventListener('click', () => dipAction('cityStateMaterialTribute', { actor: parseInt(btn.getAttribute('data-cs')!) }));
     });
 
     if (diplomacyContentBody) refreshIcons(diplomacyContentBody);

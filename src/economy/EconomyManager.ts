@@ -316,40 +316,59 @@ export class EconomyManager {
 
     // --- COMMODITY STOCK MARKET & FUTURES CONTRACTS ---
 
+    /** Amount of a traded commodity a faction holds (mithril trades against divine favor). */
+    private stockOf(faction: number, resource: CommodityType): number {
+        const g = this.game;
+        if (resource === 'mithril') return g.favorOf(faction);
+        if (faction === 0) return resource === 'wood' ? g.wood : resource === 'stone' ? g.stone : g.food;
+        return resource === 'wood' ? g.aiWood : resource === 'stone' ? g.aiStone : g.aiFood;
+    }
+
+    /** Adds (or removes, when negative) a traded commodity to a faction's pool. */
+    private addStock(faction: number, resource: CommodityType, amount: number): void {
+        if (resource === 'mithril') {
+            if (faction === 0) this.game.addFavor(amount); else this.game.addFavorAI(amount);
+            return;
+        }
+        const n = Math.abs(amount);
+        const cost = resource === 'wood' ? { wood: n } : resource === 'stone' ? { stone: n } : { food: n };
+        if (amount >= 0) this.game.refundFor(faction, cost);
+        else this.game.spendFor(faction, cost);
+    }
+
+    /** Floating text and sound, only for the local player's own trades. */
+    private notifyLocal(faction: number, text: string, color: number, dy: number = 0, sound: boolean = false): void {
+        if (faction !== this.game.localPlayerIndex) return;
+        if (text) this.game.renderManager.spawnDamageText(this.game.camera.x, this.game.camera.y + dy, text, false, color);
+        if (sound) this.game.audio.playSpatial('deposit', 1000, 1000, 0, 0);
+    }
+
+    /**
+     * Buys a commodity for gold from the faction's own pool. Runs for any
+     * faction (local player, remote player or AI) with the same rules, so it
+     * gives the same result on every lockstep peer.
+     */
     public buyCommodity(faction: number, resource: CommodityType, amount: number = 100): boolean {
-        const isPlayer = faction === 0;
         const p = this.prices[resource];
         let costGold = Math.round((p.buy / 100) * amount);
 
         // Apply active tariff surcharge if applicable
+        let surcharge = 0;
         if (this.activeTariff && this.activeTariff.onFaction === faction) {
-            const surcharge = Math.round(costGold * this.activeTariff.rate);
+            surcharge = Math.round(costGold * this.activeTariff.rate);
             costGold += surcharge;
-            if (this.activeTariff.fromFaction === 0) {
-                this.game.resources += surcharge;
-                this.game.renderManager.spawnDamageText(this.game.camera.x, this.game.camera.y, `+${surcharge} Tariff Income`, false, 0x4ade80);
-            }
         }
 
-        if (isPlayer) {
-            if (this.game.resources < costGold) {
-                this.game.renderManager.spawnDamageText(this.game.camera.x, this.game.camera.y, `Need ${costGold} Gold`, false, 0xef4444);
-                return false;
-            }
-            this.game.resources -= costGold;
-            if (resource === 'wood') this.game.wood += amount;
-            else if (resource === 'stone') this.game.stone += amount;
-            else if (resource === 'food') this.game.food += amount;
-            else if (resource === 'mithril') this.game.favor += Math.round(amount * 0.5);
-            this.game.audio.playSpatial('deposit', 1000, 1000, 0, 0);
-        } else {
-            if (this.game.aiDirector && this.game.aiDirector.gold < costGold) return false;
-            if (this.game.aiDirector) {
-                this.game.aiDirector.gold -= costGold;
-                if (resource === 'wood') this.game.aiDirector.myWood += amount;
-                else if (resource === 'stone') this.game.aiDirector.myStone += amount;
-            }
+        if (!this.game.spendFor(faction, { gold: costGold })) {
+            this.notifyLocal(faction, `Need ${costGold} Gold`, 0xef4444);
+            return false;
         }
+        if (surcharge > 0 && this.activeTariff) {
+            this.game.refundFor(this.activeTariff.fromFaction, { gold: surcharge });
+            this.notifyLocal(this.activeTariff.fromFaction, `+${surcharge} Tariff Income`, 0x4ade80);
+        }
+        this.addStock(faction, resource, resource === 'mithril' ? Math.round(amount * 0.5) : amount);
+        this.notifyLocal(faction, '', 0, 0, true);
 
         // Buying increases demand (+4% price hike)
         p.buy = Math.min(380, Math.round(p.buy * 1.04));
@@ -357,36 +376,18 @@ export class EconomyManager {
         return true;
     }
 
+    /** Sells a commodity from the faction's own pool for gold. */
     public sellCommodity(faction: number, resource: CommodityType, amount: number = 100): boolean {
-        const isPlayer = faction === 0;
         const p = this.prices[resource];
         const earnGold = Math.round((p.sell / 100) * amount);
 
-        if (isPlayer) {
-            let hasEnough = false;
-            if (resource === 'wood' && this.game.wood >= amount) { this.game.wood -= amount; hasEnough = true; }
-            else if (resource === 'stone' && this.game.stone >= amount) { this.game.stone -= amount; hasEnough = true; }
-            else if (resource === 'food' && this.game.food >= amount) { this.game.food -= amount; hasEnough = true; }
-            else if (resource === 'mithril' && this.game.favor >= amount) { this.game.favor -= amount; hasEnough = true; }
-
-            if (!hasEnough) {
-                this.game.renderManager.spawnDamageText(this.game.camera.x, this.game.camera.y, `Need ${amount} ${resource}`, false, 0xef4444);
-                return false;
-            }
-            this.game.resources += earnGold;
-            this.game.audio.playSpatial('deposit', 1000, 1000, 0, 0);
-        } else {
-            if (this.game.aiDirector) {
-                if (resource === 'wood') {
-                    if (this.game.aiDirector.myWood < amount) return false;
-                    this.game.aiDirector.myWood -= amount;
-                } else if (resource === 'stone') {
-                    if (this.game.aiDirector.myStone < amount) return false;
-                    this.game.aiDirector.myStone -= amount;
-                }
-                this.game.aiDirector.gold += earnGold;
-            }
+        if (this.stockOf(faction, resource) < amount) {
+            this.notifyLocal(faction, `Need ${amount} ${resource}`, 0xef4444);
+            return false;
         }
+        this.addStock(faction, resource, -amount);
+        this.game.refundFor(faction, { gold: earnGold });
+        this.notifyLocal(faction, '', 0, 0, true);
 
         // Selling floods supply (-3.5% price drop)
         p.sell = Math.max(25, Math.round(p.sell * 0.965));
@@ -394,14 +395,11 @@ export class EconomyManager {
         return true;
     }
 
+    /** Signs a 45-second futures contract paid from the faction's gold. */
     public buyFuturesContract(faction: number, type: 'long' | 'short', commodity: CommodityType, amountGold: number = 100): boolean {
-        if (faction === 0) {
-            if (this.game.resources < amountGold) {
-                this.game.renderManager.spawnDamageText(this.game.camera.x, this.game.camera.y, `Need ${amountGold} Gold for Contract`, false, 0xef4444);
-                return false;
-            }
-            this.game.resources -= amountGold;
-            this.game.audio.playSpatial('deposit', 1000, 1000, 0, 0);
+        if (!this.game.spendFor(faction, { gold: amountGold })) {
+            this.notifyLocal(faction, `Need ${amountGold} Gold for Contract`, 0xef4444);
+            return false;
         }
 
         const contract: FuturesContract = {
@@ -416,11 +414,7 @@ export class EconomyManager {
         };
 
         this.activeFutures.push(contract);
-        this.game.renderManager.spawnDamageText(
-            this.game.camera.x, this.game.camera.y - 20, 
-            `📜 Signed ${type.toUpperCase()} Contract on ${commodity.toUpperCase()} (Strike: ${contract.strikePrice}g)`, 
-            false, 0x38bdf8
-        );
+        this.notifyLocal(faction, `📜 Signed ${type.toUpperCase()} Contract on ${commodity.toUpperCase()} (Strike: ${contract.strikePrice}g)`, 0x38bdf8, -20, true);
         return true;
     }
 
@@ -469,22 +463,11 @@ export class EconomyManager {
                     }
                 }
 
-                if (f.faction === 0) {
-                    if (payout > 0) {
-                        this.game.resources += payout;
-                        this.game.renderManager.spawnDamageText(
-                            this.game.camera.x, this.game.camera.y - 30, 
-                            `📈 ${f.commodity.toUpperCase()} ${f.type.toUpperCase()} MATURED: +${payout} Gold!`, 
-                            false, 0x4ade80
-                        );
-                        this.game.audio.playSpatial('deposit', 1000, 1000, 0, 0);
-                    } else {
-                        this.game.renderManager.spawnDamageText(
-                            this.game.camera.x, this.game.camera.y - 30, 
-                            `📉 ${f.commodity.toUpperCase()} ${f.type.toUpperCase()} Expired Out-of-the-Money (0g)`, 
-                            false, 0xef4444
-                        );
-                    }
+                if (payout > 0) {
+                    this.game.refundFor(f.faction, { gold: payout });
+                    this.notifyLocal(f.faction, `📈 ${f.commodity.toUpperCase()} ${f.type.toUpperCase()} MATURED: +${payout} Gold!`, 0x4ade80, -30, true);
+                } else {
+                    this.notifyLocal(f.faction, `📉 ${f.commodity.toUpperCase()} ${f.type.toUpperCase()} Expired Out-of-the-Money (0g)`, 0xef4444, -30);
                 }
                 this.activeFutures.splice(i, 1);
             }

@@ -164,7 +164,7 @@ export function renderSystem(gameCtx: GameContext) {
                 ActiveFlareReveals.flares.splice(f, 1);
                 continue;
             }
-            if (shouldUpdateFow) {
+            if (shouldUpdateFow && flare.faction === visionFaction) {
                 const alpha = Math.min(1, flare.duration / 1.5); // fade out last 1.5s
                 gameCtx.fowVisionGraphics.circle(flare.x, flare.y, flare.radius).fill({ color: 0xffffff, alpha });
                 stampExplored(flare.x, flare.y, flare.radius);
@@ -1531,6 +1531,7 @@ export function renderSystem(gameCtx: GameContext) {
                 // Also check active Flare Reveal areas
                 if (!isVisibleInFow) {
                     for (const flare of ActiveFlareReveals.flares) {
+                        if (flare.faction !== visionFaction) continue;
                         const distSq = (x - flare.x) ** 2 + (y - flare.y) ** 2;
                         if (distSq <= flare.radius * flare.radius) {
                             isVisibleInFow = true;

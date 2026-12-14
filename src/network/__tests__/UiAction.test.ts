@@ -21,6 +21,8 @@ function makeController() {
         combatManager: {
             toggleAutoCast: vi.fn(), hireMercenary: vi.fn(), castSoulDrain: vi.fn(),
             spawnCaskwarden: vi.fn(), repairBridge: vi.fn(), researchEspionageTech: vi.fn(),
+            proposeNonAggressionPact: vi.fn(), sendDiplomaticGift: vi.fn(),
+            payExtortionTribute: vi.fn(),
         },
         heroManager: { getFallenHeroes: vi.fn(() => [{ id: 'hero-a' }]), cancelRevive: vi.fn() },
         economyManager: { sendTribute: vi.fn() },
@@ -116,6 +118,18 @@ describe('UI_ACTION', () => {
         run({ actionName: 'cancelRevive', param: 'hero-a' });
         expect(game.heroManager.getFallenHeroes).toHaveBeenCalledWith(1);
         expect(game.heroManager.cancelRevive).toHaveBeenCalledWith('hero-a');
+    });
+
+    it('routes major diplomacy to the issuer, and extortion only to side 0', () => {
+        const { game, run } = makeController();
+        run({ actionName: 'proposeNonAggressionPact' });
+        expect(game.combatManager.proposeNonAggressionPact).toHaveBeenCalledWith(1);
+        run({ actionName: 'sendDiplomaticGift' });
+        expect(game.combatManager.sendDiplomaticGift).toHaveBeenCalledWith(1, 0, 100);
+        run({ actionName: 'payExtortionTribute' });
+        expect(game.combatManager.payExtortionTribute).not.toHaveBeenCalled();
+        run({ actionName: 'payExtortionTribute', playerIndex: 0 });
+        expect(game.combatManager.payExtortionTribute).toHaveBeenCalledWith(0);
     });
 
     it('registers every action with a runner', () => {

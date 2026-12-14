@@ -343,7 +343,7 @@ export class HeroSheetModal {
         // Attach Respec Listener
         this.contentBody.querySelector('.hero-respec-btn')?.addEventListener('click', () => {
             this.game.audio.playUIClick();
-            this.game.heroManager.respecTalents(heroId);
+            this.game.requestUiAction('respecTalents', { actor: heroId });
             this.render();
             if (this.onStateChange) this.onStateChange();
         });

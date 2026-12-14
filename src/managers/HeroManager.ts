@@ -929,15 +929,14 @@ export class HeroManager {
         HeroProgression.bonusSpeed[heroId] = itemSpeed + ascSpeed + talentSpeed;
     }
 
+    /** Refunds a hero's talent points for 150 gold from its owner's pool. */
     public respecTalents(heroId: number): boolean {
         if (!this.isHero(heroId)) return false;
         const fac = Faction[heroId];
-        if (fac === 0) {
-            if (this.game.resources < 150) {
-                this.game.renderManager.spawnDamageText(Transform.x[heroId], Transform.y[heroId] - 20, 'Need 150 Gold to Respec', false, 0xef4444);
-                return false;
-            }
-            this.game.resources -= 150;
+        const isLocal = fac === this.game.localPlayerIndex;
+        if (!this.game.spendFor(fac, { gold: 150 })) {
+            if (isLocal) this.game.renderManager.spawnDamageText(Transform.x[heroId], Transform.y[heroId] - 20, 'Need 150 Gold to Respec', false, 0xef4444);
+            return false;
         }
 
         const spent = HeroProgression.branch1Points[heroId] + HeroProgression.branch2Points[heroId] + HeroProgression.branch3Points[heroId];
@@ -951,8 +950,10 @@ export class HeroManager {
 
         const hx = Transform.x[heroId];
         const hy = Transform.y[heroId];
-        this.game.renderManager.spawnDamageText(hx, hy - 25, 'Talents Reset (150g)', false, 0x38bdf8);
-        this.game.audio.playSpatial('heal', hx, hy, 0, 0);
+        if (isLocal) {
+            this.game.renderManager.spawnDamageText(hx, hy - 25, 'Talents Reset (150g)', false, 0x38bdf8);
+            this.game.audio.playSpatial('heal', hx, hy, 0, 0);
+        }
         return true;
     }
 
