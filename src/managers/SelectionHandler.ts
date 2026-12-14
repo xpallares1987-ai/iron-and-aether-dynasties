@@ -43,7 +43,7 @@ export class SelectionHandler {
         let primaryUnit = -1;
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & mask) === mask) {
-                if (Faction[i] === 0) { 
+                if (Faction[i] === this.game.localPlayerIndex) { 
                     this.toScreen(Transform.x[i], Transform.y[i], p);
                     const x = p.x;
                     const y = p.y;
@@ -65,7 +65,7 @@ export class SelectionHandler {
         const searchMask = ComponentMask.Transform | ComponentMask.Selected | ComponentMask.Faction | ComponentMask.UnitType;
         let clickedType = -1;
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & searchMask) === searchMask && Faction[i] === 0) {
+            if ((Masks[i] & searchMask) === searchMask && Faction[i] === this.game.localPlayerIndex) {
                 const dx = Transform.x[i] - x;
                 const dy = Transform.y[i] - y;
                 if (dx * dx + dy * dy < 400) { 
@@ -85,7 +85,7 @@ export class SelectionHandler {
 
             let firstId = -1;
             for (let i = 0; i < MAX_ENTITIES; i++) {
-                if ((Masks[i] & searchMask) === searchMask && Faction[i] === 0 && UnitType[i] === clickedType) {
+                if ((Masks[i] & searchMask) === searchMask && Faction[i] === this.game.localPlayerIndex && UnitType[i] === clickedType) {
                     this.toScreen(Transform.x[i], Transform.y[i], p);
                     if (p.x >= 0 && p.x <= vw && p.y >= 0 && p.y <= vh) {
                         Selected[i] = 1;

@@ -155,7 +155,7 @@ export class InputManager {
                 for (const kitId of nearbyKits) {
                     if (UnitType[kitId] === 233) {
                         for (let sId = 0; sId < MAX_ENTITIES; sId++) {
-                            if ((Masks[sId] & ComponentMask.Selected) !== 0 && Selected[sId] === 1 && Faction[sId] === 0 && Combat.hp[sId] > 0) {
+                            if ((Masks[sId] & ComponentMask.Selected) !== 0 && Selected[sId] === 1 && Faction[sId] === this.game.localPlayerIndex && Combat.hp[sId] > 0) {
                                 if (UnitType[sId] === 0 || UnitType[sId] === 1 || UnitType[sId] === 2 || UnitType[sId] === 6) {
                                     this.game.tacticalCoverManager.reCrewWeaponKit(sId, kitId);
                                     return;
@@ -317,7 +317,7 @@ export class InputManager {
                         let clickedUnit = -1;
                         let minD = 30 * 30;
                         for (let i = 0; i < MAX_ENTITIES; i++) {
-                            if ((Masks[i] & ComponentMask.Selected) !== 0 && (Masks[i] & ComponentMask.Transform) !== 0 && Faction[i] === 0) {
+                            if ((Masks[i] & ComponentMask.Selected) !== 0 && (Masks[i] & ComponentMask.Transform) !== 0 && Faction[i] === this.game.localPlayerIndex) {
                                 const dx = Transform.x[i] - wx;
                                 const dy = Transform.y[i] - wy;
                                 const d = dx * dx + dy * dy;
