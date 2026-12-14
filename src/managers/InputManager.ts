@@ -294,7 +294,9 @@ export class InputManager {
                 const start = this.wallDragStart;
                 this.wallDragStart = null;
                 this.wallDragCurrent = null;
-                this.game.combatManager.buildWallDragLine(start.x, start.y, wx, wy, 0);
+                // The start cell travels packed in `value`; the end is the order's point.
+                const startCell = Math.floor(start.y / 20) * this.game.cols + Math.floor(start.x / 20);
+                this.game.requestUiAction('buildWallLine', { x: wx, y: wy, value: startCell });
                 this.game.interactionMode = 'Select';
                 return;
             }

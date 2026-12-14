@@ -1274,8 +1274,8 @@ export class CombatManager {
         return this.cityStateManager.rejectExtortionTribute(_faction);
     }
 
-    public sendDiplomaticGift(fromFaction: number, _toFaction: number, amount: number): boolean {
-        return this.cityStateManager.sendDiplomaticGift(fromFaction, _toFaction, amount);
+    public sendDiplomaticGift(fromFaction: number, toFaction: number, amount: number): boolean {
+        return this.cityStateManager.sendDiplomaticGift(fromFaction, toFaction, amount);
     }
 
     // --- Epic Multi-Phase World Bosses & Raid Encounters ---

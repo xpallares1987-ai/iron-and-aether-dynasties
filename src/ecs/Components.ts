@@ -862,6 +862,8 @@ export const ActiveObserverWards = {
 };
 
 export interface FlareReveal {
+    /** Faction whose fog of war the flare lifts. */
+    faction: number;
     x: number;
     y: number;
     radius: number;   // 400px

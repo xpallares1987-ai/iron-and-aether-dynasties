@@ -1,7 +1,10 @@
 ﻿import type { Game } from '../Game';
 import type { StructureBuildType } from './BuildingPlacementHandler';
 import { MAX_ENTITIES } from '../core/Constants';
-import { ComponentMask, Selected, Faction, Transform, Render, UnitType, Combat } from '../ecs/Components';
+import { Selected, Faction, UnitType, FlareCooldowns } from '../ecs/Components';
+
+/** Unit types that carry a flare gun (scouts and cavalry). */
+const FLARE_UNIT_TYPES: readonly number[] = [8, 21, 35, 152];
 
 export class BuildInteractionModeHandler {
     private game: Game;
@@ -15,38 +18,13 @@ export class BuildInteractionModeHandler {
     public handleInteractionMode(mode: string, wx: number, wy: number): boolean {
         if (mode === 'BuildTower') { this.buildStructureAt(wx, wy, 'Tower'); return true; }
         if (mode === 'BuildGuardTower') { this.buildStructureAt(wx, wy, 'GuardTower'); return true; }
-        if (mode === 'BuildFireSpire') { this.game.tdManager.buildElementalTower(200, wx, wy); this.game.interactionMode = 'Command'; return true; }
-        if (mode === 'BuildFrostSpire') { this.game.tdManager.buildElementalTower(201, wx, wy); this.game.interactionMode = 'Command'; return true; }
-        if (mode === 'BuildShockSpire') { this.game.tdManager.buildElementalTower(202, wx, wy); this.game.interactionMode = 'Command'; return true; }
-        if (mode === 'BuildEarthSpire') { this.game.tdManager.buildElementalTower(203, wx, wy); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildFireSpire') { this.game.requestUiAction('buildElementalTower', { x: wx, y: wy, value: 200 }); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildFrostSpire') { this.game.requestUiAction('buildElementalTower', { x: wx, y: wy, value: 201 }); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildShockSpire') { this.game.requestUiAction('buildElementalTower', { x: wx, y: wy, value: 202 }); this.game.interactionMode = 'Command'; return true; }
+        if (mode === 'BuildEarthSpire') { this.game.requestUiAction('buildElementalTower', { x: wx, y: wy, value: 203 }); this.game.interactionMode = 'Command'; return true; }
         
         if (mode === 'BuildSuperweapon') {
-            const fac = this.game.playerFaction;
-            const ut = fac === 'Humans' ? 222 : (fac === 'Orcs' ? 223 : (fac === 'NightElves' ? 224 : 225));
-            const costG = 1500;
-            const costMat = 800;
-
-            if (this.game.resources >= costG && (fac === 'NightElves' ? this.game.wood >= costMat : this.game.stone >= costMat)) {
-                this.game.resources -= costG;
-                if (fac === 'NightElves') this.game.wood -= costMat;
-                else this.game.stone -= costMat;
-
-                const sid = this.game.ecs.createEntity(
-                    ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
-                );
-                if (sid !== -1) {
-                    Transform.x[sid] = wx;
-                    Transform.y[sid] = wy;
-                    Faction[sid] = 0;
-                    Render.radius[sid] = 38;
-                    Render.color[sid] = ut === 222 ? 0x38bdf8 : (ut === 223 ? 0xf59e0b : (ut === 224 ? 0xa855f7 : 0xec4899));
-                    UnitType[sid] = ut;
-                    Combat.hp[sid] = 4000;
-                    Combat.maxHp[sid] = 4000;
-                    this.game.superweaponManager.registerSuperweaponBuilt(0, sid, ut);
-                    this.game.audio.playSpatial('build', wx, wy, 0, 0);
-                }
-            }
+            this.game.requestUiAction('buildSuperweapon', { x: wx, y: wy });
             this.game.interactionMode = 'Select';
             return true;
         }
@@ -87,11 +65,12 @@ export class BuildInteractionModeHandler {
         if (mode === 'BuildBatteryBank') { this.buildStructureAt(wx, wy, 'BatteryBank'); return true; }
 
         if (mode === 'FlareTarget') {
+            // First selected scout of the local player whose flare is ready; it fires through lockstep.
+            const me = this.game.localPlayerIndex;
             for (let i = 0; i < MAX_ENTITIES; i++) {
-                if (Selected[i] === 1 && Faction[i] === 0) {
-                    if (this.game.combatManager.fireFlareGun(i, wx, wy)) {
-                        break;
-                    }
+                if (Selected[i] === 1 && Faction[i] === me && FLARE_UNIT_TYPES.includes(UnitType[i]) && FlareCooldowns[i] <= 0) {
+                    this.game.requestUiAction('fireFlareGun', { actor: i, x: wx, y: wy });
+                    break;
                 }
             }
             this.game.interactionMode = 'Select';
@@ -99,15 +78,12 @@ export class BuildInteractionModeHandler {
         }
 
         if (mode === 'PourBoilingOil') {
-            let potId = -1;
+            const me = this.game.localPlayerIndex;
             for (let i = 0; i < MAX_ENTITIES; i++) {
-                if (Selected[i] === 1 && Faction[i] === 0 && UnitType[i] === 252) {
-                    potId = i;
+                if (Selected[i] === 1 && Faction[i] === me && UnitType[i] === 252) {
+                    this.game.requestUiAction('pourBoilingOil', { actor: i, x: wx, y: wy });
                     break;
                 }
-            }
-            if (potId !== -1) {
-                this.game.castleManager.pourBoilingOil(potId, wx, wy);
             }
             this.game.interactionMode = 'Command';
             return true;
@@ -115,7 +91,7 @@ export class BuildInteractionModeHandler {
 
         if (mode === 'InvokeMiracle') {
             if (this.game.activeMiracleObeliskId !== -1) {
-                this.game.combatManager.invokeDivineMiracle(this.game.activeMiracleObeliskId, wx, wy);
+                this.game.requestUiAction('invokeDivineMiracle', { actor: this.game.activeMiracleObeliskId, x: wx, y: wy });
                 this.game.activeMiracleObeliskId = -1;
                 this.game.interactionMode = 'Select';
                 return true;
@@ -123,7 +99,7 @@ export class BuildInteractionModeHandler {
         }
 
         if (mode === 'InvokeCelestialWrath') {
-            this.game.combatManager.invokeCelestialWrath(0, wx, wy);
+            this.game.requestUiAction('invokeCelestialWrath', { x: wx, y: wy });
             this.game.interactionMode = 'Select';
             return true;
         }

@@ -94,13 +94,11 @@ export class FortificationManager {
             }
             if (occupied) continue;
 
-            if (faction === 0) {
-                if (this.game.stone < stoneCostPerWall || this.game.wood < woodCostPerWall) {
+            if (!this.game.spendFor(faction, { stone: stoneCostPerWall, wood: woodCostPerWall })) {
+                if (faction === this.game.localPlayerIndex) {
                     this.game.renderManager.spawnDamageText(wx, wy, 'Not Enough Stone/Wood!', false, 0xef4444);
-                    break;
                 }
-                this.game.stone -= stoneCostPerWall;
-                this.game.wood -= woodCostPerWall;
+                break;
             }
 
             this.cm.spawnWall(faction, wx, wy);

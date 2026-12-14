@@ -409,6 +409,7 @@ export class Game {
             type: 'UI_ACTION', actionName,
             actorId: args.actor, targetEntityId: args.target,
             targetX: args.x, targetY: args.y, value: args.value, param: args.param,
+            entityIds: args.units,
         });
     }
 

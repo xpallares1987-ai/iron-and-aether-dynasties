@@ -272,15 +272,11 @@ export class CityStateManager {
     public proposeNonAggressionPact(proposingFaction: number): boolean {
         if (MajorDiplomacy.napTimer > 0 || MajorDiplomacy.napCooldown > 0) return false;
 
-        const cost = 100;
-        if (proposingFaction === 0) {
-            if (this.game.resources < cost) return false;
-            this.game.resources -= cost;
-            MajorDiplomacy.napTimer = 120; // 120s peace treaty
-            MajorDiplomacy.napCooldown = 60;
-            MajorDiplomacy.aiRelation = Math.min(100, MajorDiplomacy.aiRelation + 30);
-            this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, '🕊️ NON-AGGRESSION PACT SIGNED (120s Peace)', false, 0x38bdf8);
-        }
+        if (!this.game.spendFor(proposingFaction, { gold: 100 })) return false;
+        MajorDiplomacy.napTimer = 120; // 120s peace treaty
+        MajorDiplomacy.napCooldown = 60;
+        MajorDiplomacy.aiRelation = Math.min(100, MajorDiplomacy.aiRelation + 30);
+        this.announce('🕊️ NON-AGGRESSION PACT SIGNED (120s Peace)', 0x38bdf8);
         this.game.audio.playSpatial('heal', 0, 0, 0, 0);
         return true;
     }
@@ -290,7 +286,7 @@ export class CityStateManager {
         MajorDiplomacy.napTimer = 0;
         MajorDiplomacy.isDishonored = true;
         MajorDiplomacy.aiRelation = -100;
-        this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, '⚠️ TREATY BROKEN! DISHONORABLE BETRAYAL!', false, 0xef4444);
+        this.announce('⚠️ TREATY BROKEN! DISHONORABLE BETRAYAL!', 0xef4444);
         this.game.audio.playSpatial('alert', 0, 0, 0, 0);
         return true;
     }
@@ -299,16 +295,13 @@ export class CityStateManager {
         const demanded = MajorDiplomacy.tributeDemanded;
         if (demanded <= 0) return false;
 
-        if (faction === 0) {
-            if (this.game.resources < demanded) return false;
-            this.game.resources -= demanded;
-            this.game.aiResources += demanded;
-            MajorDiplomacy.tributeDemanded = 0;
-            MajorDiplomacy.tributeDemandTimer = 0;
-            MajorDiplomacy.napTimer = Math.max(MajorDiplomacy.napTimer, 60); // 60s truce
-            MajorDiplomacy.aiRelation = Math.min(100, MajorDiplomacy.aiRelation + 25);
-            this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, `💰 EXTORTION TRIBUTE PAID (${demanded}g, 60s Truce)`, false, 0xfacc15);
-        }
+        if (!this.game.spendFor(faction, { gold: demanded })) return false;
+        this.game.refundFor(1 - faction, { gold: demanded });
+        MajorDiplomacy.tributeDemanded = 0;
+        MajorDiplomacy.tributeDemandTimer = 0;
+        MajorDiplomacy.napTimer = Math.max(MajorDiplomacy.napTimer, 60); // 60s truce
+        MajorDiplomacy.aiRelation = Math.min(100, MajorDiplomacy.aiRelation + 25);
+        this.announce(`💰 EXTORTION TRIBUTE PAID (${demanded}g, 60s Truce)`, 0xfacc15);
         return true;
     }
 
@@ -317,18 +310,24 @@ export class CityStateManager {
         MajorDiplomacy.tributeDemandTimer = 0;
         MajorDiplomacy.napTimer = 0;
         MajorDiplomacy.aiRelation = -100;
-        this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, '⚔️ TRIBUTE REJECTED! ENEMY COMMENCES OFFENSIVE!', false, 0xef4444);
+        this.announce('⚔️ TRIBUTE REJECTED! ENEMY COMMENCES OFFENSIVE!', 0xef4444);
         return true;
     }
 
-    public sendDiplomaticGift(fromFaction: number, _toFaction: number, amount: number): boolean {
-        if (fromFaction === 0) {
-            if (this.game.resources < amount) return false;
-            this.game.resources -= amount;
-            this.game.aiResources += amount;
-            MajorDiplomacy.aiRelation = Math.min(100, MajorDiplomacy.aiRelation + Math.round(amount / 5));
-            this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, `🎁 GIFT SENT (${amount}g, Relation: ${MajorDiplomacy.aiRelation})`, false, 0x10b981);
+    public sendDiplomaticGift(fromFaction: number, toFaction: number, amount: number): boolean {
+        if (toFaction === fromFaction || !this.game.spendFor(fromFaction, { gold: amount })) return false;
+        this.game.refundFor(toFaction, { gold: amount });
+        MajorDiplomacy.aiRelation = Math.min(100, MajorDiplomacy.aiRelation + Math.round(amount / 5));
+        if (fromFaction === this.game.localPlayerIndex) {
+            this.announce(`🎁 GIFT SENT (${amount}g, Relation: ${MajorDiplomacy.aiRelation})`, 0x10b981);
+        } else if (toFaction === this.game.localPlayerIndex) {
+            this.announce(`🎁 GIFT RECEIVED (${amount}g, Relation: ${MajorDiplomacy.aiRelation})`, 0x10b981);
         }
         return true;
+    }
+
+    /** Banner text at the centre of the local screen. */
+    private announce(text: string, color: number): void {
+        this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, text, false, color);
     }
 }

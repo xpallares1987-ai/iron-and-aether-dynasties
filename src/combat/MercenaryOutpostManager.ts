@@ -360,36 +360,48 @@ export class MercenaryOutpostManager {
         return id;
     }
 
+    /**
+     * Fires a scout's flare at a point: 25 gold from the owner's pool, 60 s
+     * cooldown, and a 10 s reveal that lifts only the owner's fog of war.
+     * Feedback is shown only to the owner.
+     */
     public fireFlareGun(unitId: number, targetX: number, targetY: number): boolean {
+        const faction = Faction[unitId];
+        const isLocal = faction === this.game.localPlayerIndex;
+        const say = (text: string, color: number, dy: number = 25) => {
+            if (isLocal) this.game.renderManager.spawnDamageText(Transform.x[unitId], Transform.y[unitId] - dy, text, false, color);
+        };
         const ut = UnitType[unitId];
         if (ut !== 8 && ut !== 21 && ut !== 35 && ut !== 152) {
-            this.game.renderManager.spawnDamageText(Transform.x[unitId], Transform.y[unitId] - 25, '❌ Only Scouts / Cavalry!', false, 0xef4444);
+            say('❌ Only Scouts / Cavalry!', 0xef4444);
             return false;
         }
         if (FlareCooldowns[unitId] > 0) {
-            this.game.renderManager.spawnDamageText(Transform.x[unitId], Transform.y[unitId] - 25, `⏱ Flare CD: ${Math.ceil(FlareCooldowns[unitId])}s`, false, 0xfbbf24);
+            say(`⏱ Flare CD: ${Math.ceil(FlareCooldowns[unitId])}s`, 0xfbbf24);
             return false;
         }
-        if (this.game.resources < 25) {
-            this.game.renderManager.spawnDamageText(Transform.x[unitId], Transform.y[unitId] - 25, '❌ Requires 25 Gold!', false, 0xef4444);
+        if (!this.game.spendFor(faction, { gold: 25 })) {
+            say('❌ Requires 25 Gold!', 0xef4444);
             return false;
         }
-        this.game.resources -= 25;
         FlareCooldowns[unitId] = 60.0; // 60s cooldown
 
         ActiveFlareReveals.flares.push({
+            faction,
             x: targetX,
             y: targetY,
             radius: 400,
             duration: 10.0
         });
 
-        const ux = Transform.x[unitId];
-        const uy = Transform.y[unitId];
-        this.game.renderManager.spawnDamageText(ux, uy - 40, '💥 FLARE SHOT! [400px / 10s]', false, 0xfbbf24);
-        this.game.effectManager.addBeam(ux, uy, targetX, targetY, 0xfbbf24, 0xffffff, 0.4, 8);
-        this.game.effectManager.addShockwave(targetX, targetY, 120, 0xfbbf24, 0.6, 5, 0.3);
-        this.game.audio.playSpatial('alert', targetX, targetY, 0, 0);
+        if (isLocal) {
+            const ux = Transform.x[unitId];
+            const uy = Transform.y[unitId];
+            say('💥 FLARE SHOT! [400px / 10s]', 0xfbbf24, 40);
+            this.game.effectManager.addBeam(ux, uy, targetX, targetY, 0xfbbf24, 0xffffff, 0.4, 8);
+            this.game.effectManager.addShockwave(targetX, targetY, 120, 0xfbbf24, 0.6, 5, 0.3);
+            this.game.audio.playSpatial('alert', targetX, targetY, 0, 0);
+        }
         return true;
     }
 }
