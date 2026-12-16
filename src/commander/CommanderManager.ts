@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import { MAX_COMMANDER_MASTERY } from '../config/CommandAllowlists';
 import { Game } from '../Game';
@@ -389,7 +390,7 @@ export class CommanderManager {
                 for (let i = 0; i < 4; i++) {
                     const ox = (i % 2 === 0 ? -1 : 1) * 20;
                     const oy = (i < 2 ? -1 : 1) * 20;
-                    this.game.combatManager.spawnFighter(faction, targetX + ox, targetY + oy);
+                    materialize(this.game.combatManager.spawnFighter(faction, targetX + ox, targetY + oy), 'reinforcement');
                 }
                 this.game.renderManager.spawnDamageText(targetX, targetY - 25, '🚀 DROP PODS DEPLOYED!', false, 0x38bdf8);
                 this.game.audio.playSpatial('build', targetX, targetY, 0, 0);
@@ -448,7 +449,7 @@ export class CommanderManager {
                     const ang = (i / 8) * Math.PI * 2;
                     const bx = targetX + Math.cos(ang) * 30;
                     const by = targetY + Math.sin(ang) * 30;
-                    this.game.combatManager.spawnFighter(faction, bx, by);
+                    materialize(this.game.combatManager.spawnFighter(faction, bx, by), 'reinforcement');
                 }
                 this.game.renderManager.spawnDamageText(targetX, targetY - 25, '🐛 SWARM FRENZY (8 Banelings)', false, 0x84cc16);
                 this.game.audio.playSpatial('hit', targetX, targetY, 0, 0);

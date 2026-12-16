@@ -2,7 +2,7 @@
 import { techFor } from '../../combat/TechState';
 import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, ActiveEntities } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, MaterializeTimer, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, ActiveEntities } from '../Components';
 
 import { getTargetPriorityScore } from '../../combat/TargetingSystem';
 import { calculateDamage as calcDamageModular, isBiologicalUnit } from '../../combat/DamageCalculator';
@@ -1529,6 +1529,7 @@ export function combatSystem(ctx: GameContext) {
             }
             if (UnitStance[i] === 2) continue; // Passive units do not attack
             if (ConstructionProgress[i] > 0) continue; // Building under construction
+            if (MaterializeTimer[i] > 0) continue; // Summoned / hired unit still forming
             
             let targetEnemy = -1;
             let targetScore = -Infinity;

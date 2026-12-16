@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
@@ -201,6 +202,7 @@ export class BeastKennelManager {
         else if (petType === 4) petId = this.spawnShadowPanther(fac, kx, ky + 30, targetHero);
 
         if (petId !== -1) {
+            materialize(petId, 'pet');
             const names = ['', 'Dire Wolf', 'Armored Bear', 'Frost Hawk', 'Shadow Panther'];
             this.game.renderManager.spawnDamageText(Transform.x[targetHero], Transform.y[targetHero] - 25, `🐾 Bonded: ${names[petType]}!`, false, 0x22c55e);
             this.game.audio.playHeroSpellSound('HolyLight', Transform.x[targetHero], Transform.y[targetHero], this.game.camera.x, this.game.camera.y);

@@ -2,7 +2,8 @@ import { cosmeticRandom } from '../../core/DeterministicRandom';
 import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, worldToScreen } from '../../core/CameraView';
 import type { GameContext } from '../Systems';
 import { constructionStage, STAGE_HEIGHT } from '../../economy/ConstructionRules';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
+import { materializeFraction } from '../../economy/Materialize';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
 import * as PIXI from 'pixi.js';
 
 // Base (texture-normalising) scale captured right after a sprite is sized via width/height.
@@ -242,6 +243,8 @@ export function renderSystem(gameCtx: GameContext) {
             const isStunned = StatusEffects.stunTimer[i] > 0;
             const isRegen = StatusEffects.regenTimer[i] > 0;
             const curConst = ConstructionProgress[i];
+            // Materialization in 5 % steps (0 = formed), so a forming unit redraws 20 times, not every frame.
+            const curMat = MaterializeTimer[i] > 0 ? 1 + Math.floor(materializeFraction(i) * 20) : 0;
 
             const isFighter = UnitType[i] === 0;
             const isWorker = UnitType[i] === 1;
@@ -354,6 +357,7 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastStun !== isStunned ||
                 g.lastRegen !== isRegen ||
                 g.lastConst !== curConst ||
+                g.lastMat !== curMat ||
                 Math.abs(g.displayedHp - curHp) > 0) {
                 g.ui.clear();
                 g.sprite.tint = 0xffffff; // Reset tint
@@ -1414,6 +1418,7 @@ export function renderSystem(gameCtx: GameContext) {
                 }
                 
                 drawConstructionSite(g, i, curConst);
+                if (curMat > 0) drawMaterializeBar(g, i);
 
                 if (HitFlashTimer[i] > 0) {
                     HitFlashTimer[i] -= gameCtx.dt;
@@ -1434,6 +1439,11 @@ export function renderSystem(gameCtx: GameContext) {
                     else if (isSlowed) g.sprite.tint = 0x00aaff;
                     else if (isRegen) g.sprite.tint = 0xffff00;
                 }
+                if (curMat > 0) {
+                    // A forming unit fades in from a pale silhouette.
+                    g.sprite.alpha = 0.25 + 0.65 * materializeFraction(i);
+                    g.sprite.tint = 0xb8d8ff;
+                }
                 
                 g.isDrawn = true;
                 g.lastHp = curHp;
@@ -1445,6 +1455,7 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastDType = curDType;
                 g.lastAType = curAType;
                 g.lastConst = curConst;
+                g.lastMat = curMat;
             }
 
             const bs = baseSpriteScale(g.sprite);
@@ -2949,3 +2960,9 @@ function drawConstructionSite(g: ConstructionGfx, i: number, progress: number): 
     }
 }
 
+/** Violet bar above a summoned / hired unit while it materializes. */
+function drawMaterializeBar(g: { ui: PIXI.Graphics }, i: number): void {
+    const f = materializeFraction(i);
+    g.ui.rect(-12, -34, 24, 3).fill({ color: 0x000000, alpha: 0.7 });
+    g.ui.rect(-12, -34, 24 * f, 3).fill({ color: 0xc084fc });
+}

@@ -58,6 +58,7 @@ import { computeVictoryStars, type MatchEndResult } from './core/matchResult';
 import { NavalManager } from './managers/NavalManager';
 import { BoonManager } from './relics/BoonManager';
 import type { UiActionArgs, UiActionName } from './network/UiActionRegistry';
+import { materialize, tickMaterializing } from './economy/Materialize';
 
 export type { ProductionQueueItem } from './economy/productionQueues';
 
@@ -1472,10 +1473,10 @@ export class Game {
             spawnSkeleton: (faction: number, x: number, y: number) => { this.combatManager.spawnSkeleton(faction, x, y); }, 
             spawnCorpse: (x: number, y: number) => { this.combatManager.spawnCorpse(x, y); },
             spawnSylvanUnit: (type: number, faction: number, x: number, y: number) => { 
-                if (type === 41) this.combatManager.spawnMoonstalker(faction, x, y);
-                else if (type === 42) this.combatManager.spawnSylvanArcher(faction, x, y);
-                else if (type === 43) this.combatManager.spawnBriarkin(faction, x, y);
-                else if (type === 44) this.combatManager.spawnBoughBallista(faction, x, y);
+                if (type === 41) materialize(this.combatManager.spawnMoonstalker(faction, x, y), 'reinforcement');
+                else if (type === 42) materialize(this.combatManager.spawnSylvanArcher(faction, x, y), 'reinforcement');
+                else if (type === 43) materialize(this.combatManager.spawnBriarkin(faction, x, y), 'reinforcement');
+                else if (type === 44) materialize(this.combatManager.spawnBoughBallista(faction, x, y), 'reinforcement');
             },
             hasBuilding: (typeId: number, faction: number) => this.hasBuilding(typeId, faction),  
             onAttackAlert: (x: number, y: number) => this.triggerAttackAlert(x, y),
@@ -1525,6 +1526,7 @@ export class Game {
             boonManager: this.boonManager
         };
 
+        tickMaterializing(dt);
         spatialGridSystem(gameCtx);
         workerSystem(gameCtx);
         combatSystem(gameCtx);

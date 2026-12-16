@@ -1,3 +1,5 @@
+import { beginConstruction } from '../economy/Construction';
+import { buildTimeSeconds } from '../economy/ConstructionRules';
 import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
@@ -412,6 +414,8 @@ export class TowerDefenseManager {
         Combat.attackRange[tid] = def.range;
         Combat.attackCooldown[tid] = def.cooldown;
         TowerElementalData.tier[tid] = def.tier;
+        // Spires rise on their own and cannot fire until finished.
+        beginConstruction(tid, buildTimeSeconds('FireSpire'), true);
 
         this.game.audio.playSpatial('build', x, y, 0, 0);
         return true;

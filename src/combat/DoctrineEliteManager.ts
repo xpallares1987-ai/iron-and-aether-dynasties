@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
@@ -188,10 +189,12 @@ export class DoctrineEliteManager {
         else this.game.aiFavor -= 500;
 
         const facName = faction === 0 ? this.game.playerFaction : this.game.aiFaction;
-        if (facName === 'Orcs') return this.spawnBloodGodAvatar(faction, x, y);
-        if (facName === 'Undead') return this.spawnFrostHarbinger(faction, x, y);
-        if (facName === 'NightElves') return this.spawnAvatarOfElune(faction, x, y);
-        return this.spawnArchangel(faction, x, y);
+        let avatar: number;
+        if (facName === 'Orcs') avatar = this.spawnBloodGodAvatar(faction, x, y);
+        else if (facName === 'Undead') avatar = this.spawnFrostHarbinger(faction, x, y);
+        else if (facName === 'NightElves') avatar = this.spawnAvatarOfElune(faction, x, y);
+        else avatar = this.spawnArchangel(faction, x, y);
+        return materialize(avatar, 'hero');
     }
 
     public assignWorkerToPray(workerId: number): void {

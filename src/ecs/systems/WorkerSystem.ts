@@ -2,7 +2,7 @@ import { simulationRandom } from '../../core/DeterministicRandom';
 import { techFor } from '../../combat/TechState';
 import type { GameContext } from '../Systems';
 import { isTownHall } from '../structureTypes';
-import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, ConstructionAutoBuild, ConstructionTime, Combat, GarrisonedIn, Selected, Render } from '../Components';
+import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, ConstructionAutoBuild, ConstructionTime, Combat, GarrisonedIn, Selected, Render, MaterializeTimer } from '../Components';
 import { builderEffort, progressGain } from '../../economy/ConstructionRules';
 
 /**
@@ -36,7 +36,7 @@ export function workerSystem(ctx: GameContext) {
     const housedBuilders = new Map<number, number>();
     for (let i = 0; i < MAX_ENTITIES; i++) {
         if ((Masks[i] & activeMask) === activeMask) {
-            if (UnitType[i] === 1 || UnitType[i] === 102) { // Worker or Gearling Shredder
+            if ((UnitType[i] === 1 || UnitType[i] === 102) && MaterializeTimer[i] <= 0) { // Worker or Gearling Shredder (ready)
                 const isShredder = UnitType[i] === 102;
                 const isPlayer = Faction[i] === 0;
                 if (WorkerState[i] === 0 || WorkerState[i] === 2 || WorkerState[i] === 4) { 
