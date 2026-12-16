@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
@@ -646,7 +647,7 @@ export class NavalManager {
             for (let b = 0; b < 4; b++) {
                 const ox = sx + (simulationRandom() - 0.5) * 50;
                 const oy = sy + (simulationRandom() - 0.5) * 50;
-                const marineId = this.game.combatManager.spawnFighter(Faction[flagshipId], ox, oy);
+                const marineId = materialize(this.game.combatManager.spawnFighter(Faction[flagshipId], ox, oy), 'reinforcement');
                 if (marineId !== -1) {
                     Combat.damage[marineId] = 35;
                     Combat.maxHp[marineId] = 340;
@@ -662,7 +663,7 @@ export class NavalManager {
             for (let p = 0; p < 3; p++) {
                 const px = sx + (simulationRandom() - 0.5) * 60;
                 const py = sy + (simulationRandom() - 0.5) * 60;
-                this.game.combatManager.spawnSkeleton(Faction[flagshipId], px, py);
+                materialize(this.game.combatManager.spawnSkeleton(Faction[flagshipId], px, py), 'spellSummon');
             }
             this.game.renderManager.spawnDamageText(sx, sy - 25, '👻 SPECTRAL MIST & PHANTOM CREW!', false, 0xa855f7);
             this.game.audio.playSpatial('heal', sx, sy, 0, 0);

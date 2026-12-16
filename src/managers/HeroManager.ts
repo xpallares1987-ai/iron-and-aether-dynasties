@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import { 
@@ -188,6 +189,9 @@ export const CLASS_TALENT_TREES: Record<string, { branch1: TalentNodeDef[]; bran
     }
 };
 
+/** Seconds a hero brought back with the paid instant revival takes to re-form at the altar. */
+const INSTANT_REVIVE_MATERIALIZE_SECONDS = 5;
+
 export class HeroManager {
     public game: Game;
     private nextGroundItemId: number = 1;
@@ -328,7 +332,8 @@ export class HeroManager {
                 fallen.reviveDuration = isInstant ? 0.5 : this.getReviveDuration(fallen.level);
                 if (isInstant) {
                     fallen.reviveProgress = 1.0;
-                    this.respawnHero(fallen, altarId);
+                    // Paid instant revival skips the altar wait, but the hero still takes a few seconds to re-form.
+                    materialize(this.respawnHero(fallen, altarId), INSTANT_REVIVE_MATERIALIZE_SECONDS);
                 }
                 return true;
             }

@@ -1,8 +1,9 @@
+import { materialize } from '../economy/Materialize';
 ﻿import type { Game } from '../Game';
 import { MAX_ENTITIES } from '../core/Constants';
 import { raceOfFaction, type FactionRace } from '../core/FactionSeats';
 import { beginConstruction } from '../economy/Construction';
-import { buildTimeSeconds, isSelfBuildingRace } from '../economy/ConstructionRules';
+import { buildTimeSeconds, isAutoBuildType, isSelfBuildingRace } from '../economy/ConstructionRules';
 import { GameConfig } from '../config/GameConfig';
 import type { ResourceCost } from '../economy/ResourcePools';
 import {
@@ -175,15 +176,19 @@ export class BuildingPlacementHandler {
         }
 
         // Worker races place a half-built site their workers finish; Undead and
-        // Night Elf structures rise from the foundation on their own.
-        beginConstruction(id, buildTimeSeconds(type), isSelfBuildingRace(race));
+        // Night Elf structures, and quick works such as walls and wards, rise from the
+        // foundation on their own.
+        const autoBuild = isAutoBuildType(type);
+        beginConstruction(id, buildTimeSeconds(type), autoBuild || isSelfBuildingRace(race));
+        // The radar jammer is a vehicle: it is assembled on the spot instead.
+        if (type === 'RadarJammer') materialize(id, 'eliteUnit');
 
         if (faction === this.game.localPlayerIndex) {
             this.game.audio.playSpatial('build', snapX, snapY,
                 (-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale,
                 (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale);
         }
-        this.assignWorkers(id, faction, race, workerIds);
+        if (!autoBuild) this.assignWorkers(id, faction, race, workerIds);
         this.game.pathfindingManager.toggleObstacle(col, row, true);
         return true;
     }

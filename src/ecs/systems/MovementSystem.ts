@@ -1,6 +1,6 @@
 import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities, MaterializeTimer } from '../Components';
 import { isStaticStructure, isFlyingType } from '../structureTypes';
 
 // Flow field imports handled via ctx type assuming ctx has them. 
@@ -153,6 +153,13 @@ export function movementSystem(ctx: GameContext) {
                 } else {
                     GarrisonedIn[i] = -1; // Host destroyed, unit is freed
                 }
+                Velocity.x[i] = 0;
+                Velocity.y[i] = 0;
+                continue;
+            }
+
+            // A summoned / hired unit still materializing holds its ground; its orders wait.
+            if (MaterializeTimer[i] > 0) {
                 Velocity.x[i] = 0;
                 Velocity.y[i] = 0;
                 continue;

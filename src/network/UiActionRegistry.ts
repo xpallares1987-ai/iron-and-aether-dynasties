@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import type { Game } from '../Game';
 import { AutoCastAbility, ComponentMask, Faction, Masks, MAX_ENTITIES, Transform, UnitType } from '../ecs/Components';
 import type { CommodityType } from '../economy/EconomyManager';
@@ -125,7 +126,7 @@ function hireTavernHero(c: UiActionContext, spawn: (faction: number, x: number, 
     if (!c.spend({ gold: 500, wood: 100 })) return;
     const x = Transform.x[c.actor];
     const y = Transform.y[c.actor];
-    spawn(c.player, x + 40, y + 40);
+    materialize(spawn(c.player, x + 40, y + 40), 'hero');
     if (c.player === c.game.localPlayerIndex) c.game.audio.playSpatial('build', x, y, 0, 0);
 }
 

@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import { isBuildingType } from '../ecs/structureTypes';
 import type { HeroAbilityName } from '../config/CommandAllowlists';
@@ -7,7 +8,7 @@ import { MAX_ENTITIES } from '../core/Constants';
 import {
     Masks, UnitType, ComponentMask, Combat, Transform, Faction, Selected,
     HeroProgression, HeroCooldowns, StatusEffects, BuffType, BuffTimer,
-    HitFlashTimer, AutoCastState, AutoCastAbility, TacticalMicroState
+    HitFlashTimer, AutoCastState, AutoCastAbility, TacticalMicroState, MaterializeTimer
 } from '../ecs/Components';
 
 /** Hero ability names (the runtime list lives in CommandAllowlists). */
@@ -144,8 +145,8 @@ export class AbilityExecutor {
                 for (let s = 0; s < spawnCount; s++) {
                     const sx = bx + (simulationRandom() - 0.5) * 60;
                     const sy = by + 30 + (simulationRandom() - 0.5) * 40;
-                    if (s % 2 === 0) this.cm.spawnFighter(casterFaction, sx, sy);
-                    else this.cm.spawnArcher(casterFaction, sx, sy);
+                    if (s % 2 === 0) materialize(this.cm.spawnFighter(casterFaction, sx, sy), 'spellSummon');
+                    else materialize(this.cm.spawnArcher(casterFaction, sx, sy), 'spellSummon');
                     this.game.effectManager.addBeam(sx, sy - 100, sx, sy, 0xfbbf24, 0xffffff, 0.5, 14);
                 }
             }
@@ -211,8 +212,8 @@ export class AbilityExecutor {
                 for (let k = 0; k < 6; k++) {
                     const rx = hx + (simulationRandom() - 0.5) * 120;
                     const ry = hy + (simulationRandom() - 0.5) * 120;
-                    if (k % 2 === 0) this.cm.spawnFighter(casterFaction, rx, ry);
-                    else this.cm.spawnArcher(casterFaction, rx, ry);
+                    if (k % 2 === 0) materialize(this.cm.spawnFighter(casterFaction, rx, ry), 'spellSummon');
+                    else materialize(this.cm.spawnArcher(casterFaction, rx, ry), 'spellSummon');
                     this.game.effectManager.addBeam(rx, ry - 80, rx, ry, 0x4ade80, 0xffffff, 0.5, 12);
                 }
             }
@@ -353,8 +354,8 @@ export class AbilityExecutor {
                 HeroCooldowns.feralSpirit[i] = 35;
                 this.game.voice.onHeroCast(ability, i);
                 this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
-                this.cm.spawnTotemWolf(casterFaction, hx - 20, hy + 20);
-                this.cm.spawnTotemWolf(casterFaction, hx + 20, hy + 20);
+                materialize(this.cm.spawnTotemWolf(casterFaction, hx - 20, hy + 20), 'spellSummon');
+                materialize(this.cm.spawnTotemWolf(casterFaction, hx + 20, hy + 20), 'spellSummon');
                 this.game.effectManager.addShockwave(hx, hy, 80, 0x38bdf8, 0.5, 4, 0.25);
             } else if (ability === 'Earthquake' && rUlt >= 1 && HeroCooldowns.earthquake[i] <= 0) {
                 HeroCooldowns.earthquake[i] = 50; // Ultimate
@@ -435,7 +436,7 @@ export class AbilityExecutor {
                 for (let s = 0; s < 6; s++) {
                     const sx = hx + (simulationRandom() - 0.5) * 80;
                     const sy = hy + (simulationRandom() - 0.5) * 80;
-                    const skel = this.cm.spawnSkeleton(casterFaction, sx, sy);
+                    const skel = materialize(this.cm.spawnSkeleton(casterFaction, sx, sy), 'spellSummon');
                     BuffType[skel] = 99; BuffTimer[skel] = 35.0;
                     this.game.effectManager.addBeam(sx, sy - 80, sx, sy, 0x9333ea, 0x22c55e, 0.6, 12);
                 }
@@ -627,7 +628,7 @@ export class AbilityExecutor {
                 for (let s = 0; s < 3; s++) {
                     const sx = hx + (simulationRandom() - 0.5) * 60;
                     const sy = hy + (simulationRandom() - 0.5) * 60;
-                    const spirit = this.cm.spawnFighter(casterFaction, sx, sy);
+                    const spirit = materialize(this.cm.spawnFighter(casterFaction, sx, sy), 'spellSummon');
                     Combat.maxHp[spirit] = 450;
                     Combat.hp[spirit] = 450;
                     Combat.damage[spirit] = 26;
@@ -663,7 +664,7 @@ export class AbilityExecutor {
                             HitFlashTimer[targetEnemy] = 0.2;
                             this.game.renderManager.spawnDamageText(tx, ty, dmg, false, 0x9333ea);
                             if (Combat.hp[targetEnemy] <= 0) {
-                                this.cm.spawnSkeleton(casterFaction, tx, ty);
+                                materialize(this.cm.spawnSkeleton(casterFaction, tx, ty), 'spellSummon');
                                 this.game.destroyEntity(targetEnemy);
                             }
                         }
@@ -766,7 +767,7 @@ export class AbilityExecutor {
         }
 
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
+            if ((Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0 || MaterializeTimer[i] > 0) continue;
 
             // Update timers
             if (TacticalMicroState.fallbackTimer[i] > 0) TacticalMicroState.fallbackTimer[i] -= dt;
@@ -962,8 +963,8 @@ export class AbilityExecutor {
                                 this.game.destroyEntity(j);
                                 const sx = Transform.x[j];
                                 const sy = Transform.y[j];
-                                this.cm.spawnSkeleton(myFaction, sx - 10, sy);
-                                this.cm.spawnSkeletonArcher(myFaction, sx + 10, sy);
+                                materialize(this.cm.spawnSkeleton(myFaction, sx - 10, sy), 'spellSummon');
+                                materialize(this.cm.spawnSkeletonArcher(myFaction, sx + 10, sy), 'spellSummon');
                                 this.game.effectManager.addBeam(Transform.x[i], Transform.y[i] - 30, sx, sy, 0xa855f7, 0x22c55e, 0.5, 12);
                                 this.game.effectManager.addShockwave(sx, sy, 50, 0xa855f7, 0.4, 4, 0.2);
                                 this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 25, '💀 Raise Dead', false, 0xa855f7);

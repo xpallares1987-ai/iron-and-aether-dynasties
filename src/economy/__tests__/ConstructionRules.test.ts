@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     BUILD_TIME_SECONDS, builderEffort, progressGain, constructionStage, initialProgress,
     isSelfBuildingRace, HALF_BUILT_PROGRESS, FOUNDATION_PROGRESS, DEFAULT_BUILD_TIME_SECONDS,
+    isAutoBuildType,
 } from '../ConstructionRules';
 
 describe('ConstructionRules', () => {
@@ -25,12 +26,27 @@ describe('ConstructionRules', () => {
         expect(progressGain(1, 0, DEFAULT_BUILD_TIME_SECONDS)).toBeCloseTo(100, 6);
     });
 
-    it('uses long build times, and keeps dragged or dropped pieces instant', () => {
+    it('uses long build times, and short but non-zero ones for quick works', () => {
         expect(BUILD_TIME_SECONDS.Barracks).toBeGreaterThanOrEqual(60);
         expect(BUILD_TIME_SECONDS.Castle).toBeGreaterThan(BUILD_TIME_SECONDS.Barracks);
-        expect(BUILD_TIME_SECONDS.Wall).toBe(0);
-        expect(BUILD_TIME_SECONDS.Gate).toBe(0);
-        expect(BUILD_TIME_SECONDS.FireSpire).toBe(0);
+        for (const t of ['Wall', 'Gate', 'Moat', 'PitchTrap', 'SentryWard', 'ObserverWard', 'FireSpire', 'EarthSpire'] as const) {
+            expect(BUILD_TIME_SECONDS[t]).toBeGreaterThan(0);
+            expect(BUILD_TIME_SECONDS[t]).toBeLessThan(BUILD_TIME_SECONDS.Barracks);
+        }
+        expect(BUILD_TIME_SECONDS.Superweapon).toBeGreaterThanOrEqual(BUILD_TIME_SECONDS.Castle);
+    });
+
+    it('only the radar jammer, a vehicle, has no construction time', () => {
+        const instant = Object.entries(BUILD_TIME_SECONDS).filter(([, t]) => t <= 0).map(([k]) => k);
+        expect(instant).toEqual(['RadarJammer']);
+    });
+
+    it('quick works build themselves for every race; regular buildings do not', () => {
+        expect(isAutoBuildType('Wall')).toBe(true);
+        expect(isAutoBuildType('SentryWard')).toBe(true);
+        expect(isAutoBuildType('Superweapon')).toBe(true);
+        expect(isAutoBuildType('Barracks')).toBe(false);
+        expect(isAutoBuildType('Castle')).toBe(false);
     });
 
     it('worker races start half-built, Undead and Night Elves from the foundation', () => {

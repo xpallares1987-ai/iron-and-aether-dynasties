@@ -19,13 +19,29 @@ export const BUILD_TIME_SECONDS: Readonly<Record<StructureBuildType, number>> = 
     Granary: 80, Bakery: 80, AppleOrchard: 80, Brewery: 90, PitchRig: 90,
     BoilingOil: 60, Drawbridge: 90,
     Tier1Generator: 90, Tier2Generator: 140, Tier3Generator: 200, BatteryBank: 100,
-    // Built instantly: wall and moat segments are dragged in long lines, traps and wards
-    // are dropped on the spot, the radar jammer is a vehicle, the superweapon starts its
-    // own charge cycle on placement, and elemental spires belong to tower-defence mode.
-    Wall: 0, Gate: 0, Moat: 0, PitchTrap: 0, SentryWard: 0, ObserverWard: 0,
-    RadarJammer: 0, Superweapon: 0,
-    FireSpire: 0, FrostSpire: 0, ShockSpire: 0, EarthSpire: 0,
+    // Quick works (see AUTO_BUILD_TYPES): they raise themselves, whatever the race.
+    Wall: 20, Gate: 30, Moat: 15, PitchTrap: 8, SentryWard: 6, ObserverWard: 6,
+    FireSpire: 10, FrostSpire: 10, ShockSpire: 10, EarthSpire: 10,
+    // The superweapon is a long project: it starts its charge cycle only once finished.
+    Superweapon: 300,
+    // The radar jammer is a vehicle, not a site: it materializes instead (see Materialize).
+    RadarJammer: 0,
 };
+
+/**
+ * Structures that build themselves for every race, without housing workers: wall and
+ * moat segments are dragged in long lines, traps and wards are dropped on the spot,
+ * elemental spires belong to tower-defence mode, and the superweapon is too big a
+ * project to tie up the builders.
+ */
+export const AUTO_BUILD_TYPES: ReadonlySet<StructureBuildType> = new Set<StructureBuildType>([
+    'Wall', 'Gate', 'Moat', 'PitchTrap', 'SentryWard', 'ObserverWard',
+    'FireSpire', 'FrostSpire', 'ShockSpire', 'EarthSpire', 'Superweapon',
+]);
+
+export function isAutoBuildType(type: StructureBuildType): boolean {
+    return AUTO_BUILD_TYPES.has(type);
+}
 
 /** Fallback when a site carries no recorded build time. */
 export const DEFAULT_BUILD_TIME_SECONDS = 100;

@@ -1,3 +1,4 @@
+import { ConstructionProgress } from '../ecs/Components';
 import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
@@ -229,6 +230,8 @@ export class SuperweaponManager {
                     SuperweaponState.isReady[f] = 0;
                     continue;
                 }
+                // No charging while the superweapon is still being built.
+                if (ConstructionProgress[sid] > 0) continue;
 
                 if (SuperweaponState.chargeTimer[f] > 0) {
                     if (!this.game.powerManager.isSuperweaponFrozen(f)) {

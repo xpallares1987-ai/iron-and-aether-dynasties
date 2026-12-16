@@ -4,6 +4,7 @@ import { GameConfig } from '../config/GameConfig';
 import type { Game } from '../Game';
 import { isTownHall, isBuildingType } from '../ecs/structureTypes';
 import { beginConstruction } from '../economy/Construction';
+import { materialize } from '../economy/Materialize';
 import { buildTimeSeconds } from '../economy/ConstructionRules';
 export class AIDirector {
     private game: Game;
@@ -120,15 +121,15 @@ export class AIDirector {
                 this.scriptedEventFlags.add('hs1_flotilla');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                this.game.combatManager.spawnFrigate(1, ex - 200, ey - 100);
-                this.game.combatManager.spawnFrigate(1, ex - 200, ey + 100);
+                materialize(this.game.combatManager.spawnFrigate(1, ex - 200, ey - 100), 'reinforcement');
+                materialize(this.game.combatManager.spawnFrigate(1, ex - 200, ey + 100), 'reinforcement');
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
             }
             if (time > 180 && !this.scriptedEventFlags.has('hs1_battleship')) {
                 this.scriptedEventFlags.add('hs1_battleship');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                this.game.combatManager.spawnBattleship(1, ex - 250, ey);
+                materialize(this.game.combatManager.spawnBattleship(1, ex - 250, ey), 'reinforcement');
             }
         } else if (scId === 'highseas_ch2') {
             // Ch 2: Bastion of Ironclad (Wave assault against gate)
@@ -136,18 +137,18 @@ export class AIDirector {
                 this.scriptedEventFlags.add('hs2_wave1');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                this.game.combatManager.spawnCatapult(1, ex - 50, ey - 50);
-                this.game.combatManager.spawnFighter(1, ex, ey - 50);
-                this.game.combatManager.spawnFighter(1, ex + 50, ey - 50);
+                materialize(this.game.combatManager.spawnCatapult(1, ex - 50, ey - 50), 'reinforcement');
+                materialize(this.game.combatManager.spawnFighter(1, ex, ey - 50), 'reinforcement');
+                materialize(this.game.combatManager.spawnFighter(1, ex + 50, ey - 50), 'reinforcement');
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y + 500);
             }
             if (time > 180 && !this.scriptedEventFlags.has('hs2_wave2_zep')) {
                 this.scriptedEventFlags.add('hs2_wave2_zep');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                const zep = this.game.combatManager.spawnAirTransport(1, ex, ey);
-                const g1 = this.game.combatManager.spawnPikeman(1, ex, ey);
-                const g2 = this.game.combatManager.spawnPikeman(1, ex, ey);
+                const zep = materialize(this.game.combatManager.spawnAirTransport(1, ex, ey), 'reinforcement');
+                const g1 = materialize(this.game.combatManager.spawnPikeman(1, ex, ey), 'reinforcement');
+                const g2 = materialize(this.game.combatManager.spawnPikeman(1, ex, ey), 'reinforcement');
                 this.game.combatManager.garrisonUnit(g1, zep);
                 this.game.combatManager.garrisonUnit(g2, zep);
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
@@ -156,9 +157,9 @@ export class AIDirector {
                 this.scriptedEventFlags.add('hs2_final_siege');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                this.game.combatManager.spawnBatteringRam(1, ex - 60, ey);
-                this.game.combatManager.spawnBatteringRam(1, ex + 60, ey);
-                this.game.combatManager.spawnCatapult(1, ex, ey - 60);
+                materialize(this.game.combatManager.spawnBatteringRam(1, ex - 60, ey), 'reinforcement');
+                materialize(this.game.combatManager.spawnBatteringRam(1, ex + 60, ey), 'reinforcement');
+                materialize(this.game.combatManager.spawnCatapult(1, ex, ey - 60), 'reinforcement');
             }
         } else if (scId === 'highseas_ch3') {
             // Ch 3: Operation Skyfall
@@ -166,9 +167,9 @@ export class AIDirector {
                 this.scriptedEventFlags.add('hs3_air_patrol');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                this.game.combatManager.spawnRimeDrake(1, ex - 80, ey + 100);
-                this.game.combatManager.spawnStoneshrike(1, ex + 80, ey + 100);
-                this.game.combatManager.spawnStoneshrike(1, ex, ey + 120);
+                materialize(this.game.combatManager.spawnRimeDrake(1, ex - 80, ey + 100), 'reinforcement');
+                materialize(this.game.combatManager.spawnStoneshrike(1, ex + 80, ey + 100), 'reinforcement');
+                materialize(this.game.combatManager.spawnStoneshrike(1, ex, ey + 120), 'reinforcement');
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
             }
         } else if (scId === 'highseas_ch4') {
@@ -177,20 +178,20 @@ export class AIDirector {
                 this.scriptedEventFlags.add('hs4_naval_strike');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                this.game.combatManager.spawnBoneGalleon(1, ex - 100, ey + 200);
-                this.game.combatManager.spawnWraithRaider(1, ex + 100, ey + 200);
-                this.game.combatManager.spawnWraithRaider(1, ex, ey + 220);
+                materialize(this.game.combatManager.spawnBoneGalleon(1, ex - 100, ey + 200), 'reinforcement');
+                materialize(this.game.combatManager.spawnWraithRaider(1, ex + 100, ey + 200), 'reinforcement');
+                materialize(this.game.combatManager.spawnWraithRaider(1, ex, ey + 220), 'reinforcement');
                 this.game.triggerAttackAlert(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
             }
             if (time > 270 && !this.scriptedEventFlags.has('hs4_air_drop')) {
                 this.scriptedEventFlags.add('hs4_air_drop');
                 const ex = this.myBase.x;
                 const ey = this.myBase.y;
-                const zep1 = this.game.combatManager.spawnAirTransport(1, ex - 100, ey);
-                const zep2 = this.game.combatManager.spawnAirTransport(1, ex + 100, ey);
+                const zep1 = materialize(this.game.combatManager.spawnAirTransport(1, ex - 100, ey), 'reinforcement');
+                const zep2 = materialize(this.game.combatManager.spawnAirTransport(1, ex + 100, ey), 'reinforcement');
                 for (let i = 0; i < 3; i++) {
-                    const u1 = this.game.combatManager.spawnSkeleton(1, ex, ey);
-                    const u2 = this.game.combatManager.spawnZombie(1, ex, ey);
+                    const u1 = materialize(this.game.combatManager.spawnSkeleton(1, ex, ey), 'reinforcement');
+                    const u2 = materialize(this.game.combatManager.spawnZombie(1, ex, ey), 'reinforcement');
                     this.game.combatManager.garrisonUnit(u1, zep1);
                     this.game.combatManager.garrisonUnit(u2, zep2);
                 }
@@ -285,8 +286,8 @@ export class AIDirector {
                     this.game.renderManager.spawnDamageText(lx, ly - 50, '⚡ PHASE 2: HIGH RIMECALLER UNLEASHED! ⚡', false, 0xd946ef);
 
                     // Spawn Giant Fleshhulks as bodyguards
-                    this.game.combatManager.spawnGiantZombie(1, lx - 70, ly + 30);
-                    this.game.combatManager.spawnGiantZombie(1, lx + 70, ly + 30);
+                    materialize(this.game.combatManager.spawnGiantZombie(1, lx - 70, ly + 30), 'reinforcement');
+                    materialize(this.game.combatManager.spawnGiantZombie(1, lx + 70, ly + 30), 'reinforcement');
                     this.game.triggerAttackAlert(lx, ly);
                 }
 
@@ -336,10 +337,10 @@ export class AIDirector {
                         this.lichSummonTimer = summonCd;
                         this.game.effectManager.addMagicRune(lx, ly, 45, 0x84cc16, 'circle', 0.8);
                         this.game.renderManager.spawnDamageText(lx, ly - 25, '💀 Rise, Undead!', false, 0x84cc16);
-                        this.game.combatManager.spawnSkeleton(1, lx - 40, ly + 30);
-                        this.game.combatManager.spawnSkeleton(1, lx + 40, ly + 30);
+                        materialize(this.game.combatManager.spawnSkeleton(1, lx - 40, ly + 30), 'reinforcement');
+                        materialize(this.game.combatManager.spawnSkeleton(1, lx + 40, ly + 30), 'reinforcement');
                         if (this.lichPhase === 2) {
-                            this.game.combatManager.spawnSkeletonArcher(1, lx, ly + 40);
+                            materialize(this.game.combatManager.spawnSkeletonArcher(1, lx, ly + 40), 'reinforcement');
                         }
                     }
 
@@ -380,9 +381,9 @@ export class AIDirector {
             this.citadelCounterAttackTimer -= dt;
             if (this.citadelCounterAttackTimer <= 0) {
                 this.citadelCounterAttackTimer = 80.0;
-                const raid1 = this.game.combatManager.spawnSkeleton(1, 1200 - 30, 1100);
-                const raid2 = this.game.combatManager.spawnSkeleton(1, 1200 + 30, 1100);
-                const raid3 = this.game.combatManager.spawnSkeletonArcher(1, 1200, 1080);
+                const raid1 = materialize(this.game.combatManager.spawnSkeleton(1, 1200 - 30, 1100), 'reinforcement');
+                const raid2 = materialize(this.game.combatManager.spawnSkeleton(1, 1200 + 30, 1100), 'reinforcement');
+                const raid3 = materialize(this.game.combatManager.spawnSkeletonArcher(1, 1200, 1080), 'reinforcement');
                 Squad[raid1] = this.mainSquadId;
                 Squad[raid2] = this.mainSquadId;
                 Squad[raid3] = this.mainSquadId;
@@ -491,7 +492,7 @@ export class AIDirector {
         
         if (myWorkerCount < targetWorkers && this.gold >= 50) {
             this.gold -= 50;
-            this.game.combatManager.spawnWorker(this.myBase.x + (simulationRandom() - 0.5) * 50, this.myBase.y + (simulationRandom() - 0.5) * 50, this.myFactionId);
+            materialize(this.game.combatManager.spawnWorker(this.myBase.x + (simulationRandom() - 0.5) * 50, this.myBase.y + (simulationRandom() - 0.5) * 50, this.myFactionId), 'worker');
         }
 
         this.updateExpansion();
@@ -641,7 +642,7 @@ export class AIDirector {
                 if (!hasBaseNear) {
                     this.myWood -= baseCostWood;
                     this.myStone -= baseCostStone;
-                    this.game.combatManager.spawnBase(this.myFactionId, targetNode.x - 100, targetNode.y); // Spawn nearby
+                    beginConstruction(this.game.combatManager.spawnBase(this.myFactionId, targetNode.x - 100, targetNode.y), buildTimeSeconds('Castle'), true); // Spawn nearby
                     for(let p=0; p<20; p++) {
                         this.game.combatManager.spawnParticle(targetNode.x - 100, targetNode.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
                     }
@@ -826,6 +827,7 @@ export class AIDirector {
                 this.myWood -= GameConfig.costs.buildings.gate.wood;
                 this.myStone -= GameConfig.costs.buildings.gate.stone;
                 const id = this.game.combatManager.spawnGate(this.myFactionId, wx, wy);
+                beginConstruction(id, buildTimeSeconds('Gate'), true);
                 UnitStance[id] = 1; // Open gate by default for AI so it doesn't get stuck!
                 const col = Math.floor(wx / 20);
                 const row = Math.floor(wy / 20);
@@ -833,7 +835,7 @@ export class AIDirector {
             } else {
                 this.myWood -= GameConfig.costs.buildings.wall.wood;
                 this.myStone -= GameConfig.costs.buildings.wall.stone;
-                this.game.combatManager.spawnWall(this.myFactionId, wx, wy);
+                beginConstruction(this.game.combatManager.spawnWall(this.myFactionId, wx, wy), buildTimeSeconds('Wall'), true);
                 const col = Math.floor(wx / 20);
                 const row = Math.floor(wy / 20);
                 this.game.pathfindingManager.toggleObstacle(col, row, true);
@@ -1063,7 +1065,7 @@ export class AIDirector {
                 HeroCooldowns.raiseGiantZombie[necroId] = 60; // 60s CD
                 const zx = Transform.x[necroId];
                 const zy = Transform.y[necroId] + 30;
-                this.game.combatManager.spawnGiantZombie(myFac, zx, zy);
+                materialize(this.game.combatManager.spawnGiantZombie(myFac, zx, zy), 'reinforcement');
                 this.game.audio.playHeroSpellSound('AnimateDead', zx, zy, this.game.camera.x, this.game.camera.y);
                 this.game.effectManager.addMagicRune(zx, zy, 45, 0x9333ea, 'skull', 1.5);
                 this.game.effectManager.addShockwave(zx, zy, 60, 0x9333ea, 0.5, 4, 0.25);
@@ -1127,9 +1129,9 @@ export class AIDirector {
                 this.gold -= 120;
                 this.myWood -= 40;
                 const petType = this.myFactionName === 'Orcs' ? 1 : (this.myFactionName === 'Humans' ? 2 : 4);
-                if (petType === 1) this.game.combatManager.spawnDireWolf(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId);
-                else if (petType === 2) this.game.combatManager.spawnArmoredBear(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId);
-                else this.game.combatManager.spawnShadowPanther(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId);
+                if (petType === 1) materialize(this.game.combatManager.spawnDireWolf(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId), 'pet');
+                else if (petType === 2) materialize(this.game.combatManager.spawnArmoredBear(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId), 'pet');
+                else materialize(this.game.combatManager.spawnShadowPanther(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId), 'pet');
             }
 
             // 5. AI Sentry Ward Defensive Placement
@@ -1142,7 +1144,7 @@ export class AIDirector {
             if (wardCount < 2 && this.gold >= 150 && this.myWood >= 60) {
                 this.gold -= 50;
                 this.myWood -= 20;
-                this.game.combatManager.spawnSentryWard(this.myFactionId, this.game.mapManager.enemyBase.x + (simulationRandom() - 0.5) * 160, this.game.mapManager.enemyBase.y + (simulationRandom() - 0.5) * 160);
+                beginConstruction(this.game.combatManager.spawnSentryWard(this.myFactionId, this.game.mapManager.enemyBase.x + (simulationRandom() - 0.5) * 160, this.game.mapManager.enemyBase.y + (simulationRandom() - 0.5) * 160), buildTimeSeconds('SentryWard'), true);
             }
 
             // 6. AI Ascendancy Specialization at Level 6
@@ -1633,7 +1635,7 @@ export class AIDirector {
             if (enemyHasWalls && mySiegeTowerCount === 0 && simulationRandom() < 0.25) {
                 this.gold -= 200;
                 this.myWood -= 150;
-                this.game.combatManager.spawnSiegeTower(this.myFactionId, this.myBase.x + 40, this.myBase.y + 40);
+                materialize(this.game.combatManager.spawnSiegeTower(this.myFactionId, this.myBase.x + 40, this.myBase.y + 40), 'eliteUnit');
             }
         }
 
@@ -1700,14 +1702,14 @@ export class AIDirector {
                 const bx = this.myBase.x + (simulationRandom() - 0.5) * 50;
                 const by = this.myBase.y + (simulationRandom() - 0.5) * 50;
 
-                if (currentDoctrine === 'ScarletCrusade') this.game.combatManager.spawnScarletInquisitor(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'KirinTor') this.game.combatManager.spawnArcaneGolem(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'IronHorde') this.game.combatManager.spawnIronJuggernaut(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'Shadowmoon') this.game.combatManager.spawnVoidSoulEater(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'CultOfTheDamned') this.game.combatManager.spawnPlagueFleshhulk(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'DreadlordCovenant') this.game.combatManager.spawnDreadKnight(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'DruidicConclave') this.game.combatManager.spawnDruidOfTheWild(this.myFactionId, bx, by);
-                else if (currentDoctrine === 'ShadowWardens') this.game.combatManager.spawnShadowWarden(this.myFactionId, bx, by);
+                if (currentDoctrine === 'ScarletCrusade') materialize(this.game.combatManager.spawnScarletInquisitor(this.myFactionId, bx, by), 'eliteUnit');
+                else if (currentDoctrine === 'KirinTor') materialize(this.game.combatManager.spawnArcaneGolem(this.myFactionId, bx, by), 'eliteUnit');
+                else if (currentDoctrine === 'IronHorde') materialize(this.game.combatManager.spawnIronJuggernaut(this.myFactionId, bx, by), 'eliteUnit');
+                else if (currentDoctrine === 'Shadowmoon') materialize(this.game.combatManager.spawnVoidSoulEater(this.myFactionId, bx, by), 'eliteUnit');
+                else if (currentDoctrine === 'CultOfTheDamned') materialize(this.game.combatManager.spawnPlagueFleshhulk(this.myFactionId, bx, by), 'eliteUnit');
+                else if (currentDoctrine === 'DreadlordCovenant') materialize(this.game.combatManager.spawnDreadKnight(this.myFactionId, bx, by), 'eliteUnit');
+                else if (currentDoctrine === 'DruidicConclave') materialize(this.game.combatManager.spawnDruidOfTheWild(this.myFactionId, bx, by), 'eliteUnit');
+                else if (currentDoctrine === 'ShadowWardens') materialize(this.game.combatManager.spawnShadowWarden(this.myFactionId, bx, by), 'eliteUnit');
             }
         }
     }
@@ -1747,7 +1749,7 @@ export class AIDirector {
                 this.gold -= 300;
                 this.myWood -= 250;
                 this.myStone -= 100;
-                this.game.combatManager.spawnSkyCitadel(this.myFactionId, this.myBase.x + 50, this.myBase.y + 50);
+                materialize(this.game.combatManager.spawnSkyCitadel(this.myFactionId, this.myBase.x + 50, this.myBase.y + 50), 'eliteUnit');
             }
         }
 
@@ -1762,7 +1764,7 @@ export class AIDirector {
             if (bomberCount < 2) {
                 this.gold -= 180;
                 this.myWood -= 140;
-                this.game.combatManager.spawnCarpetBomber(this.myFactionId, this.myBase.x + 30, this.myBase.y + 30);
+                materialize(this.game.combatManager.spawnCarpetBomber(this.myFactionId, this.myBase.x + 30, this.myBase.y + 30), 'eliteUnit');
             }
         }
 
@@ -1846,11 +1848,11 @@ export class AIDirector {
                 this.gold -= 220;
                 this.myWood -= 160;
                 this.myStone -= 80;
-                this.game.combatManager.spawnTunnelBorer(this.myFactionId, this.myBase.x + 30, this.myBase.y + 30);
+                materialize(this.game.combatManager.spawnTunnelBorer(this.myFactionId, this.myBase.x + 30, this.myBase.y + 30), 'eliteUnit');
             } else if (shakerCount < 1 && this.gold >= 300 && this.myStone >= 150) {
                 this.gold -= 300;
                 this.myStone -= 150;
-                this.game.combatManager.spawnEarthShaker(this.myFactionId, this.myBase.x + 40, this.myBase.y + 40);
+                materialize(this.game.combatManager.spawnEarthShaker(this.myFactionId, this.myBase.x + 40, this.myBase.y + 40), 'eliteUnit');
             }
         }
 
@@ -1950,14 +1952,14 @@ export class AIDirector {
             if (infiltratorCount < 2 && this.gold >= 150 && this.myWood >= 50) {
                 this.gold -= 150;
                 this.myWood -= 50;
-                this.game.combatManager.spawnShadowInfiltrator(this.myFactionId, Transform.x[shadowGuildId] + 20, Transform.y[shadowGuildId] + 20);
+                materialize(this.game.combatManager.spawnShadowInfiltrator(this.myFactionId, Transform.x[shadowGuildId] + 20, Transform.y[shadowGuildId] + 20), 'hiredUnit');
             }
             // Train Saboteur
             else if (saboteurCount < 1 && this.gold >= 180 && this.myWood >= 80 && this.myStone >= 40) {
                 this.gold -= 180;
                 this.myWood -= 80;
                 this.myStone -= 40;
-                this.game.combatManager.spawnMasterSaboteur(this.myFactionId, Transform.x[shadowGuildId] - 20, Transform.y[shadowGuildId] + 20);
+                materialize(this.game.combatManager.spawnMasterSaboteur(this.myFactionId, Transform.x[shadowGuildId] - 20, Transform.y[shadowGuildId] + 20), 'hiredUnit');
             }
 
             // Research Techs

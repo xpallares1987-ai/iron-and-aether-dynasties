@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
@@ -237,11 +238,13 @@ export class MercenaryOutpostManager {
         const sx = Transform.x[campId] + (simulationRandom() - 0.5) * 40;
         const sy = Transform.y[campId] + 40;
 
-        if (uType === 99) this.spawnNagaMyrmidon(faction, sx, sy);
-        else if (uType === 100) this.spawnOgreMage(faction, sx, sy);
-        else if (uType === 101) this.spawnGearlingSapper(faction, sx, sy);
-        else if (uType === 102) this.spawnGearlingShredder(faction, sx, sy);
-        else if (uType === 105) this.spawnClockworkGearling(faction, sx, sy);
+        let hired = -1;
+        if (uType === 99) hired = this.spawnNagaMyrmidon(faction, sx, sy);
+        else if (uType === 100) hired = this.spawnOgreMage(faction, sx, sy);
+        else if (uType === 101) hired = this.spawnGearlingSapper(faction, sx, sy);
+        else if (uType === 102) hired = this.spawnGearlingShredder(faction, sx, sy);
+        else if (uType === 105) hired = this.spawnClockworkGearling(faction, sx, sy);
+        materialize(hired, 'hiredUnit');
 
         this.game.audio.playSpatial('build', sx, sy, 0, 0);
         this.game.renderManager.spawnDamageText(sx, sy, 'Mercenary Recruited!', false, 0x22c55e);

@@ -3,9 +3,10 @@ import {
     BuildingPlacementHandler, isStructureBuildType, structureBuildCost, wallDragCells,
 } from '../BuildingPlacementHandler';
 import {
-    Combat, ComponentMask, Faction, Masks, Selected, Transform, UnitType,
-    WorkerState, WorkerTargetEntity,
+    Combat, ComponentMask, ConstructionAutoBuild, ConstructionProgress, ConstructionTime,
+    Faction, Masks, Selected, Transform, UnitType, WorkerState, WorkerTargetEntity,
 } from '../../ecs/Components';
+import { BUILD_TIME_SECONDS, FOUNDATION_PROGRESS } from '../../economy/ConstructionRules';
 import { refundFor, spendFor, type ResourceCost } from '../../economy/ResourcePools';
 import type { Game } from '../../Game';
 
@@ -116,6 +117,23 @@ describe('BuildingPlacementHandler execution side', () => {
         expect(game.combatManager.spawnWall).not.toHaveBeenCalled();
         expect(game.aiWood).toBe(1000);
         expect(game.aiStone).toBe(1000);
+    });
+
+    it('a wall segment raises itself from the foundation and leaves the worker free', () => {
+        const { game, handler } = makeHandler(0);
+        placeWorker(WORKER, 1);
+        Combat.maxHp[BUILT] = 400;
+        try {
+            expect(handler.executeBuildStructure(105, 205, 'Wall', 1, [WORKER])).toBe(true);
+            expect(game.combatManager.spawnWall).toHaveBeenCalled();
+            expect(ConstructionProgress[BUILT]).toBe(FOUNDATION_PROGRESS);
+            expect(ConstructionTime[BUILT]).toBe(BUILD_TIME_SECONDS.Wall);
+            expect(ConstructionAutoBuild[BUILT]).toBe(1);
+            expect(WorkerState[WORKER]).toBe(0);
+        } finally {
+            ConstructionProgress[BUILT] = 0; ConstructionTime[BUILT] = 0; ConstructionAutoBuild[BUILT] = 0;
+            Combat.maxHp[BUILT] = 0; Combat.hp[BUILT] = 0;
+        }
     });
 
     it('catalogue is closed and superweapon cost follows the builder race', () => {

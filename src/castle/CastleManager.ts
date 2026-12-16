@@ -1,8 +1,9 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import { Game } from '../Game';
 import { 
     CastleLifeState, FortificationTrapState, ActivePitchInfernos, Masks, ComponentMask, 
-    Transform, Combat, Faction, UnitType, StatusEffects, ActiveEntities 
+    Transform, Combat, Faction, UnitType, StatusEffects, ActiveEntities, ConstructionProgress 
 } from '../ecs/Components';
 
 export class CastleManager {
@@ -113,6 +114,7 @@ export class CastleManager {
 
     public ignitePitchTrap(trapId: number): void {
         if (FortificationTrapState.isPitchTrap[trapId] === 0) return;
+        if (ConstructionProgress[trapId] > 0) return; // Trap still being laid
         const tx = Transform.x[trapId];
         const ty = Transform.y[trapId];
 
@@ -270,7 +272,7 @@ export class CastleManager {
                     // Free peasant immigrant
                     const bx = this.game.mapManager.playerBase.x + (simulationRandom() - 0.5) * 40;
                     const by = this.game.mapManager.playerBase.y + 40;
-                    this.game.combatManager.spawnWorker(0, bx, by);
+                    materialize(this.game.combatManager.spawnWorker(0, bx, by), 'worker');
                     this.game.renderManager.spawnDamageText(bx, by - 25, '🎉 PEASANT IMMIGRANT ARRIVED!', false, 0x4ade80);
                 } else if (pop < 30 && fac === 0 && population > 3) {
                     // Peasant desertion

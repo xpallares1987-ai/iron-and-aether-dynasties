@@ -1,3 +1,4 @@
+import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
@@ -84,7 +85,7 @@ export class AerialFleetManager {
         for (let i = 0; i < 4; i++) {
             const ox = (simulationRandom() - 0.5) * 60;
             const oy = (simulationRandom() - 0.5) * 60;
-            this.spawnParatrooper(fac, targetX + ox, targetY + oy);
+            materialize(this.spawnParatrooper(fac, targetX + ox, targetY + oy), 'reinforcement');
         }
         this.game.effectManager.addShockwave(targetX, targetY, 80, 0x38bdf8, 0.5, 4, 0.2);
     }

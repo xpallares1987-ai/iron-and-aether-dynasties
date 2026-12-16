@@ -65,6 +65,8 @@ export const WorkerTargetEntity = new Int32Array(MAX_ENTITIES).fill(-1);
 export const ConstructionProgress = new Float32Array(MAX_ENTITIES); // 0 = done/not building, >0 = building progress
 export const ConstructionTime = new Float32Array(MAX_ENTITIES); // Seconds one builder needs for 0 -> 100 % (0 = use the default)
 export const ConstructionAutoBuild = new Uint8Array(MAX_ENTITIES); // 1 = the site raises itself (Undead / Night Elves / AI builds without workers)
+export const MaterializeTimer = new Float32Array(MAX_ENTITIES); // Seconds left before a summoned / hired unit can act (0 = ready)
+export const MaterializeTotal = new Float32Array(MAX_ENTITIES); // Full materialization time, for the progress bar
 export const CarryAmount = new Uint8Array(MAX_ENTITIES); 
 export const CarryType = new Uint8Array(MAX_ENTITIES); // 0 = Gold, 1 = Wood, 2 = Stone
 export const MineCooldown = new Float32Array(MAX_ENTITIES);
