@@ -9,7 +9,7 @@ import { GameConfig } from '../config/GameConfig';
 import {
     HERO_ABILITY_TYPES, UPGRADE_TECH_TYPES, TOWER_UPGRADE_TYPES, OFFICER_ABILITIES, isOneOfNames,
 } from '../config/CommandAllowlists';
-import { resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
+import { getSimulationRandomState, resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 import { getUiAction, isEntityIndex, type UiActionContext, type UiActionCost } from './UiActionRegistry';
 import { isStructureBuildType } from '../managers/BuildingPlacementHandler';
 
@@ -591,7 +591,14 @@ export class LockstepController {
     }
 
     /**
-     * Compute a deterministic CRC32-like fast checksum across all active units, healths, and resources.
+     * Deterministic checksum of the simulation state both peers must share:
+     * both resource pools, researched tech, the simulation PRNG state, and
+     * per rendered entity its id, type, component mask, faction, rounded
+     * position/HP and rounded construction progress. Integer or
+     * integer-rounded inputs only, so float noise below one unit cannot
+     * report a false desync; a diverged PRNG stream (e.g. a local-only
+     * consumer) is caught at the next sample instead of whenever it happens
+     * to change a unit.
      */
     public calculateStateChecksum(): number {
         // FNV-1a in 32-bit integer arithmetic (Math.imul), so the hash never
@@ -612,13 +619,20 @@ export class LockstepController {
             }
         }
 
+        // Hash the simulation PRNG state: identical streams are a lockstep
+        // invariant, and this detects a divergence before it moves a unit.
+        mix(getSimulationRandomState());
+
         // Hash entities
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.Render) && (Masks[i] & ComponentMask.Transform)) {
                 mix(i);
+                mix(UnitType[i]);
+                mix(Masks[i]);
                 mix(Math.round(Transform.x[i]) & 0xffff);
                 mix(Math.round(Transform.y[i]) & 0xffff);
                 mix(Math.round(Combat.hp[i]) & 0xffff);
+                mix(Math.round(ConstructionProgress[i]) & 0xffff);
                 mix(Faction[i] & 0xf);
             }
         }
