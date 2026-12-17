@@ -242,8 +242,13 @@ export class LobbyUI {
     }
 
     private renderLobbyRoom() {
-        const maps = CustomMapStorage.getAllMaps();
+        const storedMaps = CustomMapStorage.getAllMaps();
         const state = this.currentLobbyState || this.initDefaultLobbyState();
+        // A host map received over the wire is not in guest storage (by
+        // design); list it for display so the selector shows the real map.
+        const maps = state.customMapData && !storedMaps.some(m => m.id === state.customMapData!.id)
+            ? [state.customMapData, ...storedMaps]
+            : storedMaps;
 
         this.container.innerHTML = `
             <div class="editor-modal-box wide" style="width: 820px; max-height: 90vh;">
@@ -540,9 +545,14 @@ export class LobbyUI {
             }
             this.renderLobbyRoom();
         } else if (packet.type === 'MAP_DATA_TRANSFER') {
-            // Save custom map from host into guest storage
-            CustomMapStorage.saveMap(packet.payload);
+            // Keep the host's map in memory for this lobby/match only. Never
+            // persist peer data into the guest's map storage: saveMap() keyed
+            // by id let a host overwrite a guest map reusing its id, and
+            // repeated transfers could fill localStorage. The match starts
+            // from currentLobbyState.customMapData (and GAME_START carries
+            // its own copy), so nothing needs the stored copy.
             this.currentLobbyState.customMapData = packet.payload;
+            this.currentLobbyState.mapId = packet.payload.id;
             this.currentLobbyState.mapName = packet.payload.name;
             this.currentLobbyState.mapSize = { cols: packet.payload.cols, rows: packet.payload.rows };
             this.renderLobbyRoom();
