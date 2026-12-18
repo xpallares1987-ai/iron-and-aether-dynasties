@@ -254,8 +254,8 @@ export function parseNetworkPacket(data: unknown): NetworkPacket | null {
  * Packet types only the host may send (lobby authority). A host receiving one
  * of these is being spoofed by its guest and must drop it: GAME_START would
  * force-start a match with an attacker-chosen seed/lobby, LOBBY_STATE would
- * overwrite the host's lobby, MAP_DATA_TRANSFER would write a map into the
- * host's storage.
+ * overwrite the host's lobby, MAP_DATA_TRANSFER would replace the host's
+ * lobby map with a guest-chosen one.
  */
 const HOST_ONLY_PACKET_TYPES: ReadonlySet<string> = new Set([
     'GAME_START',

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LockstepController } from '../LockstepController';
 import { routeGamePacket, type GameNetTargets } from '../GameNetRouter';
-import { Combat, ComponentMask, ConstructionProgress, Faction, Masks, UnitType } from '../../ecs/Components';
+import { Combat, ComponentMask, ConstructionProgress, Faction, Masks, Transform, UnitType } from '../../ecs/Components';
+import { seedSimulationRandom } from '../../core/DeterministicRandom';
 import type { Game } from '../../Game';
 import type { ReplayManager } from '../../replay/ReplayManager';
 import type { PeerConnection } from '../PeerConnection';
@@ -57,6 +58,7 @@ function placeBuilding(id: number, faction: number, type: number) {
 afterEach(() => {
     for (const id of [BARRACKS, ENEMY_BARRACKS]) {
         Masks[id] = 0; Faction[id] = 0; UnitType[id] = 0; Combat.hp[id] = 0; ConstructionProgress[id] = 0;
+        Transform.x[id] = 0; Transform.y[id] = 0;
     }
     vi.restoreAllMocks();
 });
@@ -274,5 +276,40 @@ describe('routeGamePacket', () => {
         expect(routeGamePacket({ type: 'PLAYER_PAUSE', isPaused: true, requestedBy: 'Bob' }, t)).toBe(true);
         expect(t.applyRemotePause).toHaveBeenCalledWith(true, 'Bob');
         expect(routeGamePacket({ type: 'GAME_START' } as unknown as NetworkPacket, t)).toBe(false);
+    });
+});
+
+
+describe('LockstepController.calculateStateChecksum coverage', () => {
+    function placeRendered(id: number) {
+        Masks[id] = ComponentMask.Render | ComponentMask.Transform | ComponentMask.Faction | ComponentMask.Combat;
+        Faction[id] = 0;
+        UnitType[id] = 7;
+        Combat.hp[id] = 100;
+        Transform.x[id] = 100;
+        Transform.y[id] = 100;
+        ConstructionProgress[id] = 0;
+    }
+
+    it('changes with unit type, construction progress and PRNG state', () => {
+        const { controller } = makeController();
+        placeRendered(BARRACKS);
+        seedSimulationRandom(123);
+        const base = controller.calculateStateChecksum();
+        expect(controller.calculateStateChecksum()).toBe(base);
+
+        UnitType[BARRACKS] = 8;
+        expect(controller.calculateStateChecksum()).not.toBe(base);
+        UnitType[BARRACKS] = 7;
+
+        ConstructionProgress[BARRACKS] = 50;
+        expect(controller.calculateStateChecksum()).not.toBe(base);
+        ConstructionProgress[BARRACKS] = 0;
+        expect(controller.calculateStateChecksum()).toBe(base);
+
+        seedSimulationRandom(456);
+        expect(controller.calculateStateChecksum()).not.toBe(base);
+        seedSimulationRandom(123);
+        expect(controller.calculateStateChecksum()).toBe(base);
     });
 });

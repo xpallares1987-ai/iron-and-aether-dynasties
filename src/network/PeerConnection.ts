@@ -2,7 +2,7 @@ import { Peer } from 'peerjs';
 import type { DataConnection } from 'peerjs';
 import type { NetworkPacket } from './NetworkTypes';
 import { isHostOnlyPacket, parseNetworkPacket } from './PacketGuard';
-import { PacketRateLimiter } from './RateLimiter';
+import { PacketRateLimiter, estimatePacketBytes } from './RateLimiter';
 
 import { generateRoomCode, sanitizeRoomCode, toPeerId } from './roomCode';
 
@@ -159,7 +159,7 @@ export class PeerConnection {
             // large payloads, so shape validation alone cannot stop a peer
             // flooding the tab with maximum-size packets.
             const rawType = (data as { type?: unknown } | null)?.type;
-            if (!this.rateLimiter.tryAcquire(typeof rawType === 'string' ? rawType : '')) {
+            if (!this.rateLimiter.tryAcquire(typeof rawType === 'string' ? rawType : '', estimatePacketBytes(data))) {
                 const nowMs = Date.now();
                 if (nowMs - this.lastRateLimitWarnMs >= 1000) {
                     this.lastRateLimitWarnMs = nowMs;

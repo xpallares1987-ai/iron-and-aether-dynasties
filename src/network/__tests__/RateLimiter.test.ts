@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PacketRateLimiter } from '../RateLimiter';
+import { MAX_PACKET_BYTES, PacketRateLimiter, estimatePacketBytes } from '../RateLimiter';
 
 function makeLimiter() {
     let nowMs = 0;
@@ -68,5 +68,66 @@ describe('PacketRateLimiter', () => {
         expect(limiter.tryAcquire('CHAT_MESSAGE')).toBe(false);
         limiter.reset();
         expect(limiter.tryAcquire('CHAT_MESSAGE')).toBe(true);
+    });
+});
+
+describe('PacketRateLimiter byte budget', () => {
+    function makeByteLimiter() {
+        let nowMs = 0;
+        const limiter = new PacketRateLimiter(
+            {
+                PING: { capacity: 100, refillPerSecond: 100 },
+                LOCKSTEP_TURN: { capacity: 100, refillPerSecond: 100 },
+                LOBBY_STATE: { capacity: 100, refillPerSecond: 100 },
+                MAP_DATA_TRANSFER: { capacity: 100, refillPerSecond: 100 },
+            },
+            { capacity: 100, refillPerSecond: 100 },
+            () => nowMs,
+            {
+                bulk: { capacityBytes: 1000, refillBytesPerSecond: 100 },
+                lockstep: { capacityBytes: 500, refillBytesPerSecond: 50 },
+                other: { capacityBytes: 100, refillBytesPerSecond: 10 },
+            },
+        );
+        return { limiter, advance: (ms: number) => { nowMs += ms; } };
+    }
+
+    it('estimates serialised size and stops counting past the cap', () => {
+        expect(estimatePacketBytes({ type: 'PING', timestamp: 123 })).toBeLessThan(64);
+        expect(estimatePacketBytes({ pad: 'x'.repeat(10_000) }, 1000)).toBeGreaterThan(1000);
+        const cyclic: Record<string, unknown> = { type: 'PING' };
+        cyclic.self = cyclic;
+        expect(estimatePacketBytes(cyclic)).toBeLessThan(64);
+    });
+
+    it('drops padded small packets once the other-class budget is spent, then refills', () => {
+        const { limiter, advance } = makeByteLimiter();
+        expect(limiter.tryAcquire('PING', 60)).toBe(true);
+        expect(limiter.tryAcquire('PING', 60)).toBe(false); // 40 of 100 left
+        expect(limiter.tryAcquire('PING', 40)).toBe(true);
+        advance(1000); // +10 bytes
+        expect(limiter.tryAcquire('PING', 11)).toBe(false);
+        expect(limiter.tryAcquire('PING', 10)).toBe(true);
+    });
+
+    it('keeps bulk, lockstep and other byte budgets isolated', () => {
+        const { limiter } = makeByteLimiter();
+        expect(limiter.tryAcquire('LOBBY_STATE', 1000)).toBe(true);
+        expect(limiter.tryAcquire('MAP_DATA_TRANSFER', 1)).toBe(false); // same bulk budget
+        expect(limiter.tryAcquire('LOCKSTEP_TURN', 500)).toBe(true); // turns unaffected
+        expect(limiter.tryAcquire('PING', 100)).toBe(true);
+    });
+
+    it('rejects a single packet over the hard ceiling even with a full budget', () => {
+        const { limiter } = makeByteLimiter();
+        expect(limiter.tryAcquire('MAP_DATA_TRANSFER', MAX_PACKET_BYTES + 1)).toBe(false);
+    });
+
+    it('reset restores the byte budgets', () => {
+        const { limiter } = makeByteLimiter();
+        expect(limiter.tryAcquire('PING', 100)).toBe(true);
+        expect(limiter.tryAcquire('PING', 1)).toBe(false);
+        limiter.reset();
+        expect(limiter.tryAcquire('PING', 100)).toBe(true);
     });
 });
