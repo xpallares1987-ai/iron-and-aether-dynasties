@@ -9,14 +9,14 @@ importers:
   .:
     dependencies:
       lucide:
-        specifier: ^1.31.0
-        version: 1.33.0
+        specifier: ^1.93.0
+        version: 1.93.0
       peerjs:
         specifier: ^1.5.5
         version: 1.5.5
       pixi.js:
-        specifier: ^8.19.0
-        version: 8.20.0
+        specifier: ^8.23.0
+        version: 8.23.0
       simplex-noise:
         specifier: ^4.0.3
         version: 4.0.3
@@ -339,6 +339,9 @@ packages:
     resolution: {integrity: sha512-XWAtwJ6OHO+tj0EKCs0Y2UamnyOxseZWltU4x2U2wh8g4AigdjwvtUjvLP2tqkA/avxHEtzxNaqGq/YGNwckKg==}
     engines: {node: '>=18'}
 
+  colord@2.14.1:
+    resolution: {integrity: sha512-oAnRdUZtIoONz9y5JZEM/Ogg4m/eYIvpCvzFZIFOPfraLqVYTmevf61yeIhcLq/9EXztGOwF4O36pCu143BqGw==}
+
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
@@ -462,8 +465,8 @@ packages:
     resolution: {integrity: sha512-WkUDrojuJs0xkgGf2udWxa3yGBRxPtxUkB79i6aCZLRgc7PM8fZe9TosfPDcvEpQZbuFASnHYmRLBLUbmLOIIA==}
     engines: {node: '>= 12.0.0'}
 
-  lucide@1.33.0:
-    resolution: {integrity: sha512-qfSZR1mmM65zfGeqonve67gtHBmyJtvlpdMuXiQLN04RaQmEvD0o85S9Gi+A6JQaQXpjKz5FIUBdAUEhb1Lj1Q==}
+  lucide@1.93.0:
+    resolution: {integrity: sha512-oDmaNKZzOVLNzbzG/YlXIU8MsieGkblMnVbrFfOlejSOIlktr9sDNnDfYqPTZY+8TotuUn+7Qq87JSmvN+I0sg==}
 
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
@@ -504,8 +507,8 @@ packages:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
 
-  pixi.js@8.20.0:
-    resolution: {integrity: sha512-WL7+yhxgNnI87AbucMR2X7yXmi/XhhYA25w2wV1QaNv6WMByM02kSX2ryreSq38OavHytFD0zY0bX6Nqgj/WAA==}
+  pixi.js@8.23.0:
+    resolution: {integrity: sha512-RkWSwo+mAR0d7MKnJ20IjKkWGPdFh1C0adBRYYLa+SGdxTfbrr6RnQyZZRwjBaG/bDAIQqgBcTBbiNsN6iKFVQ==}
 
   postcss@8.5.35:
     resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
@@ -822,6 +825,8 @@ snapshots:
 
   chai@6.3.0: {}
 
+  colord@2.14.1: {}
+
   detect-libc@2.1.2: {}
 
   earcut@3.2.3: {}
@@ -904,7 +909,7 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.33.0
       lightningcss-win32-x64-msvc: 1.33.0
 
-  lucide@1.33.0: {}
+  lucide@1.93.0: {}
 
   magic-string@1.4.5:
     dependencies:
@@ -934,12 +939,12 @@ snapshots:
 
   picomatch@4.0.7: {}
 
-  pixi.js@8.20.0:
+  pixi.js@8.23.0:
     dependencies:
-      '@pixi/colord': 2.9.6
       '@types/earcut': 3.0.0
       '@webgpu/types': 0.1.72
       '@xmldom/xmldom': 0.8.15
+      colord: 2.14.1
       earcut: 3.2.3
       eventemitter3: 5.0.4
       gifuct-js: 2.1.2
