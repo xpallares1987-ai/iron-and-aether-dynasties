@@ -1,4 +1,8 @@
 ﻿import './style.css';
+// PixiJS generates shader/UBO code with eval unless this patch module is
+// loaded; it swaps in CSP-safe implementations so the production policy
+// (vite.config.ts) can keep script-src 'self' without 'unsafe-eval'.
+import 'pixi.js/unsafe-eval';
 import { isTypingTarget } from './core/keyboard';
 import { readStoredJson, isStringArray, isNumberRecord, isPlainObject } from './core/storage';
 import { TacticalMoraleHUD } from './ui/hud/TacticalMoraleHUD';
