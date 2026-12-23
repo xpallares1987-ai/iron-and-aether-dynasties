@@ -16,6 +16,7 @@ import {
 import { getSimulationRandomState, resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 import { getUiAction, isEntityIndex, type UiActionContext, type UiActionCost } from './UiActionRegistry';
 import { isStructureBuildType } from '../managers/BuildingPlacementHandler';
+import { TILE_SIZE } from '../core/Constants';
 
 /**
  * Fixed simulation ticks per lockstep turn. The game runs logic at 60 Hz, so
@@ -75,6 +76,13 @@ export class LockstepController {
     private remoteCommandQueue: Map<number, NetworkCommand[]> = new Map();
     /** Single-player orders waiting for the next turn boundary (runLocalTurn). */
     private pendingLocalCommands: NetworkCommand[] = [];
+    /**
+     * Last simulation time each cooldown-gated UI action ran, keyed by
+     * player, actor and action. Game time advances by a fixed step on
+     * every peer (and in replays), so the gate opens on the same turn
+     * everywhere; a modified peer cannot forge it from the packet.
+     */
+    private uiActionCooldowns: Map<string, number> = new Map();
     /** Checksums of the state at the start of a turn, keyed by that turn. */
     private localChecksums: Map<number, number> = new Map();
     private remoteChecksums: Map<number, number> = new Map();
@@ -136,6 +144,7 @@ export class LockstepController {
         this.localChecksums.clear();
         this.remoteChecksums.clear();
         this.outgoingChecksums.clear();
+        this.uiActionCooldowns.clear();
         if (this.isWaitingForRemote) {
             this.isWaitingForRemote = false;
             this.callbacks.onLagStateChanged?.(false, '');
@@ -515,10 +524,29 @@ export class LockstepController {
             if (spec.targetTypes && !spec.targetTypes.includes(UnitType[target])) return;
         }
 
-        if (spec.point && !(Number.isFinite(cmd.targetX) && Number.isFinite(cmd.targetY))) return;
+        if (spec.point) {
+            // Finite and inside the map. The map size comes from the
+            // scenario both peers loaded, never from the packet; with no
+            // map loaded there is nowhere legitimate to aim, so fail closed.
+            const mapW = this.game.cols * TILE_SIZE;
+            const mapH = this.game.rows * TILE_SIZE;
+            if (!(Number.isFinite(cmd.targetX) && Number.isFinite(cmd.targetY)
+                && cmd.targetX! >= 0 && cmd.targetX! <= mapW
+                && cmd.targetY! >= 0 && cmd.targetY! <= mapH)) return;
+        }
+        if (spec.range !== undefined && actor !== -1) {
+            const tx = target !== -1 ? Transform.x[target] : cmd.targetX!;
+            const ty = target !== -1 ? Transform.y[target] : cmd.targetY!;
+            const dx = tx - Transform.x[actor];
+            const dy = ty - Transform.y[actor];
+            // NaN positions fail this comparison, as they should.
+            if (!(dx * dx + dy * dy <= spec.range * spec.range)) return;
+        }
         const value = cmd.value ?? 0;
+        if (!Number.isFinite(value)) return;
         if (spec.values && !spec.values.includes(value)) return;
         const param = cmd.param ?? '';
+        if (typeof param !== 'string') return;
         if (spec.params && !spec.params.includes(param)) return;
 
         const ctx: UiActionContext = {
@@ -528,6 +556,13 @@ export class LockstepController {
             spend: (cost: UiActionCost) => this.trySpend(player, normalizeCost(cost)),
         };
         if (spec.check && !spec.check(ctx)) return;
+        if (spec.cooldown !== undefined) {
+            const now = Number.isFinite(this.game.gameTime) ? this.game.gameTime : 0;
+            const key = `${player}:${actor}:${cmd.actionName}`;
+            const last = this.uiActionCooldowns.get(key);
+            if (last !== undefined && now >= last && now - last < spec.cooldown) return;
+            this.uiActionCooldowns.set(key, now);
+        }
         spec.run(ctx);
     }
 
