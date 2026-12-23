@@ -27,9 +27,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # No version input: pnpm/action-setup reads packageManager from
+      # package.json, and specifying both makes it fail.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.5.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -41,6 +41,15 @@ jobs:
 
       - name: Type-check & build (tsc + vite build)
         run: pnpm run build
+
+      # The production CSP is injected at build time (vite.config.ts); fail
+      # if it disappears or weakens to allow inline/eval'd scripts.
+      - name: Production CSP present in build
+        run: |
+          grep -q 'http-equiv="Content-Security-Policy"' dist/index.html
+          grep -q "script-src 'self'" dist/index.html
+          grep -q 'wss://0.peerjs.com' dist/index.html
+          ! grep -q 'unsafe-eval' dist/index.html
 
       - name: Unit tests (vitest)
         run: pnpm test
@@ -57,9 +66,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # No version input: pnpm/action-setup reads packageManager from
+      # package.json, and specifying both makes it fail.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 11.5.1
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
