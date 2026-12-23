@@ -4,7 +4,7 @@ import { Game } from '../Game';
 import type { GameContext } from '../ecs/Systems';
 import { renderSystem } from '../ecs/systems/RenderSystem';
 import { Transform, Masks, ComponentMask, Combat } from '../ecs/Components';
-import { Renderer3D } from '../render3d/Renderer3D';
+import type { Renderer3D } from '../render3d/Renderer3D';
 import { isIdentityRig, uprightMatrix, viewCenter, viewCorners, worldToScreenMatrix, type Affine2D } from '../core/CameraView';
 
 export const RENDER3D_STORAGE_KEY = 'iad_render3d';
@@ -55,6 +55,8 @@ export class RenderManager {
 
     /** Three.js world renderer drawn underneath the (transparent) Pixi canvas. */
     public renderer3d: Renderer3D | null = null;
+    /** In-flight dynamic import of the Three.js renderer, so it loads at most once. */
+    private renderer3dLoading: Promise<void> | null = null;
     private render3dWanted = true;
     private render3dStaticDirty = true;
     /** Seconds until the static 3D layer may be rebuilt again (rebuilds cost ~15 ms). */
@@ -162,19 +164,19 @@ export class RenderManager {
             canvas: this.canvas, resizeTo: window, backgroundColor: 0x222222,
             backgroundAlpha: this.render3dWanted ? 0 : 1,
         });
-        this.initRenderer3D();
+        if (this.render3dWanted) void this.loadRenderer3D();
 
         const textureList = [
-            '/assets/fighter.jpg', '/assets/archer.jpg', '/assets/healer.jpg', '/assets/worker.jpg',
-            '/assets/base.jpg', '/assets/tower.jpg', '/assets/mine.jpg', '/assets/gold.jpg',
-            '/assets/barracks.jpg', '/assets/cavalry.jpg', '/assets/tree.jpg', '/assets/stone.jpg',
-            '/assets/castle.jpg', '/assets/wall.jpg', '/assets/skeleton.jpg', '/assets/skeleton_archer.jpg',
-            '/assets/zombie.jpg', '/assets/giant_zombie.jpg', '/assets/necromancer.jpg',
-            '/assets/gryphon.jpg', '/assets/bone_dragon.jpg', '/assets/pikeman.jpg',
-            '/assets/catapult.jpg', '/assets/battering_ram.jpg', '/assets/blacksmith.jpg',
-            '/assets/cannon_tower.jpg', '/assets/magic_tower.jpg', '/assets/food.jpg',
-            '/assets/mage.jpg', '/assets/siege_workshop.jpg', '/assets/lumber_mill.jpg',
-            '/assets/gold_mine.jpg', '/assets/moon.png'
+            '/assets/fighter.webp', '/assets/archer.webp', '/assets/healer.webp', '/assets/worker.webp',
+            '/assets/base.webp', '/assets/tower.webp', '/assets/mine.webp', '/assets/gold.webp',
+            '/assets/barracks.webp', '/assets/cavalry.webp', '/assets/tree.webp', '/assets/stone.webp',
+            '/assets/castle.webp', '/assets/wall.webp', '/assets/skeleton.webp', '/assets/skeleton_archer.webp',
+            '/assets/zombie.webp', '/assets/giant_zombie.webp', '/assets/necromancer.webp',
+            '/assets/gryphon.webp', '/assets/bone_dragon.webp', '/assets/pikeman.webp',
+            '/assets/catapult.webp', '/assets/battering_ram.webp', '/assets/blacksmith.webp',
+            '/assets/cannon_tower.webp', '/assets/magic_tower.webp', '/assets/food.webp',
+            '/assets/mage.webp', '/assets/siege_workshop.webp', '/assets/lumber_mill.webp',
+            '/assets/gold_mine.webp', '/assets/moon.webp'
         ];
 
         const assets: Record<string, PIXI.Texture> = {};
@@ -188,19 +190,19 @@ export class RenderManager {
         }
         
         this.loadedTextures = {
-            fighter: assets['/assets/fighter.jpg'], archer: assets['/assets/archer.jpg'], healer: assets['/assets/healer.jpg'],
-            worker: assets['/assets/worker.jpg'], base: assets['/assets/base.jpg'], tower: assets['/assets/tower.jpg'],
-            barracks: assets['/assets/barracks.jpg'], mine: assets['/assets/mine.jpg'], gold: assets['/assets/gold.jpg'],
-            cavalry: assets['/assets/cavalry.jpg'], tree: assets['/assets/tree.jpg'], stone: assets['/assets/stone.jpg'],
-            castle: assets['/assets/castle.jpg'], wall: assets['/assets/wall.jpg'], skeleton: assets['/assets/skeleton.jpg'],
-            skeleton_archer: assets['/assets/skeleton_archer.jpg'], zombie: assets['/assets/zombie.jpg'],
-            giant_zombie: assets['/assets/giant_zombie.jpg'], necromancer: assets['/assets/necromancer.jpg'],
-            gryphon: assets['/assets/gryphon.jpg'], bone_dragon: assets['/assets/bone_dragon.jpg'],
-            pikeman: assets['/assets/pikeman.jpg'], catapult: assets['/assets/catapult.jpg'],
-            battering_ram: assets['/assets/battering_ram.jpg'], blacksmith: assets['/assets/blacksmith.jpg'],
-            cannon_tower: assets['/assets/cannon_tower.jpg'], magic_tower: assets['/assets/magic_tower.jpg'],
-            mage: assets['/assets/mage.jpg'], siege_workshop: assets['/assets/siege_workshop.jpg'],
-            lumber_mill: assets['/assets/lumber_mill.jpg'], gold_mine: assets['/assets/gold_mine.jpg']
+            fighter: assets['/assets/fighter.webp'], archer: assets['/assets/archer.webp'], healer: assets['/assets/healer.webp'],
+            worker: assets['/assets/worker.webp'], base: assets['/assets/base.webp'], tower: assets['/assets/tower.webp'],
+            barracks: assets['/assets/barracks.webp'], mine: assets['/assets/mine.webp'], gold: assets['/assets/gold.webp'],
+            cavalry: assets['/assets/cavalry.webp'], tree: assets['/assets/tree.webp'], stone: assets['/assets/stone.webp'],
+            castle: assets['/assets/castle.webp'], wall: assets['/assets/wall.webp'], skeleton: assets['/assets/skeleton.webp'],
+            skeleton_archer: assets['/assets/skeleton_archer.webp'], zombie: assets['/assets/zombie.webp'],
+            giant_zombie: assets['/assets/giant_zombie.webp'], necromancer: assets['/assets/necromancer.webp'],
+            gryphon: assets['/assets/gryphon.webp'], bone_dragon: assets['/assets/bone_dragon.webp'],
+            pikeman: assets['/assets/pikeman.webp'], catapult: assets['/assets/catapult.webp'],
+            battering_ram: assets['/assets/battering_ram.webp'], blacksmith: assets['/assets/blacksmith.webp'],
+            cannon_tower: assets['/assets/cannon_tower.webp'], magic_tower: assets['/assets/magic_tower.webp'],
+            mage: assets['/assets/mage.webp'], siege_workshop: assets['/assets/siege_workshop.webp'],
+            lumber_mill: assets['/assets/lumber_mill.webp'], gold_mine: assets['/assets/gold_mine.webp']
         };
 
         this.pixiApp.stage.addChild(this.worldContainer);
@@ -222,7 +224,7 @@ export class RenderManager {
         this.createRadialMenu();
         this.pixiApp.stage.addChild(this.uiText);
         
-        this.nightIcon = new PIXI.Sprite(assets['/assets/moon.png'] || PIXI.Texture.WHITE);
+        this.nightIcon = new PIXI.Sprite(assets['/assets/moon.webp'] || PIXI.Texture.WHITE);
         this.nightIcon.alpha = 0;
         // Invisible hover zone for the night tooltip: keep it icon-sized, not the texture's size.
         this.nightIcon.width = 32;
@@ -565,44 +567,66 @@ export class RenderManager {
         return true;
     };
 
-    private initRenderer3D() {
-        const host = this.canvas.parentElement;
-        if (!host) return;
-        try {
-            this.renderer3d = new Renderer3D(host, this.canvas);
-            // Keep the Pixi canvas (UI, health bars, FOW) stacked above the 3D world.
-            this.canvas.style.position = 'relative';
-            this.canvas.style.zIndex = '1';
-            this.renderer3d.setEnabled(this.render3dWanted);
-            // Melee swings have no sim-side sound (ranged shots and deaths do); the voice
-            // limiter in AudioManager keeps big brawls from stacking into noise.
-            this.renderer3d.attackListener = (i, x, y) => {
-                if ((Combat.attackRange[i] || 0) < 40) this.game.audio?.playSpatial('hit', x, y, 0, 0);
-            };
-            if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__iadGame = this.game;
-        } catch (err) {
-            console.warn('[Render3D] WebGL renderer unavailable, staying in 2D', err);
-            this.renderer3d = null;
-            this.render3dWanted = false;
-            this.pixiApp.renderer.background.alpha = 1;
-        }
+    /**
+     * Loads Three.js (and the whole render3d module graph) on first use via a
+     * dynamic import, keeping it out of the initial bundle. Until it resolves
+     * the classic 2D layers stay visible; a load/WebGL failure falls back to 2D.
+     */
+    private loadRenderer3D(): Promise<void> {
+        if (this.renderer3d) return Promise.resolve();
+        this.renderer3dLoading ??= (async () => {
+            const host = this.canvas.parentElement;
+            if (!host) return;
+            try {
+                const { Renderer3D } = await import('../render3d/Renderer3D');
+                this.renderer3d = new Renderer3D(host, this.canvas);
+                // Keep the Pixi canvas (UI, health bars, FOW) stacked above the 3D world.
+                this.canvas.style.position = 'relative';
+                this.canvas.style.zIndex = '1';
+                this.renderer3d.setEnabled(this.render3dWanted);
+                // Melee swings have no sim-side sound (ranged shots and deaths do); the voice
+                // limiter in AudioManager keeps big brawls from stacking into noise.
+                this.renderer3d.attackListener = (i, x, y) => {
+                    if ((Combat.attackRange[i] || 0) < 40) this.game.audio?.playSpatial('hit', x, y, 0, 0);
+                };
+                if (import.meta.env.DEV) (window as unknown as Record<string, unknown>).__iadGame = this.game;
+                this.pixiApp.renderer.background.alpha = this.render3dWanted ? 0 : 1;
+                this.render3dStaticDirty = true;
+                this.apply2DLayerVisibility();
+            } catch (err) {
+                console.warn('[Render3D] WebGL renderer unavailable, staying in 2D', err);
+                this.renderer3d = null;
+                this.render3dWanted = false;
+                this.pixiApp.renderer.background.alpha = 1;
+                this.apply2DLayerVisibility();
+            }
+        })();
+        return this.renderer3dLoading;
     }
 
+    /** True only once the lazily loaded 3D renderer is actually drawing. */
     public get is3DEnabled(): boolean {
         return this.renderer3d !== null && this.render3dWanted;
     }
 
+    /** User intent, including while the 3D chunk is still loading. */
+    public get is3DWanted(): boolean {
+        return this.render3dWanted;
+    }
+
     /** Switch between the 3D world renderer and the classic 2D sprites. */
     public set3DEnabled(on: boolean) {
-        this.render3dWanted = on && this.renderer3d !== null;
+        this.render3dWanted = on;
+        if (on) void this.loadRenderer3D();
         // The yaw/tilt rig only exists in 3D; going back to 2D restores the classic view.
         if (!this.render3dWanted) { this.game.cameraRig.yaw = 0; this.game.cameraRig.tilt = 1; }
         try { localStorage.setItem(RENDER3D_STORAGE_KEY, on ? '1' : '0'); } catch { /* ignore */ }
-        this.pixiApp.renderer.background.alpha = this.render3dWanted ? 0 : 1;
+        this.pixiApp.renderer.background.alpha = this.is3DEnabled ? 0 : 1;
         this.renderer3d?.setEnabled(this.render3dWanted);
         this.render3dStaticDirty = true;
         this.render3dStaticCooldown = 0;
-        this.apply2DLayerVisibility();
+        // Keep the 2D ground visible until the lazily loaded 3D renderer exists.
+        if (this.renderer3d || !this.render3dWanted) this.apply2DLayerVisibility();
     }
 
     /** Hide the flat 2D ground/props while the 3D scene draws them. */

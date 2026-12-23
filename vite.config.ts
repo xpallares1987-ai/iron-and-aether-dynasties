@@ -26,6 +26,9 @@ export default defineConfig({
             if (id.includes('peerjs')) {
               return 'vendor-peerjs';
             }
+            if (id.includes('three')) {
+              return 'vendor-three';
+            }
             if (id.includes('lucide')) {
               return 'vendor-lucide';
             }
