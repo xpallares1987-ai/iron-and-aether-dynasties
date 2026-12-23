@@ -4,7 +4,7 @@ import { Combat, ComponentMask, Faction, Masks, Transform, UnitType } from '../.
 import type { Game } from '../../Game';
 import type { ReplayManager } from '../../replay/ReplayManager';
 import type { NetworkCommand } from '../NetworkTypes';
-import { UI_ACTIONS } from '../UiActionRegistry';
+import { UI_ACTIONS, type UiActionSpec } from '../UiActionRegistry';
 
 const HOST_UNIT = 20;
 const GUEST_UNIT = 21;
@@ -215,7 +215,7 @@ describe('UI_ACTION registry coverage (all actions)', () => {
 
     /** A legitimate invocation of `name`, with `mutate` forging one aspect. */
     function invoke(name: string, mutate?: (cmd: Record<string, unknown>) => void) {
-        const spec = UI_ACTIONS[name as keyof typeof UI_ACTIONS];
+        const spec: UiActionSpec = UI_ACTIONS[name as keyof typeof UI_ACTIONS];
         const over = OVERRIDES[name] ?? {};
         const player = over.player ?? 1;
         const { game, controller, runCalls } = makeRecordingGame();
@@ -256,7 +256,7 @@ describe('UI_ACTION registry coverage (all actions)', () => {
     });
 
     it.each(Object.keys(UI_ACTIONS))('%s: forged variants are dropped', (name) => {
-        const spec = UI_ACTIONS[name as keyof typeof UI_ACTIONS];
+        const spec: UiActionSpec = UI_ACTIONS[name as keyof typeof UI_ACTIONS];
         const dropped = (mutate: (cmd: Record<string, unknown>) => void) => {
             const { execute, runCalls } = invoke(name, mutate);
             execute();
@@ -274,7 +274,7 @@ describe('UI_ACTION registry coverage (all actions)', () => {
             dropped(cmd => { Faction[ACTOR] = 1 - (cmd.playerIndex as number); });
         }
         if (spec.target === 'enemy' || spec.target === 'ally') {
-            dropped(cmd => { Faction[TARGET] = spec.target === 'enemy' ? cmd.playerIndex : 1 - (cmd.playerIndex as number); });
+            dropped(cmd => { Faction[TARGET] = spec.target === 'enemy' ? (cmd.playerIndex as number) : 1 - (cmd.playerIndex as number); });
             dropped(() => { Combat.hp[TARGET] = 0; });
         }
         if (spec.targetTypes) dropped(() => { UnitType[TARGET] = 3; });
@@ -292,7 +292,7 @@ describe('UI_ACTION registry coverage (all actions)', () => {
         }
     });
 
-    it.each(Object.keys(UI_ACTIONS).filter(n => UI_ACTIONS[n as keyof typeof UI_ACTIONS].cooldown !== undefined))(
+    it.each(Object.keys(UI_ACTIONS).filter(n => (UI_ACTIONS[n as keyof typeof UI_ACTIONS] as UiActionSpec).cooldown !== undefined))(
         '%s: cooldown blocks an immediate repeat and opens after it elapses', (name) => {
             const { game, execute, runCalls, spec } = invoke(name);
             execute();
