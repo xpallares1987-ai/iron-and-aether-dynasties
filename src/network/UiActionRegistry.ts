@@ -1,6 +1,6 @@
 import { materialize } from '../economy/Materialize';
 import type { Game } from '../Game';
-import { AutoCastAbility, ComponentMask, Faction, Masks, MAX_ENTITIES, Transform, UnitType } from '../ecs/Components';
+import { AutoCastAbility, Combat, ComponentMask, Faction, Masks, MAX_ENTITIES, Transform, UnitType } from '../ecs/Components';
 import type { CommodityType } from '../economy/EconomyManager';
 import { ITEM_DATABASE } from '../items/ItemDatabase';
 
@@ -65,8 +65,23 @@ export interface UiActionSpec {
     target?: UiTargetRule;
     /** When set, the target's UnitType must be one of these. */
     targetTypes?: readonly number[];
-    /** The action needs a finite targetX / targetY. */
+    /** The action needs a finite targetX / targetY inside the map. */
     point?: boolean;
+    /**
+     * Maximum distance from the actor to the target entity or target point,
+     * matching the radius the command card selects within. Actions the card
+     * aims anywhere on the map (miracle, celestial wrath, superweapon,
+     * recon flares, trade routes) and purchases the card makes remotely
+     * (shop, caravan dispatch) deliberately have no range.
+     */
+    range?: number;
+    /**
+     * Seconds between successful uses by the same actor, enforced by the
+     * executor against the deterministic simulation clock. Only set where
+     * the underlying manager has no cooldown, cost or one-shot gate of its
+     * own; actions with an internal cooldown keep that single source.
+     */
+    cooldown?: number;
     /** When set, `value` must be one of these. */
     values?: readonly number[];
     /** When set, `param` must be one of these. */
@@ -76,11 +91,39 @@ export interface UiActionSpec {
     run: (c: UiActionContext) => void;
 }
 
-const AUTO_CAST_FLAGS: readonly number[] = Object.values(AutoCastAbility);
 const INVENTORY_SLOTS = [0, 1, 2, 3, 4, 5] as const;
 const ESPIONAGE_TECHS = ['deepCover', 'shrapnelSatchels', 'nightshadeToxins', 'spyNetwork'] as const;
 const TRADE_HUB_TYPES = [5, 10, 106, 107] as const;
 const CITY_STATE_TYPES = [149, 150, 151] as const;
+/** Hero types (HeroManager.isHero / HeroCommands). */
+const HERO_TYPES = [15, 21, 28, 34, 36, 37, 40, 53, 54] as const;
+/** Town hall tiers and faction citadels (BuildingCommands). */
+const TOWN_HALL_TYPES = [5, 75, 76, 77, 78, 79, 80, 81, 10] as const;
+/** Tower-defense spires (TowerDefenseManager database keys). */
+const TD_TOWER_TYPES = [200, 201, 202, 203, 204, 205, 206, 207, 208, 209, 210] as const;
+/** Capital ships whose card offers broadside / grapple / shore bombardment. */
+const CAPITAL_SHIP_TYPES = [47, 56, 58, 61, 160] as const;
+/** Frigates whose card offers mines, chain-shot and sonar. */
+const FRIGATE_TYPES = [48, 57, 59] as const;
+/** Buildings a satchel charge may be planted on (command-card list). */
+const SATCHEL_TARGET_TYPES = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 46, 129, 130, 141, 145] as const;
+/** Production buildings whose queue may be sabotaged (command-card list). */
+const SABOTAGE_TARGET_TYPES = [7, 9, 29, 46, 68, 69, 70, 71, 72, 73, 74] as const;
+/** Buildings that make a unit immune to bribery (command-card list). */
+const BRIBE_IMMUNE_TYPES = [4, 5, 7, 9, 10, 11, 22, 23, 29, 30, 31, 32, 45, 129, 130, 145, 148] as const;
+/** Auto-cast flags each caster type's command card actually offers. */
+const AUTO_CAST_BY_TYPE: Readonly<Record<number, readonly number[]>> = {
+    6: [AutoCastAbility.Heal],
+    19: [AutoCastAbility.RaiseDead],
+    21: [AutoCastAbility.HolyLight, AutoCastAbility.Smite],
+    28: [AutoCastAbility.Fireball, AutoCastAbility.Blizzard],
+    34: [AutoCastAbility.ChainLightning, AutoCastAbility.FeralSpirit],
+    36: [AutoCastAbility.DeathCoil, AutoCastAbility.DeathPact],
+    37: [AutoCastAbility.FrostNova, AutoCastAbility.FrostArmor],
+    40: [AutoCastAbility.Roots, AutoCastAbility.Overgrowth],
+    53: [AutoCastAbility.BreathOfFire, AutoCastAbility.DrunkenHaze],
+    54: [AutoCastAbility.BlackArrow, AutoCastAbility.Silence],
+};
 const COMMODITIES: readonly CommodityType[] = ['wood', 'stone', 'food', 'mithril'];
 /** The side the AI director's extortion demands target (AIDirector). */
 const EXTORTED_FACTION = 0;
@@ -102,19 +145,27 @@ function tradeHubsOf(player: number): number[] {
     return hubs;
 }
 
+interface OwnOptions {
+    actorTypes?: readonly number[];
+    targetTypes?: readonly number[];
+    range?: number;
+    cooldown?: number;
+    check?: (c: UiActionContext) => boolean;
+}
+
 /** An action of one of the issuer's units with no other argument. */
-function own(run: (c: UiActionContext) => void, actorTypes?: readonly number[]): UiActionSpec {
-    return { actor: 'owned', actorTypes, run };
+function own(run: (c: UiActionContext) => void, options: OwnOptions = {}): UiActionSpec {
+    return { actor: 'owned', ...options, run };
 }
 
 /** An action of one of the issuer's units against another entity. */
-function ownAt(target: UiTargetRule, run: (c: UiActionContext) => void): UiActionSpec {
-    return { actor: 'owned', target, run };
+function ownAt(target: UiTargetRule, run: (c: UiActionContext) => void, options: OwnOptions = {}): UiActionSpec {
+    return { actor: 'owned', target, ...options, run };
 }
 
 /** An action of one of the issuer's units aimed at a point. */
-function ownPoint(run: (c: UiActionContext) => void): UiActionSpec {
-    return { actor: 'owned', point: true, run };
+function ownPoint(run: (c: UiActionContext) => void, options: OwnOptions = {}): UiActionSpec {
+    return { actor: 'owned', point: true, ...options, run };
 }
 
 function isFallenHeroOf(c: UiActionContext): boolean {
@@ -132,29 +183,35 @@ function hireTavernHero(c: UiActionContext, spawn: (faction: number, x: number, 
 
 export const UI_ACTIONS = {
     // ── Buildings ──────────────────────────────────────────────────────────
-    toggleTreeRoot: own(c => c.game.combatManager.toggleTreeRoot(c.actor)),
-    callToArms: own(c => c.game.combatManager.callToArms(c.actor)),
-    returnToWork: own(c => c.game.combatManager.returnToWork(c.actor)),
-    setGateState: { actor: 'owned', values: [0, 1, 2], run: c => c.game.combatManager.setGateState(c.actor, c.value as 0 | 1 | 2) },
-    dismountWall: own(c => c.game.combatManager.dismountWall(c.actor)),
+    toggleTreeRoot: own(c => c.game.combatManager.toggleTreeRoot(c.actor), { actorTypes: [5, 80, 81] }),
+    // Cooldown stops the call/return cycle healing militia back to full.
+    callToArms: own(c => c.game.combatManager.callToArms(c.actor), { actorTypes: TOWN_HALL_TYPES, cooldown: 20 }),
+    returnToWork: own(c => c.game.combatManager.returnToWork(c.actor), { actorTypes: TOWN_HALL_TYPES }),
+    setGateState: { actor: 'owned', actorTypes: [32], values: [0, 1, 2], run: c => c.game.combatManager.setGateState(c.actor, c.value as 0 | 1 | 2) },
+    dismountWall: own(c => c.game.combatManager.dismountWall(c.actor), { actorTypes: [11] }),
     upgradeTdTower: {
-        actor: 'owned',
+        actor: 'owned', actorTypes: TD_TOWER_TYPES,
         check: c => c.game.tdManager.isUpgradeOption(c.actor, c.value),
         run: c => { c.game.tdManager.upgradeTower(c.actor, c.value); },
     },
-    toggleDrawbridge: own(c => c.game.castleManager.toggleDrawbridge(c.actor)),
-    ignitePitchTrap: own(c => c.game.castleManager.ignitePitchTrap(c.actor)),
+    toggleDrawbridge: own(c => c.game.castleManager.toggleDrawbridge(c.actor), { actorTypes: [253] }),
+    ignitePitchTrap: own(c => c.game.castleManager.ignitePitchTrap(c.actor), { actorTypes: [254] }),
 
     // ── Heroes ─────────────────────────────────────────────────────────────
-    dropItem: { actor: 'owned', values: INVENTORY_SLOTS, run: c => { c.game.heroManager.dropItem(c.actor, c.value); } },
-    toggleAutoCast: { actor: 'owned', values: AUTO_CAST_FLAGS, run: c => c.game.combatManager.toggleAutoCast(c.actor, c.value) },
+    dropItem: { actor: 'owned', actorTypes: HERO_TYPES, values: INVENTORY_SLOTS, run: c => { c.game.heroManager.dropItem(c.actor, c.value); } },
+    toggleAutoCast: {
+        actor: 'owned', actorTypes: Object.keys(AUTO_CAST_BY_TYPE).map(Number),
+        check: c => (AUTO_CAST_BY_TYPE[UnitType[c.actor]] ?? []).includes(c.value),
+        run: c => c.game.combatManager.toggleAutoCast(c.actor, c.value),
+    },
     chooseAscendancy: {
-        actor: 'owned', values: [1, 2],
+        actor: 'owned', actorTypes: HERO_TYPES, values: [1, 2],
         run: c => { c.game.heroManager.chooseAscendancy(c.actor, c.value as 1 | 2); },
     },
-    respecAscendancy: own(c => { c.game.heroManager.respecAscendancy(c.actor); }),
-    toggleMount: own(c => { c.game.combatManager.toggleMount(c.actor); }),
-    depositHeroRelics: own(c => { c.game.combatManager.depositHeroRelicsIntoNearestVault(c.actor); }),
+    respecAscendancy: own(c => { c.game.heroManager.respecAscendancy(c.actor); }, { actorTypes: HERO_TYPES }),
+    // Cooldown stops dismount/remount refreshing the mount shield.
+    toggleMount: own(c => { c.game.combatManager.toggleMount(c.actor); }, { actorTypes: HERO_TYPES, cooldown: 10 }),
+    depositHeroRelics: own(c => { c.game.combatManager.depositHeroRelicsIntoNearestVault(c.actor); }, { actorTypes: HERO_TYPES }),
 
     // ── Hero altar: revival and divine rites ───────────────────────────────
     startRevive: {
@@ -167,7 +224,8 @@ export const UI_ACTIONS = {
         run: c => { c.game.combatManager.invokeDivineBlessing(c.player); },
     },
     summonDivineAvatar: {
-        actor: 'usable', actorTypes: [52], point: true,
+        // The card summons beside the altar; not into the enemy base.
+        actor: 'usable', actorTypes: [52], point: true, range: 120,
         run: c => { c.game.combatManager.summonDivineAvatar(c.player, c.x, c.y); },
     },
 
@@ -182,7 +240,7 @@ export const UI_ACTIONS = {
     },
     buyShopItem: {
         // The actor is the issuer's hero receiving the item; the target is the shop.
-        actor: 'owned', target: 'exists', targetTypes: [97],
+        actor: 'owned', actorTypes: HERO_TYPES, target: 'exists', targetTypes: [97],
         check: c => Object.prototype.hasOwnProperty.call(ITEM_DATABASE, c.param) && c.game.heroManager.isHero(c.actor),
         run: c => {
             const def = ITEM_DATABASE[c.param];
@@ -258,9 +316,9 @@ export const UI_ACTIONS = {
         actor: 'usable', actorTypes: [117], values: [1, 2, 3],
         run: c => { c.game.combatManager.unsocketRelic(c.actor, c.value as 1 | 2 | 3); },
     },
-    undockSiegeTower: own(c => c.game.combatManager.undockSiegeTower(c.actor), [128]),
+    undockSiegeTower: own(c => c.game.combatManager.undockSiegeTower(c.actor), { actorTypes: [128] }),
     dockSiegeTower: {
-        actor: 'owned', actorTypes: [128], target: 'alive', targetTypes: [11],
+        actor: 'owned', actorTypes: [128], target: 'alive', targetTypes: [11], range: 80,
         run: c => c.game.combatManager.dockSiegeTower(c.actor, c.target),
     },
     repairBridge: {
@@ -274,7 +332,7 @@ export const UI_ACTIONS = {
         run: c => { c.game.combatManager.fireFlareGun(c.actor, c.x, c.y); },
     },
     pourBoilingOil: {
-        actor: 'owned', actorTypes: [252], point: true,
+        actor: 'owned', actorTypes: [252], point: true, range: 200,
         run: c => { c.game.castleManager.pourBoilingOil(c.actor, c.x, c.y); },
     },
     invokeMiracle: {
@@ -290,7 +348,7 @@ export const UI_ACTIONS = {
         run: c => { c.game.superweaponManager.executeStrike(c.player, c.x, c.y); },
     },
     reCrewWeaponKit: {
-        actor: 'owned', actorTypes: [0, 1, 2, 6], target: 'exists', targetTypes: [233],
+        actor: 'owned', actorTypes: [0, 1, 2, 6], target: 'exists', targetTypes: [233], range: 160,
         run: c => { c.game.tacticalCoverManager.reCrewWeaponKit(c.actor, c.target); },
     },
 
@@ -321,50 +379,58 @@ export const UI_ACTIONS = {
         actor: 'none', params: ESPIONAGE_TECHS,
         run: c => { c.game.combatManager.researchEspionageTech(c.param as typeof ESPIONAGE_TECHS[number], c.player); },
     },
-    toggleWorkerDisguise: own(c => c.game.combatManager.toggleWorkerDisguise(c.actor)),
-    siphonGoldVault: ownAt('enemy', c => { c.game.combatManager.siphonGoldVault(c.actor, c.target); }),
-    poisonWell: ownAt('enemy', c => { c.game.combatManager.poisonWell(c.actor, c.target); }),
-    plantSatchelCharge: ownAt('enemy', c => { c.game.combatManager.plantSatchelCharge(c.actor, c.target); }),
-    sabotageProductionQueue: ownAt('enemy', c => { c.game.combatManager.sabotageProductionQueue(c.actor, c.target); }),
-    bribeEnemyUnit: ownAt('enemy', c => { c.game.combatManager.bribeEnemyUnit(c.actor, c.target); }),
+    toggleWorkerDisguise: own(c => c.game.combatManager.toggleWorkerDisguise(c.actor), { actorTypes: [146] }),
+    siphonGoldVault: ownAt('enemy', c => { c.game.combatManager.siphonGoldVault(c.actor, c.target); }, { actorTypes: [146], targetTypes: TOWN_HALL_TYPES, range: 90 }),
+    poisonWell: ownAt('enemy', c => { c.game.combatManager.poisonWell(c.actor, c.target); }, { actorTypes: [146], targetTypes: [...TOWN_HALL_TYPES, 30, 31], range: 90 }),
+    plantSatchelCharge: ownAt('enemy', c => { c.game.combatManager.plantSatchelCharge(c.actor, c.target); }, { actorTypes: [147], targetTypes: SATCHEL_TARGET_TYPES, range: 85 }),
+    sabotageProductionQueue: ownAt('enemy', c => { c.game.combatManager.sabotageProductionQueue(c.actor, c.target); }, { actorTypes: [147], targetTypes: SABOTAGE_TARGET_TYPES, range: 85 }),
+    bribeEnemyUnit: ownAt('enemy', c => { c.game.combatManager.bribeEnemyUnit(c.actor, c.target); }, {
+        actorTypes: [147], range: 90,
+        check: c => !HERO_TYPES.includes(UnitType[c.target] as typeof HERO_TYPES[number])
+            && !BRIBE_IMMUNE_TYPES.includes(UnitType[c.target] as typeof BRIBE_IMMUNE_TYPES[number])
+            && Combat.maxHp[c.target] <= 700,
+    }),
 
     // ── Heroes and scouts ──────────────────────────────────────────────────
     respecTalents: {
-        actor: 'owned', check: c => c.game.heroManager.isHero(c.actor),
+        actor: 'owned', actorTypes: HERO_TYPES, check: c => c.game.heroManager.isHero(c.actor),
         run: c => { c.game.heroManager.respecTalents(c.actor); },
     },
 
     // ── Workers ────────────────────────────────────────────────────────────
-    assignWorkerToPray: own(c => { c.game.combatManager.assignWorkerToPray(c.actor); }, [1]),
+    assignWorkerToPray: own(c => { c.game.combatManager.assignWorkerToPray(c.actor); }, { actorTypes: [1] }),
 
     // ── Special units ──────────────────────────────────────────────────────
-    castHolyPyreCleave: own(c => { c.game.combatManager.castHolyPyreCleave(c.actor); }),
-    castSpellReflection: own(c => { c.game.combatManager.castSpellReflection(c.actor); }),
-    castFlamethrowerBarrage: ownPoint(c => { c.game.combatManager.castFlamethrowerBarrage(c.actor, c.x, c.y); }),
-    castSoulDrain: ownAt('enemy', c => { c.game.combatManager.castSoulDrain(c.actor, c.target); }),
-    castBileBarrelToss: ownPoint(c => { c.game.combatManager.castBileBarrelToss(c.actor, c.x, c.y); }),
-    castDarkSlumber: ownAt('enemy', c => { c.game.combatManager.castDarkSlumber(c.actor, c.target); }),
-    toggleDruidBearForm: own(c => { c.game.combatManager.toggleDruidBearForm(c.actor); }),
-    castFanOfKnives: own(c => { c.game.combatManager.castFanOfKnives(c.actor); }),
-    spawnSmokeScreen: own(c => { c.game.tacticalCoverManager.spawnSmokeScreen(Transform.x[c.actor], Transform.y[c.actor]); }, [230]),
-    launchParatrooperDrop: ownPoint(c => { c.game.combatManager.launchParatrooperDrop(c.actor, c.x, c.y); }),
-    fireBroadsideVolley: own(c => { c.game.combatManager.fireBroadsideVolley(c.actor); }),
-    initiateBombingRun: ownPoint(c => { c.game.combatManager.initiateBombingRun(c.actor, c.x, c.y); }),
-    toggleBorerBurrow: own(c => { c.game.combatManager.toggleBorerBurrow(c.actor); }),
-    excavateTransitTube: own(c => { c.game.combatManager.excavateTransitTube(c.actor); }),
-    triggerSeismicFissure: own(c => { c.game.combatManager.triggerSeismicFissure(c.actor); }),
-    emergeFromTube: own(c => { c.game.combatManager.emergeFromTube(c.actor); }),
-    assignTradeRoute: ownPoint(c => { c.game.combatManager.assignTradeRoute(c.actor, c.x, c.y); }),
-    castNagaEnsnare: ownAt('enemy', c => { c.game.combatManager.castNagaEnsnare(c.actor, c.target); }),
-    castOgreBloodlust: ownAt('ally', c => { c.game.combatManager.castOgreBloodlust(c.actor, c.target); }),
-    sapperDemolish: ownAt('enemy', c => { c.game.combatManager.sapperDemolish(c.actor, c.target); }),
-    toggleStoneshrikeStoneForm: own(c => c.game.combatManager.toggleStoneshrikeStoneForm(c.actor), [62]),
-    toggleTurtleSubmerge: own(c => c.game.combatManager.toggleTurtleSubmerge(c.actor), [60]),
-    castWolfPounce: ownAt('enemy', c => { c.game.combatManager.castWolfPounce(c.actor, c.target); }),
-    castBearRoar: own(c => { c.game.combatManager.castBearRoar(c.actor); }),
-    castHawkDive: ownAt('enemy', c => { c.game.combatManager.castHawkDive(c.actor, c.target); }),
-    castPantherAmbush: ownAt('enemy', c => { c.game.combatManager.castPantherAmbush(c.actor, c.target); }),
-    rushObeliskCharge: own(c => { c.game.combatManager.rushObeliskCharge(c.actor); }),
+    castHolyPyreCleave: own(c => { c.game.combatManager.castHolyPyreCleave(c.actor); }, { actorTypes: [131], cooldown: 12 }),
+    castSpellReflection: own(c => { c.game.combatManager.castSpellReflection(c.actor); }, { actorTypes: [132], cooldown: 10 }),
+    castFlamethrowerBarrage: ownPoint(c => { c.game.combatManager.castFlamethrowerBarrage(c.actor, c.x, c.y); }, { actorTypes: [133], range: 200, cooldown: 12 }),
+    castSoulDrain: ownAt('enemy', c => { c.game.combatManager.castSoulDrain(c.actor, c.target); }, { actorTypes: [134], range: 150, cooldown: 12 }),
+    castBileBarrelToss: ownPoint(c => { c.game.combatManager.castBileBarrelToss(c.actor, c.x, c.y); }, { actorTypes: [135], range: 160, cooldown: 12 }),
+    castDarkSlumber: ownAt('enemy', c => { c.game.combatManager.castDarkSlumber(c.actor, c.target); }, { actorTypes: [136], range: 140, cooldown: 12 }),
+    // Cooldown stops form cycling healing through the bear-form HP bonus.
+    toggleDruidBearForm: own(c => { c.game.combatManager.toggleDruidBearForm(c.actor); }, { actorTypes: [137], cooldown: 10 }),
+    castFanOfKnives: own(c => { c.game.combatManager.castFanOfKnives(c.actor); }, { actorTypes: [138], cooldown: 12 }),
+    spawnSmokeScreen: own(c => { c.game.tacticalCoverManager.spawnSmokeScreen(Transform.x[c.actor], Transform.y[c.actor]); }, { actorTypes: [230], cooldown: 15 }),
+    launchParatrooperDrop: ownPoint(c => { c.game.combatManager.launchParatrooperDrop(c.actor, c.x, c.y); }, { actorTypes: [139], range: 160 }),
+    fireBroadsideVolley: own(c => { c.game.combatManager.fireBroadsideVolley(c.actor); }, { actorTypes: [139] }),
+    initiateBombingRun: ownPoint(c => { c.game.combatManager.initiateBombingRun(c.actor, c.x, c.y); }, { actorTypes: [140], range: 300, cooldown: 15 }),
+    toggleBorerBurrow: own(c => { c.game.combatManager.toggleBorerBurrow(c.actor); }, { actorTypes: [143] }),
+    excavateTransitTube: own(c => { c.game.combatManager.excavateTransitTube(c.actor); }, { actorTypes: [143] }),
+    triggerSeismicFissure: own(c => { c.game.combatManager.triggerSeismicFissure(c.actor); }, { actorTypes: [144] }),
+    emergeFromTube: own(c => { c.game.combatManager.emergeFromTube(c.actor); }, { actorTypes: [145] }),
+    // The destination is a distant trade hub by design: map bounds only.
+    assignTradeRoute: ownPoint(c => { c.game.combatManager.assignTradeRoute(c.actor, c.x, c.y); }, { actorTypes: [108] }),
+    castNagaEnsnare: ownAt('enemy', c => { c.game.combatManager.castNagaEnsnare(c.actor, c.target); }, { actorTypes: [99], range: 150, cooldown: 10 }),
+    castOgreBloodlust: ownAt('ally', c => { c.game.combatManager.castOgreBloodlust(c.actor, c.target); }, { actorTypes: [100], range: 160, cooldown: 12 }),
+    sapperDemolish: ownAt('enemy', c => { c.game.combatManager.sapperDemolish(c.actor, c.target); }, { actorTypes: [101], range: 80 }),
+    toggleStoneshrikeStoneForm: own(c => c.game.combatManager.toggleStoneshrikeStoneForm(c.actor), { actorTypes: [62] }),
+    toggleTurtleSubmerge: own(c => c.game.combatManager.toggleTurtleSubmerge(c.actor), { actorTypes: [60] }),
+    castWolfPounce: ownAt('enemy', c => { c.game.combatManager.castWolfPounce(c.actor, c.target); }, { actorTypes: [111], range: 140, cooldown: 8 }),
+    // Cooldown stops the roar compounding its permanent damage reduction.
+    castBearRoar: own(c => { c.game.combatManager.castBearRoar(c.actor); }, { actorTypes: [112], cooldown: 10 }),
+    castHawkDive: ownAt('enemy', c => { c.game.combatManager.castHawkDive(c.actor, c.target); }, { actorTypes: [113], range: 160, cooldown: 8 }),
+    castPantherAmbush: ownAt('enemy', c => { c.game.combatManager.castPantherAmbush(c.actor, c.target); }, { actorTypes: [114], range: 120, cooldown: 8 }),
+    rushObeliskCharge: own(c => { c.game.combatManager.rushObeliskCharge(c.actor); }, { actorTypes: [116] }),
 
     // ── Major-faction diplomacy ────────────────────────────────────────────
     // MajorDiplomacy is one shared relation between the two sides.
@@ -393,16 +459,21 @@ export const UI_ACTIONS = {
 
     // ── Naval ──────────────────────────────────────────────────────────────
     fireBroadside: {
-        actor: 'owned', params: ['auto', 'port', 'starboard'],
+        actor: 'owned', actorTypes: CAPITAL_SHIP_TYPES, params: ['auto', 'port', 'starboard'],
         run: c => { c.game.navalManager.fireBroadside(c.actor, c.param as 'auto' | 'port' | 'starboard'); },
     },
-    castFlagshipAbility: own(c => { c.game.navalManager.castFlagshipAbility(c.actor); }),
-    grapplingBoarding: ownAt('enemy', c => { c.game.navalManager.executeGrapplingBoarding(c.actor, c.target); }),
-    fireChainShot: ownAt('enemy', c => { c.game.navalManager.fireChainShot(c.actor, c.target); }),
-    fireShoreBombardment: ownPoint(c => { c.game.combatManager.fireShoreBombardment(c.actor, c.x, c.y); }),
-    deploySeaMine: own(c => { c.game.combatManager.deploySeaMine(c.actor); }),
-    triggerSonarPing: own(c => { c.game.combatManager.triggerSonarPing(c.actor); }),
-    amphibiousLanding: ownPoint(c => { c.game.combatManager.executeAmphibiousLanding(c.actor, c.x, c.y); }),
+    castFlagshipAbility: own(c => { c.game.navalManager.castFlagshipAbility(c.actor); }, { actorTypes: [160] }),
+    grapplingBoarding: ownAt('enemy', c => { c.game.navalManager.executeGrapplingBoarding(c.actor, c.target); }, { actorTypes: CAPITAL_SHIP_TYPES, range: 90, cooldown: 12 }),
+    fireChainShot: ownAt('enemy', c => { c.game.navalManager.fireChainShot(c.actor, c.target); }, { actorTypes: FRIGATE_TYPES, range: 280 }),
+    fireShoreBombardment: ownPoint(c => { c.game.combatManager.fireShoreBombardment(c.actor, c.x, c.y); }, { actorTypes: CAPITAL_SHIP_TYPES, range: 450 }),
+    // deploySeaMine sets mineCooldown but never checks it; the executor
+    // cooldown mirrors it, and the affordability check keeps a failed
+    // purchase from consuming it.
+    deploySeaMine: own(c => { c.game.combatManager.deploySeaMine(c.actor); }, {
+        actorTypes: FRIGATE_TYPES, cooldown: 10, check: c => c.canAfford({ gold: 50, wood: 20 }),
+    }),
+    triggerSonarPing: own(c => { c.game.combatManager.triggerSonarPing(c.actor); }, { actorTypes: FRIGATE_TYPES, cooldown: 10 }),
+    amphibiousLanding: ownPoint(c => { c.game.combatManager.executeAmphibiousLanding(c.actor, c.x, c.y); }, { actorTypes: [49], range: 200 }),
 } satisfies Record<string, UiActionSpec>;
 
 export type UiActionName = keyof typeof UI_ACTIONS;
