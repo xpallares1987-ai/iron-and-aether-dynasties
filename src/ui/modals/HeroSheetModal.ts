@@ -121,7 +121,7 @@ export class HeroSheetModal {
             <div style="background: rgba(30, 41, 59, 0.9); border: 1px solid #475569; border-radius: 8px; padding: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
                 <div style="display: flex; align-items: center; gap: 14px;">
                     <div style="position: relative;">
-                        <img src="${UNIT_PORTRAITS[uType] || '/assets/fighter.jpg'}" style="width: 64px; height: 64px; border-radius: 8px; border: 2px solid ${isAscended ? '#ffd700' : '#fbbf24'}; object-fit: cover;" />
+                        <img src="${UNIT_PORTRAITS[uType] || '/assets/fighter.webp'}" style="width: 64px; height: 64px; border-radius: 8px; border: 2px solid ${isAscended ? '#ffd700' : '#fbbf24'}; object-fit: cover;" />
                         <span style="position: absolute; bottom: -6px; right: -6px; background: #0f172a; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 4px; padding: 1px 6px; font-size: 0.75rem; font-weight: bold;">
                             Lv ${lvl}
                         </span>

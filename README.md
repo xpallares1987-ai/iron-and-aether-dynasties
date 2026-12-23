@@ -150,6 +150,8 @@ Two related points are also unresolved:
 
 - **Asset provenance is not documented.** The images under `public/` have no
   recorded source or licence, so their redistribution terms are unknown.
+  [`CREDITS.md`](CREDITS.md) lists every asset with its provenance declared
+  unknown/pending; it claims no rights.
 - One third-party file carries its own notice and keeps it:
   `src/audio/zzfx.ts` is MIT-licensed (Copyright 2019 Frank Force). That
   notice covers that file only, not the project as a whole.
