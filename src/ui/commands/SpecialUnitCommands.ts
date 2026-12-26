@@ -7,6 +7,7 @@ import {
     NavalCombatState, ObeliskState, RadarState,
     TradeCaravanState, WorldBossState
 } from '../../ecs/Components';
+import { setSelectionTitle } from './selectionTitle';
 
 function findActiveEntity(predicate: (id: number) => boolean): number {
     const count = ActiveEntities.count;
@@ -56,8 +57,7 @@ export class SpecialUnitCommands {
         // 1. Doctrine Elite Units
         if (primaryType >= 131 && primaryType <= 138) {
             const uName = unitTypeNames[primaryType] || 'Doctrine Elite';
-            const newName = `<i data-lucide="crown" style="margin-right: 5px; color: #fbbf24;"></i> ${uName}`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'crown', uName, '#fbbf24');
 
             if (primaryType === 131) { // Scarlet Inquisitor
                 commandSlots[0] = { label: 'Holy Pyre Cleave', icon: 'flame', hotkey: 'Q', onClick: () => { game.requestUiAction('castHolyPyreCleave', { actor: uId }); updateUI(); }, tooltip: { title: 'Holy Pyre Cleave', desc: 'Strikes all nearby enemies with blazing holy fire dealing 120 damage and burning them for 4s.' } };
@@ -198,8 +198,7 @@ export class SpecialUnitCommands {
         // 5. Aerial Warfare Units & Defenses
         if (primaryType >= 139 && primaryType <= 142) {
             const uName = unitTypeNames[primaryType] || 'Aerial Unit';
-            const newName = `<i data-lucide="${primaryType === 141 ? 'shield-alert' : 'wind'}" style="margin-right: 5px; color: #38bdf8;"></i> ${uName}`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, primaryType === 141 ? 'shield-alert' : 'wind', uName, '#38bdf8');
 
             if (primaryType === 139) { // Floating Sky Citadel
                 const pCd = Math.ceil(AerialState.paratrooperCooldown[uId] || 0);
@@ -283,8 +282,7 @@ export class SpecialUnitCommands {
         // 6. Subterranean Siege & Earth Shakers (143–145)
         if (primaryType >= 143 && primaryType <= 145) {
             const uName = unitTypeNames[primaryType] || 'Excavation Unit';
-            const newName = `<i data-lucide="${primaryType === 144 ? 'mountain' : (primaryType === 145 ? 'door-open' : 'pickaxe')}" style="margin-right: 5px; color: #d97706;"></i> ${uName}`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, primaryType === 144 ? 'mountain' : (primaryType === 145 ? 'door-open' : 'pickaxe'), uName, '#d97706');
 
             if (primaryType === 143) { // Dwarven Tunnel-Borer
                 const isBur = game.combatManager.isBorerBurrowed(uId);
@@ -553,8 +551,7 @@ export class SpecialUnitCommands {
             const cs = game.combatManager.getCityStateByEntityId(csId);
             const csName = cs?.name || 'Neutral City-State';
             const suzerainLabel = cs?.suzerain === game.localPlayerIndex ? '👑 YOU (Suzerain)' : (cs?.suzerain === 1 - game.localPlayerIndex ? '⚠️ ENEMY' : '🕊️ Autonomous');
-            const newName = `<i data-lucide="crown" style="margin-right: 5px; color: #f59e0b;"></i> ${csName} (${suzerainLabel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'crown', `${csName} (${suzerainLabel})`, '#f59e0b');
 
             if (cs) {
                 const isSuzerain = cs.suzerain === game.localPlayerIndex;
@@ -612,8 +609,7 @@ export class SpecialUnitCommands {
         // 11. Auxiliary Units (152–154)
         if (primaryType >= 152 && primaryType <= 154) {
             const uName = unitTypeNames[primaryType] || 'Auxiliary Unit';
-            const newName = `<i data-lucide="swords" style="margin-right: 5px; color: #f59e0b;"></i> ${uName}`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'swords', uName, '#f59e0b');
 
             commandSlots[7] = { label: 'Move / Attack', icon: 'target', hotkey: 'X', onClick: () => { game.interactionMode = 'Command'; }, isActive: game.interactionMode === 'Command' };
             commandSlots[8] = { label: 'Patrol', icon: 'route', hotkey: 'F', onClick: () => { game.interactionMode = 'Patrol'; }, isActive: game.interactionMode === 'Patrol' };
@@ -638,8 +634,7 @@ export class SpecialUnitCommands {
                 158: 'Grasping tentacle summoned by the Abyssal Kraken.',
                 159: 'Corrupted void entity spawned by Xal\'Keth.'
             };
-            const newName = `<i data-lucide="crown" style="margin-right: 5px; color: #ef4444;"></i> ${bossNames[primaryType] || 'World Boss'}`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'crown', bossNames[primaryType] || 'World Boss', '#ef4444');
 
             commandSlots[0] = {
                 label: `Epic Encounter (Phase ${bPhase})`,
@@ -654,8 +649,7 @@ export class SpecialUnitCommands {
 
         // 13. Coastal Shore Cannon (168)
         if (primaryType === 168) {
-            const newName = `<i data-lucide="shield" style="margin-right: 5px; color: #f59e0b;"></i> Coastal Shore Cannon`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'shield', 'Coastal Shore Cannon', '#f59e0b');
             commandSlots[0] = {
                 label: 'Heated Shot Battery',
                 icon: 'flame',
@@ -669,8 +663,7 @@ export class SpecialUnitCommands {
 
         // 14. Sunken Shipwreck (169)
         if (primaryType === 169) {
-            const newName = `<i data-lucide="anchor" style="margin-right: 5px; color: #38bdf8;"></i> Sunken Shipwreck`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'anchor', 'Sunken Shipwreck', '#38bdf8');
             commandSlots[0] = {
                 label: 'Salvageable Wreck',
                 icon: 'sparkles',
@@ -1053,8 +1046,7 @@ export class SpecialUnitCommands {
                 'Bestows Divine Aegis granting 500 shield HP to all friendly units and structures across the map for 15s.'
             ];
             const statusStr = ctrl === game.localPlayerIndex ? 'ALIGNED TO PLAYER' : (ctrl === 1 - game.localPlayerIndex ? 'ENEMY CONTROLLED' : (cProgress > 0 ? `CAPTURING (${(cProgress * 10).toFixed(0)}%)` : 'SACRED MONUMENT (NEUTRAL)'));
-            const newName = `<i data-lucide="sparkles" style="margin-right: 5px;"></i> ${oNames[oType]} (${statusStr})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'sparkles', `${oNames[oType]} (${statusStr})`);
 
             if (ctrl === game.localPlayerIndex) {
                 commandSlots[0] = {

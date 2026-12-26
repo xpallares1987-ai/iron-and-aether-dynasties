@@ -1,5 +1,5 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Masks, ComponentMask, Combat, Faction, UnitType, snapshotActiveEntities, Transform, HeroCooldowns, HitFlashTimer, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, HeroProgression, GroundItems, OutpostState, HeroRunes, PetCompanionState, ObeliskState, RelicVaultState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects } from '../ecs/Components';
+import { Masks, ComponentMask, Combat, Faction, UnitType, snapshotActiveEntities, Transform, HeroCooldowns, HitFlashTimer, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, HeroProgression, GroundItems, OutpostState, HeroRunes, PetCompanionState, ObeliskState, RelicVaultState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects, MoraleState } from '../ecs/Components';
 import { GameConfig } from '../config/GameConfig';
 import type { Game } from '../Game';
 import { isTownHall, isBuildingType } from '../ecs/structureTypes';
@@ -8,6 +8,8 @@ import { materialize } from '../economy/Materialize';
 import { buildTimeSeconds } from '../economy/ConstructionRules';
 import { getAIDifficultyProfile, type AIDifficultyProfile } from './AIDifficulty';
 import { findSafeBuildSpot, type BuildSpotPoint } from './AIBuildPlacement';
+import { analyzeEnemyComposition, chooseAICounterFormation } from './AITacticalFormations';
+import { computeFormationOffsets, getFormationInfo, type FormationType } from '../morale/Formations';
 export class AIDirector {
     private game: Game;
     /** When true this director controls the player side (faction 0). */
@@ -29,6 +31,9 @@ export class AIDirector {
     private timeSinceAiUpdate: number = 0;
     private scoutTimer: number = 0;
     private scoutWaypointIndex: number = 0;
+    private lastMainFormation: FormationType = 0;
+    private lastFlankFormation: FormationType = 0;
+    private lastFormationEvalTime: number = -999;
 
     // ── Faction helpers ──────────────────────────────────────────────
     /** The numeric faction this director owns (0 = player side, 1 = enemy side). */
@@ -1351,29 +1356,38 @@ export class AIDirector {
         }
 
         if (isRetreating && myTowers.length > 0) {
-            // Retreat to the closest/random tower or base
+            // Retreat to the closest/random tower or base and adopt defensive counter-formation
             const retreatTarget = myTowers[Math.floor(simulationRandom() * myTowers.length)];
             const col = Math.floor(retreatTarget.x / 20);
             const row = Math.floor(retreatTarget.y / 20);
             if (col >= 0 && col < this.game.cols && row >= 0 && row < this.game.rows) {
                 this.game.pathfindingManager.generateFlowFieldWorker(this.mainFlowField, [{col, row}]);
             }
-            
-            // Flank also retreats
             this.game.pathfindingManager.generateFlowFieldWorker(this.flankFlowField, [{col, row}]);
+            this.applyAIDefensiveFormation(profile, retreatTarget.x, retreatTarget.y, true);
         } else if (this.aiState === 'Gathering') {
-            // Check for uncleared neutral creep camps to clear during calm gathering phases
-            const unclearedCamp = this.game.creepManager.camps.find(c => !c.isCleared);
-            if (unclearedCamp && currentArmySize >= 4) {
-                const col = Math.max(0, Math.min(this.game.cols - 1, Math.floor(unclearedCamp.x / 20)));
-                const row = Math.max(0, Math.min(this.game.rows - 1, Math.floor(unclearedCamp.y / 20)));
+            // If opponent threatens our base while gathering, adopt defensive counter-formation at rally/base
+            const threat = this.assessPlayerThreat();
+            if (threat.playerNearAIBase) {
+                const col = Math.max(0, Math.min(this.game.cols - 1, Math.floor(this.myBase.x / 20)));
+                const row = Math.max(0, Math.min(this.game.rows - 1, Math.floor(this.myBase.y / 20)));
                 this.game.pathfindingManager.generateFlowFieldWorker(this.mainFlowField, [{col, row}]);
                 this.game.pathfindingManager.generateFlowFieldWorker(this.flankFlowField, [{col, row}]);
+                this.applyAIDefensiveFormation(profile, this.myBase.x, this.myBase.y, enemyTotalHP > myTotalHP * 1.15);
             } else {
-                const col = Math.max(0, Math.min(this.game.cols - 1, Math.floor(this.rallyPoint.x / 20)));
-                const row = Math.max(0, Math.min(this.game.rows - 1, Math.floor(this.rallyPoint.y / 20)));
-                this.game.pathfindingManager.generateFlowFieldWorker(this.mainFlowField, [{col, row}]);
-                this.game.pathfindingManager.generateFlowFieldWorker(this.flankFlowField, [{col, row}]);
+                // Check for uncleared neutral creep camps to clear during calm gathering phases
+                const unclearedCamp = this.game.creepManager.camps.find(c => !c.isCleared);
+                if (unclearedCamp && currentArmySize >= 4) {
+                    const col = Math.max(0, Math.min(this.game.cols - 1, Math.floor(unclearedCamp.x / 20)));
+                    const row = Math.max(0, Math.min(this.game.rows - 1, Math.floor(unclearedCamp.y / 20)));
+                    this.game.pathfindingManager.generateFlowFieldWorker(this.mainFlowField, [{col, row}]);
+                    this.game.pathfindingManager.generateFlowFieldWorker(this.flankFlowField, [{col, row}]);
+                } else {
+                    const col = Math.max(0, Math.min(this.game.cols - 1, Math.floor(this.rallyPoint.x / 20)));
+                    const row = Math.max(0, Math.min(this.game.rows - 1, Math.floor(this.rallyPoint.y / 20)));
+                    this.game.pathfindingManager.generateFlowFieldWorker(this.mainFlowField, [{col, row}]);
+                    this.game.pathfindingManager.generateFlowFieldWorker(this.flankFlowField, [{col, row}]);
+                }
             }
         } else {
             // Attacking state with Flanking Maneuvers
@@ -1420,7 +1434,7 @@ export class AIDirector {
             }
             // If Attacking, both targets converge on the opponent's army!
             
-            this.calculateAIFormations(mainTargetX, mainTargetY, flankTargetX, flankTargetY);
+            this.calculateAIFormations(profile, mainTargetX, mainTargetY, flankTargetX, flankTargetY);
             
             const mainCol = Math.max(0, Math.min(this.game.cols - 1, Math.floor(mainTargetX / 20)));
             const mainRow = Math.max(0, Math.min(this.game.rows - 1, Math.floor(mainTargetY / 20)));
@@ -1432,7 +1446,109 @@ export class AIDirector {
         }
     }
 
-    private calculateAIFormations(mainTargetX: number, mainTargetY: number, flankTargetX: number, flankTargetY: number) {
+    private collectOpposingCombatTypes(): number[] {
+        const types: number[] = [];
+        for (const i of snapshotActiveEntities()) {
+            if ((Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
+            if (Faction[i] !== this.enemyFactionId) continue;
+            const ut = UnitType[i];
+            if (ut === 1 || isBuildingType(ut)) continue;
+            types.push(ut);
+        }
+        return types;
+    }
+
+    private applyFormationGeometry(
+        units: number[],
+        cx: number,
+        cy: number,
+        targetX: number,
+        targetY: number,
+        formation: FormationType,
+        previousFormation: FormationType,
+    ): FormationType {
+        const N = units.length;
+        if (N === 0) return previousFormation;
+        const avgX = cx / N;
+        const avgY = cy / N;
+        const dx = targetX - avgX;
+        const dy = targetY - avgY;
+        const theta = (dx * dx + dy * dy > 100) ? Math.atan2(dy, dx) : 0;
+
+        const offsets = computeFormationOffsets(units, formation, theta, (id) => UnitType[id]);
+        for (let i = 0; i < offsets.length; i++) {
+            const { entityId, offsetX, offsetY } = offsets[i];
+            MoraleState.formationType[entityId] = formation;
+            MoraleState.facingAngle[entityId] = theta;
+            FormationOffsetX[entityId] = offsetX;
+            FormationOffsetY[entityId] = offsetY;
+        }
+
+        if (formation !== previousFormation && this.game.replayManager?.isRecording) {
+            const info = getFormationInfo(formation);
+            this.game.replayManager.recordCombatEvent({
+                timestampMs: this.game.gameTime * 1000,
+                turn: Math.floor(this.game.simTick / 3),
+                kind: 'formation',
+                faction: this.myFactionId,
+                x: avgX,
+                y: avgY,
+                formation,
+                summary: `${this.myFactionId === 0 ? 'Player 1 AI' : 'AI Opponent'} countered with ${info.name} (${N} units)`,
+                detail: info.buffSummary,
+            });
+        }
+        return formation;
+    }
+
+    private applyAIDefensiveFormation(
+        profile: AIDifficultyProfile,
+        anchorX: number,
+        anchorY: number,
+        underHeavyPressure: boolean,
+    ): void {
+        if (this.game.gameTime - this.lastFormationEvalTime < 3.5) return;
+        this.lastFormationEvalTime = this.game.gameTime;
+
+        const defenders: number[] = [];
+        let cx = 0;
+        let cy = 0;
+        for (const i of snapshotActiveEntities()) {
+            if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0) continue;
+            if (Faction[i] !== this.myFactionId || Combat.hp[i] <= 0) continue;
+            if (Squad[i] === this.mainSquadId || Squad[i] === this.flankSquadId) {
+                defenders.push(i);
+                cx += Transform.x[i];
+                cy += Transform.y[i];
+            }
+        }
+        if (defenders.length === 0) return;
+
+        SquadTargetX[this.mainSquadId] = anchorX;
+        SquadTargetY[this.mainSquadId] = anchorY;
+        SquadTargetX[this.flankSquadId] = anchorX;
+        SquadTargetY[this.flankSquadId] = anchorY;
+
+        const enemyComp = analyzeEnemyComposition(this.collectOpposingCombatTypes());
+        const defForm = chooseAICounterFormation({
+            difficulty: profile.level,
+            role: 'defense',
+            squadSize: defenders.length,
+            enemy: enemyComp,
+            underHeavyPressure,
+        });
+        this.lastMainFormation = this.applyFormationGeometry(
+            defenders, cx, cy, this.theirBase.x, this.theirBase.y, defForm, this.lastMainFormation
+        );
+    }
+
+    private calculateAIFormations(
+        profile: AIDifficultyProfile,
+        mainTargetX: number,
+        mainTargetY: number,
+        flankTargetX: number,
+        flankTargetY: number,
+    ) {
         SquadTargetX[this.mainSquadId] = mainTargetX;
         SquadTargetY[this.mainSquadId] = mainTargetY;
         SquadTargetX[this.flankSquadId] = flankTargetX;
@@ -1444,7 +1560,7 @@ export class AIDirector {
         let flankCx = 0, flankCy = 0;
         
         for (const i of snapshotActiveEntities()) {
-            if ((Masks[i] & ComponentMask.Transform) !== 0 && Faction[i] === this.myFactionId) {
+            if ((Masks[i] & ComponentMask.Transform) !== 0 && Faction[i] === this.myFactionId && Combat.hp[i] > 0) {
                 if (Squad[i] === this.mainSquadId) {
                     mainUnits.push(i);
                     mainCx += Transform.x[i];
@@ -1456,34 +1572,34 @@ export class AIDirector {
                 }
             }
         }
-        
-        const applyFormation = (units: number[], cx: number, cy: number, targetX: number, targetY: number) => {
-            const N = units.length;
-            if (N === 0) return;
-            cx /= N; cy /= N;
-            const dx = targetX - cx;
-            const dy = targetY - cy;
-            const theta = (dx*dx + dy*dy > 100) ? Math.atan2(dy, dx) : 0;
-            const cosT = Math.cos(theta);
-            const sinT = Math.sin(theta);
-            
-            const maxPerRow = 5;
-            const spacing = 35;
-            for (let i = 0; i < N; i++) {
-                const row = Math.floor(i / maxPerRow);
-                const col = i % maxPerRow;
-                const countInRow = Math.min(maxPerRow, N - row * maxPerRow);
-                const w = (countInRow - 1) * spacing;
-                const xOffset = -row * spacing;
-                const yOffset = (col * spacing) - (w / 2);
-                
-                FormationOffsetX[units[i]] = xOffset * cosT - yOffset * sinT;
-                FormationOffsetY[units[i]] = xOffset * sinT + yOffset * cosT;
-            }
-        };
-        
-        applyFormation(mainUnits, mainCx, mainCy, mainTargetX, mainTargetY);
-        applyFormation(flankUnits, flankCx, flankCy, flankTargetX, flankTargetY);
+
+        // Re-evaluate counter-formations on a 3.5s cadence so squads hold cohesive shape
+        const shouldReeval = this.game.gameTime - this.lastFormationEvalTime >= 3.5;
+        let mainForm = this.lastMainFormation;
+        let flankForm = this.lastFlankFormation;
+        if (shouldReeval) {
+            this.lastFormationEvalTime = this.game.gameTime;
+            const enemyComp = analyzeEnemyComposition(this.collectOpposingCombatTypes());
+            mainForm = chooseAICounterFormation({
+                difficulty: profile.level,
+                role: 'assault_main',
+                squadSize: mainUnits.length,
+                enemy: enemyComp,
+            });
+            flankForm = chooseAICounterFormation({
+                difficulty: profile.level,
+                role: 'assault_flank',
+                squadSize: flankUnits.length,
+                enemy: enemyComp,
+            });
+        }
+
+        this.lastMainFormation = this.applyFormationGeometry(
+            mainUnits, mainCx, mainCy, mainTargetX, mainTargetY, mainForm, this.lastMainFormation
+        );
+        this.lastFlankFormation = this.applyFormationGeometry(
+            flankUnits, flankCx, flankCy, flankTargetX, flankTargetY, flankForm, this.lastFlankFormation
+        );
     }
 
     private updateAICreepingAndBossContest() {

@@ -1514,14 +1514,52 @@ if (closeDoctrineModalBtn) {
     });
 }
 
-// --- Control Group HUD Badges Interaction ---
+// --- Control Group & Idle Quick-Cycle HUD Interaction ---
 document.querySelectorAll('.cg-badge').forEach(badge => {
-    badge.addEventListener('click', () => {
-        const g = parseInt(badge.getAttribute('data-group')!);
+    badge.addEventListener('click', (ev) => {
+        const g = parseInt(badge.getAttribute('data-group')!, 10);
         game.audio.playUIClick();
-        game.inputManager.selectControlGroup(g);
+        game.inputManager.selectControlGroup(g, (ev as MouseEvent).shiftKey);
+        updateUI();
+    });
+    badge.addEventListener('dblclick', () => {
+        const g = parseInt(badge.getAttribute('data-group')!, 10);
+        if (game.inputManager.centerOnControlGroup(g)) {
+            game.audio.playUIClick();
+        }
+    });
+    badge.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        const g = parseInt(badge.getAttribute('data-group')!, 10);
+        game.inputManager.assignControlGroup(g);
+        game.audio.playUIClick();
+        updateUI();
     });
 });
+
+const idleWorkerBtn = document.getElementById('idle-worker-btn') as HTMLButtonElement | null;
+const idleWorkerCountEl = document.getElementById('idle-worker-count');
+const idleArmyBtn = document.getElementById('idle-army-btn') as HTMLButtonElement | null;
+const idleArmyCountEl = document.getElementById('idle-army-count');
+
+if (idleWorkerBtn) {
+    idleWorkerBtn.addEventListener('click', (ev) => {
+        const id = game.inputManager.cycleIdleWorker(ev.shiftKey);
+        if (id !== -1) {
+            game.audio.playUIClick();
+            updateUI();
+        }
+    });
+}
+if (idleArmyBtn) {
+    idleArmyBtn.addEventListener('click', (ev) => {
+        const count = game.inputManager.selectIdleArmy(ev.shiftKey);
+        if (count > 0) {
+            game.audio.playUIClick();
+            updateUI();
+        }
+    });
+}
 
 // --- Settings ---
 const settingsModal = document.getElementById('settings-modal') as HTMLDivElement;
@@ -2371,16 +2409,21 @@ function updateUI() {
         combatAlertBanner.classList.add('hidden');
     }
 
-    // Control Group HUD Indicators (cached DOM references)
+    // Control Group & Idle Quick-Cycle HUD Indicators (cached DOM references)
+    if (idleWorkerBtn && idleWorkerCountEl) {
+        const idleWorkers = game.inputManager.controlGroupHandler.getIdleWorkers().length;
+        idleWorkerCountEl.textContent = String(idleWorkers);
+        idleWorkerBtn.classList.toggle('has-idle', idleWorkers > 0);
+    }
+    if (idleArmyBtn && idleArmyCountEl) {
+        const idleArmy = game.inputManager.controlGroupHandler.getIdleCombatUnits().length;
+        idleArmyCountEl.textContent = String(idleArmy);
+        idleArmyBtn.classList.toggle('has-army', idleArmy > 0);
+    }
     for (let g = 1; g <= 9; g++) {
         const entry = cachedControlGroupBadges[g];
         if (entry) {
-            const group = game.inputManager.controlGroups[g] || [];
-            let alive = 0;
-            for (let idx = 0; idx < group.length; idx++) {
-                const id = group[idx];
-                if (Masks[id] !== 0 && Combat.hp[id] > 0) alive++;
-            }
+            const alive = game.inputManager.controlGroupHandler.getAliveMembers(g).length;
             if (alive > 0) {
                 entry.btn.classList.add('active');
                 if (entry.countEl) entry.countEl.textContent = alive.toString();

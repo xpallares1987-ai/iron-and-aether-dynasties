@@ -3,7 +3,16 @@ import type { Game } from '../Game';
 import type { PeerConnection } from './PeerConnection';
 import type { NetworkCommand, LockstepTurnPayload, DesyncReportPayload } from './NetworkTypes';
 import type { ReplayManager } from '../replay/ReplayManager';
-import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES, ConstructionProgress, UnitType } from '../ecs/Components';
+import {
+    Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES, ConstructionProgress, UnitType,
+    AbilityCooldown, HealAuraCooldown, MineCooldown, FlareCooldowns, HeroCooldowns, HeroInventory,
+    OfficerCooldowns, CommanderState, SuperweaponState, WorldBossSlayerBuff,
+    PetCompanionState, TradeCaravanState, UnderdarkPortalState, TunnelBorerState, EarthShakerState,
+    WorldBossState, RadarState, FortificationTrapState, CreepState, ObeliskState, AerialState,
+    RelicVaultState, NavalCombatState, EspionageState,
+    MajorDiplomacy, CityStates,
+} from '../ecs/Components';
+import type { CommodityType } from '../economy/EconomyManager';
 import { isTrainableUnitName, PRODUCTION_BUILDING_TYPES } from '../config/TrainableUnits';
 import { GameConfig } from '../config/GameConfig';
 import {
@@ -629,13 +638,21 @@ export class LockstepController {
 
     /**
      * Deterministic checksum of the simulation state both peers must share:
-     * both resource pools, researched tech, the simulation PRNG state, and
-     * per rendered entity its id, type, component mask, faction, rounded
-     * position/HP and rounded construction progress. Integer or
-     * integer-rounded inputs only, so float noise below one unit cannot
-     * report a false desync; a diverged PRNG stream (e.g. a local-only
-     * consumer) is caught at the next sample instead of whenever it happens
-     * to change a unit.
+     * - both resource pools (gold, wood, stone, food, favor), researched tech,
+     *   and the simulation PRNG state;
+     * - per rendered entity: id, type, component mask, faction, rounded
+     *   position/HP/construction progress, and all active per-entity cooldowns
+     *   (quantised to 60 Hz simulation ticks, with hero spell cooldowns gated
+     *   on ComponentMask.Hero);
+     * - per-faction cooldowns (officer shouts, commander powers, superweapons,
+     *   slayer buffs) and hero inventory item cooldowns;
+     * - non-empty building production queues (ordered by building ID);
+     * - diplomacy (MajorDiplomacy and CityStates independent of insertion order);
+     * - market economy (prices/history, active futures, trade routes, supply-line
+     *   collapse/loss counters, and active tariff).
+     *
+     * Integer or tick-quantised integer inputs only, so sub-tick float noise
+     * cannot trigger a false desync.
      */
     public calculateStateChecksum(): number {
         // FNV-1a in 32-bit integer arithmetic (Math.imul), so the hash never
@@ -643,11 +660,17 @@ export class LockstepController {
         let hash = 0x811c9dc5 | 0;
         const prime = 0x01000193;
         const mix = (v: number) => { hash = Math.imul(hash ^ (v | 0), prime); };
+        const mixTick = (v: number) => { mix(Math.round(v * 60)); };
+        const mixStr = (s: string) => {
+            mix(s.length);
+            for (let k = 0; k < s.length; k++) mix(s.charCodeAt(k));
+        };
 
-        // Hash both resource pools.
+        // Hash both resource pools (including divine favor).
         const g = this.game;
         mix(Math.floor(g.resources)); mix(Math.floor(g.wood)); mix(Math.floor(g.stone)); mix(Math.floor(g.food));
         mix(Math.floor(g.aiResources)); mix(Math.floor(g.aiWood)); mix(Math.floor(g.aiStone)); mix(Math.floor(g.aiFood));
+        mix(Math.floor(g.favor ?? 0)); mix(Math.floor(g.aiFavor ?? 0));
 
         // Hash each faction's researched tech (levels and one-off flags).
         if (g.tech) {
@@ -660,19 +683,327 @@ export class LockstepController {
         // invariant, and this detects a divergence before it moves a unit.
         mix(getSimulationRandomState());
 
-        // Hash entities
+        // Phase 1a: Per-faction cooldowns (quantised to 60 Hz simulation ticks).
+        for (let f = 0; f < 4; f++) {
+            mixTick(OfficerCooldowns.rallyHornCd[f]);
+            mixTick(OfficerCooldowns.fearRoarCd[f]);
+            mixTick(OfficerCooldowns.holdLineCd[f]);
+            mixTick(CommanderState.cd1[f]);
+            mixTick(CommanderState.cd2[f]);
+            mixTick(CommanderState.cd3[f]);
+            mixTick(CommanderState.cd4[f]);
+            mixTick(SuperweaponState.chargeTimer[f]);
+            mix(SuperweaponState.isReady[f]);
+        }
+        mixTick(WorldBossSlayerBuff.playerSlayerTimer);
+        mixTick(WorldBossSlayerBuff.aiSlayerTimer);
+
+        // Phase 1b: Rendered entities + core per-entity cooldowns.
+        // Direct local typed-array refs and inlined FNV-1a avoid closure and
+        // cache-thrashing overhead across MAX_ENTITIES.
+        const renderTransformMask = ComponentMask.Render | ComponentMask.Transform;
+        const heroMask = ComponentMask.Hero;
+        const heroRenderTransformMask = renderTransformMask | heroMask;
+        const tx = Transform.x;
+        const ty = Transform.y;
+        const hp = Combat.hp;
+        const atkCd = Combat.attackCooldown;
+        const abCd = AbilityCooldown;
+        const healCd = HealAuraCooldown;
+        const mineCd = MineCooldown;
+        const flareCd = FlareCooldowns;
+        const renderedIds = CHECKSUM_RENDERED_IDS;
+        const heroIds = CHECKSUM_HERO_IDS;
+        let renderedCount = 0;
+        let heroCount = 0;
+
         for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Render) && (Masks[i] & ComponentMask.Transform)) {
-                mix(i);
-                mix(UnitType[i]);
-                mix(Masks[i]);
-                mix(Math.round(Transform.x[i]) & 0xffff);
-                mix(Math.round(Transform.y[i]) & 0xffff);
-                mix(Math.round(Combat.hp[i]) & 0xffff);
-                mix(Math.round(ConstructionProgress[i]) & 0xffff);
-                mix(Faction[i] & 0xf);
+            const mask = Masks[i];
+            if ((mask & renderTransformMask) === renderTransformMask) {
+                renderedIds[renderedCount++] = i;
+                if ((mask & heroMask) !== 0) heroIds[heroCount++] = i;
+
+                hash = Math.imul(hash ^ i, prime);
+                hash = Math.imul(hash ^ UnitType[i], prime);
+                hash = Math.imul(hash ^ mask, prime);
+                hash = Math.imul(hash ^ (Math.round(tx[i]) & 0xffff), prime);
+                hash = Math.imul(hash ^ (Math.round(ty[i]) & 0xffff), prime);
+                hash = Math.imul(hash ^ (Math.round(hp[i]) & 0xffff), prime);
+                hash = Math.imul(hash ^ (Math.round(ConstructionProgress[i]) & 0xffff), prime);
+                hash = Math.imul(hash ^ (Faction[i] & 0xf), prime);
+
+                let v = atkCd[i];
+                if (v !== 0) {
+                    const t = Math.round(v * 60);
+                    if (t !== 0) { hash = Math.imul(hash ^ 0x100, prime); hash = Math.imul(hash ^ t, prime); }
+                }
+                v = abCd[i];
+                if (v !== 0) {
+                    const t = Math.round(v * 60);
+                    if (t !== 0) { hash = Math.imul(hash ^ 0x101, prime); hash = Math.imul(hash ^ t, prime); }
+                }
+                v = healCd[i];
+                if (v !== 0) {
+                    const t = Math.round(v * 60);
+                    if (t !== 0) { hash = Math.imul(hash ^ 0x102, prime); hash = Math.imul(hash ^ t, prime); }
+                }
+                v = mineCd[i];
+                if (v !== 0) {
+                    const t = Math.round(v * 60);
+                    if (t !== 0) { hash = Math.imul(hash ^ 0x103, prime); hash = Math.imul(hash ^ t, prime); }
+                }
+                v = flareCd[i];
+                if (v !== 0) {
+                    const t = Math.round(v * 60);
+                    if (t !== 0) { hash = Math.imul(hash ^ 0x104, prime); hash = Math.imul(hash ^ t, prime); }
+                }
             }
         }
+
+        // Phase 1c: Specialized per-entity cooldowns (identical column-outer order
+        // in both sparse and dense modes; 4x-unrolled Uint32 zero check skips idle
+        // columns at L1 bandwidth).
+        if (renderedCount > 0) {
+            const specialF32 = SPECIAL_COOLDOWN_COLUMNS;
+            const specialU32 = SPECIAL_COOLDOWN_U32;
+            if (renderedCount <= 512) {
+                for (let c = 0; c < specialF32.length; c++) {
+                    const colU32 = specialU32[c];
+                    const colF32 = specialF32[c];
+                    const tag = 0x120 + c;
+                    for (let r = 0; r < renderedCount; r++) {
+                        const i = renderedIds[r];
+                        if (colU32[i] !== 0) {
+                            const t = Math.round(colF32[i] * 60);
+                            if (t !== 0) {
+                                hash = Math.imul(hash ^ tag, prime);
+                                hash = Math.imul(hash ^ i, prime);
+                                hash = Math.imul(hash ^ t, prime);
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (let c = 0; c < specialF32.length; c++) {
+                    const colU32 = specialU32[c];
+                    const colF32 = specialF32[c];
+                    const tag = 0x120 + c;
+                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                        if (colU32[i] !== 0 && (Masks[i] & renderTransformMask) === renderTransformMask) {
+                            const t = Math.round(colF32[i] * 60);
+                            if (t !== 0) {
+                                hash = Math.imul(hash ^ tag, prime);
+                                hash = Math.imul(hash ^ i, prime);
+                                hash = Math.imul(hash ^ t, prime);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Phase 1d: Hero spell cooldowns (only scanned when at least one Hero exists).
+        if (heroCount > 0) {
+            const heroF32 = HERO_COOLDOWN_COLUMNS;
+            const heroU32 = HERO_COOLDOWN_U32;
+            if (heroCount <= 512) {
+                for (let c = 0; c < heroF32.length; c++) {
+                    const colU32 = heroU32[c];
+                    const colF32 = heroF32[c];
+                    const tag = 0x200 + c;
+                    for (let r = 0; r < heroCount; r++) {
+                        const i = heroIds[r];
+                        if (colU32[i] !== 0) {
+                            const t = Math.round(colF32[i] * 60);
+                            if (t !== 0) {
+                                hash = Math.imul(hash ^ tag, prime);
+                                hash = Math.imul(hash ^ i, prime);
+                                hash = Math.imul(hash ^ t, prime);
+                            }
+                        }
+                    }
+                }
+            } else {
+                for (let c = 0; c < heroF32.length; c++) {
+                    const colU32 = heroU32[c];
+                    const colF32 = heroF32[c];
+                    const tag = 0x200 + c;
+                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                        if (colU32[i] !== 0 && (Masks[i] & heroRenderTransformMask) === heroRenderTransformMask) {
+                            const t = Math.round(colF32[i] * 60);
+                            if (t !== 0) {
+                                hash = Math.imul(hash ^ tag, prime);
+                                hash = Math.imul(hash ^ i, prime);
+                                hash = Math.imul(hash ^ t, prime);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hero inventory item cooldowns (ordered by hero entity ID; empty bags ignored).
+        if (HeroInventory.size > 0) {
+            const heroIds: number[] = [];
+            for (const [heroId, slots] of HeroInventory) {
+                if (slots && slots.some(s => s !== null)) heroIds.push(heroId);
+            }
+            if (heroIds.length > 0) {
+                heroIds.sort((a, b) => a - b);
+                mix(0x300);
+                mix(heroIds.length);
+                for (let k = 0; k < heroIds.length; k++) {
+                    const heroId = heroIds[k];
+                    const slots = HeroInventory.get(heroId)!;
+                    mix(heroId);
+                    for (let s = 0; s < slots.length; s++) {
+                        const slot = slots[s];
+                        if (slot) {
+                            mix(s);
+                            mixStr(slot.itemId);
+                            mix(slot.charges);
+                            mixTick(slot.cooldownTimer);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Phase 2: Production queues (ordered by building ID; empty queues ignored).
+        if (g.productionQueues && g.productionQueues.size > 0) {
+            const buildingIds: number[] = [];
+            for (const [buildingId, queue] of g.productionQueues) {
+                if (queue && queue.length > 0) buildingIds.push(buildingId);
+            }
+            if (buildingIds.length > 0) {
+                buildingIds.sort((a, b) => a - b);
+                mix(0x400);
+                mix(buildingIds.length);
+                for (let b = 0; b < buildingIds.length; b++) {
+                    const buildingId = buildingIds[b];
+                    const queue = g.productionQueues.get(buildingId)!;
+                    mix(buildingId);
+                    mix(queue.length);
+                    for (let q = 0; q < queue.length; q++) {
+                        const item = queue[q];
+                        mixStr(item.id);
+                        mixStr(item.unitName);
+                        mix(item.faction);
+                        mixTick(item.trainTime);
+                        mixTick(item.progress);
+                        mix(Math.round(item.costs.gold));
+                        mix(Math.round(item.costs.wood));
+                        mix(Math.round(item.costs.stone));
+                        mix(Math.round(item.costs.food));
+                    }
+                }
+            }
+        }
+
+        // Phase 3: Diplomacy (MajorDiplomacy + CityStates independent of insertion order).
+        mixTick(MajorDiplomacy.napTimer);
+        mixTick(MajorDiplomacy.napCooldown);
+        mix(Math.round(MajorDiplomacy.tributeDemanded));
+        mixTick(MajorDiplomacy.tributeDemandTimer);
+        mix(Math.round(MajorDiplomacy.aiRelation * 100));
+        mix(MajorDiplomacy.isDishonored ? 1 : 0);
+
+        mix(CityStates.length);
+        if (CityStates.length > 0) {
+            const sortedStates = CityStates.slice().sort(
+                (a, b) => a.id - b.id || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+            );
+            for (let s = 0; s < sortedStates.length; s++) {
+                const cs = sortedStates[s];
+                mix(cs.id);
+                mixStr(cs.type);
+                mixStr(cs.name);
+                mix(Math.round(cs.playerInfluence * 100));
+                mix(Math.round(cs.aiInfluence * 100));
+                mix(cs.suzerain);
+                mix(cs.isPuppet ? 1 : 0);
+                mix(cs.isRazed ? 1 : 0);
+                mixTick(cs.callToArmsCooldown);
+                mixTick(cs.tradeTributeTimer);
+                mix(cs.questTargetCampId);
+                mix(cs.questRewardClaimed ? 1 : 0);
+                mix(Math.round(cs.x));
+                mix(Math.round(cs.y));
+            }
+        }
+
+        // Phase 4: Economy (prices, futures, trade routes, counters, tariff).
+        const econ = g.economyManager;
+        if (econ) {
+            if (econ.prices) {
+                for (let k = 0; k < COMMODITY_KEYS.length; k++) {
+                    const p = econ.prices[COMMODITY_KEYS[k]];
+                    if (p) {
+                        mix(Math.round(p.buy));
+                        mix(Math.round(p.sell));
+                        mix(Math.round(p.baseBuy));
+                        mix(Math.round(p.baseSell));
+                        if (p.history) {
+                            mix(p.history.length);
+                            for (let h = 0; h < p.history.length; h++) {
+                                mix(Math.round(p.history[h]));
+                            }
+                        }
+                    }
+                }
+            }
+            if (econ.activeFutures) {
+                mix(econ.activeFutures.length);
+                for (let k = 0; k < econ.activeFutures.length; k++) {
+                    const f = econ.activeFutures[k];
+                    mixStr(f.id);
+                    mix(f.faction);
+                    mixStr(f.type);
+                    mixStr(f.commodity);
+                    mix(Math.round(f.strikePrice));
+                    mix(Math.round(f.cost));
+                    mixTick(f.timeRemaining);
+                    mixTick(f.duration);
+                }
+            }
+            if (econ.tradeRoutes) {
+                mix(econ.tradeRoutes.length);
+                for (let k = 0; k < econ.tradeRoutes.length; k++) {
+                    const r = econ.tradeRoutes[k];
+                    mixStr(r.id);
+                    mix(r.caravanId);
+                    mix(r.faction);
+                    mix(r.tier);
+                    mix(Math.round(r.homeX));
+                    mix(Math.round(r.homeY));
+                    mix(Math.round(r.targetX));
+                    mix(Math.round(r.targetY));
+                    mix(Math.round(r.distance));
+                    mix(Math.round(r.cargoValue));
+                    mix(Math.round(r.profitPerTrip));
+                    mixStr(r.status);
+                }
+            }
+            if (econ.supplyLineCollapseTimer) {
+                for (let f = 0; f < econ.supplyLineCollapseTimer.length; f++) {
+                    mixTick(econ.supplyLineCollapseTimer[f]);
+                }
+            }
+            if (econ.recentCaravanLosses) {
+                for (let f = 0; f < econ.recentCaravanLosses.length; f++) {
+                    mix(econ.recentCaravanLosses[f] | 0);
+                }
+            }
+            if (econ.activeTariff) {
+                mix(1);
+                mix(econ.activeTariff.fromFaction);
+                mix(econ.activeTariff.onFaction);
+                mix(Math.round(econ.activeTariff.rate * 10000));
+            } else {
+                mix(0);
+            }
+        }
+
         return hash >>> 0;
     }
 
@@ -713,3 +1044,54 @@ const TOWER_UPGRADE_COSTS: Record<'CannonTower' | 'MagicTower' | 'GuardTower', C
 
 /** Flak cannon price (AerialFleetManager.upgradeTowerToFlak). */
 const FLAK_UPGRADE_COST: CommandCost = { gold: 120, wood: 80, stone: 40, food: 0 };
+
+/** Canonical commodity order for deterministic market checksum hashing. */
+const COMMODITY_KEYS: readonly CommodityType[] = ['wood', 'stone', 'food', 'mithril'];
+
+/**
+ * Specialized per-entity cooldown columns scanned column-outer via Uint32Array
+ * views so idle zero-filled columns stay L1-cache sequential.
+ */
+const SPECIAL_COOLDOWN_COLUMNS: readonly Float32Array[] = [
+    PetCompanionState.abilityCooldown,
+    TradeCaravanState.turretCooldown,
+    UnderdarkPortalState.transitCooldown,
+    TunnelBorerState.tubeCooldown,
+    EarthShakerState.fissureCooldown,
+    WorldBossState.abilityCooldown,
+    RadarState.satelliteSweepTimer,
+    FortificationTrapState.boilingOilCd,
+    CreepState.bossAbilityTimer,
+    ObeliskState.chargeTimer,
+    AerialState.paratrooperCooldown,
+    AerialState.broadsideCooldown,
+    RelicVaultState.activeCd1,
+    RelicVaultState.activeCd2,
+    RelicVaultState.activeCd3,
+    NavalCombatState.broadsidePortCd,
+    NavalCombatState.broadsideStarboardCd,
+    NavalCombatState.chainShotCd,
+    NavalCombatState.broadsideCooldown,
+    NavalCombatState.shoreBombardCooldown,
+    NavalCombatState.mineCooldown,
+    NavalCombatState.flagshipAbilityCd,
+    EspionageState.goldSiphonCooldown,
+    EspionageState.poisonWellCooldown,
+    EspionageState.satchelCooldown,
+    EspionageState.sabotageQueueCooldown,
+    EspionageState.briberyCooldown,
+];
+
+const SPECIAL_COOLDOWN_U32: readonly Uint32Array[] = SPECIAL_COOLDOWN_COLUMNS.map(
+    col => new Uint32Array(col.buffer, col.byteOffset, col.length),
+);
+
+/** Preallocated scratch index buffers for calculateStateChecksum (zero GC). */
+const CHECKSUM_RENDERED_IDS = new Int32Array(MAX_ENTITIES);
+const CHECKSUM_HERO_IDS = new Int32Array(MAX_ENTITIES);
+
+/** Per-hero spell cooldown columns, hashed only for entities carrying ComponentMask.Hero. */
+const HERO_COOLDOWN_COLUMNS: readonly Float32Array[] = Object.values(HeroCooldowns);
+const HERO_COOLDOWN_U32: readonly Uint32Array[] = HERO_COOLDOWN_COLUMNS.map(
+    col => new Uint32Array(col.buffer, col.byteOffset, col.length),
+);

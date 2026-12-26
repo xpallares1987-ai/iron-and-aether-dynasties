@@ -6,6 +6,7 @@ export type AIDifficulty = 'Easy' | 'Medium' | 'Hard' | 'Endless';
 
 export type InteractionMode =
     | 'Command'
+    | 'AttackMove'
     | 'Patrol'
     | 'Select'
     | 'AirBuilding'

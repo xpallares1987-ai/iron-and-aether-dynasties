@@ -1174,8 +1174,51 @@ body, html {
     bottom: 185px;
     left: 215px;
     display: flex;
+    align-items: center;
     gap: 4px;
     z-index: 15;
+}
+.cg-divider {
+    width: 1px;
+    height: 22px;
+    background: rgba(141, 110, 99, 0.55);
+    margin: 0 2px;
+}
+.cg-quick-btn {
+    height: 28px;
+    padding: 0 8px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid #475569;
+    border-radius: 4px;
+    color: #94a3b8;
+    font-family: inherit;
+    font-weight: 700;
+    font-size: 0.72rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.cg-quick-btn:hover {
+    border-color: #38bdf8;
+    color: #f8fafc;
+}
+.cg-quick-btn.has-idle {
+    border-color: #f59e0b;
+    background: rgba(180, 83, 9, 0.42);
+    color: #fef08a;
+}
+.cg-quick-btn.has-army {
+    border-color: #38bdf8;
+    background: rgba(14, 116, 144, 0.35);
+    color: #e0f2fe;
+}
+.cg-quick-count {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.72rem;
+    color: #fbbf24;
 }
 .cg-badge {
     width: 28px;
@@ -1209,6 +1252,7 @@ body, html {
 }
 .cg-badge .cg-count {
     font-size: 0.55rem;
+    font-variant-numeric: tabular-nums;
     color: #4ade80;
     line-height: 1;
 }

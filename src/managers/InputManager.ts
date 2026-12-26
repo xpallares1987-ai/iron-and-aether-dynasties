@@ -84,16 +84,7 @@ export class InputManager {
                 const groupIdx = parseInt(e.key, 10);
                 if (e.ctrlKey) {
                     e.preventDefault();
-                    const group: number[] = [];
-                    const count = ActiveEntities.count;
-                    const dense = ActiveEntities.dense;
-                    for (let k = 0; k < count; k++) {
-                        const i = dense[k];
-                        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
-                            group.push(i);
-                        }
-                    }
-                    this.controlGroups[groupIdx] = group;
+                    this.assignControlGroup(groupIdx);
                     return true;
                 }
                 this.selectControlGroup(groupIdx);
@@ -104,6 +95,17 @@ export class InputManager {
             if (e.ctrlKey || e.metaKey || e.altKey) return false;
 
             const key = e.key.toLowerCase();
+            if (e.key === '.') {
+                e.preventDefault();
+                if (this.cycleIdleWorker(e.shiftKey) !== -1) {
+                    this.game.audio.playUIClick();
+                }
+                return true;
+            }
+            if (key === 'a' && this.game.getLocalSelectedIds().length > 0) {
+                this.game.interactionMode = 'AttackMove';
+                return true;
+            }
             if (key === 'g') { this.game.spawnMode = 'Stormwing'; return true; }
             if (key === 'r') { this.game.spawnMode = 'BatteringRam'; return true; }
             if (kb ? kb.matches('ungarrison', e) : key === 'u') {
@@ -121,8 +123,24 @@ export class InputManager {
         });
     }
 
-    public selectControlGroup(groupIdx: number): void {
-        this.controlGroupHandler.selectControlGroup(groupIdx, this.isShiftDown);
+    public assignControlGroup(groupIdx: number): void {
+        this.controlGroupHandler.assignControlGroup(groupIdx);
+    }
+
+    public selectControlGroup(groupIdx: number, addToSelection: boolean = this.isShiftDown): void {
+        this.controlGroupHandler.selectControlGroup(groupIdx, addToSelection);
+    }
+
+    public centerOnControlGroup(groupIdx: number): boolean {
+        return this.controlGroupHandler.centerOnControlGroup(groupIdx);
+    }
+
+    public cycleIdleWorker(addToSelection: boolean = false): number {
+        return this.controlGroupHandler.cycleIdleWorker(addToSelection);
+    }
+
+    public selectIdleArmy(addToSelection: boolean = false): number {
+        return this.controlGroupHandler.selectIdleArmy(addToSelection);
     }
 
     private setupInput() {
@@ -273,7 +291,7 @@ export class InputManager {
             
             if (this.game.interactionMode === 'Select') {
                 this.game.selectionBox = { active: true, startX: wx, startY: wy, endX: wx, endY: wy };
-            } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'Patrol') {
+            } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'AttackMove' || this.game.interactionMode === 'Patrol') {
                 this.isPanning = true;
                 this.game.initialCameraX = this.game.camera.x;
                 this.game.initialCameraY = this.game.camera.y;
@@ -390,11 +408,14 @@ export class InputManager {
                         }
                     }
                 }
-            } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'Patrol') {
+            } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'AttackMove' || this.game.interactionMode === 'Patrol') {
                 if (!this.isDragging) {
                     const queue = e.shiftKey || this.isShiftDown;
                     if (this.game.interactionMode === 'Patrol') {
                         this.issuePatrolCommand(wx, wy, queue);
+                        if (!queue) this.game.interactionMode = 'Select';
+                    } else if (this.game.interactionMode === 'AttackMove') {
+                        this.issueAttackMoveCommand(wx, wy, queue);
                         if (!queue) this.game.interactionMode = 'Select';
                     } else {
                         this.issueMoveCommand(wx, wy, queue);

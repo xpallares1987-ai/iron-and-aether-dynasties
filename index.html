@@ -640,17 +640,26 @@
         <span id="combat-alert-text">Under Attack! (Click to jump)</span>
       </div>
 
-      <!-- Control Groups Bar -->
+      <!-- Control Groups & Quick-Cycle Bar -->
       <div id="control-groups-bar">
-        <button class="cg-badge" data-group="1" title="Group 1 (1)"><span class="cg-num">1</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="2" title="Group 2 (2)"><span class="cg-num">2</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="3" title="Group 3 (3)"><span class="cg-num">3</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="4" title="Group 4 (4)"><span class="cg-num">4</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="5" title="Group 5 (5)"><span class="cg-num">5</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="6" title="Group 6 (6)"><span class="cg-num">6</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="7" title="Group 7 (7)"><span class="cg-num">7</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="8" title="Group 8 (8)"><span class="cg-num">8</span><span class="cg-count"></span></button>
-        <button class="cg-badge" data-group="9" title="Group 9 (9)"><span class="cg-num">9</span><span class="cg-count"></span></button>
+        <button id="idle-worker-btn" class="cg-quick-btn" title="Cycle Idle Worker (.) — Shift+Click to add to selection">
+          <span class="cg-quick-label">Idle</span>
+          <span id="idle-worker-count" class="cg-quick-count">0</span>
+        </button>
+        <button id="idle-army-btn" class="cg-quick-btn" title="Select Idle Army — Shift+Click to add to selection">
+          <span class="cg-quick-label">Army</span>
+          <span id="idle-army-count" class="cg-quick-count">0</span>
+        </button>
+        <span class="cg-divider" aria-hidden="true"></span>
+        <button class="cg-badge" data-group="1" title="Group 1: Click select · Double-click focus · Right-click assign (Ctrl+1)"><span class="cg-num">1</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="2" title="Group 2: Click select · Double-click focus · Right-click assign (Ctrl+2)"><span class="cg-num">2</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="3" title="Group 3: Click select · Double-click focus · Right-click assign (Ctrl+3)"><span class="cg-num">3</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="4" title="Group 4: Click select · Double-click focus · Right-click assign (Ctrl+4)"><span class="cg-num">4</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="5" title="Group 5: Click select · Double-click focus · Right-click assign (Ctrl+5)"><span class="cg-num">5</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="6" title="Group 6: Click select · Double-click focus · Right-click assign (Ctrl+6)"><span class="cg-num">6</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="7" title="Group 7: Click select · Double-click focus · Right-click assign (Ctrl+7)"><span class="cg-num">7</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="8" title="Group 8: Click select · Double-click focus · Right-click assign (Ctrl+8)"><span class="cg-num">8</span><span class="cg-count"></span></button>
+        <button class="cg-badge" data-group="9" title="Group 9: Click select · Double-click focus · Right-click assign (Ctrl+9)"><span class="cg-num">9</span><span class="cg-count"></span></button>
       </div>
 
       <!-- Bottom Panel -->

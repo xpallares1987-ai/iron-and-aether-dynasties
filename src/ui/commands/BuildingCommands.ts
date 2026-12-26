@@ -4,6 +4,7 @@ import {
     ActiveEntities, Masks, UnitType, ComponentMask, Selected,
     FortificationState, Garrison, StatusEffects
 } from '../../ecs/Components';
+import { setSelectionTitle } from './selectionTitle';
 
 export function isBaseStructureType(primaryType: number): boolean {
     return (
@@ -45,8 +46,7 @@ export class BuildingCommands {
                     else if (isOrc) title = isT3 ? 'Fortress' : (isT2 ? 'Stronghold' : 'Great Hall');
                     else title = isT3 ? 'Castle' : (isT2 ? 'Keep' : 'Town Hall');
         
-                    const newName = `<i data-lucide="${isT3 ? 'shield-alert' : (isT2 ? 'shield' : 'home')}" style="margin-right: 5px;"></i> ${title} (Tier ${tierNum})`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, isT3 ? 'shield-alert' : (isT2 ? 'shield' : 'home'), `${title} (Tier ${tierNum})`);
         
                     // Slot 0: Train Worker
                     commandSlots[0] = { 
@@ -132,8 +132,7 @@ export class BuildingCommands {
                 } else if (primaryType === 7) { // Barracks
                     const isOrc = game.localFaction === 'Orcs';
                     const isU = game.localFaction === 'Undead';
-                    const newName = `<i data-lucide="home" style="margin-right: 5px;"></i> ${isU ? 'Crypt' : (isOrc ? 'War Mill' : 'Barracks')}`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'home', isU ? 'Crypt' : (isOrc ? 'War Mill' : 'Barracks'));
                     commandSlots[0] = { label: isU ? 'Skeleton' : (isOrc ? 'Grunt' : 'Fighter'), icon: 'sword', hotkey: 'Q', onClick: () => { game.spawnMode = 'Fighter'; }, isActive: game.spawnMode === 'Fighter', tooltip: { title: isU ? 'Skeleton' : (isOrc ? 'Grunt' : 'Fighter'), desc: isU ? 'Fragile but cheap melee unit.' : (isOrc ? 'Brutal Orc melee fighter.' : 'Basic melee combat unit.'), cost: { food: isU ? 10 : (isOrc ? 25 : 15) } } };
                     commandSlots[1] = { label: isU ? 'Skel Archer' : (isOrc ? 'Troll Spear' : 'Archer'), icon: 'target', hotkey: 'W', onClick: () => { game.spawnMode = 'Archer'; }, isActive: game.spawnMode === 'Archer', tooltip: { title: isU ? 'Skeleton Archer' : (isOrc ? 'Troll Spear' : 'Archer'), desc: isU ? 'Undead ranged skeleton.' : (isOrc ? 'Hurls deadly spears.' : 'Basic ranged unit.'), cost: { food: isU ? 20 : (isOrc ? 35 : 25) } } };
                     const currentTier = game.getTownHallTier(game.localPlayerIndex);
@@ -172,8 +171,7 @@ export class BuildingCommands {
                     else if (primaryType === 23) { name = "Magic Tower"; icon = "zap"; }
                     else if (primaryType === 45) { name = "Guard Tower"; icon = "shield"; }
                     
-                    const newName = `<i data-lucide="${icon}" style="margin-right: 5px;"></i> ${name}`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, icon, name);
         
                     let towerId = -1;
                     const activeCount = ActiveEntities.count;
@@ -198,8 +196,7 @@ export class BuildingCommands {
                     }
                 } else if (primaryType === 46 || primaryType === 72 || primaryType === 73 || primaryType === 74) { // Shipyard / Faction Dock
                     const dockNames: Record<number, string> = { 46: 'Shipyard', 72: 'Cursed Dock', 73: 'Orc Shipyard', 74: 'Elven Anchorage' };
-                    const newName = `<i data-lucide="anchor" style="margin-right: 5px;"></i> ${dockNames[primaryType] || 'Naval Dock'}`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'anchor', dockNames[primaryType] || 'Naval Dock');
                     
                     const currentTier = game.getTownHallTier(game.localPlayerIndex);
                     const reqT3 = currentTier < 3;
@@ -247,8 +244,7 @@ export class BuildingCommands {
                     };
                 } else if (primaryType === 68 || primaryType === 69 || primaryType === 70 || primaryType === 71) { // Aviary / Bestiary / Boneyard / AncientOfWind
                     const airNames: Record<number, string> = { 68: 'Stormwing Eyrie', 69: 'Bestiary', 70: 'Boneyard', 71: 'Galewood Roost' };
-                    const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> ${airNames[primaryType] || 'Aviary'}`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'wind', airNames[primaryType] || 'Aviary');
         
                     const currentTier = game.getTownHallTier(game.localPlayerIndex);
                     const reqT3 = currentTier < 3;
@@ -278,8 +274,7 @@ export class BuildingCommands {
                 } else if (primaryType === 29) { // Siege Workshop
                     const isOrc = game.localFaction === 'Orcs';
                     const isU = game.localFaction === 'Undead';
-                    const newName = `<i data-lucide="hammer" style="margin-right: 5px;"></i> ${isU ? 'Slaughterhouse' : 'Siege Workshop'}`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'hammer', isU ? 'Slaughterhouse' : 'Siege Workshop');
                     
                     let wsId = -1;
                     const activeCount = ActiveEntities.count;
@@ -300,8 +295,7 @@ export class BuildingCommands {
                     const gId = selection[0];
                     const gState = FortificationState.gateState[gId];
                     const stateLabel = gState === 2 ? 'Barred / Locked (+50% Armor)' : (gState === 1 ? 'Force Open' : 'Auto (Smart)');
-                    const newName = `<i data-lucide="door-open" style="margin-right: 5px;"></i> Gate [${stateLabel}]`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'door-open', `Gate [${stateLabel}]`);
                     
                     commandSlots[0] = { 
                         label: 'Auto (Smart)', 
@@ -339,8 +333,7 @@ export class BuildingCommands {
                 } else if (primaryType === 11) { // Wall
                     const wId = selection[0];
                     const garrison = Garrison.get(wId) || [];
-                    const newName = `<i data-lucide="shield" style="margin-right: 5px;"></i> Stone Wall [Parapet: ${garrison.length}/2]`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'shield', `Stone Wall [Parapet: ${garrison.length}/2]`);
                     
                     commandSlots[0] = {
                         label: `Dismount Archers (${garrison.length})`,
@@ -354,8 +347,7 @@ export class BuildingCommands {
                         tooltip: { title: 'Dismount Wall Parapets', desc: 'Unload garrisoned archers back to ground level.' }
                     };
                 } else if (primaryType === 30) { // Lumber Mill
-                    const newName = `<i data-lucide="trees" style="margin-right: 5px;"></i> Lumber Mill`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'trees', 'Lumber Mill');
                     
                     let lmId = -1;
                     const activeCount = ActiveEntities.count;
@@ -369,13 +361,11 @@ export class BuildingCommands {
                     commandSlots[1] = { label: game.techOf(game.localPlayerIndex).ReinforcedMasonry ? 'Masonry (Researched)' : 'Reinforced Masonry [180g,140w]', icon: 'hammer', hotkey: 'W', onClick: () => { if (!game.techOf(game.localPlayerIndex).ReinforcedMasonry) game.requestResearch('ReinforcedMasonry', lmId); }, isActive: game.techOf(game.localPlayerIndex).ReinforcedMasonry, tooltip: { title: 'Reinforced Masonry', desc: '+400 HP to all buildings, walls, and towers.' } };
                     commandSlots[2] = { label: game.techOf(game.localPlayerIndex).SpikedBarricades ? 'Spikes (Researched)' : 'Spiked Barricades [120g,100w]', icon: 'shield-alert', hotkey: 'E', onClick: () => { if (!game.techOf(game.localPlayerIndex).SpikedBarricades) game.requestResearch('SpikedBarricades', lmId); }, isActive: game.techOf(game.localPlayerIndex).SpikedBarricades, tooltip: { title: 'Spiked Barricades', desc: 'Walls and Gates reflect 35% melee damage back to attackers.' } };
                 } else if (primaryType === 31) { // Gold Mine
-                    const newName = `<i data-lucide="coins" style="margin-right: 5px;"></i> Gold Mine`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'coins', 'Gold Mine');
                 } else if (primaryType === 9) { // Blacksmith
                     const isOrc = game.localFaction === 'Orcs';
                     const isU = game.localFaction === 'Undead';
-                    const newName = `<i data-lucide="hammer" style="margin-right: 5px;"></i> ${isU ? 'Graveyard' : (isOrc ? 'War Mill' : 'Blacksmith')}`;
-                    if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+                    setSelectionTitle(selectionName, 'hammer', isU ? 'Graveyard' : (isOrc ? 'War Mill' : 'Blacksmith'));
                     
                     // Find the selected blacksmith ID to play particle effect
                     let bsId = -1;

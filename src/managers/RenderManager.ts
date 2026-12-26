@@ -67,6 +67,7 @@ export class RenderManager {
     public minimapFowSprite!: PIXI.Sprite;
     public cameraRect!: PIXI.Graphics;
     public minimapUpdateTimer: number = 0;
+    public minimapPings: Array<{ x: number; y: number; color: number; age: number; maxAge: number }> = [];
     public cameraShake: number = 0;
     /** Ground -> screen matrix applied to the world container this frame. */
     public readonly worldMatrix: Affine2D = { a: 1, b: 0, c: 0, d: 1, tx: 0, ty: 0 };
@@ -331,18 +332,70 @@ export class RenderManager {
         
         this.minimapContainer.on('pointerdown', (e) => {
             const localPos = e.getLocalPosition(this.minimapContainer);
-            this.game.camera.x = -localPos.x * this.game.camera.scale + window.innerWidth / 2;
-            this.game.camera.y = -localPos.y * this.game.camera.scale + window.innerHeight / 2;
-            this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
-            this.mapNeedsRedraw = true;
+            const mapW = this.game.cols * 20;
+            const mapH = this.game.rows * 20;
+            const wx = Math.max(0, Math.min(mapW, localPos.x));
+            const wy = Math.max(0, Math.min(mapH, localPos.y));
+            const shiftHeld = Boolean(e.shiftKey || this.game.inputManager?.isShiftDown);
+            const hasSelection = this.game.getLocalSelectedIds().length > 0;
+
+            if (!this.game.isAIVsAI && hasSelection) {
+                // Right-click on minimap: Move / Rally (or Attack-Move with Alt held)
+                if (e.button === 2) {
+                    if (e.altKey) {
+                        this.game.inputManager.issueAttackMoveCommand(wx, wy, shiftHeld);
+                        this.addMinimapPing(wx, wy, 0xf43f5e);
+                    } else {
+                        this.game.inputManager.issueMoveCommand(wx, wy, shiftHeld);
+                        this.addMinimapPing(wx, wy, 0x22c55e);
+                    }
+                    this.game.audio?.playUIClick();
+                    e.stopPropagation();
+                    return;
+                }
+                // Left-click while in AttackMove / Patrol / Command targeting mode
+                if (e.button === 0 && this.game.interactionMode === 'AttackMove') {
+                    this.game.inputManager.issueAttackMoveCommand(wx, wy, shiftHeld);
+                    this.addMinimapPing(wx, wy, 0xf43f5e);
+                    if (!shiftHeld) this.game.interactionMode = 'Select';
+                    this.game.audio?.playUIClick();
+                    e.stopPropagation();
+                    return;
+                }
+                if (e.button === 0 && this.game.interactionMode === 'Patrol') {
+                    this.game.inputManager.issuePatrolCommand(wx, wy, shiftHeld);
+                    this.addMinimapPing(wx, wy, 0x22d3ee);
+                    if (!shiftHeld) this.game.interactionMode = 'Select';
+                    this.game.audio?.playUIClick();
+                    e.stopPropagation();
+                    return;
+                }
+                if (e.button === 0 && this.game.interactionMode === 'Command') {
+                    this.game.inputManager.issueMoveCommand(wx, wy, shiftHeld);
+                    this.addMinimapPing(wx, wy, 0x22c55e);
+                    if (!shiftHeld) this.game.interactionMode = 'Select';
+                    this.game.audio?.playUIClick();
+                    e.stopPropagation();
+                    return;
+                }
+            }
+
+            if (e.button === 0) {
+                this.game.panCameraToWorld(wx, wy);
+                this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
+                this.mapNeedsRedraw = true;
+            }
             e.stopPropagation();
         });
         
         this.minimapContainer.on('pointermove', (e) => {
-            if (e.buttons === 1) { 
+            if (e.buttons === 1 && this.game.interactionMode === 'Select') { 
                 const localPos = e.getLocalPosition(this.minimapContainer);
-                this.game.camera.x = -localPos.x * this.game.camera.scale + window.innerWidth / 2;
-                this.game.camera.y = -localPos.y * this.game.camera.scale + window.innerHeight / 2;
+                const mapW = this.game.cols * 20;
+                const mapH = this.game.rows * 20;
+                const wx = Math.max(0, Math.min(mapW, localPos.x));
+                const wy = Math.max(0, Math.min(mapH, localPos.y));
+                this.game.panCameraToWorld(wx, wy);
                 this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
                 this.mapNeedsRedraw = true;
             }
@@ -350,6 +403,11 @@ export class RenderManager {
 
         this.pixiApp.stage.addChild(this.minimapContainer);
         this.resizeMinimap();
+    }
+
+    public addMinimapPing(x: number, y: number, color: number = 0x22c55e, maxAge: number = 1.1): void {
+        this.minimapPings.push({ x, y, color, age: 0, maxAge });
+        if (this.minimapPings.length > 12) this.minimapPings.shift();
     }
     
     public resizeMinimap() {
@@ -733,6 +791,22 @@ export class RenderManager {
                 const pts = viewCorners(this.game.camera, rig, window.innerWidth, window.innerHeight)
                     .flatMap(p => [Math.max(0, Math.min(mapW, p.x)), Math.max(0, Math.min(mapH, p.y))]);
                 this.cameraRect.poly(pts, true).stroke({ width: 20, color: 0xffffff });
+            }
+        }
+
+        // Advance and draw pulsing minimap order pings smoothly
+        if (this.minimapPings.length > 0 && this.cameraRect) {
+            for (let i = this.minimapPings.length - 1; i >= 0; i--) {
+                const p = this.minimapPings[i];
+                p.age += dt;
+                if (p.age >= p.maxAge) {
+                    this.minimapPings.splice(i, 1);
+                    continue;
+                }
+                const progress = p.age / p.maxAge;
+                const radius = 30 + progress * 140;
+                const alpha = Math.max(0, 1 - progress);
+                this.cameraRect.circle(p.x, p.y, radius).stroke({ width: 24, color: p.color, alpha });
             }
         }
 

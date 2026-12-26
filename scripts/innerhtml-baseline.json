@@ -4,9 +4,5 @@
   "src/editor/MapEditor.ts": 1,
   "src/main.ts": 32,
   "src/network/InGameComms.ts": 5,
-  "src/network/LobbyUI.ts": 5,
-  "src/ui/commands/BuildingCommands.ts": 11,
-  "src/ui/commands/HeroCommands.ts": 19,
-  "src/ui/commands/NeutralCommands.ts": 18,
-  "src/ui/commands/SpecialUnitCommands.ts": 9
+  "src/network/LobbyUI.ts": 5
 }

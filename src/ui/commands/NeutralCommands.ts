@@ -6,6 +6,7 @@ import {
     HeroProgression, OutpostState, RelicVaultState,
     UnderdarkPortalState, AvatarState, SiegeTowerState, DestructibleTerrainState
 } from '../../ecs/Components';
+import { setSelectionTitle } from './selectionTitle';
 
 export function isNeutralOrWorldStructure(primaryType: number): boolean {
     return (
@@ -49,8 +50,7 @@ export class NeutralCommands {
             const isU = game.localFaction === 'Undead';
             const isNE = game.localFaction === 'NightElves';
             const altarTitle = isNE ? 'Altar of Elders' : (isU ? 'Altar of Darkness' : (isOrc ? 'Altar of Storms' : 'Altar of Kings'));
-            const newName = `<i data-lucide="crown" style="margin-right: 5px;"></i> ${altarTitle}`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'crown', altarTitle);
 
             const selectedAltarId = selection[0] || -1;
             const fallenHeroes = game.heroManager.getFallenHeroes(game.localPlayerIndex);
@@ -180,8 +180,7 @@ export class NeutralCommands {
                 tooltip: { title: `Tier 3 Rite: Summon ${avatarName}`, desc: `Descends your faction's colossal 3500+ HP Mythic Divine Avatar (${avatarName}) onto the battlefield for 90 seconds.` } 
             };
         } else if (primaryType === 51) { // Neutral Tavern
-            const newName = `<i data-lucide="beer" style="margin-right: 5px;"></i> Neutral Tavern (Hire Heroes)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'beer', 'Neutral Tavern (Hire Heroes)');
 
             const selTavernId = selection[0] || -1;
 
@@ -209,8 +208,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Hire Shadow Ranger', desc: 'Ranged archer hero with Black Arrow (spawns skeletons), Silence, Life Drain, and Charm (Ult).', cost: { gold: 500, wood: 100 } } 
             };
         } else if (primaryType === 50) { // Air Transport Zeppelin
-            const newName = `<i data-lucide="wind" style="margin-right: 5px;"></i> Gearling Airship (Air Transport)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'wind', 'Gearling Airship (Air Transport)');
 
             const selZepId = selection[0] || -1;
             const hasPassengers = selZepId !== -1 && (game.combatManager as any).hasPassengers?.(selZepId);
@@ -226,8 +224,7 @@ export class NeutralCommands {
             commandSlots[7] = { label: 'Fly / Move', icon: 'target', hotkey: 'X', onClick: () => { game.interactionMode = 'Command'; }, isActive: game.interactionMode === 'Command' };
 
         } else if (primaryType === 97) { // Neutral Gearling Merchant Shop
-            const newName = `<i data-lucide="shopping-bag" style="margin-right: 5px;"></i> Gearling Merchant (Neutral Shop)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'shopping-bag', 'Gearling Merchant (Neutral Shop)');
 
             // Find closest player hero to receive purchases
             let buyerHero = -1;
@@ -257,8 +254,7 @@ export class NeutralCommands {
             commandSlots[7] = { label: 'Golem Scroll [350g,100w]', icon: 'mountain', hotkey: 'Z', onClick: () => buyItem('scroll_summon_golem'), tooltip: { title: 'Scroll of Stone Golem', desc: 'Summons an armored Rock Golem for 60 seconds.', cost: { gold: 350, wood: 100 } } };
             commandSlots[8] = { label: 'Recipe Book', icon: 'book-open', hotkey: 'B', onClick: openRecipeBookModal, tooltip: { title: 'Recipe Book & Synthesis', desc: 'View recipes and synthesis combinations.' } };
         } else if (primaryType === 103) { // Mercenary Camp
-            const newName = `<i data-lucide="swords" style="margin-right: 5px;"></i> Mercenary Camp (Neutral)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'swords', 'Mercenary Camp (Neutral)');
 
             const campId = selection[0];
             commandSlots[0] = {
@@ -290,8 +286,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Hire Gearling Shredder', desc: 'Heavy mechanical brawler (500 HP, 28 Dmg) that harvests 200 wood/trip and clears forests.', cost: { gold: 250, wood: 100 } }
             };
         } else if (primaryType === 104) { // Gearling Workshop
-            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Gearling Workshop (Tech Hub)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'zap', 'Gearling Workshop (Tech Hub)');
 
             const labId = selection[0];
             commandSlots[0] = {
@@ -328,8 +323,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Hire Gearling Shredder', desc: 'Heavy mechanical lumber harvester and brawler.', cost: { gold: 250, wood: 100 } }
             };
         } else if (primaryType === 106) { // Capturable Outpost
-            const newName = `<i data-lucide="shield" style="margin-right: 5px;"></i> Strategic Outpost (Territory Node)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'shield', 'Strategic Outpost (Territory Node)');
 
             const outId = selection[0];
             const ctrl = (OutpostState as any).controllingFaction ? (OutpostState as any).controllingFaction[outId] : 3;
@@ -342,8 +336,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Strategic Outpost', desc: 'Stand ground units within 90px uncontested for 8s to claim. Grants continuous +3 Gold & +2 Stone per second and 350px vision.' }
             };
         } else if (primaryType === 107) { // Marketplace
-            const newName = `<i data-lucide="coins" style="margin-right: 5px;"></i> Marketplace (Commodity Exchange)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'coins', 'Marketplace (Commodity Exchange)');
 
             const marketId = selection[0];
             const p = game.economyManager.prices;
@@ -424,8 +417,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Send Gold Tribute', desc: 'Transfer 100 Gold (+10% coinage tax) to ally or opponent.' }
             };
         } else if (primaryType === 109) { // Mystic Runeforge
-            const newName = `<i data-lucide="sparkles" style="margin-right: 5px;"></i> Mystic Runeforge (Elemental Sockets)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'sparkles', 'Mystic Runeforge (Elemental Sockets)');
 
             const forgeId = selection[0];
             commandSlots[0] = {
@@ -464,8 +456,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Forge Earth Rune (Armor)', desc: 'Socket into nearest friendly Hero armor. Grants +150 Max HP, +5 Armor, and 20% Retaliation Granite Shockwave stun.', cost: { gold: 75, stone: 50 } }
             };
         } else if (primaryType === 110) { // Beast Kennel
-            const newName = `<i data-lucide="sparkles" style="margin-right: 5px;"></i> Beast Kennel (Pet Taming & Mounts)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'sparkles', 'Beast Kennel (Pet Taming & Mounts)');
 
             const kennelId = selection[0];
             commandSlots[0] = {
@@ -497,8 +488,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Tame Shadow Panther', desc: 'Bonds to nearest friendly Hero. Stealth predator with Ambush Strike (Double Crit). Can be Mounted (+40% speed & shield).', cost: { gold: 150, wood: 50 } }
             };
         } else if (primaryType === 117) { // Faction Relic Vault
-            const newName = `<i data-lucide="crown" style="margin-right: 5px;"></i> Relic Vault (Mythic Pedestals)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'crown', 'Relic Vault (Mythic Pedestals)');
 
             const vaultId = selection[0];
             const p1 = RelicVaultState.pedestal1[vaultId];
@@ -567,8 +557,7 @@ export class NeutralCommands {
             const portalId = selection[0];
             const tLayer = UnderdarkPortalState.targetLayer[portalId];
             const destName = tLayer === 1 ? 'Underdark Caverns' : 'Surface Realm';
-            const newName = `<i data-lucide="compass" style="margin-right: 5px;"></i> Cave Portal (To ${destName})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'compass', `Cave Portal (To ${destName})`);
 
             commandSlots[0] = {
                 label: `Switch View (${destName})`,
@@ -578,8 +567,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Toggle Layer View', desc: `Switches camera view between the Surface and Underdark Caverns.` }
             };
         } else if (primaryType === 119) { // Tunnel Shaft
-            const newName = `<i data-lucide="pickaxe" style="margin-right: 5px;"></i> Subterranean Tunnel Shaft`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'pickaxe', 'Subterranean Tunnel Shaft');
 
             commandSlots[0] = {
                 label: 'Toggle View (Tab/U)',
@@ -589,8 +577,7 @@ export class NeutralCommands {
                 tooltip: { title: 'Toggle Layer View', desc: 'Flips camera perspective between Surface and Underdark.' }
             };
         } else if (primaryType === 120) { // Glow-Crystal Mineral Node
-            const newName = `<i data-lucide="sparkles" style="margin-right: 5px;"></i> Luminous Glow-Crystals`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'sparkles', 'Luminous Glow-Crystals');
 
             commandSlots[0] = {
                 label: 'Rare Mineral Supply',
@@ -605,8 +592,7 @@ export class NeutralCommands {
             const dur = Math.ceil(AvatarState.durationRemaining[avId] || 90);
             const aNames: Record<number, string> = { 124: '⚡ Archangel of Light', 125: '🩸 Avatar of the Blood God', 126: '❄️ Frost Harbinger', 127: '🌙 Avatar of Aurelia' };
             const aTitle = aNames[primaryType] || 'Divine Avatar';
-            const newName = `<i data-lucide="crown" style="margin-right: 5px;"></i> ${aTitle} (${dur}s Remaining)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'crown', `${aTitle} (${dur}s Remaining)`);
 
             commandSlots[0] = {
                 label: `Manifestation (${dur}s)`,
@@ -622,8 +608,7 @@ export class NeutralCommands {
             const towerId = selection[0];
             const isDocked = SiegeTowerState.isDocked[towerId] === 1;
             const passengerCount = SiegeTowerState.passengers[towerId]?.length || 0;
-            const newName = `<i data-lucide="shield" style="margin-right: 5px;"></i> Siege Tower (${isDocked ? 'Docked on Wall' : `${passengerCount}/6 Troops`})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'shield', `Siege Tower (${isDocked ? 'Docked on Wall' : `${passengerCount}/6 Troops`})`);
 
             commandSlots[0] = {
                 label: isDocked ? 'Retract Ramp' : 'Dock on Wall (Near Wall)',
@@ -651,8 +636,7 @@ export class NeutralCommands {
         } else if (primaryType === 129) { // River Bridge
             const bridgeId = selection[0];
             const isCol = DestructibleTerrainState.isCollapsed[bridgeId] === 1;
-            const newName = `<i data-lucide="anchor" style="margin-right: 5px;"></i> River Bridge (${isCol ? 'Collapsed' : 'Intact'})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'anchor', `River Bridge (${isCol ? 'Collapsed' : 'Intact'})`);
 
             commandSlots[0] = {
                 label: isCol ? 'Repair Bridge [50w,30s]' : 'Bridge Intact (800 HP)',
@@ -666,8 +650,7 @@ export class NeutralCommands {
                 tooltip: { title: isCol ? 'Reconstruct Bridge' : 'Crossable River Bridge', desc: isCol ? 'Restores dry crossing across river chasm.' : 'Provides smooth passage over waterways. Can be destroyed by siege artillery to trap crossing armies.', cost: isCol ? { wood: 50, stone: 30 } : undefined }
             };
         } else if (primaryType === 130) { // Cliff Crag
-            const newName = `<i data-lucide="mountain" style="margin-right: 5px;"></i> Destructible Cliff Crag (600 HP)`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'mountain', 'Destructible Cliff Crag (600 HP)');
 
             commandSlots[0] = {
                 label: 'Demolish Cliff (Siege Target)',

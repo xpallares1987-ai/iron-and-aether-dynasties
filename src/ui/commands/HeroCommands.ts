@@ -7,6 +7,8 @@ import {
     AutoCastAbility, HeroProgression, HeroRunes, PetCompanionState, StealthState
 } from '../../ecs/Components';
 import type { CommandBuilderOptions } from './CommandBuilder';
+import { h, lucideIcon } from '../dom';
+import { setSelectionTitle } from './selectionTitle';
 
 export interface HeroUIDomElements {
     heroInventoryPanel: HTMLElement;
@@ -99,7 +101,7 @@ export class HeroCommands {
         const invSig = JSON.stringify(inv.map(s => s ? { id: s.itemId, c: s.charges, cd: Math.ceil(s.cooldownTimer) } : null));
         if (heroInventorySlots.getAttribute('data-invsig') !== invSig) {
             heroInventorySlots.setAttribute('data-invsig', invSig);
-            heroInventorySlots.innerHTML = '';
+            heroInventorySlots.replaceChildren();
             const tooltip = document.getElementById('tooltip') as HTMLDivElement;
             const tooltipTitle = document.getElementById('tooltip-title') as HTMLHeadingElement;
             const tooltipDesc = document.getElementById('tooltip-desc') as HTMLParagraphElement;
@@ -113,12 +115,13 @@ export class HeroCommands {
                 if (slotData) {
                     const def = ITEM_DATABASE[slotData.itemId];
                     const iconName = def ? def.icon : 'sparkles';
-                    slotEl.innerHTML = `<i data-lucide="${iconName}" style="color: ${def ? '#' + def.color.toString(16).padStart(6, '0') : '#fbbf24'}; width: 18px; height: 18px;"></i>`;
+                    const iconColor = def ? '#' + def.color.toString(16).padStart(6, '0') : '#fbbf24';
+                    slotEl.appendChild(lucideIcon(iconName, `color: ${iconColor}; width: 18px; height: 18px;`));
                     if (slotData.charges > 1) {
-                        slotEl.innerHTML += `<div class="inv-charges">x${slotData.charges}</div>`;
+                        slotEl.appendChild(h('div', { className: 'inv-charges' }, `x${slotData.charges}`));
                     }
                     if (slotData.cooldownTimer > 0) {
-                        slotEl.innerHTML += `<div class="inv-cd-overlay">${Math.ceil(slotData.cooldownTimer)}s</div>`;
+                        slotEl.appendChild(h('div', { className: 'inv-cd-overlay' }, `${Math.ceil(slotData.cooldownTimer)}s`));
                     }
                     slotEl.onclick = () => {
                         game.audio.playUIClick();
@@ -133,16 +136,22 @@ export class HeroCommands {
                         game.audio.playUIHover();
                         if (def) {
                             tooltip.classList.add('visible');
-                            tooltipTitle.innerText = def.name;
-                            tooltipDesc.innerHTML = `${def.description}<br/><br/><span style="color:#fbbf24; font-size:0.75rem;">Left-Click: Use | Right-Click: Drop</span>`;
-                            tooltipCost.innerHTML = '';
+                            tooltipTitle.textContent = def.name;
+                            tooltipDesc.replaceChildren(
+                                document.createTextNode(def.description),
+                                h('br'),
+                                h('br'),
+                                h('span', { style: 'color:#fbbf24; font-size:0.75rem;' }, 'Left-Click: Use | Right-Click: Drop'),
+                            );
+                            const statItems: HTMLElement[] = [];
                             if (def.bonusStats) {
                                 const s = def.bonusStats;
-                                if (s.damage) tooltipCost.innerHTML += `<div class="cost-item" style="color:#f87171;">+${s.damage} Dmg</div>`;
-                                if (s.armor) tooltipCost.innerHTML += `<div class="cost-item" style="color:#93c5fd;">+${s.armor} Armor</div>`;
-                                if (s.hp) tooltipCost.innerHTML += `<div class="cost-item" style="color:#4ade80;">+${s.hp} HP</div>`;
-                                if (s.speed) tooltipCost.innerHTML += `<div class="cost-item" style="color:#60a5fa;">+${s.speed} Spd</div>`;
+                                if (s.damage) statItems.push(h('div', { className: 'cost-item', style: 'color:#f87171;' }, `+${s.damage} Dmg`));
+                                if (s.armor) statItems.push(h('div', { className: 'cost-item', style: 'color:#93c5fd;' }, `+${s.armor} Armor`));
+                                if (s.hp) statItems.push(h('div', { className: 'cost-item', style: 'color:#4ade80;' }, `+${s.hp} HP`));
+                                if (s.speed) statItems.push(h('div', { className: 'cost-item', style: 'color:#60a5fa;' }, `+${s.speed} Spd`));
                             }
+                            tooltipCost.replaceChildren(...statItems);
                         }
                     };
                     slotEl.onmouseleave = () => {
@@ -162,8 +171,7 @@ export class HeroCommands {
 
         // Hero Specific Command Cards
         if (primaryType === 15) { // King
-            const newName = `<i data-lucide="crown" style="margin-right: 5px;"></i> King (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'crown', `King (Lv ${hLevel})`);
 
             commandSlots[0] = { label: `Battle Cry (${r1}/3)${formatCd(cd.battleCry)}`, icon: 'megaphone', hotkey: 'Q', onClick: () => { if(cd.battleCry <= 0) game.requestHeroAbility('BattleCry'); } };
             commandSlots[1] = { label: `Reinforce (${r2}/3)${formatCd(cd.reinforce)}`, icon: 'users', hotkey: 'W', onClick: () => { if(cd.reinforce <= 0) game.requestHeroAbility('Reinforce'); } };
@@ -177,8 +185,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ LEARN ULTIMATE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 21) { // Paladin
-            const newName = `<i data-lucide="shield" style="margin-right: 5px;"></i> Paladin (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'shield', `Paladin (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Holy Light (${r1}/3)${formatCd(cd.heal)}`, 
@@ -209,8 +216,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ RESURRECTION', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 28) { // Mage
-            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Aethermage (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'zap', `Aethermage (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Fireball (${r1}/3)${formatCd(cd.fireball)}`, 
@@ -241,8 +247,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ MASS TELEPORT', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 34) { // Stormseer
-            const newName = `<i data-lucide="zap" style="margin-right: 5px;"></i> Stormseer (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'zap', `Stormseer (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Chain Lght (${r1}/3)${formatCd(cd.chainLightning)}`, 
@@ -273,8 +278,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ EARTHQUAKE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 36) { // Grave Knight
-            const newName = `<i data-lucide="skull" style="margin-right: 5px;"></i> Grave Knight (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'skull', `Grave Knight (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Death Coil (${r1}/3)${formatCd(cd.deathCoil)}`, 
@@ -305,8 +309,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ ANIMATE DEAD', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 37) { // Rimecaller
-            const newName = `<i data-lucide="moon" style="margin-right: 5px;"></i> Rimecaller (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'moon', `Rimecaller (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Frost Nova (${r1}/3)${formatCd(cd.frostNova)}`, 
@@ -337,8 +340,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ DEATH & DECAY', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 40) { // Forest Avatar
-            const newName = `<i data-lucide="tree-pine" style="margin-right: 5px;"></i> Forest Avatar (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'tree-pine', `Forest Avatar (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Roots (${r1}/3)${formatCd(cd.entanglingRoots)}`, 
@@ -369,8 +371,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STARFALL', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 53) { // Ironpaw Caskwarden
-            const newName = `<i data-lucide="flame" style="margin-right: 5px;"></i> Caskwarden (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'flame', `Caskwarden (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Breath Fire (${r1}/3)${formatCd(cd.breathOfFire)}`, 
@@ -401,8 +402,7 @@ export class HeroCommands {
                 if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STORM/EARTH/FIRE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
             }
         } else if (primaryType === 54) { // Shadow Ranger
-            const newName = `<i data-lucide="skull" style="margin-right: 5px;"></i> Shadow Ranger (Lv ${hLevel})`;
-            if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
+            setSelectionTitle(selectionName, 'skull', `Shadow Ranger (Lv ${hLevel})`);
 
             commandSlots[0] = { 
                 label: `Black Arrow (${r1}/3)${formatCd(cd.blackArrow)}`, 
