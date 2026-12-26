@@ -11,8 +11,8 @@ export interface MapEditorOptions {
 
 export class MapEditor {
     private overlayContainer: HTMLElement;
-    private canvasEngine!: MapEditorCanvas;
-    private ui!: EditorUI;
+    private canvasEngine: MapEditorCanvas | null = null;
+    private ui: EditorUI | null = null;
     private currentMapData!: CustomMapData;
     private options: MapEditorOptions;
     public isOpen: boolean = false;
@@ -28,6 +28,16 @@ export class MapEditor {
     }
 
     public open(initialMap?: CustomMapData | string) {
+        // Tear down any previous session before re-initializing so listeners never accumulate.
+        if (this.ui) {
+            this.ui.destroy();
+            this.ui = null;
+        }
+        if (this.canvasEngine) {
+            this.canvasEngine.destroy();
+            this.canvasEngine = null;
+        }
+
         this.isOpen = true;
         this.overlayContainer.classList.remove('hidden');
 
@@ -68,7 +78,7 @@ export class MapEditor {
                 const map = CustomMapStorage.getMap(mapId);
                 if (map) {
                     this.currentMapData = JSON.parse(JSON.stringify(map));
-                    this.ui.updateMapData(this.currentMapData);
+                    this.ui?.updateMapData(this.currentMapData);
                 }
             }
         });
@@ -77,8 +87,13 @@ export class MapEditor {
     public close() {
         this.isOpen = false;
         this.overlayContainer.classList.add('hidden');
+        if (this.ui) {
+            this.ui.destroy();
+            this.ui = null;
+        }
         if (this.canvasEngine) {
             this.canvasEngine.destroy();
+            this.canvasEngine = null;
         }
         this.overlayContainer.innerHTML = '';
     }

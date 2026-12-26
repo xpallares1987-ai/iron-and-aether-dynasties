@@ -5,6 +5,7 @@ import {
 } from '../../ecs/Components';
 import { UNIT_PORTRAITS } from '../UIConstants';
 import { refreshIcons } from '../IconHelper';
+import { h, lucideIcon } from '../dom';
 
 export class HeroSheetModal {
     private game: Game;
@@ -58,7 +59,7 @@ export class HeroSheetModal {
         ) {
             return this.activeHeroSheetId;
         }
-        const playerHeroes = this.game.heroManager.getHeroesByFaction(0);
+        const playerHeroes = this.game.heroManager.getHeroesByFaction(this.game.localPlayerIndex);
         return playerHeroes.length > 0 ? playerHeroes[0] : -1;
     }
 
@@ -67,13 +68,13 @@ export class HeroSheetModal {
 
         const heroId = this.getActiveHeroId();
         if (heroId === -1) {
-            this.contentBody.innerHTML = `
-                <div style="text-align: center; padding: 40px; color: #94a3b8;">
-                    <i data-lucide="shield-alert" style="width: 48px; height: 48px; color: #f59e0b; margin-bottom: 12px;"></i>
-                    <h3 style="color: #f8fafc; font-size: 1.3rem;">No Active Hero On Field</h3>
-                    <p>Train or summon a Hero from your Hero Altar (Level 1) or Tavern to unlock the RPG Skill Trees, Socket Forge, and Mythic Ascension.</p>
-                </div>
-            `;
+            this.contentBody.replaceChildren(
+                h('div', { style: 'text-align: center; padding: 40px; color: #94a3b8;' },
+                    lucideIcon('shield-alert', 'width: 48px; height: 48px; color: #f59e0b; margin-bottom: 12px;'),
+                    h('h3', { style: 'color: #f8fafc; font-size: 1.3rem;' }, 'No Active Hero On Field'),
+                    h('p', null, 'Train or summon a Hero from your Hero Altar (Level 1) or Tavern to unlock the RPG Skill Trees, Socket Forge, and Mythic Ascension.'),
+                ),
+            );
             refreshIcons(this.contentBody);
             return;
         }
@@ -95,6 +96,13 @@ export class HeroSheetModal {
         const gemNames = ['Empty Socket', 'Ruby (Fire)', 'Sapphire (Ice)', 'Topaz (Storm)', 'Emerald (Life)', 'Amethyst (Void)'];
         const gemIcons = ['circle-dashed', 'flame', 'snowflake', 'zap', 'heart', 'sparkles'];
         const gemColors = ['#64748b', '#ef4444', '#38bdf8', '#fbbf24', '#22c55e', '#a855f7'];
+        const gemChoices: Array<{ id: number; name: string; bg: string }> = [
+            { id: 1, name: 'Ruby', bg: '#7f1d1d' },
+            { id: 2, name: 'Sapphire', bg: '#0c4a6e' },
+            { id: 3, name: 'Topaz', bg: '#78350f' },
+            { id: 4, name: 'Emerald', bg: '#14532d' },
+            { id: 5, name: 'Amethyst', bg: '#581c87' },
+        ];
 
         const wGem = HeroProgression.weaponGem[heroId];
         const aGem = HeroProgression.armorGem[heroId];
@@ -116,246 +124,190 @@ export class HeroSheetModal {
             11: '⚡🔥 Hybrid Set: Plasma Arc (+30% Attack Speed & Fire Splash Procs)'
         };
 
-        const html = `
-            <!-- Hero Header Summary Card -->
-            <div style="background: rgba(30, 41, 59, 0.9); border: 1px solid #475569; border-radius: 8px; padding: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-                <div style="display: flex; align-items: center; gap: 14px;">
-                    <div style="position: relative;">
-                        <img src="${UNIT_PORTRAITS[uType] || '/assets/fighter.webp'}" style="width: 64px; height: 64px; border-radius: 8px; border: 2px solid ${isAscended ? '#ffd700' : '#fbbf24'}; object-fit: cover;" />
-                        <span style="position: absolute; bottom: -6px; right: -6px; background: #0f172a; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 4px; padding: 1px 6px; font-size: 0.75rem; font-weight: bold;">
-                            Lv ${lvl}
-                        </span>
-                    </div>
-                    <div>
-                        <h3 style="margin: 0; font-size: 1.3rem; color: #f8fafc;">
-                            ${heroName} ${title ? `<span style="color: #ffd700; font-size: 1.05rem;">• [${title}]</span>` : ''}
-                        </h3>
-                        <div style="font-size: 0.85rem; color: #94a3b8; margin-top: 3px;">
-                            ${isAscended ? '<span style="color: #ffd700; font-weight: bold;">✨ Ascended Demigod Form Active</span>' : 'Mortal Champion'} • Unspent Talent Points: <strong style="color: #4ade80; font-size: 1.05rem;">${sp}</strong>
-                        </div>
-                    </div>
-                </div>
+        // 1. Hero Header Summary Card
+        const headerCard = h('div', {
+            style: 'background: rgba(30, 41, 59, 0.9); border: 1px solid #475569; border-radius: 8px; padding: 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;',
+        },
+            h('div', { style: 'display: flex; align-items: center; gap: 14px;' },
+                h('div', { style: 'position: relative;' },
+                    h('img', {
+                        src: UNIT_PORTRAITS[uType] || '/assets/fighter.jpg',
+                        alt: heroName,
+                        style: `width: 64px; height: 64px; border-radius: 8px; border: 2px solid ${isAscended ? '#ffd700' : '#fbbf24'}; object-fit: cover;`,
+                    }),
+                    h('span', {
+                        style: 'position: absolute; bottom: -6px; right: -6px; background: #0f172a; color: #fbbf24; border: 1px solid #fbbf24; border-radius: 4px; padding: 1px 6px; font-size: 0.75rem; font-weight: bold;',
+                    }, `Lv ${lvl}`),
+                ),
+                h('div', null,
+                    h('h3', { style: 'margin: 0; font-size: 1.3rem; color: #f8fafc;' },
+                        heroName,
+                        title ? h('span', { style: 'color: #ffd700; font-size: 1.05rem;' }, ` • [${title}]`) : null,
+                    ),
+                    h('div', { style: 'font-size: 0.85rem; color: #94a3b8; margin-top: 3px;' },
+                        isAscended
+                            ? h('span', { style: 'color: #ffd700; font-weight: bold;' }, '✨ Ascended Demigod Form Active')
+                            : 'Mortal Champion',
+                        ' • Unspent Talent Points: ',
+                        h('strong', { style: 'color: #4ade80; font-size: 1.05rem;' }, sp),
+                    ),
+                ),
+            ),
+            h('div', { style: 'display: flex; gap: 14px; align-items: center;' },
+                h('div', { style: 'background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem; font-variant-numeric: tabular-nums;' },
+                    h('div', null, 'HP: ', h('strong', { style: 'color: #4ade80;' }, `${Math.round(Combat.hp[heroId])} / ${Combat.maxHp[heroId]}`)),
+                    h('div', null, 'Armor: ', h('strong', { style: 'color: #38bdf8;' }, Combat.armorType[heroId] + HeroProgression.bonusArmor[heroId])),
+                ),
+                h('div', { style: 'background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem; font-variant-numeric: tabular-nums;' },
+                    h('div', null, 'Damage: ', h('strong', { style: 'color: #f87171;' }, Combat.damage[heroId] + HeroProgression.bonusDamage[heroId])),
+                    h('div', null, 'Speed: ', h('strong', { style: 'color: #fbbf24;' }, `${100 + HeroProgression.bonusSpeed[heroId]} px/s`)),
+                ),
+                h('button', {
+                    className: 'secondary-btn hero-respec-btn',
+                    style: 'padding: 6px 12px; font-size: 0.8rem; background: #7c2d12; border-color: #f97316;',
+                    onClick: () => {
+                        this.game.audio.playUIClick();
+                        this.game.requestUiAction('respecTalents', { actor: heroId });
+                        this.render();
+                        if (this.onStateChange) this.onStateChange();
+                    },
+                }, '🔄 Respec [150g]'),
+            ),
+        );
 
-                <div style="display: flex; gap: 14px; align-items: center;">
-                    <div style="background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem;">
-                        <div>HP: <strong style="color: #4ade80;">${Math.round(Combat.hp[heroId])} / ${Combat.maxHp[heroId]}</strong></div>
-                        <div>Armor: <strong style="color: #38bdf8;">${Combat.armorType[heroId] + HeroProgression.bonusArmor[heroId]}</strong></div>
-                    </div>
-                    <div style="background: rgba(15, 23, 42, 0.8); border: 1px solid #334155; border-radius: 6px; padding: 8px 12px; font-size: 0.85rem;">
-                        <div>Damage: <strong style="color: #f87171;">${Combat.damage[heroId] + HeroProgression.bonusDamage[heroId]}</strong></div>
-                        <div>Speed: <strong style="color: #fbbf24;">${100 + HeroProgression.bonusSpeed[heroId]} px/s</strong></div>
-                    </div>
-                    <button class="secondary-btn hero-respec-btn" style="padding: 6px 12px; font-size: 0.8rem; background: #7c2d12; border-color: #f97316;">
-                        🔄 Respec [150g]
-                    </button>
-                </div>
-            </div>
+        // 2. 3-Branch Talent Tree Grid
+        const buildBranch = (
+            branchNum: 1 | 2 | 3,
+            heading: string,
+            points: number,
+            nodes: typeof tree.branch1,
+            bitOffset: number,
+            theme: { border: string; headerBorder: string; title: string; badgeBg: string; unlockedBorder: string; unlockedGlow: string; unlockedText: string; btnBg: string },
+        ) => h('div', {
+            style: `background: rgba(30, 41, 59, 0.8); border: 1px solid ${theme.border}; border-radius: 8px; padding: 12px;`,
+        },
+            h('div', {
+                style: `display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid ${theme.headerBorder}; padding-bottom: 6px; margin-bottom: 10px;`,
+            },
+                h('strong', { style: `color: ${theme.title}; font-size: 0.95rem;` }, heading),
+                h('span', { style: `background: ${theme.badgeBg}; color: #fff; padding: 2px 6px; border-radius: 3px; font-size: 0.75rem;` }, `${points}/4 Points`),
+            ),
+            h('div', { style: 'display: flex; flex-direction: column; gap: 8px;' },
+                ...nodes.map((node, idx) => {
+                    const isUnlocked = (bitmask & (1 << (bitOffset + idx))) !== 0;
+                    const canLearn = sp > 0 && lvl >= node.minLevel && !isUnlocked;
+                    return h('div', {
+                        style: `background: rgba(15, 23, 42, 0.85); border: 1px solid ${isUnlocked ? theme.unlockedBorder : '#475569'}; border-radius: 6px; padding: 8px; ${isUnlocked ? `box-shadow: 0 0 10px ${theme.unlockedGlow};` : ''}`,
+                    },
+                        h('div', { style: 'display: flex; justify-content: space-between; align-items: center;' },
+                            h('strong', { style: `font-size: 0.85rem; color: ${isUnlocked ? theme.unlockedText : '#e2e8f0'};` }, node.name),
+                            h('span', { style: 'font-size: 0.7rem; color: #94a3b8;' }, `Lv ${node.minLevel}`),
+                        ),
+                        h('div', { style: 'font-size: 0.75rem; color: #cbd5e1; margin: 4px 0;' }, node.description),
+                        isUnlocked
+                            ? h('span', { style: `color: ${theme.unlockedBorder}; font-size: 0.75rem; font-weight: bold;` }, '✓ Learned')
+                            : (canLearn
+                                ? h('button', {
+                                    className: 'primary-btn learn-talent-btn',
+                                    style: `padding: 3px 8px; font-size: 0.75rem; background: ${theme.btnBg}; width: 100%;`,
+                                    onClick: () => {
+                                        this.game.audio.playUIClick();
+                                        this.game.heroManager.allocateTalentPoint(heroId, branchNum, idx);
+                                        this.render();
+                                        if (this.onStateChange) this.onStateChange();
+                                    },
+                                }, '+ Learn')
+                                : h('span', { style: 'color: #64748b; font-size: 0.75rem;' }, `Requires Lv ${node.minLevel}`)),
+                    );
+                }),
+            ),
+        );
 
-            <!-- 3-Branch Talent Tree Grid -->
-            <h3 style="margin: 0 0 10px 0; font-size: 1.15rem; color: #fbbf24; display: flex; align-items: center; gap: 6px;">
-                <i data-lucide="git-branch"></i> 3-Branch Class Talent Trees (1 Point Per Level)
-            </h3>
-            <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 22px;">
-                <!-- Branch 1: Martial DPS -->
-                <div style="background: rgba(30, 41, 59, 0.8); border: 1px solid #dc2626; border-radius: 8px; padding: 12px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(220, 38, 38, 0.4); padding-bottom: 6px; margin-bottom: 10px;">
-                        <strong style="color: #f87171; font-size: 0.95rem;">⚔️ Branch 1: Martial DPS</strong>
-                        <span style="background: #991b1b; color: #fff; padding: 2px 6px; border-radius: 3px; font-size: 0.75rem;">${b1}/4 Points</span>
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        ${tree.branch1.map((node, idx) => {
-                            const bit = idx;
-                            const isUnlocked = (bitmask & (1 << bit)) !== 0;
-                            const canLearn = sp > 0 && lvl >= node.minLevel && !isUnlocked;
-                            return `
-                                <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid ${isUnlocked ? '#ef4444' : '#475569'}; border-radius: 6px; padding: 8px; ${isUnlocked ? 'box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);' : ''}">
-                                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                                        <strong style="font-size: 0.85rem; color: ${isUnlocked ? '#fca5a5' : '#e2e8f0'};">${node.name}</strong>
-                                        <span style="font-size: 0.7rem; color: #94a3b8;">Lv ${node.minLevel}</span>
-                                    </div>
-                                    <div style="font-size: 0.75rem; color: #cbd5e1; margin: 4px 0;">${node.description}</div>
-                                    ${isUnlocked ? '<span style="color: #ef4444; font-size: 0.75rem; font-weight: bold;">✓ Learned</span>' : (
-                                        canLearn ? `<button class="primary-btn learn-talent-btn" data-branch="1" data-node="${idx}" style="padding: 3px 8px; font-size: 0.75rem; background: #dc2626; width: 100%;">+ Learn</button>` : `<span style="color: #64748b; font-size: 0.75rem;">Requires Lv ${node.minLevel}</span>`
-                                    )}
-                                </div>
-                            `;
-                        }).join('')}
-                    </div>
-                </div>
+        const talentTitle = h('h3', { style: 'margin: 0 0 10px 0; font-size: 1.15rem; color: #fbbf24; display: flex; align-items: center; gap: 6px;' },
+            lucideIcon('git-branch'),
+            ' 3-Branch Class Talent Trees (1 Point Per Level)',
+        );
+        const talentGrid = h('div', { style: 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 22px;' },
+            buildBranch(1, '⚔️ Branch 1: Martial DPS', b1, tree.branch1, 0, {
+                border: '#dc2626', headerBorder: 'rgba(220, 38, 38, 0.4)', title: '#f87171', badgeBg: '#991b1b',
+                unlockedBorder: '#ef4444', unlockedGlow: 'rgba(239, 68, 68, 0.3)', unlockedText: '#fca5a5', btnBg: '#dc2626',
+            }),
+            buildBranch(2, '🛡️ Branch 2: Bastion Defense', b2, tree.branch2, 4, {
+                border: '#2563eb', headerBorder: 'rgba(37, 99, 235, 0.4)', title: '#60a5fa', badgeBg: '#1e40af',
+                unlockedBorder: '#38bdf8', unlockedGlow: 'rgba(56, 189, 248, 0.3)', unlockedText: '#bae6fd', btnBg: '#0284c7',
+            }),
+            buildBranch(3, '✨ Branch 3: Ascendant Magic', b3, tree.branch3, 8, {
+                border: '#7c3aed', headerBorder: 'rgba(124, 58, 237, 0.4)', title: '#c084fc', badgeBg: '#5b21b6',
+                unlockedBorder: '#a855f7', unlockedGlow: 'rgba(168, 85, 247, 0.3)', unlockedText: '#e9d5ff', btnBg: '#7c3aed',
+            }),
+        );
 
-                <!-- Branch 2: Bastion Defense -->
-                <div style="background: rgba(30, 41, 59, 0.8); border: 1px solid #2563eb; border-radius: 8px; padding: 12px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(37, 99, 235, 0.4); padding-bottom: 6px; margin-bottom: 10px;">
-                        <strong style="color: #60a5fa; font-size: 0.95rem;">🛡️ Branch 2: Bastion Defense</strong>
-                        <span style="background: #1e40af; color: #fff; padding: 2px 6px; border-radius: 3px; font-size: 0.75rem;">${b2}/4 Points</span>
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        ${tree.branch2.map((node, idx) => {
-                            const bit = 4 + idx;
-                            const isUnlocked = (bitmask & (1 << bit)) !== 0;
-                            const canLearn = sp > 0 && lvl >= node.minLevel && !isUnlocked;
-                            return `
-                                <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid ${isUnlocked ? '#38bdf8' : '#475569'}; border-radius: 6px; padding: 8px; ${isUnlocked ? 'box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);' : ''}">
-                                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                                        <strong style="font-size: 0.85rem; color: ${isUnlocked ? '#bae6fd' : '#e2e8f0'};">${node.name}</strong>
-                                        <span style="font-size: 0.7rem; color: #94a3b8;">Lv ${node.minLevel}</span>
-                                    </div>
-                                    <div style="font-size: 0.75rem; color: #cbd5e1; margin: 4px 0;">${node.description}</div>
-                                    ${isUnlocked ? '<span style="color: #38bdf8; font-size: 0.75rem; font-weight: bold;">✓ Learned</span>' : (
-                                        canLearn ? `<button class="primary-btn learn-talent-btn" data-branch="2" data-node="${idx}" style="padding: 3px 8px; font-size: 0.75rem; background: #0284c7; width: 100%;">+ Learn</button>` : `<span style="color: #64748b; font-size: 0.75rem;">Requires Lv ${node.minLevel}</span>`
-                                    )}
-                                </div>
-                            `;
-                        }).join('')}
-                    </div>
-                </div>
+        // 3. 3-Socket Relic Gem Forge
+        const buildSocketCard = (label: string, slot: 'weapon' | 'armor' | 'accessory', gemIdx: number) =>
+            h('div', { style: 'background: rgba(30, 41, 59, 0.7); border: 1px solid #475569; border-radius: 6px; padding: 10px;' },
+                h('strong', { style: 'color: #f8fafc; font-size: 0.85rem; display: block; margin-bottom: 4px;' }, label),
+                h('div', { style: 'display: flex; align-items: center; gap: 6px; margin-bottom: 8px;' },
+                    lucideIcon(gemIcons[gemIdx], `color: ${gemColors[gemIdx]};`),
+                    h('span', { style: `color: ${gemColors[gemIdx]}; font-size: 0.85rem; font-weight: bold;` }, gemNames[gemIdx]),
+                ),
+                h('div', { style: 'display: flex; gap: 4px; flex-wrap: wrap;' },
+                    ...gemChoices.map(g => h('button', {
+                        className: 'secondary-btn socket-gem-btn',
+                        style: `padding: 2px 6px; font-size: 0.7rem; background: ${g.bg};`,
+                        onClick: () => {
+                            this.game.audio.playUIClick();
+                            this.game.heroManager.socketGem(heroId, slot, g.id);
+                            this.render();
+                            if (this.onStateChange) this.onStateChange();
+                        },
+                    }, g.name)),
+                ),
+            );
 
-                <!-- Branch 3: Ascendant Magic -->
-                <div style="background: rgba(30, 41, 59, 0.8); border: 1px solid #7c3aed; border-radius: 8px; padding: 12px;">
-                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(124, 58, 237, 0.4); padding-bottom: 6px; margin-bottom: 10px;">
-                        <strong style="color: #c084fc; font-size: 0.95rem;">✨ Branch 3: Ascendant Magic</strong>
-                        <span style="background: #5b21b6; color: #fff; padding: 2px 6px; border-radius: 3px; font-size: 0.75rem;">${b3}/4 Points</span>
-                    </div>
-                    <div style="display: flex; flex-direction: column; gap: 8px;">
-                        ${tree.branch3.map((node, idx) => {
-                            const bit = 8 + idx;
-                            const isUnlocked = (bitmask & (1 << bit)) !== 0;
-                            const canLearn = sp > 0 && lvl >= node.minLevel && !isUnlocked;
-                            return `
-                                <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid ${isUnlocked ? '#a855f7' : '#475569'}; border-radius: 6px; padding: 8px; ${isUnlocked ? 'box-shadow: 0 0 10px rgba(168, 85, 247, 0.3);' : ''}">
-                                    <div style="display: flex; justify-content: space-between; align-items: center;">
-                                        <strong style="font-size: 0.85rem; color: ${isUnlocked ? '#e9d5ff' : '#e2e8f0'};">${node.name}</strong>
-                                        <span style="font-size: 0.7rem; color: #94a3b8;">Lv ${node.minLevel}</span>
-                                    </div>
-                                    <div style="font-size: 0.75rem; color: #cbd5e1; margin: 4px 0;">${node.description}</div>
-                                    ${isUnlocked ? '<span style="color: #a855f7; font-size: 0.75rem; font-weight: bold;">✓ Learned</span>' : (
-                                        canLearn ? `<button class="primary-btn learn-talent-btn" data-branch="3" data-node="${idx}" style="padding: 3px 8px; font-size: 0.75rem; background: #7c3aed; width: 100%;">+ Learn</button>` : `<span style="color: #64748b; font-size: 0.75rem;">Requires Lv ${node.minLevel}</span>`
-                                    )}
-                                </div>
-                            `;
-                        }).join('')}
-                    </div>
-                </div>
-            </div>
+        const forgeBox = h('div', {
+            style: 'background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-bottom: 20px;',
+        },
+            h('div', { style: 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;' },
+                h('h3', { style: 'margin: 0; font-size: 1.1rem; color: #38bdf8; display: flex; align-items: center; gap: 6px;' },
+                    lucideIcon('gem'),
+                    ' 3-Socket Relic Gem Forge & Set Synergies',
+                ),
+                h('span', { style: 'font-size: 0.8rem; color: #4ade80; font-weight: bold;' }, setBonusNames[setBonus]),
+            ),
+            h('div', { style: 'display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;' },
+                buildSocketCard('⚔️ Weapon Socket:', 'weapon', wGem),
+                buildSocketCard('🛡️ Armor Socket:', 'armor', aGem),
+                buildSocketCard('💍 Accessory Socket:', 'accessory', accGem),
+            ),
+        );
 
-            <!-- 3-Socket Relic Gem Forge & Set Synergies -->
-            <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; border-radius: 8px; padding: 14px; margin-bottom: 20px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <h3 style="margin: 0; font-size: 1.1rem; color: #38bdf8; display: flex; align-items: center; gap: 6px;">
-                        <i data-lucide="gem"></i> 3-Socket Relic Gem Forge & Set Synergies
-                    </h3>
-                    <span style="font-size: 0.8rem; color: #4ade80; font-weight: bold;">${setBonusNames[setBonus]}</span>
-                </div>
+        // 4. Mythic Ascension Banner
+        const ascensionBox = h('div', {
+            style: 'background: rgba(15, 23, 42, 0.85); border: 1px solid #ffd700; border-radius: 8px; padding: 14px; display: flex; justify-content: space-between; align-items: center;',
+        },
+            h('div', null,
+                h('strong', { style: 'color: #ffd700; font-size: 1.05rem; display: block;' }, '✨ Celestial Ascension & Demigod Form'),
+                h('span', { style: 'color: #cbd5e1; font-size: 0.85rem;' },
+                    isAscended
+                        ? 'Demigod Form Unlocked (+30% Max HP/Mana, +20 Damage, Radiant Celestial Halo)'
+                        : 'Attain Level 6 and conquer the Celestial Shrine of Ascension to unlock Demigod Form.',
+                ),
+            ),
+            !isAscended
+                ? h('button', {
+                    className: 'primary-btn hero-ascend-btn',
+                    style: 'background: #ffd700; color: #000; font-weight: bold; padding: 8px 16px; font-size: 0.85rem;',
+                    onClick: () => {
+                        this.game.audio.playUIClick();
+                        this.game.heroManager.completeAscensionTrial(heroId);
+                        this.render();
+                        if (this.onStateChange) this.onStateChange();
+                    },
+                }, '⭐ Trigger Ascension Trial')
+                : h('span', { style: 'color: #ffd700; font-weight: bold; font-size: 1.1rem;' }, '★ ASCENDED'),
+        );
 
-                <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
-                    <!-- Weapon Socket -->
-                    <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #475569; border-radius: 6px; padding: 10px;">
-                        <strong style="color: #f8fafc; font-size: 0.85rem; display: block; margin-bottom: 4px;">⚔️ Weapon Socket:</strong>
-                        <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-                            <i data-lucide="${gemIcons[wGem]}" style="color: ${gemColors[wGem]};"></i>
-                            <span style="color: ${gemColors[wGem]}; font-size: 0.85rem; font-weight: bold;">${gemNames[wGem]}</span>
-                        </div>
-                        <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                            <button class="secondary-btn socket-gem-btn" data-slot="weapon" data-gem="1" style="padding: 2px 6px; font-size: 0.7rem; background: #7f1d1d;">Ruby</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="weapon" data-gem="2" style="padding: 2px 6px; font-size: 0.7rem; background: #0c4a6e;">Sapphire</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="weapon" data-gem="3" style="padding: 2px 6px; font-size: 0.7rem; background: #78350f;">Topaz</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="weapon" data-gem="4" style="padding: 2px 6px; font-size: 0.7rem; background: #14532d;">Emerald</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="weapon" data-gem="5" style="padding: 2px 6px; font-size: 0.7rem; background: #581c87;">Amethyst</button>
-                        </div>
-                    </div>
-
-                    <!-- Armor Socket -->
-                    <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #475569; border-radius: 6px; padding: 10px;">
-                        <strong style="color: #f8fafc; font-size: 0.85rem; display: block; margin-bottom: 4px;">🛡️ Armor Socket:</strong>
-                        <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-                            <i data-lucide="${gemIcons[aGem]}" style="color: ${gemColors[aGem]};"></i>
-                            <span style="color: ${gemColors[aGem]}; font-size: 0.85rem; font-weight: bold;">${gemNames[aGem]}</span>
-                        </div>
-                        <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                            <button class="secondary-btn socket-gem-btn" data-slot="armor" data-gem="1" style="padding: 2px 6px; font-size: 0.7rem; background: #7f1d1d;">Ruby</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="armor" data-gem="2" style="padding: 2px 6px; font-size: 0.7rem; background: #0c4a6e;">Sapphire</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="armor" data-gem="3" style="padding: 2px 6px; font-size: 0.7rem; background: #78350f;">Topaz</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="armor" data-gem="4" style="padding: 2px 6px; font-size: 0.7rem; background: #14532d;">Emerald</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="armor" data-gem="5" style="padding: 2px 6px; font-size: 0.7rem; background: #581c87;">Amethyst</button>
-                        </div>
-                    </div>
-
-                    <!-- Accessory Socket -->
-                    <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid #475569; border-radius: 6px; padding: 10px;">
-                        <strong style="color: #f8fafc; font-size: 0.85rem; display: block; margin-bottom: 4px;">💍 Accessory Socket:</strong>
-                        <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px;">
-                            <i data-lucide="${gemIcons[accGem]}" style="color: ${gemColors[accGem]};"></i>
-                            <span style="color: ${gemColors[accGem]}; font-size: 0.85rem; font-weight: bold;">${gemNames[accGem]}</span>
-                        </div>
-                        <div style="display: flex; gap: 4px; flex-wrap: wrap;">
-                            <button class="secondary-btn socket-gem-btn" data-slot="accessory" data-gem="1" style="padding: 2px 6px; font-size: 0.7rem; background: #7f1d1d;">Ruby</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="accessory" data-gem="2" style="padding: 2px 6px; font-size: 0.7rem; background: #0c4a6e;">Sapphire</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="accessory" data-gem="3" style="padding: 2px 6px; font-size: 0.7rem; background: #78350f;">Topaz</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="accessory" data-gem="4" style="padding: 2px 6px; font-size: 0.7rem; background: #14532d;">Emerald</button>
-                            <button class="secondary-btn socket-gem-btn" data-slot="accessory" data-gem="5" style="padding: 2px 6px; font-size: 0.7rem; background: #581c87;">Amethyst</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Mythic Ascension & Demigod Trial Shrines -->
-            <div style="background: rgba(15, 23, 42, 0.85); border: 1px solid #ffd700; border-radius: 8px; padding: 14px; display: flex; justify-content: space-between; align-items: center;">
-                <div>
-                    <strong style="color: #ffd700; font-size: 1.05rem; display: block;">✨ Celestial Ascension & Demigod Form</strong>
-                    <span style="color: #cbd5e1; font-size: 0.85rem;">
-                        ${isAscended ? 'Demigod Form Unlocked (+30% Max HP/Mana, +20 Damage, Radiant Celestial Halo)' : 'Attain Level 6 and conquer the Celestial Shrine of Ascension to unlock Demigod Form.'}
-                    </span>
-                </div>
-                ${!isAscended ? `
-                    <button class="primary-btn hero-ascend-btn" style="background: #ffd700; color: #000; font-weight: bold; padding: 8px 16px; font-size: 0.85rem;">
-                        ⭐ Trigger Ascension Trial
-                    </button>
-                ` : '<span style="color: #ffd700; font-weight: bold; font-size: 1.1rem;">★ ASCENDED</span>'}
-            </div>
-        `;
-
-        this.contentBody.innerHTML = html;
-
-        // Attach Talent Learn Listeners
-        this.contentBody.querySelectorAll('.learn-talent-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const branch = parseInt(btn.getAttribute('data-branch')!) as 1 | 2 | 3;
-                const node = parseInt(btn.getAttribute('data-node')!);
-                this.game.audio.playUIClick();
-                this.game.heroManager.allocateTalentPoint(heroId, branch, node);
-                this.render();
-                if (this.onStateChange) this.onStateChange();
-            });
-        });
-
-        // Attach Socket Gem Listeners
-        this.contentBody.querySelectorAll('.socket-gem-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const slot = btn.getAttribute('data-slot') as 'weapon' | 'armor' | 'accessory';
-                const gem = parseInt(btn.getAttribute('data-gem')!);
-                this.game.audio.playUIClick();
-                this.game.heroManager.socketGem(heroId, slot, gem);
-                this.render();
-                if (this.onStateChange) this.onStateChange();
-            });
-        });
-
-        // Attach Respec Listener
-        this.contentBody.querySelector('.hero-respec-btn')?.addEventListener('click', () => {
-            this.game.audio.playUIClick();
-            this.game.requestUiAction('respecTalents', { actor: heroId });
-            this.render();
-            if (this.onStateChange) this.onStateChange();
-        });
-
-        // Attach Ascension Trial Trigger Listener
-        this.contentBody.querySelector('.hero-ascend-btn')?.addEventListener('click', () => {
-            this.game.audio.playUIClick();
-            this.game.heroManager.completeAscensionTrial(heroId);
-            this.render();
-            if (this.onStateChange) this.onStateChange();
-        });
-
+        this.contentBody.replaceChildren(headerCard, talentTitle, talentGrid, forgeBox, ascensionBox);
         refreshIcons(this.contentBody);
     }
 }

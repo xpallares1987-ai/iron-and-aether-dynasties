@@ -1,6 +1,7 @@
 import { cosmeticRandom } from '../core/DeterministicRandom';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
 import { PRESET_MAPS } from './PresetMaps';
+import { validateImportedMapData } from './MapPathability';
 
 const STORAGE_KEY = 'rts_custom_maps_v1';
 
@@ -118,10 +119,8 @@ export class CustomMapStorage {
     }
 
     public static importMapFromJSON(jsonStr: string): CustomMapData {
-        const data = JSON.parse(jsonStr);
-        if (!data.cols || !data.rows || !data.tileGrid) {
-            throw new Error('Invalid RTS map format: missing required dimensions or tileGrid.');
-        }
+        const parsed = JSON.parse(jsonStr);
+        const data = validateImportedMapData(parsed);
         data.id = 'map_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 7);
         data.createdAt = Date.now();
         data.modifiedAt = Date.now();

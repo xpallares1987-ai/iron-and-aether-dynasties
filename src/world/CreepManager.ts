@@ -1,6 +1,6 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
-import { Transform, Velocity, Render, Combat, Faction, UnitType, Masks, ComponentMask, NeutralCreep, MAX_ENTITIES } from '../ecs/Components';
+import type { Game } from '../Game';
+import { Transform, Velocity, Render, Combat, Faction, UnitType, Masks, ComponentMask, NeutralCreep, ActiveEntities } from '../ecs/Components';
 
 export interface CreepCamp {
     id: number;
@@ -262,7 +262,10 @@ export class CreepManager {
         const showZzz = isNight && this.zzzTimer >= 1.5;
         if (showZzz) this.zzzTimer = 0;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Creep) !== 0 && Combat.hp[i] > 0) {
                 const spawnX = NeutralCreep.spawnX[i];
                 const spawnY = NeutralCreep.spawnY[i];

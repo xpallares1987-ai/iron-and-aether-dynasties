@@ -36,7 +36,8 @@ export type NetworkCommandType =
     | 'UNGARRISON'
     | 'RESEARCH'
     | 'MORALE_ABILITY'
-    | 'COMMANDER_ABILITY';
+    | 'COMMANDER_ABILITY'
+    | 'SET_RALLY';
 
 export interface NetworkCommand {
     type: NetworkCommandType;
@@ -44,6 +45,8 @@ export interface NetworkCommand {
     entityIds?: number[];
     targetX?: number;
     targetY?: number;
+    /** When true, Shift-queues MOVE / ATTACK_MOVE / PATROL behind existing waypoints. */
+    queue?: boolean;
     targetEntityId?: number;
     spellName?: string;
     unitType?: number;

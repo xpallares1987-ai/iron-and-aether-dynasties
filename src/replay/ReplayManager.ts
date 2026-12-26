@@ -33,7 +33,7 @@ export class ReplayManager {
         customMapData?: CustomMapData;
         scenarioId?: string;
         scenarioConfig?: ScenarioConfig;
-        aiDifficulty?: 'Easy' | 'Medium' | 'Hard';
+        aiDifficulty?: 'Easy' | 'Medium' | 'Hard' | 'Brutal' | 'Endless';
         randomSeed: number;
         players: ReplayPlayerInfo[];
     }) {

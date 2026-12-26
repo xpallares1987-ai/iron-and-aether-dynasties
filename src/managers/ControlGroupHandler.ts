@@ -1,6 +1,5 @@
 import type { Game } from '../Game';
-import { MAX_ENTITIES } from '../core/Constants';
-import { Masks, ComponentMask, Selected, Combat, Faction } from '../ecs/Components';
+import { Masks, ComponentMask, Selected, Combat, Faction, ActiveEntities } from '../ecs/Components';
 
 export class ControlGroupHandler {
     private game: Game;
@@ -13,7 +12,10 @@ export class ControlGroupHandler {
     public assignControlGroup(groupIdx: number): void {
         if (groupIdx < 0 || groupIdx > 9) return;
         this.controlGroups[groupIdx] = [];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === this.game.localPlayerIndex) {
                 this.controlGroups[groupIdx].push(i);
             }
@@ -23,7 +25,10 @@ export class ControlGroupHandler {
     public selectControlGroup(groupIdx: number, isShiftDown: boolean): void {
         if (groupIdx < 0 || groupIdx > 9) return;
         if (!isShiftDown) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const dense = ActiveEntities.dense;
+            const count = ActiveEntities.count;
+            for (let idx = 0; idx < count; idx++) {
+                const i = dense[idx];
                 if ((Masks[i] & ComponentMask.Selected) !== 0) {
                     Selected[i] = 0;
                 }

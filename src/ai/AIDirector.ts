@@ -1,11 +1,13 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Masks, ComponentMask, Combat, Faction, UnitType, MAX_ENTITIES, Transform, HeroCooldowns, HitFlashTimer, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, HeroProgression, GroundItems, OutpostState, HeroRunes, PetCompanionState, ObeliskState, RelicVaultState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects } from '../ecs/Components';
+import { Masks, ComponentMask, Combat, Faction, UnitType, snapshotActiveEntities, Transform, HeroCooldowns, HitFlashTimer, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, HeroProgression, GroundItems, OutpostState, HeroRunes, PetCompanionState, ObeliskState, RelicVaultState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects } from '../ecs/Components';
 import { GameConfig } from '../config/GameConfig';
 import type { Game } from '../Game';
 import { isTownHall, isBuildingType } from '../ecs/structureTypes';
 import { beginConstruction } from '../economy/Construction';
 import { materialize } from '../economy/Materialize';
 import { buildTimeSeconds } from '../economy/ConstructionRules';
+import { getAIDifficultyProfile, type AIDifficultyProfile } from './AIDifficulty';
+import { findSafeBuildSpot, type BuildSpotPoint } from './AIBuildPlacement';
 export class AIDirector {
     private game: Game;
     /** When true this director controls the player side (faction 0). */
@@ -25,6 +27,8 @@ export class AIDirector {
     public flankTimer: number = 0;
     
     private timeSinceAiUpdate: number = 0;
+    private scoutTimer: number = 0;
+    private scoutWaypointIndex: number = 0;
 
     // ── Faction helpers ──────────────────────────────────────────────
     /** The numeric faction this director owns (0 = player side, 1 = enemy side). */
@@ -61,6 +65,12 @@ export class AIDirector {
     // ── Squad ID helpers (each side uses distinct squad IDs) ─────────
     private get mainSquadId()  { return this.isPlayerSide ? 12 : 10; }
     private get flankSquadId() { return this.isPlayerSide ? 13 : 11; }
+    private get obeliskSquadId() { return this.isPlayerSide ? 15 : 14; }
+    private get scoutSquadId() { return this.isPlayerSide ? 17 : 16; }
+
+    public getDifficultyProfile(): AIDifficultyProfile {
+        return getAIDifficultyProfile(this.game.aiDifficulty || this.game.currentScenario?.aiDifficulty);
+    }
 
     constructor(game: Game, isPlayerSide: boolean = false) {
         this.game = game;
@@ -68,26 +78,15 @@ export class AIDirector {
     }
     
     public resetForScenario() {
-        const difficulty = this.game.currentScenario?.aiDifficulty || 'Medium';
-        if (difficulty === 'Hard') {
-            this.currentWave = 3;
-            this.waveTimer = 30;
-            this.aiUpgradeArmor = 10;
-            this.aiUpgradeMelee = 2;
-            this.aiUpgradeRanged = 2;
-        } else if (difficulty === 'Medium') {
-            this.currentWave = 1;
-            this.waveTimer = 60;
-            this.aiUpgradeArmor = 0;
-            this.aiUpgradeMelee = 0;
-            this.aiUpgradeRanged = 0;
-        } else { // Easy or Endless
-            this.currentWave = 0;
-            this.waveTimer = 60;
-            this.aiUpgradeArmor = 0;
-            this.aiUpgradeMelee = 0;
-            this.aiUpgradeRanged = 0;
-        }
+        const profile = this.getDifficultyProfile();
+        this.currentWave = profile.startingWave;
+        this.waveTimer = profile.initialWaveTimer;
+        this.aiUpgradeArmor = profile.startingUpgrades.armor;
+        this.aiUpgradeMelee = profile.startingUpgrades.melee;
+        this.aiUpgradeRanged = profile.startingUpgrades.ranged;
+        this.timeSinceAiUpdate = 0;
+        this.scoutTimer = 0;
+        this.scoutWaypointIndex = 0;
         this.escortMilestones = [2400, 1800, 1200, 600];
         this.scriptedEventFlags.clear();
         this.citadelStage = 1;
@@ -200,7 +199,7 @@ export class AIDirector {
         } else if (scId === 'siege_citadel') {
             // Find or confirm High Rimecaller Boss Entity
             if (this.lichBossId === -1 || Combat.hp[this.lichBossId] <= 0 || (Masks[this.lichBossId] & ComponentMask.Combat) === 0) {
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if (UnitType[i] === 37 && Faction[i] === 1 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                         this.lichBossId = i;
                         break;
@@ -211,7 +210,7 @@ export class AIDirector {
             // --- STAGE 1: Outer Gate & Perimeter Defense ---
             if (this.citadelStage === 1) {
                 let outerGateAlive = false;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if (UnitType[i] === 32 && Faction[i] === 1 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                         if (Transform.y[i] >= 1350 && Transform.y[i] <= 1450) {
                             outerGateAlive = true;
@@ -231,7 +230,7 @@ export class AIDirector {
                     this.game.triggerAttackAlert(1200, 1400);
 
                     // Courtyard defenders alert & reinforce choke
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    for (const i of snapshotActiveEntities()) {
                         if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 1 && (UnitType[i] === 18 || UnitType[i] === 16)) {
                             if (Transform.y[i] >= 800 && Transform.y[i] <= 1100) {
                                 Transform.prevY[i] = Transform.y[i];
@@ -246,7 +245,7 @@ export class AIDirector {
             if (this.citadelStage === 2) {
                 let necroAlive = false;
                 let courtyardTowersAlive = false;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 1 && Combat.hp[i] > 0) {
                         if (UnitType[i] === 19 && Transform.y[i] >= 750 && Transform.y[i] <= 1150) {
                             necroAlive = true;
@@ -293,7 +292,7 @@ export class AIDirector {
 
                 // Check for engaged player units (< 380px)
                 let playerNearby = false;
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 0 && Combat.hp[j] > 0) {
                         const dx = lx - Transform.x[j];
                         const dy = ly - Transform.y[j];
@@ -315,7 +314,7 @@ export class AIDirector {
                         this.game.audio.playHeroSpellSound('FrostNova', lx, ly, this.game.camera.x, this.game.camera.y);
                         this.game.renderManager.spawnDamageText(lx, ly - 25, '❄️ Frost Nova!', false, 0x38bdf8);
 
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
+                        for (const j of snapshotActiveEntities()) {
                             if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 0 && Combat.hp[j] > 0) {
                                 const dx = lx - Transform.x[j];
                                 const dy = ly - Transform.y[j];
@@ -356,7 +355,7 @@ export class AIDirector {
                             this.game.audio.playHeroSpellSound('DeathAndDecay', lx, ly, this.game.camera.x, this.game.camera.y);
                             this.game.renderManager.spawnDamageText(lx, ly - 35, '☠️ Death & Decay!', false, 0x9333ea);
 
-                            for (let j = 0; j < MAX_ENTITIES; j++) {
+                            for (const j of snapshotActiveEntities()) {
                                 if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 0 && Combat.hp[j] > 0) {
                                     const dx = lx - Transform.x[j];
                                     const dy = ly - Transform.y[j];
@@ -396,7 +395,7 @@ export class AIDirector {
             // Stage 1: Salvage 2 Sunken Shipwrecks & Clear Corsair Skiffs
             if (this.sirenStage === 1) {
                 let corsairsAlive = 0;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 1 && Combat.hp[i] > 0) {
                         // Check hostile skiffs in western channel
                         if (UnitType[i] === 59 && Transform.x[i] < this.game.cols * 10) {
@@ -420,7 +419,7 @@ export class AIDirector {
             // Stage 2: Slay Abyssal Kraken in Central Vortex
             if (this.sirenStage === 2) {
                 let krakenAlive = false;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if ((Masks[i] & ComponentMask.Combat) !== 0 && UnitType[i] === 156 && Combat.hp[i] > 0) {
                         krakenAlive = true;
                         break;
@@ -447,7 +446,7 @@ export class AIDirector {
             if (this.sirenStage === 3) {
                 let coastalBatteriesAlive = 0;
                 let enemyBaseAlive = false;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 1 && Combat.hp[i] > 0) {
                         if (UnitType[i] === 168) coastalBatteriesAlive++;
                         if (isTownHall(UnitType[i])) enemyBaseAlive = true;
@@ -474,30 +473,35 @@ export class AIDirector {
         if (this.game.isGameOver) return;
         this.updateScriptedScenarioEvents(dt);
         
+        const profile = this.getDifficultyProfile();
         this.timeSinceAiUpdate += dt;
-        if (this.timeSinceAiUpdate > 1.0) {
+        this.scoutTimer += dt;
+        if (this.timeSinceAiUpdate >= profile.decisionIntervalSec) {
             this.timeSinceAiUpdate = 0;
-            
-        // No more trickle income, AI must mine fairly!
-        let myWorkerCount = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 1) {
-                myWorkerCount++;
+
+            let myWorkerCount = 0;
+            for (const i of snapshotActiveEntities()) {
+                if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 1) {
+                    myWorkerCount++;
+                }
             }
-        }
 
-        // Target worker count scales with waves. 
-        // Max 20 workers.
-        const targetWorkers = Math.min(20, 5 + this.currentWave * 2);
-        
-        if (myWorkerCount < targetWorkers && this.gold >= 50) {
-            this.gold -= 50;
-            materialize(this.game.combatManager.spawnWorker(this.myBase.x + (simulationRandom() - 0.5) * 50, this.myBase.y + (simulationRandom() - 0.5) * 50, this.myFactionId), 'worker');
-        }
+            // Target worker count scales with waves and difficulty profile
+            const targetWorkers = Math.min(profile.maxWorkers, 5 + this.currentWave * 2);
 
-        this.updateExpansion();
-        this.updateTargeting();
-        this.updateAICreepingAndBossContest();
+            if (myWorkerCount < targetWorkers && this.gold >= 50) {
+                this.gold -= 50;
+                materialize(this.game.combatManager.spawnWorker(this.myBase.x + (simulationRandom() - 0.5) * 50, this.myBase.y + (simulationRandom() - 0.5) * 50, this.myFactionId), 'worker');
+            }
+
+            this.updateExpansion();
+            this.updateTargeting(profile);
+            this.updateAICreepingAndBossContest();
+
+            if (this.scoutTimer >= profile.scoutIntervalSec) {
+                this.scoutTimer = 0;
+                this.dispatchScout();
+            }
         }
 
         const obj = this.game.currentScenario?.objectives[0];
@@ -511,7 +515,7 @@ export class AIDirector {
         if (obj.type === 'Escort') {
             // Escort logic only applies to the enemy-side director
             if (this.isPlayerSide) return;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if ((Masks[i] & ComponentMask.UnitType) !== 0 && UnitType[i] === 15 && Faction[i] === 0) {
                     kingY = Transform.y[i];
                     break;
@@ -535,13 +539,13 @@ export class AIDirector {
         let enemyNearMyBase = false;
         
         let myBases: {x: number, y: number}[] = [];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && isTownHall(UnitType[i])) {
                 myBases.push({x: Transform.x[i], y: Transform.y[i]});
             }
         }
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.enemyFactionId) {
                 if (UnitType[i] === 0 || UnitType[i] === 8 || UnitType[i] === 12) enemyMelee++;
                 else if (UnitType[i] === 2 || UnitType[i] === 28 || UnitType[i] === 13) enemyRanged++;
@@ -559,6 +563,90 @@ export class AIDirector {
         return { playerMelee: enemyMelee, playerRanged: enemyRanged, playerNearAIBase: enemyNearMyBase };
     }
 
+    private collectExistingStructurePositions(): BuildSpotPoint[] {
+        const occupied: BuildSpotPoint[] = [];
+        for (const i of snapshotActiveEntities()) {
+            if ((Masks[i] & ComponentMask.Transform) !== 0 && isBuildingType(UnitType[i])) {
+                occupied.push({ x: Transform.x[i], y: Transform.y[i] });
+            }
+        }
+        const mm = this.game.mapManager;
+        if (mm?.resourceNodes) {
+            for (let r = 0; r < mm.resourceNodes.length; r++) {
+                occupied.push(mm.resourceNodes[r]);
+            }
+        }
+        return occupied;
+    }
+
+    private findSafeSpot(
+        originX: number,
+        originY: number,
+        minRadius: number,
+        maxRadius: number,
+        occupied: BuildSpotPoint[],
+        options?: {
+            minClearance?: number;
+            preferDirection?: { dx: number; dy: number };
+            isWall?: boolean;
+        }
+    ): BuildSpotPoint | null {
+        const spot = findSafeBuildSpot({
+            originX,
+            originY,
+            minRadius,
+            maxRadius,
+            cols: this.game.cols,
+            rows: this.game.rows,
+            tileGrid: this.game.mapManager?.grid,
+            globalCostField: this.game.pathfindingManager?.globalCostField,
+            existingStructures: occupied,
+            minClearance: options?.minClearance ?? 70,
+            preferDirection: options?.preferDirection,
+            isWall: options?.isWall,
+            rnd: simulationRandom,
+        });
+        if (spot) occupied.push(spot);
+        return spot;
+    }
+
+    private dispatchScout() {
+        const mapW = this.game.cols * 20;
+        const mapH = this.game.rows * 20;
+        const waypoints: BuildSpotPoint[] = [
+            { x: this.theirBase.x, y: this.theirBase.y },
+            { x: mapW * 0.5, y: mapH * 0.5 },
+            { x: mapW * 0.25, y: mapH * 0.5 },
+            { x: mapW * 0.75, y: mapH * 0.5 },
+        ];
+        const nodes = this.game.mapManager?.resourceNodes;
+        if (nodes && nodes.length > 0) {
+            const node = nodes[this.scoutWaypointIndex % nodes.length];
+            waypoints.push({ x: node.x, y: node.y });
+        }
+        const target = waypoints[this.scoutWaypointIndex % waypoints.length];
+        this.scoutWaypointIndex++;
+
+        // Pick a fast unit (Cavalry=8, Archer=2, or Fighter=0) from our faction to scout
+        let scoutId = -1;
+        for (const u of snapshotActiveEntities()) {
+            if ((Masks[u] & ComponentMask.Combat) === 0 || Faction[u] !== this.myFactionId || Combat.hp[u] <= 0) continue;
+            const ut = UnitType[u];
+            if (ut === 8) {
+                scoutId = u;
+                break;
+            }
+            if (scoutId === -1 && (ut === 2 || ut === 0)) {
+                scoutId = u;
+            }
+        }
+        if (scoutId !== -1) {
+            Squad[scoutId] = this.scoutSquadId;
+            SquadTargetX[this.scoutSquadId] = target.x;
+            SquadTargetY[this.scoutSquadId] = target.y;
+        }
+    }
+
     private updateExpansion() {
         let myBarracksCount = 0;
         let myTowerCount = 0;
@@ -567,21 +655,29 @@ export class AIDirector {
         let myAltarCount = 0;
         let myDockCount = 0;
         let myAirBuildingCount = 0;
+        let hasVault = false;
+        const myBases: {x: number, y: number, id: number, type: number}[] = [];
+        const occupied = this.collectExistingStructurePositions();
         
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId) {
-                if (UnitType[i] === 7) myBarracksCount++; // Barracks
-                if (UnitType[i] === 4 || UnitType[i] === 45) myTowerCount++; // Tower / Guard Tower
-                if (UnitType[i] === 29) mySiegeWorkshopCount++; // Siege Workshop
-                if (UnitType[i] === 9) myBlacksmithCount++; // Blacksmith
-                if (UnitType[i] === 51 || UnitType[i] === 52) myAltarCount++; // Altar
-                if (UnitType[i] === 46 || UnitType[i] === 72 || UnitType[i] === 73 || UnitType[i] === 74) myDockCount++;
-                if (UnitType[i] === 68 || UnitType[i] === 69 || UnitType[i] === 70 || UnitType[i] === 71) myAirBuildingCount++;
+                const ut = UnitType[i];
+                if (ut === 7) myBarracksCount++; // Barracks
+                if (ut === 4 || ut === 45) myTowerCount++; // Tower / Guard Tower
+                if (ut === 29) mySiegeWorkshopCount++; // Siege Workshop
+                if (ut === 9) myBlacksmithCount++; // Blacksmith
+                if (ut === 51 || ut === 52) myAltarCount++; // Altar
+                if (ut === 46 || ut === 72 || ut === 73 || ut === 74) myDockCount++;
+                if (ut === 68 || ut === 69 || ut === 70 || ut === 71) myAirBuildingCount++;
+                if (ut === 117 && Combat.hp[i] > 0) hasVault = true;
+                if (isTownHall(ut)) {
+                    myBases.push({x: Transform.x[i], y: Transform.y[i], id: i, type: ut});
+                }
             }
         }
 
-        const targetBarracks = Math.floor(this.currentWave / 2) + 1; // 1 at start, +1 every 2 waves
-        const targetTowers = this.currentWave + 1; // 1 at start, +1 every wave
+        const targetBarracks = Math.floor(this.currentWave / 2) + 1;
+        const targetTowers = this.currentWave + 1;
         
         const towerCostWood = 50;
         const towerCostStone = 50;
@@ -589,14 +685,6 @@ export class AIDirector {
         const barracksCostStone = 50;
         
         const threat = this.assessPlayerThreat();
-
-        const townHallTypes = [5, 10, 75, 76, 77, 78, 79, 80, 81];
-        let myBases: {x: number, y: number, id: number, type: number}[] = [];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && townHallTypes.includes(UnitType[i])) {
-                myBases.push({x: Transform.x[i], y: Transform.y[i], id: i, type: UnitType[i]});
-            }
-        }
 
         const baseCostWood = 300;
         const baseCostStone = 300;
@@ -624,13 +712,12 @@ export class AIDirector {
 
         // Build Secondary Bases if rich (max 3 bases)
         if (myBases.length < 3 && this.myWood >= baseCostWood && this.myStone >= baseCostStone) {
-            // Find a random resource node that doesn't have a base near it
             const nodes = this.game.mapManager.resourceNodes;
             if (nodes.length > 0) {
                 const targetNode = nodes[Math.floor(simulationRandom() * nodes.length)];
                 let hasBaseNear = false;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
-                    if ((Masks[i] & ComponentMask.Faction) !== 0 && townHallTypes.includes(UnitType[i])) {
+                for (const i of snapshotActiveEntities()) {
+                    if ((Masks[i] & ComponentMask.Faction) !== 0 && isTownHall(UnitType[i])) {
                         const dx = Transform.x[i] - targetNode.x;
                         const dy = Transform.y[i] - targetNode.y;
                         if (dx * dx + dy * dy < 1000 * 1000) {
@@ -640,30 +727,31 @@ export class AIDirector {
                     }
                 }
                 if (!hasBaseNear) {
-                    this.myWood -= baseCostWood;
-                    this.myStone -= baseCostStone;
-                    beginConstruction(this.game.combatManager.spawnBase(this.myFactionId, targetNode.x - 100, targetNode.y), buildTimeSeconds('Castle'), true); // Spawn nearby
-                    for(let p=0; p<20; p++) {
-                        this.game.combatManager.spawnParticle(targetNode.x - 100, targetNode.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+                    const spot = this.findSafeSpot(targetNode.x, targetNode.y, 90, 200, occupied, { minClearance: 90 });
+                    if (spot) {
+                        this.myWood -= baseCostWood;
+                        this.myStone -= baseCostStone;
+                        beginConstruction(this.game.combatManager.spawnBase(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Castle'), true);
+                        for(let p=0; p<20; p++) {
+                            this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+                        }
                     }
                 }
             }
         }
 
-        // Build Barracks (behind a random base)
+        // Build Barracks (safe terrain around a base)
         if (myBases.length > 0 && myBarracksCount < targetBarracks && this.myWood >= barracksCostWood && this.myStone >= barracksCostStone) {
             const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            let bx = base.x + (simulationRandom() - 0.5) * 600;
-            let by = base.y - 150 - simulationRandom() * 100;
-            bx = Math.max(100, Math.min(this.game.cols * 20 - 100, bx));
-            by = Math.max(100, Math.min(this.game.rows * 20 - 100, by));
-            
-            this.myWood -= barracksCostWood;
-            this.myStone -= barracksCostStone;
-            beginConstruction(this.game.combatManager.spawnBarracks(this.myFactionId, bx, by), buildTimeSeconds('Barracks'), true); // AI has no builders: the site raises itself
-            // Spawn some particles/audio effect so the player can see it if nearby
-            for(let p=0; p<20; p++) {
-                this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            const dir = { dx: this.theirBase.x - base.x, dy: this.theirBase.y - base.y };
+            const spot = this.findSafeSpot(base.x, base.y, 130, 340, occupied, { minClearance: 76, preferDirection: dir });
+            if (spot) {
+                this.myWood -= barracksCostWood;
+                this.myStone -= barracksCostStone;
+                beginConstruction(this.game.combatManager.spawnBarracks(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Barracks'), true);
+                for(let p=0; p<20; p++) {
+                    this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+                }
             }
         }
         
@@ -671,34 +759,39 @@ export class AIDirector {
         const bsCost = GameConfig.costs.buildings.blacksmith;
         if (myBases.length > 0 && myBlacksmithCount < 1 && this.currentWave >= 1 && this.gold >= bsCost.gold && this.myWood >= bsCost.wood) {
             const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            let bx = base.x + (simulationRandom() - 0.5) * 400;
-            let by = base.y - 100 - simulationRandom() * 100;
-            this.gold -= bsCost.gold;
-            this.myWood -= bsCost.wood;
-            beginConstruction(this.game.combatManager.spawnBlacksmith(this.myFactionId, bx, by), buildTimeSeconds('Blacksmith'), true); // AI has no builders: the site raises itself
-            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            const spot = this.findSafeSpot(base.x, base.y, 110, 260, occupied, { minClearance: 72 });
+            if (spot) {
+                this.gold -= bsCost.gold;
+                this.myWood -= bsCost.wood;
+                beginConstruction(this.game.combatManager.spawnBlacksmith(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Blacksmith'), true);
+                for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            }
         }
 
         // Build Altar if missing
         if (myBases.length > 0 && myAltarCount === 0 && this.gold >= 180 && this.myWood >= 50) {
             const base = myBases[0];
-            this.gold -= 180;
-            this.myWood -= 50;
-            beginConstruction(this.game.combatManager.spawnAltar(this.myFactionId, base.x - 80, base.y + 60), buildTimeSeconds('Altar'), true); // AI has no builders: the site raises itself
-            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(base.x - 80, base.y + 60, 0xfbbf24, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            const spot = this.findSafeSpot(base.x, base.y, 90, 220, occupied, { minClearance: 72 });
+            if (spot) {
+                this.gold -= 180;
+                this.myWood -= 50;
+                beginConstruction(this.game.combatManager.spawnAltar(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Altar'), true);
+                for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0xfbbf24, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            }
         }
 
         // Build Siege Workshop
         const swCost = GameConfig.costs.buildings.siege_workshop;
         if (myBases.length > 0 && mySiegeWorkshopCount < 1 && this.currentWave >= 2 && this.gold >= swCost.gold && this.myWood >= swCost.wood && this.myStone >= swCost.stone) {
             const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            let bx = base.x + (simulationRandom() - 0.5) * 500;
-            let by = base.y - 200 - simulationRandom() * 100;
-            this.gold -= swCost.gold;
-            this.myWood -= swCost.wood;
-            this.myStone -= swCost.stone;
-            beginConstruction(this.game.combatManager.spawnSiegeWorkshop(this.myFactionId, bx, by), buildTimeSeconds('SiegeWorkshop'), true); // AI has no builders: the site raises itself
-            for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(bx, by, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            const spot = this.findSafeSpot(base.x, base.y, 140, 320, occupied, { minClearance: 78 });
+            if (spot) {
+                this.gold -= swCost.gold;
+                this.myWood -= swCost.wood;
+                this.myStone -= swCost.stone;
+                beginConstruction(this.game.combatManager.spawnSiegeWorkshop(this.myFactionId, spot.x, spot.y), buildTimeSeconds('SiegeWorkshop'), true);
+                for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            }
         }
 
         // Build Faction Dock (on naval maps)
@@ -728,52 +821,45 @@ export class AIDirector {
             if (dockX === -1) { dockX = base.x - 120; dockY = base.y; }
             this.gold -= 160;
             this.myWood -= 200;
-            beginConstruction(this.game.combatManager.spawnFactionDock(this.myFactionId, dockX, dockY), buildTimeSeconds('Shipyard'), true); // AI has no builders: the site raises itself
+            beginConstruction(this.game.combatManager.spawnFactionDock(this.myFactionId, dockX, dockY), buildTimeSeconds('Shipyard'), true);
             for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(dockX, dockY, 0x0284c7, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
         }
 
         // Build Faction Air Building (Aviary/Bestiary/Boneyard/Galewood Roost)
         if (myBases.length > 0 && myAirBuildingCount === 0 && this.currentWave >= 2 && this.gold >= 180 && this.myWood >= 200) {
             const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            let bx = base.x + (simulationRandom() - 0.5) * 400;
-            let by = base.y - 180 - simulationRandom() * 100;
-            bx = Math.max(100, Math.min(this.game.cols * 20 - 100, bx));
-            by = Math.max(100, Math.min(this.game.rows * 20 - 100, by));
-            this.gold -= 180;
-            this.myWood -= 200;
-            beginConstruction(this.game.combatManager.spawnAirBuilding(this.myFactionId, bx, by), buildTimeSeconds('AirBuilding'), true); // AI has no builders: the site raises itself
-            for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(bx, by, 0x38bdf8, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
+            const spot = this.findSafeSpot(base.x, base.y, 130, 320, occupied, { minClearance: 76 });
+            if (spot) {
+                this.gold -= 180;
+                this.myWood -= 200;
+                beginConstruction(this.game.combatManager.spawnAirBuilding(this.myFactionId, spot.x, spot.y), buildTimeSeconds('AirBuilding'), true);
+                for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0x38bdf8, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
+            }
         }
 
         // Build Towers (forward expansion OR defensive clustering around a base)
         if (myBases.length > 0 && myTowerCount < targetTowers && this.myWood >= towerCostWood && this.myStone >= towerCostStone) {
-            let tx = 0, ty = 0;
             const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            if (threat.playerNearAIBase) {
-                // Defensive panic: Build near base!
-                tx = base.x + (simulationRandom() - 0.5) * 400; 
-                ty = base.y + (simulationRandom() - 0.5) * 400; 
-            } else {
-                // Expand towards opponent base from the selected base
-                const expansionRange = Math.min(2000, 300 + myTowerCount * 200);
-                tx = base.x + (simulationRandom() - 0.5) * 1000; 
-                ty = base.y + 150 + simulationRandom() * expansionRange; 
-            }
-            tx = Math.max(100, Math.min(this.game.cols * 20 - 100, tx));
-            ty = Math.max(100, Math.min(this.game.rows * 20 - 100, ty));
-            
-            this.myWood -= towerCostWood;
-            this.myStone -= towerCostStone;
-            beginConstruction(this.game.combatManager.spawnTower(this.myFactionId, tx, ty), buildTimeSeconds('Tower'), true); // AI has no builders: the site raises itself
-            for(let p=0; p<20; p++) {
-                this.game.combatManager.spawnParticle(tx, ty, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+            const dir = { dx: this.theirBase.x - base.x, dy: this.theirBase.y - base.y };
+            const minR = threat.playerNearAIBase ? 90 : 180;
+            const maxR = threat.playerNearAIBase ? 280 : Math.min(1400, 320 + myTowerCount * 160);
+            const spot = this.findSafeSpot(base.x, base.y, minR, maxR, occupied, {
+                minClearance: 60,
+                preferDirection: threat.playerNearAIBase ? undefined : dir,
+            });
+            if (spot) {
+                this.myWood -= towerCostWood;
+                this.myStone -= towerCostStone;
+                beginConstruction(this.game.combatManager.spawnTower(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Tower'), true);
+                for(let p=0; p<20; p++) {
+                    this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
+                }
             }
         }
         
         // Upgrade Towers to Cannon/Magic
         if (myBases.length > 0 && this.myWood > 150 && this.myStone > 150 && simulationRandom() < 0.1) {
-            // Find a basic tower
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 4) {
                     const toType = simulationRandom() > 0.5 ? 'CannonTower' : 'MagicTower';
                     const cost = toType === 'CannonTower' ? GameConfig.costs.upgrades.cannonTower : GameConfig.costs.upgrades.magicTower;
@@ -794,51 +880,44 @@ export class AIDirector {
         }
 
         // Build Relic Vault (UnitType 117)
-        if (myBases.length > 0 && this.gold >= 175 && this.myWood >= 100 && this.myStone >= 50) {
-            let hasVault = false;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 117 && Combat.hp[i] > 0) {
-                    hasVault = true;
-                    break;
-                }
-            }
-            if (!hasVault) {
-                const base = myBases[0];
-                const angle = simulationRandom() * Math.PI * 2;
-                const vx = Math.max(100, Math.min(this.game.cols * 20 - 100, base.x + Math.cos(angle) * 160));
-                const vy = Math.max(100, Math.min(this.game.rows * 20 - 100, base.y + Math.sin(angle) * 160));
+        if (myBases.length > 0 && !hasVault && this.gold >= 175 && this.myWood >= 100 && this.myStone >= 50) {
+            const base = myBases[0];
+            const spot = this.findSafeSpot(base.x, base.y, 120, 240, occupied, { minClearance: 72 });
+            if (spot) {
                 this.gold -= 175;
                 this.myWood -= 100;
                 this.myStone -= 50;
-                beginConstruction(this.game.combatManager.spawnRelicVault(this.myFactionId, vx, vy), buildTimeSeconds('RelicVault'), true); // AI has no builders: the site raises itself
+                beginConstruction(this.game.combatManager.spawnRelicVault(this.myFactionId, spot.x, spot.y), buildTimeSeconds('RelicVault'), true);
             }
         }
         
-        // Build Walls around bases randomly
+        // Build Walls/Gates around bases safely (never blocking chokepoints or impassable tiles)
         if (myBases.length > 0 && this.myWood > 100 && this.myStone > 50 && simulationRandom() < 0.1) {
             const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            const dist = 300 + simulationRandom() * 200;
-            const angle = simulationRandom() * Math.PI * 2;
-            const wx = Math.max(100, Math.min(this.game.cols * 20 - 100, base.x + Math.cos(angle) * dist));
-            const wy = Math.max(100, Math.min(this.game.rows * 20 - 100, base.y + Math.sin(angle) * dist));
-            
-            // Randomly build a wall or a gate
-            if (simulationRandom() < 0.2) {
-                this.myWood -= GameConfig.costs.buildings.gate.wood;
-                this.myStone -= GameConfig.costs.buildings.gate.stone;
-                const id = this.game.combatManager.spawnGate(this.myFactionId, wx, wy);
-                beginConstruction(id, buildTimeSeconds('Gate'), true);
-                UnitStance[id] = 1; // Open gate by default for AI so it doesn't get stuck!
-                const col = Math.floor(wx / 20);
-                const row = Math.floor(wy / 20);
-                this.game.pathfindingManager.toggleObstacle(col, row, false); 
-            } else {
-                this.myWood -= GameConfig.costs.buildings.wall.wood;
-                this.myStone -= GameConfig.costs.buildings.wall.stone;
-                beginConstruction(this.game.combatManager.spawnWall(this.myFactionId, wx, wy), buildTimeSeconds('Wall'), true);
-                const col = Math.floor(wx / 20);
-                const row = Math.floor(wy / 20);
-                this.game.pathfindingManager.toggleObstacle(col, row, true);
+            const dir = { dx: this.theirBase.x - base.x, dy: this.theirBase.y - base.y };
+            const spot = this.findSafeSpot(base.x, base.y, 240, 440, occupied, {
+                minClearance: 48,
+                preferDirection: dir,
+                isWall: true,
+            });
+            if (spot) {
+                if (simulationRandom() < 0.25) {
+                    this.myWood -= GameConfig.costs.buildings.gate.wood;
+                    this.myStone -= GameConfig.costs.buildings.gate.stone;
+                    const id = this.game.combatManager.spawnGate(this.myFactionId, spot.x, spot.y);
+                    beginConstruction(id, buildTimeSeconds('Gate'), true);
+                    UnitStance[id] = 1; // Open gate by default for AI so it doesn't get stuck!
+                    const col = Math.floor(spot.x / 20);
+                    const row = Math.floor(spot.y / 20);
+                    this.game.pathfindingManager.toggleObstacle(col, row, false); 
+                } else {
+                    this.myWood -= GameConfig.costs.buildings.wall.wood;
+                    this.myStone -= GameConfig.costs.buildings.wall.stone;
+                    beginConstruction(this.game.combatManager.spawnWall(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Wall'), true);
+                    const col = Math.floor(spot.x / 20);
+                    const row = Math.floor(spot.y / 20);
+                    this.game.pathfindingManager.toggleObstacle(col, row, true);
+                }
             }
         }
     }
@@ -850,9 +929,10 @@ export class AIDirector {
         mySiegeWorkshops: {id: number, x: number, y: number}[],
         myDocks: {id: number, x: number, y: number}[],
         myAirBuildings: {id: number, x: number, y: number}[],
-        currentArmySize: number
+        currentArmySize: number,
+        waveTargetSize: number
     ) {
-        if (currentArmySize >= 10 + this.currentWave * 5) return; // Reached pop cap for this wave
+        if (currentArmySize >= waveTargetSize) return; // Reached pop cap for this wave
         
         for (const b of myBarracks) {
             const queue = this.game.getBuildingQueue(b.id);
@@ -907,11 +987,12 @@ export class AIDirector {
         }
     }
 
-    private updateTargeting() {
+    private updateTargeting(profile: AIDifficultyProfile) {
         if (this.game.currentScenario?.id === 'siege_citadel' && !this.isPlayerSide) {
             // In Siege of the Dread Citadel, garrisoned bastions guard their defensive posts
             return;
         }
+        const waveTargetSize = Math.max(6, Math.round((10 + this.currentWave * 5) * profile.waveSizeScale));
         let px = 0, py = 0, count = 0;
         let wx = 0, wy = 0, wCount = 0;
         let necroId = -1;
@@ -930,7 +1011,7 @@ export class AIDirector {
         const enemyFac = this.enemyFactionId;
 
         
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Faction) !== 0) {
                 if (Faction[i] === enemyFac) {
                     if (UnitType[i] === 1) { // Worker
@@ -976,10 +1057,10 @@ export class AIDirector {
             }
         }
 
-        this.updateArmyProduction(myBarracks, mySiegeWorkshops, myDocks, myAirBuildings, currentArmySize);
+        this.updateArmyProduction(myBarracks, mySiegeWorkshops, myDocks, myAirBuildings, currentArmySize, waveTargetSize);
 
         // State Transitions
-        if (this.aiState === 'Gathering' && currentArmySize >= 10 + this.currentWave * 5) {
+        if (this.aiState === 'Gathering' && currentArmySize >= waveTargetSize) {
             this.aiState = 'Attacking';
             this.flankPhase = 'Positioning';
             this.flankTimer = 0;
@@ -991,7 +1072,7 @@ export class AIDirector {
             }
             if (this.currentWave % 3 === 0) {
                 this.aiUpgradeArmor += 10;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === myFac) {
                         if (UnitType[i] !== 4 && UnitType[i] !== 5 && UnitType[i] !== 7 && UnitType[i] !== 9 && UnitType[i] !== 32) {
                             Combat.maxHp[i] += 10;
@@ -1009,7 +1090,7 @@ export class AIDirector {
         }
 
         let myBaseId = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === myFac && isTownHall(UnitType[i])) {
                 myBaseId = i; break;
             }
@@ -1077,7 +1158,7 @@ export class AIDirector {
 
         // AI Hero RPG, Skill Leveling, Potion Consumption & Autonomous Creeping
         let myHeroId = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Hero) !== 0 && Faction[i] === myFac && Combat.hp[i] > 0) {
                 myHeroId = i;
                 break;
@@ -1119,7 +1200,7 @@ export class AIDirector {
 
             // 4. Auto-tame pet companion if level >= 2 and unbonded
             let hasPet = false;
-            for (let p = 0; p < MAX_ENTITIES; p++) {
+            for (const p of snapshotActiveEntities()) {
                 if ((Masks[p] & ComponentMask.Combat) !== 0 && PetCompanionState.bondedHeroId[p] === myHeroId && Combat.hp[p] > 0) {
                     hasPet = true;
                     break;
@@ -1134,23 +1215,27 @@ export class AIDirector {
                 else materialize(this.game.combatManager.spawnShadowPanther(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId), 'pet');
             }
 
-            // 5. AI Sentry Ward Defensive Placement
+            // 5. AI Sentry Ward Defensive Placement (cost 50g / 20w, safe spot near own base)
             let wardCount = 0;
-            for (let w = 0; w < MAX_ENTITIES; w++) {
+            for (const w of snapshotActiveEntities()) {
                 if ((Masks[w] & ComponentMask.Faction) !== 0 && Faction[w] === this.myFactionId && UnitType[w] === 115 && Combat.hp[w] > 0) {
                     wardCount++;
                 }
             }
-            if (wardCount < 2 && this.gold >= 150 && this.myWood >= 60) {
-                this.gold -= 50;
-                this.myWood -= 20;
-                beginConstruction(this.game.combatManager.spawnSentryWard(this.myFactionId, this.game.mapManager.enemyBase.x + (simulationRandom() - 0.5) * 160, this.game.mapManager.enemyBase.y + (simulationRandom() - 0.5) * 160), buildTimeSeconds('SentryWard'), true);
+            if (wardCount < 2 && this.gold >= 50 && this.myWood >= 20) {
+                const occupied = this.collectExistingStructurePositions();
+                const wardSpot = this.findSafeSpot(this.myBase.x, this.myBase.y, 80, 220, occupied, { minClearance: 44 });
+                if (wardSpot) {
+                    this.gold -= 50;
+                    this.myWood -= 20;
+                    beginConstruction(this.game.combatManager.spawnSentryWard(this.myFactionId, wardSpot.x, wardSpot.y), buildTimeSeconds('SentryWard'), true);
+                }
             }
 
             // 6. AI Ascendancy Specialization at Level 6
             if (HeroProgression.level[myHeroId] >= 6 && HeroProgression.ascendancyPath[myHeroId] === 0) {
                 let armyCount = 0;
-                for (let a = 0; a < MAX_ENTITIES; a++) {
+                for (const a of snapshotActiveEntities()) {
                     if ((Masks[a] & ComponentMask.Combat) !== 0 && Faction[a] === this.myFactionId && Combat.hp[a] > 0) armyCount++;
                 }
                 const uType = UnitType[myHeroId];
@@ -1168,7 +1253,7 @@ export class AIDirector {
             }
 
             // 7. AI Obelisk Contesting & Miracle Invocations
-            for (let ob = 0; ob < MAX_ENTITIES; ob++) {
+            for (const ob of snapshotActiveEntities()) {
                 if (UnitType[ob] === 116 && Combat.hp[ob] > 0) {
                     const ctrl = ObeliskState.controllingFaction[ob];
                     const isReady = ObeliskState.isReady[ob] === 1;
@@ -1184,13 +1269,14 @@ export class AIDirector {
                         }
                     } else if (ctrl !== this.myFactionId) {
                         if (simulationRandom() < 0.05) {
-                            for (let u = 0; u < MAX_ENTITIES; u++) {
+                            for (const u of snapshotActiveEntities()) {
                                 if (Faction[u] === this.myFactionId && (Masks[u] & ComponentMask.Combat) !== 0 && Combat.hp[u] > 0 && UnitType[u] !== 1 && UnitType[u] !== 116) {
                                     const dSq = (Transform.x[u] - obX) ** 2 + (Transform.y[u] - obY) ** 2;
                                     if (dSq < 600 * 600) {
-                                        Squad[u] = 14;
-                                        SquadTargetX[14] = obX + (simulationRandom() - 0.5) * 60;
-                                        SquadTargetY[14] = obY + (simulationRandom() - 0.5) * 60;
+                                        const obSquad = this.obeliskSquadId;
+                                        Squad[u] = obSquad;
+                                        SquadTargetX[obSquad] = obX + (simulationRandom() - 0.5) * 60;
+                                        SquadTargetY[obSquad] = obY + (simulationRandom() - 0.5) * 60;
                                         break;
                                     }
                                 }
@@ -1204,7 +1290,7 @@ export class AIDirector {
             const fallenList = this.game.heroManager.getFallenHeroes(this.myFactionId);
             if (fallenList.length > 0) {
                 let altarId = -1;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 52 && Combat.hp[i] > 0) {
                         altarId = i;
                         break;
@@ -1224,7 +1310,7 @@ export class AIDirector {
 
         // AI Hero Relic Deposit & Relic Vault Power Activations
         let aiVaultId = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 117 && Combat.hp[i] > 0) {
                 aiVaultId = i;
                 break;
@@ -1248,7 +1334,7 @@ export class AIDirector {
         }
 
         // AI Economic Balancing & Marketplace Trading
-        if (simulationRandom() < 0.15) {
+        if (simulationRandom() < profile.tradeAggression) {
             if (this.myWood >= 350 && this.gold < 150) {
                 this.game.economyManager.sellCommodity(this.myFactionId, 'wood', 100);
             } else if (this.myStone >= 250 && this.gold < 150) {
@@ -1260,7 +1346,7 @@ export class AIDirector {
 
         let isRetreating = false;
         // Tactical Retreat Logic: If AI is heavily outmatched and opponent has a solid army (> 500 HP)
-        if (enemyTotalHP > 500 && myTotalHP < enemyTotalHP * 0.4) {
+        if (enemyTotalHP > 500 && myTotalHP < enemyTotalHP * profile.retreatHpRatio) {
             isRetreating = true;
         }
 
@@ -1291,8 +1377,8 @@ export class AIDirector {
             }
         } else {
             // Attacking state with Flanking Maneuvers
-            this.flankTimer += 1.0; // Called roughly every second
-            if (this.flankTimer > 15) {
+            this.flankTimer += profile.decisionIntervalSec;
+            if (this.flankTimer > profile.flankPositioningSec) {
                 this.flankPhase = 'Attacking'; // Time to strike!
             }
             
@@ -1357,7 +1443,7 @@ export class AIDirector {
         let mainCx = 0, mainCy = 0;
         let flankCx = 0, flankCy = 0;
         
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Transform) !== 0 && Faction[i] === this.myFactionId) {
                 if (Squad[i] === this.mainSquadId) {
                     mainUnits.push(i);
@@ -1428,7 +1514,7 @@ export class AIDirector {
         // 3. Boss Raid Contesting
         // Detect if player is attacking a World Boss (92, 93, 94)
         let bossToContest = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 2 && (UnitType[i] === 92 || UnitType[i] === 93 || UnitType[i] === 94)) {
                 if (Combat.hp[i] < Combat.maxHp[i] * 0.85) {
                     // Check if player units are nearby
@@ -1457,7 +1543,7 @@ export class AIDirector {
         if (this.aiState === 'Gathering' && this.currentWave <= 2) {
             let closestCamp = -1;
             let closestDistSq = Infinity;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 2 && Combat.hp[i] > 0) {
                     // Target Green/Orange camps (83-88)
                     if (UnitType[i] >= 83 && UnitType[i] <= 88) {
@@ -1484,7 +1570,7 @@ export class AIDirector {
         // 5. Outpost Contesting & Capture
         let outpostToCapture = -1;
         let minOutpostDistSq = Infinity;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Combat) !== 0 && UnitType[i] === 106 && Combat.hp[i] > 0) {
                 if (OutpostState.controllingFaction[i] !== this.myFactionId) {
                     const dSq = (Transform.x[i] - this.myBase.x) ** 2 + (Transform.y[i] - this.myBase.y) ** 2;
@@ -1509,7 +1595,7 @@ export class AIDirector {
         if (this.aiState === 'Attacking' && simulationRandom() < 0.35) {
             let nearestPortal = -1;
             let minPortalDist = Infinity;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && (UnitType[i] === 118 || UnitType[i] === 119) && UnitLayer[i] === 0) {
                     const dSq = (Transform.x[i] - this.myBase.x) ** 2 + (Transform.y[i] - this.myBase.y) ** 2;
                     if (dSq < minPortalDist) {
@@ -1565,7 +1651,7 @@ export class AIDirector {
         // 1. Maintain 2-3 Praying Workers
         let prayingCount = 0;
         let idleWorker = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Faction[i] === this.myFactionId && UnitType[i] === 1 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                 if (WorkerState[i] === 10) prayingCount++;
                 else if (WorkerState[i] === 0 || WorkerState[i] === 1) idleWorker = i;
@@ -1578,7 +1664,7 @@ export class AIDirector {
         // 2. Tier 3: Summon Mythic Divine Avatar (500 Favor)
         if (aiFavor >= 500) {
             let hasAvatar = false;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && UnitType[i] >= 124 && UnitType[i] <= 127 && Combat.hp[i] > 0) {
                     hasAvatar = true;
                     break;
@@ -1593,7 +1679,7 @@ export class AIDirector {
         // 3. Tier 2: Celestial Wrath Rite (250 Favor)
         if (aiFavor >= 250 && simulationRandom() < 0.15) {
             // Find dense cluster of enemy units
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === targetFac && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     const tx = Transform.x[i];
                     const ty = Transform.y[i];
@@ -1622,14 +1708,14 @@ export class AIDirector {
         // 1. Build Siege Tower if enemy has walls and AI has resources
         if (this.aiState === 'Gathering' && this.gold >= 200 && this.myWood >= 150) {
             let enemyHasWalls = false;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === targetFac && UnitType[i] === 11 && Combat.hp[i] > 0) {
                     enemyHasWalls = true;
                     break;
                 }
             }
             let mySiegeTowerCount = 0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && UnitType[i] === 128 && Combat.hp[i] > 0) mySiegeTowerCount++;
             }
             if (enemyHasWalls && mySiegeTowerCount === 0 && simulationRandom() < 0.25) {
@@ -1641,7 +1727,7 @@ export class AIDirector {
 
         // 2. Target Destructible Cliff Crags (130) to open choke routes
         if (this.aiState === 'Attacking' && simulationRandom() < 0.2) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (UnitType[i] === 130 && Combat.hp[i] > 0) {
                     const cx = Transform.x[i];
                     const cy = Transform.y[i];
@@ -1671,13 +1757,13 @@ export class AIDirector {
                 chosen = (enemyFacName === 'Undead' || enemyFacName === 'Orcs') ? 'ScarletCrusade' : 'KirinTor';
             } else if (facName === 'Orcs') {
                 let enemyHasWalls = false;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if (Faction[i] === targetFac && UnitType[i] === 11 && Combat.hp[i] > 0) { enemyHasWalls = true; break; }
                 }
                 chosen = enemyHasWalls ? 'IronHorde' : 'Shadowmoon';
             } else if (facName === 'Undead') {
                 let enemyCount = 0;
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if (Faction[i] === targetFac && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) enemyCount++;
                 }
                 chosen = enemyCount >= 6 ? 'CultOfTheDamned' : 'DreadlordCovenant';
@@ -1693,7 +1779,7 @@ export class AIDirector {
         // 2. Train Doctrine Elite Units during Gathering phase
         if (currentDoctrine && this.aiState === 'Gathering' && this.gold >= 200 && this.myWood >= 60 && simulationRandom() < 0.3) {
             let eliteCount = 0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && UnitType[i] >= 131 && UnitType[i] <= 138 && Combat.hp[i] > 0) eliteCount++;
             }
             if (eliteCount < 3) {
@@ -1720,14 +1806,14 @@ export class AIDirector {
 
         // 1. Anti-Air Flak Countering: If enemy has >= 2 flyers or Sky Citadel, upgrade Watch Towers to Flak Cannons
         let enemyFlyerCount = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Faction[i] === targetFac && Flying[i] === 1 && Combat.hp[i] > 0) {
                 enemyFlyerCount++;
             }
         }
 
         if (enemyFlyerCount >= 2 && this.gold >= 120 && this.myWood >= 80) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && (UnitType[i] === 4 || UnitType[i] === 45) && Combat.hp[i] > 0) {
                     this.gold -= 120;
                     this.myWood -= 80;
@@ -1740,7 +1826,7 @@ export class AIDirector {
         // 2. Late-Game Sky Citadel Air Armada (Tier 3)
         if (currentTier >= 3 && this.gold >= 300 && this.myWood >= 250 && this.myStone >= 100) {
             let myCitadelCount = 0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && UnitType[i] === 139 && Combat.hp[i] > 0) {
                     myCitadelCount++;
                 }
@@ -1756,7 +1842,7 @@ export class AIDirector {
         // 3. Gearling Carpet Bomber Production & Airstrikes
         if (currentTier >= 2 && this.gold >= 180 && this.myWood >= 140 && this.aiState === 'Gathering' && simulationRandom() < 0.25) {
             let bomberCount = 0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && UnitType[i] === 140 && Combat.hp[i] > 0) {
                     bomberCount++;
                 }
@@ -1770,7 +1856,7 @@ export class AIDirector {
 
         // 4. Execute Bomber Runs & Sky Citadel Paratrooper Drops during Attacks
         if (this.aiState === 'Attacking') {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && Combat.hp[i] > 0) {
                     if (UnitType[i] === 140 && AerialState.isBombingRun[i] === 0) {
                         const targetX = this.theirBase.x + (simulationRandom() - 0.5) * 100;
@@ -1812,7 +1898,7 @@ export class AIDirector {
 
         // 3. Verdant Wardens Nocturnal Ambush Positioning
         if (isNightElves && isNight) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && Combat.hp[i] > 0 && Squad[i] === 1) {
                     UnitStance[i] = 1; // Defensive hold for Shade-veil stealth ambush
                 }
@@ -1826,7 +1912,7 @@ export class AIDirector {
 
         // 1. Detect if enemy base is fortified with walls or gates
         let enemyHasWalls = false;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Faction[i] === targetFac && (UnitType[i] === 11 || UnitType[i] === 32) && Combat.hp[i] > 0) {
                 enemyHasWalls = true;
                 break;
@@ -1837,7 +1923,7 @@ export class AIDirector {
         if (enemyHasWalls && this.aiState === 'Gathering' && currentTier >= 2) {
             let borerCount = 0;
             let shakerCount = 0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && Combat.hp[i] > 0) {
                     if (UnitType[i] === 143) borerCount++;
                     if (UnitType[i] === 144) shakerCount++;
@@ -1860,7 +1946,7 @@ export class AIDirector {
         let homeTubeId = -1;
         let forwardTubeId = -1;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Faction[i] === this.myFactionId && Combat.hp[i] > 0) {
                 // Tunnel-Borer AI
                 if (UnitType[i] === 143) {
@@ -1921,7 +2007,7 @@ export class AIDirector {
         // 1. Build Shadow Guild / Thieves' Den (UnitType 148)
         let shadowGuildCount = 0;
         let shadowGuildId = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Faction[i] === this.myFactionId && UnitType[i] === 148 && Combat.hp[i] > 0) {
                 shadowGuildCount++;
                 shadowGuildId = i;
@@ -1941,7 +2027,7 @@ export class AIDirector {
         if (shadowGuildCount > 0 && this.aiState === 'Gathering') {
             let infiltratorCount = 0;
             let saboteurCount = 0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && Combat.hp[i] > 0) {
                     if (UnitType[i] === 146) infiltratorCount++;
                     if (UnitType[i] === 147) saboteurCount++;
@@ -1976,7 +2062,7 @@ export class AIDirector {
         }
 
         // 3. Infiltrator Covert Operations (Disguise, Siphon Gold, Poison Well)
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Faction[i] === this.myFactionId && UnitType[i] === 146 && Combat.hp[i] > 0) {
                 // Auto-disguise if not disguised and not attacking
                 if (EspionageState.isDisguised[i] === 0 && Combat.attackCooldown[i] <= 0) {
@@ -1993,7 +2079,7 @@ export class AIDirector {
                 }
 
                 // Siphon Gold or Poison Well when nearby
-                for (let e = 0; e < MAX_ENTITIES; e++) {
+                for (const e of snapshotActiveEntities()) {
                     if (Faction[e] === targetFac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                         const ut = UnitType[e];
                         const dSq = (Transform.x[e] - Transform.x[i]) ** 2 + (Transform.y[e] - Transform.y[i]) ** 2;
@@ -2012,7 +2098,7 @@ export class AIDirector {
 
             // 4. Saboteur Demolitions & Bribery Operations
             if (Faction[i] === this.myFactionId && UnitType[i] === 147 && Combat.hp[i] > 0) {
-                for (let e = 0; e < MAX_ENTITIES; e++) {
+                for (const e of snapshotActiveEntities()) {
                     if (Faction[e] === targetFac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                         const ut = UnitType[e];
                         const dSq = (Transform.x[e] - Transform.x[i]) ** 2 + (Transform.y[e] - Transform.y[i]) ** 2;
@@ -2045,7 +2131,7 @@ export class AIDirector {
                 // Find nearest friendly worker to rush and defuse
                 let closestWorker = -1;
                 let minDist = Infinity;
-                for (let w = 0; w < MAX_ENTITIES; w++) {
+                for (const w of snapshotActiveEntities()) {
                     if (Faction[w] === this.myFactionId && UnitType[w] === 1 && Combat.hp[w] > 0) {
                         const d = Math.hypot(Transform.x[w] - Transform.x[bId], Transform.y[w] - Transform.y[bId]);
                         if (d < minDist) {
@@ -2102,7 +2188,7 @@ export class AIDirector {
         if (!this.isPlayerSide && MajorDiplomacy.tributeDemanded === 0 && MajorDiplomacy.napTimer <= 0 && this.currentWave >= 2 && simulationRandom() < 0.05) {
             let myArmy = 0;
             let playerArmy = 0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if ((Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0 && UnitType[i] !== 1 && UnitType[i] !== 3 && UnitType[i] !== 14) {
                     if (Faction[i] === this.myFactionId) myArmy++;
                     else if (Faction[i] === targetFac) playerArmy++;
@@ -2125,7 +2211,7 @@ export class AIDirector {
         let targetBoss = -1;
         let isCriticalBoss = false;
 
-        for (let b = 0; b < MAX_ENTITIES; b++) {
+        for (const b of snapshotActiveEntities()) {
             if (WorldBossState.isWorldBoss[b] === 1 && Combat.hp[b] > 0) {
                 // Check if player is attacking this boss and it's low HP (< 50%) -> Third-party steal opportunity!
                 if (Combat.hp[b] < Combat.maxHp[b] * 0.5) {
@@ -2147,7 +2233,7 @@ export class AIDirector {
         if (targetBoss !== -1) {
             // Count army size
             const combatTroops: number[] = [];
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === this.myFactionId && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0 && UnitType[i] !== 1 && UnitType[i] !== 3 && UnitType[i] !== 14) {
                     combatTroops.push(i);
                 }

@@ -8,8 +8,14 @@ import { MAX_ENTITIES } from '../core/Constants';
 import {
     Masks, UnitType, ComponentMask, Combat, Transform, Faction, Selected,
     HeroProgression, HeroCooldowns, StatusEffects, BuffType, BuffTimer,
-    HitFlashTimer, AutoCastState, AutoCastAbility, TacticalMicroState, MaterializeTimer
+    HitFlashTimer, AutoCastState, AutoCastAbility, TacticalMicroState, MaterializeTimer,
+    snapshotActiveEntities
 } from '../ecs/Components';
+import {
+    acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto,
+    acquireQueryBuffer, releaseQueryBuffer, queryGridInto
+} from '../ecs/EntityPool';
+import { getAIDifficultyProfile } from '../ai/AIDifficulty';
 
 /** Hero ability names (the runtime list lives in CommandAllowlists). */
 export type HeroAbilityType = HeroAbilityName;
@@ -24,7 +30,7 @@ export class AbilityExecutor {
     }
 
     public castHeroAbility(ability: HeroAbilityType) {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Selected[i] === 1 && Faction[i] === 0) {
                 this.castHeroAbilityForEntity(i, ability);
                 break;
@@ -69,7 +75,7 @@ export class AbilityExecutor {
                 this.game.cameraShake = 5;
 
                 const buffDuration = 6 + r1 * 2; // 8s, 10s, 12s
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -93,7 +99,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addBeam(hx + 80, hy - 250, hx, hy, 0xff4500, 0xffea00, 0.5, 20);
                 this.game.cameraShake = 14;
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -122,7 +128,7 @@ export class AbilityExecutor {
                     this.game.effectManager.addGroundEffect(mx, my, 150, 'MeteorCrater', 4.0, 0xf97316);
                 }
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -160,7 +166,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addMagicRune(hx, hy, 45, 0x4ade80, 'cross', 0.8);
                 this.game.effectManager.addBeam(hx, hy - 80, hx, hy, 0x4ade80, 0xffffff, 0.5, 16);
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -176,7 +182,7 @@ export class AbilityExecutor {
                 HeroCooldowns.smite[i] = 16;
                 let closestEnemy = -1;
                 let minSq = 200 * 200;
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -222,7 +228,7 @@ export class AbilityExecutor {
                 HeroCooldowns.fireball[i] = 8;
                 let closestEnemy = -1;
                 let minSq = 240 * 240;
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -258,7 +264,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addShockwave(hx, hy, 250, 0x38bdf8, 0.6, 4, 0.2);
                 this.game.cameraShake = 8;
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -278,7 +284,7 @@ export class AbilityExecutor {
                 if (basePos) {
                     this.game.effectManager.addBeam(hx, hy - 200, hx, hy, 0x38bdf8, 0xffffff, 0.8, 25);
                     Transform.x[i] = basePos.x; Transform.y[i] = basePos.y + 40;
-                    for (let j = 0; j < MAX_ENTITIES; j++) {
+                    for (const j of snapshotActiveEntities()) {
                         if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === casterFaction) {
                             const dx = hx - Transform.x[j];
                             const dy = hy - Transform.y[j];
@@ -300,7 +306,7 @@ export class AbilityExecutor {
                 let minSq = 200 * 200;
                 let hitTargets: number[] = [];
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -323,7 +329,7 @@ export class AbilityExecutor {
                     for (let bounce = 0; bounce < maxTargets - 1; bounce++) {
                         let nextTarget = -1;
                         let bounceMinSq = 160 * 160;
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
+                        for (const j of snapshotActiveEntities()) {
                             if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction && !hitTargets.includes(j)) {
                                 const dx = Transform.x[currentTarget] - Transform.x[j];
                                 const dy = Transform.y[currentTarget] - Transform.y[j];
@@ -365,7 +371,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addShockwave(hx, hy, 350, 0xd97706, 1.0, 8, 0.4);
                 this.game.cameraShake = 20;
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -387,7 +393,7 @@ export class AbilityExecutor {
                 let bestTarget = -1;
                 let minSq = 300 * 300;
                 let isAlly = false;
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -458,7 +464,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addShockwave(hx, hy, 200, 0x38bdf8, 0.5, 5, 0.3);
                 this.game.effectManager.addMagicRune(hx, hy, 50, 0x0284c7, 'frost', 0.8);
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -486,7 +492,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addShockwave(hx, hy, 300, 0x7e22ce, 0.7, 5, 0.3);
                 this.game.cameraShake = 12;
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -532,7 +538,7 @@ export class AbilityExecutor {
                 this.game.effectManager.addGroundEffect(hx, hy, 220, 'EntanglingRoots', 2.5, 0x15803d);
                 this.game.effectManager.addShockwave(hx, hy, 220, 0x15803d, 0.5, 4, 0.2);
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== Faction[i]) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -560,7 +566,7 @@ export class AbilityExecutor {
                     this.game.effectManager.addBeam(sx + 50, sy - 250, sx, sy, 0x22c55e, 0xffffff, 0.5, 14);
                 }
 
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0) {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
@@ -588,7 +594,7 @@ export class AbilityExecutor {
                 for (let p = 0; p < 20; p++) {
                     this.game.effectManager.spawnParticle(hx, hy, 0xff5500, 5, 0.8, (simulationRandom() - 0.5) * 160, (simulationRandom() - 0.5) * 160);
                 }
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
@@ -607,7 +613,7 @@ export class AbilityExecutor {
                 this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
                 this.game.effectManager.addMagicRune(hx, hy, 60, 0xd97706, 'circle', 2.0);
                 this.game.effectManager.addShockwave(hx, hy, 160, 0xd97706, 0.5, 4, 0.2);
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
@@ -647,7 +653,7 @@ export class AbilityExecutor {
                 
                 let targetEnemy = -1;
                 let minD = 220 * 220;
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
@@ -676,7 +682,7 @@ export class AbilityExecutor {
                 this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
                 this.game.effectManager.addMagicRune(hx, hy, 80, 0x6b21a8, 'circle', 2.5);
                 this.game.effectManager.addShockwave(hx, hy, 200, 0x6b21a8, 0.6, 5, 0.25);
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
@@ -694,7 +700,7 @@ export class AbilityExecutor {
                 
                 let targetEnemy = -1;
                 let minD = 220 * 220;
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction) {
                         const dx = Transform.x[j] - hx;
                         const dy = Transform.y[j] - hy;
@@ -720,7 +726,7 @@ export class AbilityExecutor {
 
                 let targetEnemy = -1;
                 let minD = 240 * 240;
-                for (let j = 0; j < MAX_ENTITIES; j++) {
+                for (const j of snapshotActiveEntities()) {
                     if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== casterFaction && !this.game.heroManager.isHero(j)) {
                         const u = UnitType[j];
                         const isBuilding = isBuildingType(u);
@@ -745,235 +751,305 @@ export class AbilityExecutor {
     }
 
     public updateTacticalMicroAndAutoCast(dt: number) {
-        const aiDifficulty = this.game.aiDifficulty || 'Medium';
-        const aiDecisionDelay = aiDifficulty === 'Easy' ? 1.5 : (aiDifficulty === 'Medium' ? 0.6 : 0.2);
+        const aiDecisionDelay = getAIDifficultyProfile(this.game.aiDifficulty).microDelaySec;
+        const grid = this.game.grid;
 
-        // Check proximity for Plundered Cargo Chest pickups
-        for (let c = 0; c < MAX_ENTITIES; c++) {
-            if (Masks[c] !== 0 && UnitType[c] === 161) {
-                const cx = Transform.x[c];
-                const cy = Transform.y[c];
-                for (let u = 0; u < MAX_ENTITIES; u++) {
-                    if (Masks[u] !== 0 && (Masks[u] & ComponentMask.Combat) !== 0 && Combat.hp[u] > 0 && UnitType[u] !== 161 && UnitType[u] !== 3 && UnitType[u] !== 14 && UnitType[u] !== 108) {
-                        const dx = Transform.x[u] - cx;
-                        const dy = Transform.y[u] - cy;
-                        if (dx * dx + dy * dy <= 30 * 30) {
-                            this.game.economyManager.collectPlunderChest(u, c);
-                            break;
+        const activeBuf = acquireEntityBuffer();
+        const qBuf = acquireQueryBuffer();
+        try {
+            // Check proximity for Plundered Cargo Chest pickups
+            let activeCount = snapshotActiveEntitiesInto(activeBuf);
+            for (let k = 0; k < activeCount; k++) {
+                const c = activeBuf[k];
+                if (Masks[c] !== 0 && UnitType[c] === 161) {
+                    const cx = Transform.x[c];
+                    const cy = Transform.y[c];
+                    let collector = -1;
+                    const qCount = queryGridInto(grid, cx, cy, 30, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const u = qBuf[qi];
+                        const ut = UnitType[u];
+                        if (Masks[u] !== 0 && (Masks[u] & ComponentMask.Combat) !== 0 && Combat.hp[u] > 0 && ut !== 161 && ut !== 3 && ut !== 14 && ut !== 108) {
+                            const dx = Transform.x[u] - cx;
+                            const dy = Transform.y[u] - cy;
+                            if (dx * dx + dy * dy <= 900) {
+                                collector = u;
+                                break;
+                            }
                         }
+                    }
+                    if (collector !== -1) {
+                        this.game.economyManager.collectPlunderChest(collector, c);
                     }
                 }
             }
-        }
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0 || MaterializeTimer[i] > 0) continue;
+            // Refresh active snapshot in-place into the same pooled Int32Array buffer
+            activeCount = snapshotActiveEntitiesInto(activeBuf);
+            for (let k = 0; k < activeCount; k++) {
+                const i = activeBuf[k];
+                if ((Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0 || MaterializeTimer[i] > 0) continue;
 
-            // Update timers
-            if (TacticalMicroState.fallbackTimer[i] > 0) TacticalMicroState.fallbackTimer[i] -= dt;
-            if (TacticalMicroState.kiteTimer[i] > 0) TacticalMicroState.kiteTimer[i] -= dt;
-            TacticalMicroState.lastTacticalDecision[i] += dt;
+                // Update timers
+                if (TacticalMicroState.fallbackTimer[i] > 0) TacticalMicroState.fallbackTimer[i] -= dt;
+                if (TacticalMicroState.kiteTimer[i] > 0) TacticalMicroState.kiteTimer[i] -= dt;
+                TacticalMicroState.lastTacticalDecision[i] += dt;
 
-            const isAI = Faction[i] === 1 || this.game.isAIVsAI;
-            const reactionThreshold = isAI ? aiDecisionDelay : 0.25;
+                const isAI = Faction[i] === 1 || this.game.isAIVsAI;
+                const reactionThreshold = isAI ? aiDecisionDelay : 0.25;
 
-            if (TacticalMicroState.lastTacticalDecision[i] < reactionThreshold) continue;
-            TacticalMicroState.lastTacticalDecision[i] = 0;
+                if (TacticalMicroState.lastTacticalDecision[i] < reactionThreshold) continue;
+                TacticalMicroState.lastTacticalDecision[i] = 0;
 
-            const uType = UnitType[i];
-            const isHero = this.game.heroManager.isHero(i);
-            const myFaction = Faction[i];
-            const hpRatio = Combat.hp[i] / Combat.maxHp[i];
+                const uType = UnitType[i];
+                const isHero = this.game.heroManager.isHero(i);
+                const myFaction = Faction[i];
+                const hpRatio = Combat.hp[i] / Combat.maxHp[i];
+                const ux = Transform.x[i];
+                const uy = Transform.y[i];
 
-            // 1. Emergency Fallback Retreat (Heroes and High-Tier units when low HP)
-            if ((isHero || uType === 8 || uType === 24 || uType === 25 || uType === 35) && hpRatio < 0.25) {
-                if (TacticalMicroState.fallbackTimer[i] <= 0 && Combat.attackCooldown[i] > 0.2) {
-                    TacticalMicroState.fallbackTimer[i] = 2.5;
-                    this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 25, '🏃 Fallback!', false, 0xef4444);
+                // 1. Emergency Fallback Retreat (Heroes and High-Tier units when low HP)
+                if ((isHero || uType === 8 || uType === 24 || uType === 25 || uType === 35) && hpRatio < 0.25) {
+                    if (TacticalMicroState.fallbackTimer[i] <= 0 && Combat.attackCooldown[i] > 0.2) {
+                        TacticalMicroState.fallbackTimer[i] = 2.5;
+                        this.game.renderManager.spawnDamageText(ux, uy - 25, '🏃 Fallback!', false, 0xef4444);
+                    }
                 }
-            }
 
-            // 2. Smart Auto-Cast for Heroes
-            if (isHero) {
-                const autoFlags = AutoCastState.flags[i];
-                const allowAutoCast = isAI || autoFlags > 0;
-                if (!allowAutoCast) continue;
+                // 2. Smart Auto-Cast for Heroes (O(K) pooled spatial queries instead of O(N) full-world scans)
+                if (isHero) {
+                    const autoFlags = AutoCastState.flags[i];
+                    const allowAutoCast = isAI || autoFlags > 0;
+                    if (!allowAutoCast) continue;
 
-                if (uType === 21) { // Paladin
-                    // Auto-cast Holy Light
-                    if ((isAI || (autoFlags & AutoCastAbility.HolyLight) !== 0) && HeroCooldowns.heal[i] <= 0) {
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === myFaction && Combat.hp[j] > 0) {
-                                if (Combat.hp[j] / Combat.maxHp[j] < 0.55) {
-                                    const dx = Transform.x[i] - Transform.x[j];
-                                    const dy = Transform.y[i] - Transform.y[j];
-                                    if (dx * dx + dy * dy < 180 * 180) {
-                                        this.castHeroAbilityForEntity(i, 'Heal');
-                                        this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '⚡ Holy Light', false, 0x4ade80);
+                    if (uType === 21) { // Paladin
+                        // Auto-cast Holy Light
+                        if ((isAI || (autoFlags & AutoCastAbility.HolyLight) !== 0) && HeroCooldowns.heal[i] <= 0) {
+                            let shouldCast = false;
+                            const qCount = queryGridInto(grid, ux, uy, 180, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === myFaction && Combat.hp[j] > 0) {
+                                    if (Combat.hp[j] / Combat.maxHp[j] < 0.55) {
+                                        const dx = ux - Transform.x[j];
+                                        const dy = uy - Transform.y[j];
+                                        if (dx * dx + dy * dy < 32400) {
+                                            shouldCast = true;
+                                            break;
+                                        }
+                                    }
+                                }
+                            }
+                            if (shouldCast) {
+                                this.castHeroAbilityForEntity(i, 'Heal');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '⚡ Holy Light', false, 0x4ade80);
+                            }
+                        }
+                        // Auto-cast Smite
+                        if ((isAI || (autoFlags & AutoCastAbility.Smite) !== 0) && HeroCooldowns.smite[i] <= 0) {
+                            let shouldCast = false;
+                            const qCount = queryGridInto(grid, ux, uy, 200, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 40000) {
+                                        shouldCast = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (shouldCast) {
+                                this.castHeroAbilityForEntity(i, 'Smite');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '⚡ Smite', false, 0xfacc15);
+                            }
+                        }
+                    } else if (uType === 28) { // Aethermage
+                        // Auto-cast Blizzard on clusters
+                        if ((isAI || (autoFlags & AutoCastAbility.Blizzard) !== 0) && HeroCooldowns.blizzard[i] <= 0) {
+                            let enemyClusterCount = 0;
+                            const qCount = queryGridInto(grid, ux, uy, 250, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 62500) {
+                                        enemyClusterCount++;
+                                        if (enemyClusterCount >= 3) break;
+                                    }
+                                }
+                            }
+                            if (enemyClusterCount >= 3) {
+                                this.castHeroAbilityForEntity(i, 'Blizzard');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '❄️ Blizzard', false, 0x38bdf8);
+                            }
+                        }
+                        // Auto-cast Fireball
+                        if ((isAI || (autoFlags & AutoCastAbility.Fireball) !== 0) && HeroCooldowns.fireball[i] <= 0) {
+                            let shouldCast = false;
+                            const qCount = queryGridInto(grid, ux, uy, 220, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 48400) {
+                                        shouldCast = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (shouldCast) {
+                                this.castHeroAbilityForEntity(i, 'Fireball');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '🔥 Fireball', false, 0xf97316);
+                            }
+                        }
+                    } else if (uType === 36) { // Grave Knight
+                        // Auto-cast Death Coil (single spatial query checks both wounded allies and enemies)
+                        if ((isAI || (autoFlags & AutoCastAbility.DeathCoil) !== 0) && HeroCooldowns.deathCoil[i] <= 0) {
+                            let targetUndead = -1;
+                            let targetEnemy = -1;
+                            const qCount = queryGridInto(grid, ux, uy, 220, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Combat.hp[j] > 0) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 48400) {
+                                        if (Faction[j] === myFaction) {
+                                            if (Combat.hp[j] / Combat.maxHp[j] < 0.45) {
+                                                targetUndead = j;
+                                                break;
+                                            }
+                                        } else if (targetEnemy === -1) {
+                                            targetEnemy = j;
+                                        }
+                                    }
+                                }
+                            }
+                            if (targetUndead !== -1 || targetEnemy !== -1) {
+                                this.castHeroAbilityForEntity(i, 'DeathCoil');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '💀 Death Coil', false, 0x84cc16);
+                            }
+                        }
+                    } else if (uType === 37) { // Rimecaller
+                        // Auto-cast Frost Nova
+                        if ((isAI || (autoFlags & AutoCastAbility.FrostNova) !== 0) && HeroCooldowns.frostNova[i] <= 0) {
+                            let shouldCast = false;
+                            const qCount = queryGridInto(grid, ux, uy, 200, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 40000) {
+                                        shouldCast = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (shouldCast) {
+                                this.castHeroAbilityForEntity(i, 'FrostNova');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '❄️ Frost Nova', false, 0x06b6d4);
+                            }
+                        }
+                    } else if (uType === 40) { // Forest Avatar
+                        // Auto-cast Entangling Roots
+                        if ((isAI || (autoFlags & AutoCastAbility.Roots) !== 0) && HeroCooldowns.entanglingRoots[i] <= 0) {
+                            let shouldCast = false;
+                            const qCount = queryGridInto(grid, ux, uy, 220, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0 && StatusEffects.rootTimer[j] <= 0) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 48400) {
+                                        shouldCast = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (shouldCast) {
+                                this.castHeroAbilityForEntity(i, 'EntanglingRoots');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '🌿 Entangling Roots', false, 0x22c55e);
+                            }
+                        }
+                    } else if (uType === 54) { // Dark Ranger
+                        // Auto-cast Silence
+                        if ((isAI || (autoFlags & AutoCastAbility.Silence) !== 0) && HeroCooldowns.silence[i] <= 0) {
+                            let shouldCast = false;
+                            const qCount = queryGridInto(grid, ux, uy, 220, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0 && this.game.heroManager.isHero(j)) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 48400) {
+                                        shouldCast = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if (shouldCast) {
+                                this.castHeroAbilityForEntity(i, 'Silence');
+                                this.game.renderManager.spawnDamageText(ux, uy - 30, '🔇 Silence', false, 0xa855f7);
+                            }
+                        }
+                    }
+                } else if (uType === 6) { // Healer / Priest
+                    if (Combat.attackCooldown[i] <= 0) {
+                        const qCount = queryGridInto(grid, ux, uy, 160, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const j = qBuf[qi];
+                            if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === myFaction && Combat.hp[j] > 0) {
+                                if (Combat.hp[j] < Combat.maxHp[j] * 0.8) {
+                                    const dx = ux - Transform.x[j];
+                                    const dy = uy - Transform.y[j];
+                                    if (dx * dx + dy * dy < 25600) {
+                                        Combat.attackCooldown[i] = 1.6;
+                                        Combat.hp[j] = Math.min(Combat.maxHp[j], Combat.hp[j] + 35);
+                                        this.game.effectManager.addBeam(ux, uy - 20, Transform.x[j], Transform.y[j], 0x4ade80, 0xffffff, 0.4, 8);
+                                        this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], 35, false, 0x4ade80);
                                         break;
                                     }
                                 }
                             }
                         }
                     }
-                    // Auto-cast Smite
-                    if ((isAI || (autoFlags & AutoCastAbility.Smite) !== 0) && HeroCooldowns.smite[i] <= 0) {
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
-                                const dx = Transform.x[i] - Transform.x[j];
-                                const dy = Transform.y[i] - Transform.y[j];
-                                if (dx * dx + dy * dy < 200 * 200) {
-                                    this.castHeroAbilityForEntity(i, 'Smite');
-                                    this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '⚡ Smite', false, 0xfacc15);
+                } else if (uType === 19) { // Necromancer
+                    if (Combat.attackCooldown[i] <= 0) {
+                        let corpseId = -1;
+                        const qCount = queryGridInto(grid, ux, uy, 180, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const j = qBuf[qi];
+                            if (UnitType[j] === 38 && Masks[j] !== 0) { // Corpse
+                                const dx = ux - Transform.x[j];
+                                const dy = uy - Transform.y[j];
+                                if (dx * dx + dy * dy < 32400) {
+                                    corpseId = j;
                                     break;
                                 }
                             }
                         }
-                    }
-                } else if (uType === 28) { // Aethermage
-                    // Auto-cast Blizzard on clusters
-                    if ((isAI || (autoFlags & AutoCastAbility.Blizzard) !== 0) && HeroCooldowns.blizzard[i] <= 0) {
-                        let enemyClusterCount = 0;
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
-                                const dx = Transform.x[i] - Transform.x[j];
-                                const dy = Transform.y[i] - Transform.y[j];
-                                if (dx * dx + dy * dy < 250 * 250) enemyClusterCount++;
-                            }
-                        }
-                        if (enemyClusterCount >= 3) {
-                            this.castHeroAbilityForEntity(i, 'Blizzard');
-                            this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '❄️ Blizzard', false, 0x38bdf8);
-                        }
-                    }
-                    // Auto-cast Fireball
-                    if ((isAI || (autoFlags & AutoCastAbility.Fireball) !== 0) && HeroCooldowns.fireball[i] <= 0) {
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
-                                const dx = Transform.x[i] - Transform.x[j];
-                                const dy = Transform.y[i] - Transform.y[j];
-                                if (dx * dx + dy * dy < 220 * 220) {
-                                    this.castHeroAbilityForEntity(i, 'Fireball');
-                                    this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '🔥 Fireball', false, 0xf97316);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                } else if (uType === 36) { // Grave Knight
-                    // Auto-cast Death Coil
-                    if ((isAI || (autoFlags & AutoCastAbility.DeathCoil) !== 0) && HeroCooldowns.deathCoil[i] <= 0) {
-                        let targetUndead = -1;
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === myFaction && Combat.hp[j] > 0) {
-                                if (Combat.hp[j] / Combat.maxHp[j] < 0.45) {
-                                    const dx = Transform.x[i] - Transform.x[j];
-                                    const dy = Transform.y[i] - Transform.y[j];
-                                    if (dx * dx + dy * dy < 220 * 220) { targetUndead = j; break; }
-                                }
-                            }
-                        }
-                        let targetEnemy = -1;
-                        if (targetUndead === -1) {
-                            for (let j = 0; j < MAX_ENTITIES; j++) {
-                                if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
-                                    const dx = Transform.x[i] - Transform.x[j];
-                                    const dy = Transform.y[i] - Transform.y[j];
-                                    if (dx * dx + dy * dy < 220 * 220) { targetEnemy = j; break; }
-                                }
-                            }
-                        }
-                        if (targetUndead !== -1 || targetEnemy !== -1) {
-                            this.castHeroAbilityForEntity(i, 'DeathCoil');
-                            this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '💀 Death Coil', false, 0x84cc16);
-                        }
-                    }
-                } else if (uType === 37) { // Rimecaller
-                    // Auto-cast Frost Nova
-                    if ((isAI || (autoFlags & AutoCastAbility.FrostNova) !== 0) && HeroCooldowns.frostNova[i] <= 0) {
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0) {
-                                const dx = Transform.x[i] - Transform.x[j];
-                                const dy = Transform.y[i] - Transform.y[j];
-                                if (dx * dx + dy * dy < 200 * 200) {
-                                    this.castHeroAbilityForEntity(i, 'FrostNova');
-                                    this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '❄️ Frost Nova', false, 0x06b6d4);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                } else if (uType === 40) { // Forest Avatar
-                    // Auto-cast Entangling Roots
-                    if ((isAI || (autoFlags & AutoCastAbility.Roots) !== 0) && HeroCooldowns.entanglingRoots[i] <= 0) {
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0 && StatusEffects.rootTimer[j] <= 0) {
-                                const dx = Transform.x[i] - Transform.x[j];
-                                const dy = Transform.y[i] - Transform.y[j];
-                                if (dx * dx + dy * dy < 220 * 220) {
-                                    this.castHeroAbilityForEntity(i, 'EntanglingRoots');
-                                    this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '🌿 Entangling Roots', false, 0x22c55e);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                } else if (uType === 54) { // Dark Ranger
-                    // Auto-cast Silence
-                    if ((isAI || (autoFlags & AutoCastAbility.Silence) !== 0) && HeroCooldowns.silence[i] <= 0) {
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if ((Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== myFaction && Combat.hp[j] > 0 && this.game.heroManager.isHero(j)) {
-                                const dx = Transform.x[i] - Transform.x[j];
-                                const dy = Transform.y[i] - Transform.y[j];
-                                if (dx * dx + dy * dy < 220 * 220) {
-                                    this.castHeroAbilityForEntity(i, 'Silence');
-                                    this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '🔇 Silence', false, 0xa855f7);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (uType === 6) { // Healer / Priest
-                if (Combat.attackCooldown[i] <= 0) {
-                    for (let j = 0; j < MAX_ENTITIES; j++) {
-                        if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === myFaction && Combat.hp[j] > 0) {
-                            if (Combat.hp[j] < Combat.maxHp[j] * 0.8) {
-                                const dx = Transform.x[i] - Transform.x[j];
-                                const dy = Transform.y[i] - Transform.y[j];
-                                if (dx * dx + dy * dy < 160 * 160) {
-                                    Combat.attackCooldown[i] = 1.6;
-                                    Combat.hp[j] = Math.min(Combat.maxHp[j], Combat.hp[j] + 35);
-                                    this.game.effectManager.addBeam(Transform.x[i], Transform.y[i] - 20, Transform.x[j], Transform.y[j], 0x4ade80, 0xffffff, 0.4, 8);
-                                    this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], 35, false, 0x4ade80);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            } else if (uType === 19) { // Necromancer
-                if (Combat.attackCooldown[i] <= 0) {
-                    for (let j = 0; j < MAX_ENTITIES; j++) {
-                        if (UnitType[j] === 38 && Masks[j] !== 0) { // Corpse
-                            const dx = Transform.x[i] - Transform.x[j];
-                            const dy = Transform.y[i] - Transform.y[j];
-                            if (dx * dx + dy * dy < 180 * 180) {
-                                Combat.attackCooldown[i] = 6.0;
-                                this.game.destroyEntity(j);
-                                const sx = Transform.x[j];
-                                const sy = Transform.y[j];
-                                materialize(this.cm.spawnSkeleton(myFaction, sx - 10, sy), 'spellSummon');
-                                materialize(this.cm.spawnSkeletonArcher(myFaction, sx + 10, sy), 'spellSummon');
-                                this.game.effectManager.addBeam(Transform.x[i], Transform.y[i] - 30, sx, sy, 0xa855f7, 0x22c55e, 0.5, 12);
-                                this.game.effectManager.addShockwave(sx, sy, 50, 0xa855f7, 0.4, 4, 0.2);
-                                this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 25, '💀 Raise Dead', false, 0xa855f7);
-                                break;
-                            }
+                        if (corpseId !== -1) {
+                            Combat.attackCooldown[i] = 6.0;
+                            const sx = Transform.x[corpseId];
+                            const sy = Transform.y[corpseId];
+                            this.game.destroyEntity(corpseId);
+                            materialize(this.cm.spawnSkeleton(myFaction, sx - 10, sy), 'spellSummon');
+                            materialize(this.cm.spawnSkeletonArcher(myFaction, sx + 10, sy), 'spellSummon');
+                            this.game.effectManager.addBeam(ux, uy - 30, sx, sy, 0xa855f7, 0x22c55e, 0.5, 12);
+                            this.game.effectManager.addShockwave(sx, sy, 50, 0xa855f7, 0.4, 4, 0.2);
+                            this.game.renderManager.spawnDamageText(ux, uy - 25, '💀 Raise Dead', false, 0xa855f7);
                         }
                     }
                 }
             }
+        } finally {
+            releaseQueryBuffer();
+            releaseEntityBuffer();
         }
     }
 }

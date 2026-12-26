@@ -5,17 +5,9 @@
   "src/main.ts": 32,
   "src/network/InGameComms.ts": 5,
   "src/network/LobbyUI.ts": 5,
-  "src/relics/BoonManager.ts": 4,
   "src/replay/ReplayViewer.ts": 2,
   "src/ui/commands/BuildingCommands.ts": 11,
   "src/ui/commands/HeroCommands.ts": 19,
   "src/ui/commands/NeutralCommands.ts": 18,
-  "src/ui/commands/SpecialUnitCommands.ts": 9,
-  "src/ui/hud/CommanderHUD.ts": 2,
-  "src/ui/LeaderboardManager.ts": 2,
-  "src/ui/modals/CastleLifeModal.ts": 4,
-  "src/ui/modals/DynasticAgeModal.ts": 2,
-  "src/ui/modals/HeroSheetModal.ts": 2,
-  "src/ui/modals/StockMarketModal.ts": 1,
-  "src/ui/modals/WeatherForecastModal.ts": 1
+  "src/ui/commands/SpecialUnitCommands.ts": 9
 }

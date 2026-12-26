@@ -1,10 +1,10 @@
 import { simulationRandom } from '../core/DeterministicRandom';
 import { isFlyingType } from '../ecs/structureTypes';
 import * as PIXI from 'pixi.js';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { MapGenerator, TileType } from '../map/MapGenerator';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
-import { CityStates, ActiveCallToArmsSquads, ActiveHazardAuras, WorldBossSlayerBuff, Masks, ComponentMask, Transform, Combat, UnitType, Flying, NavalCombatState, MAX_ENTITIES } from '../ecs/Components';
+import { CityStates, ActiveCallToArmsSquads, ActiveHazardAuras, WorldBossSlayerBuff, Masks, ComponentMask, Transform, Combat, UnitType, Flying, NavalCombatState, ActiveEntities } from '../ecs/Components';
 
 export class MapManager {
     private game: Game;
@@ -628,7 +628,10 @@ export class MapManager {
 
         // When ice melts into liquid water, punish ground units stranded on water tiles
         if (!frozen && this.game) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const dense = ActiveEntities.dense;
+            const count = ActiveEntities.count;
+            for (let idx = 0; idx < count; idx++) {
+                const i = dense[idx];
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     const uType = UnitType[i];
                     const isFlyer = (Flying[i] === 1) || isFlyingType(uType);

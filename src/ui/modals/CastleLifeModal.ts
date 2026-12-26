@@ -67,15 +67,14 @@ export class CastleLifeModal {
 
         if (this.closeBtn) {
             this.closeBtn.addEventListener('click', () => {
-                this.game.audio.playUIClick();
-                if (this.modal) this.modal.classList.add('hidden');
+                this.close();
             });
         }
 
         if (this.rationSlider) {
             this.rationSlider.addEventListener('input', (e) => {
                 const val = parseInt((e.target as HTMLInputElement).value);
-                this.game.castleManager.setRationLevel(0, val);
+                this.game.castleManager.setRationLevel(this.game.localPlayerIndex, val);
                 this.renderModal();
                 if (this.onUpdateCallback) this.onUpdateCallback();
             });
@@ -84,7 +83,7 @@ export class CastleLifeModal {
         if (this.taxSlider) {
             this.taxSlider.addEventListener('input', (e) => {
                 const val = parseInt((e.target as HTMLInputElement).value);
-                this.game.castleManager.setTaxRate(0, val);
+                this.game.castleManager.setTaxRate(this.game.localPlayerIndex, val);
                 this.renderModal();
                 if (this.onUpdateCallback) this.onUpdateCallback();
             });
@@ -93,17 +92,28 @@ export class CastleLifeModal {
         if (this.aleSlider) {
             this.aleSlider.addEventListener('input', (e) => {
                 const val = parseInt((e.target as HTMLInputElement).value);
-                this.game.castleManager.setAleConsumption(0, val);
+                this.game.castleManager.setAleConsumption(this.game.localPlayerIndex, val);
                 this.renderModal();
                 if (this.onUpdateCallback) this.onUpdateCallback();
             });
         }
     }
 
+    public close(): void {
+        if (!this.modal) return;
+        this.game.audio.playUIClick();
+        this.modal.classList.add('hidden');
+    }
+
+    public isOpen(): boolean {
+        return !!this.modal && !this.modal.classList.contains('hidden');
+    }
+
     public renderModal(): void {
         if (!this.modal || this.modal.classList.contains('hidden')) return;
-        const impact = this.game.castleManager.getPopularityImpact(0);
-        const stock = CastleLifeState.foodStock[0];
+        const me = this.game.localPlayerIndex;
+        const impact = this.game.castleManager.getPopularityImpact(me);
+        const stock = CastleLifeState.foodStock[me] ?? CastleLifeState.foodStock[0];
         const pop = impact.total;
 
         if (this.modalPopScore) this.modalPopScore.textContent = `${pop} / 100`;
@@ -124,10 +134,19 @@ export class CastleLifeModal {
             this.popBreakdownTaxes.style.color = impact.taxes >= 0 ? '#4ade80' : '#ef4444';
         }
         if (this.popEffectsText) {
-            if (pop >= 80) this.popEffectsText.innerHTML = '✨ <strong>Current Effects:</strong> Thriving Realm (+25% Economy Speed, Rapid Peasant Influx, +10% Morale).';
-            else if (pop >= 50) this.popEffectsText.innerHTML = '✨ <strong>Current Effects:</strong> Stable Realm (+0% Economy Speed, Normal Migration).';
-            else if (pop >= 35) this.popEffectsText.innerHTML = '⚠️ <strong>Current Effects:</strong> Grumbling Realm (-15% Economy Speed, Migration Halted).';
-            else this.popEffectsText.innerHTML = '🔥 <strong>Current Effects:</strong> Peasant Revolts! Workers Deserting the Castle!';
+            const setEffect = (prefix: string, body: string) => {
+                const strong = document.createElement('strong');
+                strong.textContent = 'Current Effects:';
+                this.popEffectsText!.replaceChildren(
+                    document.createTextNode(`${prefix} `),
+                    strong,
+                    document.createTextNode(` ${body}`),
+                );
+            };
+            if (pop >= 80) setEffect('✨', 'Thriving Realm (+25% Economy Speed, Rapid Peasant Influx, +10% Morale).');
+            else if (pop >= 50) setEffect('✨', 'Stable Realm (+0% Economy Speed, Normal Migration).');
+            else if (pop >= 35) setEffect('⚠️', 'Grumbling Realm (-15% Economy Speed, Migration Halted).');
+            else setEffect('🔥', 'Peasant Revolts! Workers Deserting the Castle!');
         }
 
         if (this.stockBread) this.stockBread.textContent = Math.floor(stock.bread).toString();
@@ -137,9 +156,9 @@ export class CastleLifeModal {
         if (this.stockPitch) this.stockPitch.textContent = Math.floor(stock.pitch).toString();
 
         const rNames = ['No Rations (-16 Pop)', 'Half Rations (-8 Pop)', 'Normal Rations (+0 Pop)', 'Double Rations (+8 Pop)', 'Triple Rations (+16 Pop)'];
-        if (this.rationLevelLabel) this.rationLevelLabel.textContent = rNames[CastleLifeState.rationLevel[0]] || 'Normal';
+        if (this.rationLevelLabel) this.rationLevelLabel.textContent = rNames[CastleLifeState.rationLevel[me]] || 'Normal';
 
-        const tVal = CastleLifeState.taxRate[0];
+        const tVal = CastleLifeState.taxRate[me];
         const tNames: Record<number, string> = {
             '-4': 'Generous Bribes (+12 Pop, -30g/m)',
             '-2': 'Small Handouts (+6 Pop, -15g/m)',
@@ -152,21 +171,21 @@ export class CastleLifeModal {
         if (this.taxRateLabel) this.taxRateLabel.textContent = tNames[tVal] || `${tVal > 0 ? '+' : ''}${tVal * 10}g Taxes`;
 
         const aNames = ['No Ale (+0 Pop)', 'Small (+4 Pop)', 'Generous (+8 Pop)', 'Drunken Feasts (+16 Pop)'];
-        if (this.aleLevelLabel) this.aleLevelLabel.textContent = aNames[CastleLifeState.aleConsumption[0]] || 'Small';
+        if (this.aleLevelLabel) this.aleLevelLabel.textContent = aNames[CastleLifeState.aleConsumption[me]] || 'Small';
 
-        if (this.rationSlider && parseInt(this.rationSlider.value) !== CastleLifeState.rationLevel[0]) {
-            this.rationSlider.value = CastleLifeState.rationLevel[0].toString();
+        if (this.rationSlider && parseInt(this.rationSlider.value) !== CastleLifeState.rationLevel[me]) {
+            this.rationSlider.value = CastleLifeState.rationLevel[me].toString();
         }
-        if (this.taxSlider && parseInt(this.taxSlider.value) !== CastleLifeState.taxRate[0]) {
-            this.taxSlider.value = CastleLifeState.taxRate[0].toString();
+        if (this.taxSlider && parseInt(this.taxSlider.value) !== CastleLifeState.taxRate[me]) {
+            this.taxSlider.value = CastleLifeState.taxRate[me].toString();
         }
-        if (this.aleSlider && parseInt(this.aleSlider.value) !== CastleLifeState.aleConsumption[0]) {
-            this.aleSlider.value = CastleLifeState.aleConsumption[0].toString();
+        if (this.aleSlider && parseInt(this.aleSlider.value) !== CastleLifeState.aleConsumption[me]) {
+            this.aleSlider.value = CastleLifeState.aleConsumption[me].toString();
         }
     }
 
     public update(): void {
-        const pop = CastleLifeState.popularity[0] ?? 75;
+        const pop = CastleLifeState.popularity[this.game.localPlayerIndex] ?? 75;
         if (this.popText) this.popText.textContent = `${pop}% Pop`;
         if (this.popIcon) {
             if (pop >= 80) this.popIcon.textContent = '😊';

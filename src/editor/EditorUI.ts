@@ -1,6 +1,7 @@
 import { EditorTileType, TILE_DEFINITIONS, PALETTE_CATALOG, type CustomMapData, type PaletteItem } from '../config/CustomScenarioTypes';
 import { MapEditorCanvas, type EditorTool, type SymmetryMode } from './MapEditorCanvas';
 import { CustomMapStorage } from './CustomMapStorage';
+import { validateMapPathability } from './MapPathability';
 import { escapeHtml } from '../network/sanitize';
 
 export interface EditorUICallbacks {
@@ -27,6 +28,8 @@ export class EditorUI {
     private settingsModalElem!: HTMLElement;
     private libraryModalElem!: HTMLElement;
     private generatorModalElem!: HTMLElement;
+    private boundResize: (() => void) | null = null;
+    private initialResizeTimer: ReturnType<typeof setTimeout> | null = null;
 
     constructor(container: HTMLElement, canvasEngine: MapEditorCanvas, mapData: CustomMapData, callbacks: EditorUICallbacks) {
         this.container = container;
@@ -103,16 +106,34 @@ export class EditorUI {
         };
 
         // Initial resize
-        setTimeout(() => {
+        this.detachWindowListeners();
+        this.initialResizeTimer = setTimeout(() => {
+            this.initialResizeTimer = null;
             const rect = viewportContainer.getBoundingClientRect();
             this.canvasEngine.resize(rect.width, rect.height);
             this.canvasEngine.centerView();
         }, 50);
 
-        window.addEventListener('resize', () => {
+        this.boundResize = () => {
             const rect = viewportContainer.getBoundingClientRect();
             this.canvasEngine.resize(rect.width, rect.height);
-        });
+        };
+        window.addEventListener('resize', this.boundResize);
+    }
+
+    private detachWindowListeners(): void {
+        if (this.initialResizeTimer !== null) {
+            clearTimeout(this.initialResizeTimer);
+            this.initialResizeTimer = null;
+        }
+        if (this.boundResize) {
+            window.removeEventListener('resize', this.boundResize);
+            this.boundResize = null;
+        }
+    }
+
+    public destroy(): void {
+        this.detachWindowListeners();
     }
 
     private renderTopBar() {
@@ -125,14 +146,15 @@ export class EditorUI {
             </div>
             <div class="editor-top-right" style="flex-shrink: 0; flex-wrap: nowrap;">
                 <button id="btn-editor-play" class="editor-btn primary-glow" title="Test play this map in RTS engine"><i class="icon-play"></i> 🚀 Test Map</button>
+                <button id="btn-editor-validate" class="editor-btn" title="Check ground path connectivity between bases">🧭 Validate</button>
                 <button id="btn-editor-save" class="editor-btn" title="Save map to local storage">💾 Save</button>
                 <button id="btn-editor-library" class="editor-btn" title="Browse saved and preset custom maps">📂 Maps</button>
                 <button id="btn-editor-generate" class="editor-btn" title="Generate procedural terrain with simplex noise">🎲 Generate</button>
                 <button id="btn-editor-settings" class="editor-btn" title="Configure scenario objectives, factions, and rules">⚙️ Scenario</button>
                 <button id="btn-editor-export" class="editor-btn" title="Download .rtsmap.json">📤 Export</button>
                 <button id="btn-editor-import" class="editor-btn" title="Import .rtsmap.json">📥 Import</button>
-                <button id="btn-editor-undo" class="editor-btn icon-only" title="Undo (Ctrl+Z)">↩️</button>
-                <button id="btn-editor-redo" class="editor-btn icon-only" title="Redo (Ctrl+Y)">↪️</button>
+                <button id="btn-editor-undo" class="editor-btn icon-only" title="Undo (Ctrl+Z)" aria-label="Undo">↩️</button>
+                <button id="btn-editor-redo" class="editor-btn icon-only" title="Redo (Ctrl+Y)" aria-label="Redo">↪️</button>
                 <button id="btn-editor-exit" class="editor-btn danger" title="Exit to Main Menu">❌ Exit</button>
             </div>
         `;
@@ -141,12 +163,29 @@ export class EditorUI {
 
         // Button events
         this.topBarElem.querySelector('#btn-editor-play')?.addEventListener('click', () => {
+            const check = validateMapPathability(this.mapData);
+            if (!check.reachable) {
+                this.showToast(`Warning: ${check.warnings[0] ?? 'Bases are not connected by ground.'}`);
+            }
             this.callbacks.onTestPlay(this.mapData);
+        });
+        this.topBarElem.querySelector('#btn-editor-validate')?.addEventListener('click', () => {
+            const check = validateMapPathability(this.mapData);
+            if (check.valid) {
+                this.showToast(`Map valid! Ground path: ${check.shortestPathTiles} tiles.`);
+            } else {
+                this.showToast(`Validation warning: ${check.warnings[0]}`);
+            }
         });
         this.topBarElem.querySelector('#btn-editor-save')?.addEventListener('click', () => {
             CustomMapStorage.saveMap(this.mapData);
             this.callbacks.onSave(this.mapData);
-            this.showToast('Map saved successfully!');
+            const check = validateMapPathability(this.mapData);
+            if (check.valid) {
+                this.showToast(`Map saved! Ground route verified (${check.shortestPathTiles} tiles).`);
+            } else {
+                this.showToast(`Map saved with warning: ${check.warnings[0]}`);
+            }
         });
         this.topBarElem.querySelector('#btn-editor-library')?.addEventListener('click', () => {
             this.openLibraryModal();
@@ -606,6 +645,7 @@ export class EditorUI {
                                 <option value="Easy" ${this.mapData.aiDifficulty === 'Easy' ? 'selected' : ''}>Easy (Relaxed waves)</option>
                                 <option value="Medium" ${this.mapData.aiDifficulty === 'Medium' ? 'selected' : ''}>Medium (Standard tactics)</option>
                                 <option value="Hard" ${this.mapData.aiDifficulty === 'Hard' ? 'selected' : ''}>Hard (Aggressive armies)</option>
+                                <option value="Brutal" ${this.mapData.aiDifficulty === 'Brutal' ? 'selected' : ''}>Brutal (Relentless micro &amp; economy)</option>
                                 <option value="Endless" ${this.mapData.aiDifficulty === 'Endless' ? 'selected' : ''}>Endless (Survival Swarms)</option>
                             </select>
                         </div>

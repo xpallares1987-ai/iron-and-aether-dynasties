@@ -1,8 +1,8 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     MoraleState, OfficerCooldowns, Masks, ComponentMask, Transform, Velocity, 
-    Combat, Faction, FormationOffsetX, FormationOffsetY, MAX_ENTITIES, ActiveEntities 
+    Combat, Faction, FormationOffsetX, FormationOffsetY, ActiveEntities 
 } from '../ecs/Components';
 
 export type FormationType = 0 | 1 | 2 | 3 | 4 | 5;
@@ -69,16 +69,14 @@ export class MoraleManager {
     }
 
     public initMoraleState() {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            MoraleState.morale[i] = 100;
-            MoraleState.maxMorale[i] = 100;
-            MoraleState.isRouting[i] = 0;
-            MoraleState.isShattered[i] = 0;
-            MoraleState.routTimer[i] = 0;
-            MoraleState.facingAngle[i] = 0;
-            MoraleState.formationType[i] = 0;
-            MoraleState.unbreakableTimer[i] = 0;
-        }
+        MoraleState.morale.fill(100);
+        MoraleState.maxMorale.fill(100);
+        MoraleState.isRouting.fill(0);
+        MoraleState.isShattered.fill(0);
+        MoraleState.routTimer.fill(0);
+        MoraleState.facingAngle.fill(0);
+        MoraleState.formationType.fill(0);
+        MoraleState.unbreakableTimer.fill(0);
 
         for (let f = 0; f < 4; f++) {
             OfficerCooldowns.rallyHornCd[f] = 0;
@@ -188,7 +186,10 @@ export class MoraleManager {
         const px = this.game.mapManager.playerBase.x;
         const py = this.game.mapManager.playerBase.y;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
                 MoraleState.morale[i] = Math.min(100, MoraleState.morale[i] + 35);
                 MoraleState.isRouting[i] = 0;
@@ -208,7 +209,10 @@ export class MoraleManager {
         const px = this.game.mapManager.playerBase.x;
         const py = this.game.mapManager.playerBase.y;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] !== faction && Combat.hp[i] > 0) {
                 if (MoraleState.unbreakableTimer[i] <= 0) {
                     MoraleState.morale[i] = Math.max(0, MoraleState.morale[i] - 30);
@@ -228,7 +232,10 @@ export class MoraleManager {
         const px = this.game.mapManager.playerBase.x;
         const py = this.game.mapManager.playerBase.y;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
                 MoraleState.unbreakableTimer[i] = 8.0; // 8s Unbreakable
                 MoraleState.morale[i] = 100;

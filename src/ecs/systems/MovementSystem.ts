@@ -2,9 +2,16 @@ import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
 import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities, MaterializeTimer } from '../Components';
 import { isStaticStructure, isFlyingType } from '../structureTypes';
+import { acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../EntityPool';
 
-// Flow field imports handled via ctx type assuming ctx has them. 
-let currentMovementCtx: GameContext | null = null;
+// Reusable per-tick squad aggregation buffers (zero allocations per tick).
+const SQUAD_COM_X = new Float32Array(20);
+const SQUAD_COM_Y = new Float32Array(20);
+const SQUAD_COUNT = new Int32Array(20);
+const SQUAD_MAX_STRAGGLE = new Float32Array(20);
+
+let centaurSpeedMask = 0;
+let playerSwiftMarchBonus = 0;
 
 const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number, playerFaction: string, weather?: string) => {
     const isOrc = (factionId === 0 && playerFaction === 'Orcs') || (factionId === 1 && playerFaction === 'Humans');
@@ -40,8 +47,8 @@ const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number,
     else if (t === 158) baseSpeed = 45;  // Crushing Tentacle
     else if (t === 159) baseSpeed = 85;  // Voidling
 
-    // Centaur Clan Suzerain Perk: +15% Army Movement Speed (Plains Strider)
-    if (CityStates.some(cs => cs.type === 'centaur' && cs.suzerain === factionId && !cs.isRazed)) {
+    // Centaur Clan Suzerain Perk: +15% Army Movement Speed (Plains Strider) — precomputed bitmask
+    if (factionId >= 0 && factionId < 31 && (centaurSpeedMask & (1 << factionId)) !== 0) {
         baseSpeed *= 1.15;
     }
 
@@ -85,61 +92,83 @@ const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number,
         baseSpeed *= 0.80; // Exposed in mud/water (-20% speed)
     }
 
-    // Roguelike Boon: Swift March
-    if (factionId === 0 && (currentMovementCtx as any)?.boonManager?.hasBoon('swift_march')) {
-        const stacks = (currentMovementCtx as any).boonManager.getStack('swift_march');
-        baseSpeed += 25 + 15 * (stacks - 1);
+    // Roguelike Boon: Swift March (precomputed once per tick)
+    if (factionId === 0 && playerSwiftMarchBonus > 0) {
+        baseSpeed += playerSwiftMarchBonus;
     }
 
     return baseSpeed;
-}
+};
 const SEPARATION_RADIUS = 30;
+const SEPARATION_RADIUS_SQ = SEPARATION_RADIUS * SEPARATION_RADIUS;
 
 export function movementSystem(ctx: GameContext) {
-    currentMovementCtx = ctx;
     const activeMask = ComponentMask.Transform;
-    const squadCoMX = new Float32Array(20);
-    const squadCoMY = new Float32Array(20);
-    const squadCount = new Int32Array(20);
-    const squadMaxStraggle = new Float32Array(20);
+
+    // Precompute per-tick faction speed flags once (eliminates per-unit array closures).
+    centaurSpeedMask = 0;
+    for (let c = 0; c < CityStates.length; c++) {
+        const cs = CityStates[c];
+        if (cs.type === 'centaur' && !cs.isRazed && cs.suzerain >= 0 && cs.suzerain < 31) {
+            centaurSpeedMask |= (1 << cs.suzerain);
+        }
+    }
+    const boonMgr = (ctx as any).boonManager;
+    if (boonMgr?.hasBoon('swift_march')) {
+        const stacks = boonMgr.getStack('swift_march');
+        playerSwiftMarchBonus = 25 + 15 * (stacks - 1);
+    } else {
+        playerSwiftMarchBonus = 0;
+    }
+
+    SQUAD_COM_X.fill(0);
+    SQUAD_COM_Y.fill(0);
+    SQUAD_COUNT.fill(0);
+    SQUAD_MAX_STRAGGLE.fill(0);
+
     const activeCount = ActiveEntities.count;
     const dense = ActiveEntities.dense;
 
     for (let k = 0; k < activeCount; k++) {
         const i = dense[k];
         if ((Masks[i] & activeMask) === activeMask) {
-            if (Squad[i] >= 0 && Squad[i] < 20) {
-                squadCoMX[Squad[i]] += Transform.x[i];
-                squadCoMY[Squad[i]] += Transform.y[i];
-                squadCount[Squad[i]]++;
+            const sid = Squad[i];
+            if (sid >= 0 && sid < 20) {
+                SQUAD_COM_X[sid] += Transform.x[i];
+                SQUAD_COM_Y[sid] += Transform.y[i];
+                SQUAD_COUNT[sid]++;
             }
         }
     }
     for (let s = 0; s < 20; s++) {
-        if (squadCount[s] > 0) {
-            squadCoMX[s] /= squadCount[s];
-            squadCoMY[s] /= squadCount[s];
+        if (SQUAD_COUNT[s] > 0) {
+            SQUAD_COM_X[s] /= SQUAD_COUNT[s];
+            SQUAD_COM_Y[s] /= SQUAD_COUNT[s];
         }
     }
     for (let k = 0; k < activeCount; k++) {
         const i = dense[k];
         if ((Masks[i] & activeMask) === activeMask) {
-            if (Squad[i] >= 0 && Squad[i] < 20) {
-                const sid = Squad[i];
-                const formX = squadCoMX[sid] + FormationOffsetX[i];
-                const formY = squadCoMY[sid] + FormationOffsetY[i];
-                const distSq = (Transform.x[i] - formX)**2 + (Transform.y[i] - formY)**2;
-                if (distSq > squadMaxStraggle[sid]) {
-                    squadMaxStraggle[sid] = distSq;
+            const sid = Squad[i];
+            if (sid >= 0 && sid < 20) {
+                const dx = Transform.x[i] - (SQUAD_COM_X[sid] + FormationOffsetX[i]);
+                const dy = Transform.y[i] - (SQUAD_COM_Y[sid] + FormationOffsetY[i]);
+                const distSq = dx * dx + dy * dy;
+                if (distSq > SQUAD_MAX_STRAGGLE[sid]) {
+                    SQUAD_MAX_STRAGGLE[sid] = distSq;
                 }
             }
         }
     }
 
+    // Reuse a single pooled Int32Array across every moving entity in this tick.
+    const neighborBuf = acquireQueryBuffer();
+    try {
     for (let k = 0; k < activeCount; k++) {
         const i = dense[k];
         if ((Masks[i] & activeMask) === activeMask) {
-            const isProjectile = UnitType[i] === 3 || UnitType[i] === 14 || UnitType[i] === 55;
+            const t = UnitType[i];
+            const isProjectile = t === 3 || t === 14 || t === 55;
             if (isProjectile) continue; // Handled in CombatSystem
 
             // Garrisoned / Boarded Check
@@ -165,8 +194,8 @@ export function movementSystem(ctx: GameContext) {
                 continue;
             }
 
-            const isPlayer = Faction[i] === 0;
-            const t = UnitType[i];
+            const myFac = Faction[i];
+            const isPlayer = myFac === 0;
             const isTower = t === 4 || t === 22 || t === 23 || t === 45;
             const isBase = t === 5 || t === 10;
             const isBarracks = t === 7;
@@ -204,14 +233,20 @@ export function movementSystem(ctx: GameContext) {
 
             if (isBuilding) continue;
 
+            // Compute unit speed once per moving unit instead of up to 8 times per tick.
+            const unitSpeed = getUnitSpeed(i, t, ctx.darkness, myFac, ctx.playerFaction, ctx.currentWeather);
+
             let flowField = null;
-            if (UnitType[i] === 1) { // Worker
+            if (t === 1) { // Worker
                 let isMining = false;
                 if (WorkerState[i] === 0 || WorkerState[i] === 2 || WorkerState[i] === 4) { 
                     const nodes = WorkerState[i] === 0 ? ctx.resourceNodes : (WorkerState[i] === 2 ? ctx.treeNodes : ctx.stoneNodes);
-                    for (const node of nodes) {
-                        const dx = Transform.x[i] - node.x;
-                        const dy = Transform.y[i] - node.y;
+                    const ux = Transform.x[i];
+                    const uy = Transform.y[i];
+                    for (let ni = 0; ni < nodes.length; ni++) {
+                        const node = nodes[ni];
+                        const dx = ux - node.x;
+                        const dy = uy - node.y;
                         if (dx * dx + dy * dy < 400) { 
                             isMining = true;
                             break;
@@ -248,8 +283,8 @@ export function movementSystem(ctx: GameContext) {
             let desiredX = 0;
             let desiredY = 0;
             
-            const isFlying = isFlyingType(UnitType[i]);
-            const isNaval = UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 49;
+            const isFlying = isFlyingType(t);
+            const isNaval = t === 47 || t === 48 || t === 49;
             
             if (Patrol.active[i] === 1) {
                 if (UnitStance[i] !== 1) { // If not Hold Position
@@ -261,14 +296,33 @@ export function movementSystem(ctx: GameContext) {
                     const distSq = dx * dx + dy * dy;
                     
                     if (distSq < 2500) { // arrived (50 distance)
-                        Patrol.movingToTarget[i] = Patrol.movingToTarget[i] === 1 ? 0 : 1;
+                        if (Patrol.movingToTarget[i] === 1 && ctx.waypoints?.hasQueued(i)) {
+                            const next = ctx.waypoints.shift(i)!;
+                            if (next.kind === 'patrol') {
+                                // Loop through all queued patrol waypoints smoothly
+                                ctx.waypoints.enqueue(i, { kind: 'patrol', x: Patrol.startX[i], y: Patrol.startY[i] });
+                                Patrol.startX[i] = Patrol.targetX[i];
+                                Patrol.startY[i] = Patrol.targetY[i];
+                                Patrol.targetX[i] = next.x;
+                                Patrol.targetY[i] = next.y;
+                                Patrol.movingToTarget[i] = 1;
+                                ctx.waypoints.setActiveOrder(i, 'patrol', next.x, next.y);
+                            } else {
+                                Patrol.active[i] = 0;
+                                Squad[i] = -1;
+                                if (next.kind === 'attackMove') UnitStance[i] = 0;
+                                ctx.waypoints.setActiveOrder(i, next.kind, next.x, next.y);
+                            }
+                        } else {
+                            Patrol.movingToTarget[i] = Patrol.movingToTarget[i] === 1 ? 0 : 1;
+                        }
                     } else {
                         const dist = Math.sqrt(distSq);
-                        desiredX = (dx / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction);
-                        desiredY = (dy / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction);
+                        desiredX = (dx / dist) * unitSpeed;
+                        desiredY = (dy / dist) * unitSpeed;
                     }
                 }
-            } else if (UnitType[i] === 108 && TradeCaravanState.hasRoute[i] === 1) { // Automated Trade Caravan Shuttle
+            } else if (t === 108 && TradeCaravanState.hasRoute[i] === 1) { // Automated Trade Caravan Shuttle
                 const headingToTarget = TradeCaravanState.headingToTarget[i] === 1;
                 const destX = headingToTarget ? TradeCaravanState.targetX[i] : TradeCaravanState.homeX[i];
                 const destY = headingToTarget ? TradeCaravanState.targetY[i] : TradeCaravanState.homeY[i];
@@ -280,25 +334,24 @@ export function movementSystem(ctx: GameContext) {
                 if (distSq <= 35 * 35) {
                     // Arrived at trade post! Award gold!
                     const goldYield = Math.max(50, Math.floor(TradeCaravanState.cargoValue[i]));
-                    if (Faction[i] === 0) {
+                    if (myFac === 0) {
                         ctx.addResource(goldYield, 0);
                         ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 15, `+${goldYield} Gold (Trade)`, false, 0xfbbf24);
                         if (ctx.audio) ctx.audio.playSpatial('deposit', Transform.x[i], Transform.y[i], 0, 0);
-                    } else if (Faction[i] === 1) {
+                    } else if (myFac === 1) {
                         ctx.addResourceAI(goldYield, 0);
                     }
                     // Flip direction to return or repeat
                     TradeCaravanState.headingToTarget[i] = headingToTarget ? 0 : 1;
                 } else {
                     const dist = Math.sqrt(distSq);
-                    const spd = getUnitSpeed(i, 108, ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
-                    desiredX = (dx / dist) * spd;
-                    desiredY = (dy / dist) * spd;
+                    desiredX = (dx / dist) * unitSpeed;
+                    desiredY = (dy / dist) * unitSpeed;
                 }
             } else if (PetCompanionState.bondedHeroId[i] !== -1 && Squad[i] === -1 && UnitStance[i] !== 1) { // Tethered Pet Companion Escort AI
                 const heroId = PetCompanionState.bondedHeroId[i];
                 if (Masks[heroId] !== 0 && Combat.hp[heroId] > 0) {
-                    if (PetCompanionState.isMounted[heroId] === 1 && (UnitType[i] === 112 || UnitType[i] === 114)) {
+                    if (PetCompanionState.isMounted[heroId] === 1 && (t === 112 || t === 114)) {
                         Transform.x[i] = Transform.x[heroId];
                         Transform.y[i] = Transform.y[heroId];
                         desiredX = 0;
@@ -312,116 +365,168 @@ export function movementSystem(ctx: GameContext) {
 
                         if (distSq > 40 * 40) {
                             const dist = Math.sqrt(distSq);
-                            let spd = getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
-                            if (dist > 350) spd *= 1.5; // Sprint to catch up when leashed far
+                            const spd = dist > 350 ? unitSpeed * 1.5 : unitSpeed; // Sprint to catch up when leashed far
                             desiredX = (dx / dist) * spd;
                             desiredY = (dy / dist) * spd;
                         }
                     }
                 }
-            } else if ((isFlying || isNaval) && UnitStance[i] !== 1) {
-                let targetX = Transform.x[i];
-                let targetY = Transform.y[i];
-                if (Faction[i] === 0 && Squad[i] !== -1) {
-                    targetX = SquadTargetX[Squad[i]];
-                    targetY = SquadTargetY[Squad[i]];
-                } else if (Faction[i] === 1) {
-                    targetX = ctx.playerBase.x;
-                    targetY = ctx.playerBase.y;
-                }
-
-                const finalX = targetX + FormationOffsetX[i];
-                const finalY = targetY + FormationOffsetY[i];
-                const dx = finalX - Transform.x[i];
-                const dy = finalY - Transform.y[i];
-                const distSq = dx * dx + dy * dy;
-                if (distSq > 25) {
-                    const dist = Math.sqrt(distSq);
-                    desiredX = (dx / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction);
-                    desiredY = (dy / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction);
-                }
-            } else if (flowField && UnitStance[i] !== 1) { // If not Hold Position
-                const col = Math.floor(Transform.x[i] / flowField.cellSize);
-                const row = Math.floor(Transform.y[i] / flowField.cellSize);
-                
-                let isFormationSteering = false;
-                const squadId = Squad[i];
-                if (squadId >= 0 && squadId < 20) {
-                    const targetX = SquadTargetX[squadId];
-                    const targetY = SquadTargetY[squadId];
-                    const distToTargetSq = (Transform.x[i] - targetX) ** 2 + (Transform.y[i] - targetY) ** 2;
-                    
-                    // If we are within 200 pixels of the squad target center, transition to terminal formation
-                    if (distToTargetSq < 40000) {
-                        const finalX = targetX + FormationOffsetX[i];
-                        const finalY = targetY + FormationOffsetY[i];
-                        const dx = finalX - Transform.x[i];
-                        const dy = finalY - Transform.y[i];
-                        const distSq = dx * dx + dy * dy;
-                        if (distSq > 25) {
-                            const dist = Math.sqrt(distSq);
-                            desiredX = (dx / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
-                            desiredY = (dy / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
+            } else {
+                // Check arrival & advance Shift-queued waypoints for any active player order
+                let activeWp = (t !== 1 || WorkerState[i] === -1) ? ctx.waypoints?.getActiveOrder(i) : undefined;
+                if (activeWp && UnitStance[i] !== 1) {
+                    const wpDestX = activeWp.x + FormationOffsetX[i];
+                    const wpDestY = activeWp.y + FormationOffsetY[i];
+                    const wdx = wpDestX - Transform.x[i];
+                    const wdy = wpDestY - Transform.y[i];
+                    const wDistSq = wdx * wdx + wdy * wdy;
+                    if (wDistSq <= 42 * 42) {
+                        const next = ctx.waypoints!.shift(i);
+                        if (next) {
+                            if (next.kind === 'patrol') {
+                                Patrol.active[i] = 1;
+                                Patrol.startX[i] = Transform.x[i];
+                                Patrol.startY[i] = Transform.y[i];
+                                Patrol.targetX[i] = next.x;
+                                Patrol.targetY[i] = next.y;
+                                Patrol.movingToTarget[i] = 1;
+                                Squad[i] = -1;
+                                ctx.waypoints!.setActiveOrder(i, 'patrol', next.x, next.y);
+                                activeWp = undefined;
+                            } else {
+                                Squad[i] = -1;
+                                if (next.kind === 'attackMove') UnitStance[i] = 0;
+                                ctx.waypoints!.setActiveOrder(i, next.kind, next.x, next.y);
+                                activeWp = ctx.waypoints!.getActiveOrder(i);
+                            }
                         } else {
-                            desiredX = 0;
-                            desiredY = 0;
+                            ctx.waypoints!.clearActiveOrder(i);
+                            activeWp = undefined;
                         }
-                        isFormationSteering = true;
-                    } else {
-                        // While moving: strict formation steering
-                        const formX = squadCoMX[squadId] + FormationOffsetX[i];
-                        const formY = squadCoMY[squadId] + FormationOffsetY[i];
-                        const dx = formX - Transform.x[i];
-                        const dy = formY - Transform.y[i];
-                        const distToForm = Math.sqrt(dx * dx + dy * dy);
-                        
-                        let ffX = 0;
-                        let ffY = 0;
-                        if (col >= 0 && col < flowField.cols && row >= 0 && row < flowField.rows) {
-                            const idx = row * flowField.cols + col;
-                            ffX = flowField.flowFieldX[idx];
-                            ffY = flowField.flowFieldY[idx];
-                        }
-
-                        // Blend flow field and formation pull
-                        let dirX = ffX * 0.8;
-                        let dirY = ffY * 0.8;
-                        if (distToForm > 0) {
-                            // Pull towards formation spot
-                            const pullX = dx / distToForm;
-                            const pullY = dy / distToForm;
-                            const pullStrength = Math.min(1.0, distToForm / 50.0);
-                            dirX += pullX * pullStrength * 1.5;
-                            dirY += pullY * pullStrength * 1.5;
-                        }
-                        
-                        const len = Math.sqrt(dirX * dirX + dirY * dirY);
-                        if (len > 0) {
-                            // Slow down if we are ahead of the pack
-                            const speedMod = distToForm > 100 ? 0.5 : 1.0; 
-                            desiredX = (dirX / len) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather) * speedMod;
-                            desiredY = (dirY / len) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather) * speedMod;
-                        }
-                        isFormationSteering = true;
                     }
                 }
-                
-                if (!isFormationSteering && col >= 0 && col < flowField.cols && row >= 0 && row < flowField.rows) {
-                    const idx = row * flowField.cols + col;
-                    desiredX = flowField.flowFieldX[idx] * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
-                    desiredY = flowField.flowFieldY[idx] * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
+
+                if ((isFlying || isNaval) && UnitStance[i] !== 1) {
+                    let targetX = Transform.x[i];
+                    let targetY = Transform.y[i];
+                    if (activeWp) {
+                        targetX = activeWp.x;
+                        targetY = activeWp.y;
+                    } else if (myFac === 0 && Squad[i] !== -1) {
+                        targetX = SquadTargetX[Squad[i]];
+                        targetY = SquadTargetY[Squad[i]];
+                    } else if (myFac === 1) {
+                        targetX = ctx.playerBase.x;
+                        targetY = ctx.playerBase.y;
+                    }
+
+                    const finalX = targetX + FormationOffsetX[i];
+                    const finalY = targetY + FormationOffsetY[i];
+                    const dx = finalX - Transform.x[i];
+                    const dy = finalY - Transform.y[i];
+                    const distSq = dx * dx + dy * dy;
+                    if (distSq > 25) {
+                        const dist = Math.sqrt(distSq);
+                        desiredX = (dx / dist) * unitSpeed;
+                        desiredY = (dy / dist) * unitSpeed;
+                    }
+                } else if (activeWp && (Squad[i] === -1 || myFac !== 0) && UnitStance[i] !== 1) {
+                    // Direct steering for popped Shift-queued waypoints and multiplayer guest orders
+                    const finalX = activeWp.x + FormationOffsetX[i];
+                    const finalY = activeWp.y + FormationOffsetY[i];
+                    const dx = finalX - Transform.x[i];
+                    const dy = finalY - Transform.y[i];
+                    const distSq = dx * dx + dy * dy;
+                    if (distSq > 25) {
+                        const dist = Math.sqrt(distSq);
+                        desiredX = (dx / dist) * unitSpeed;
+                        desiredY = (dy / dist) * unitSpeed;
+                    }
+                } else if (flowField && UnitStance[i] !== 1) { // If not Hold Position
+                    const col = Math.floor(Transform.x[i] / flowField.cellSize);
+                    const row = Math.floor(Transform.y[i] / flowField.cellSize);
+                    
+                    let isFormationSteering = false;
+                    const squadId = Squad[i];
+                    if (squadId >= 0 && squadId < 20) {
+                        const targetX = SquadTargetX[squadId];
+                        const targetY = SquadTargetY[squadId];
+                        const tdx = Transform.x[i] - targetX;
+                        const tdy = Transform.y[i] - targetY;
+                        const distToTargetSq = tdx * tdx + tdy * tdy;
+                        
+                        // If we are within 200 pixels of the squad target center, transition to terminal formation
+                        if (distToTargetSq < 40000) {
+                            const finalX = targetX + FormationOffsetX[i];
+                            const finalY = targetY + FormationOffsetY[i];
+                            const dx = finalX - Transform.x[i];
+                            const dy = finalY - Transform.y[i];
+                            const distSq = dx * dx + dy * dy;
+                            if (distSq > 25) {
+                                const dist = Math.sqrt(distSq);
+                                desiredX = (dx / dist) * unitSpeed;
+                                desiredY = (dy / dist) * unitSpeed;
+                            } else {
+                                desiredX = 0;
+                                desiredY = 0;
+                            }
+                            isFormationSteering = true;
+                        } else {
+                            // While moving: strict formation steering
+                            const formX = SQUAD_COM_X[squadId] + FormationOffsetX[i];
+                            const formY = SQUAD_COM_Y[squadId] + FormationOffsetY[i];
+                            const dx = formX - Transform.x[i];
+                            const dy = formY - Transform.y[i];
+                            const distToForm = Math.sqrt(dx * dx + dy * dy);
+                            
+                            let ffX = 0;
+                            let ffY = 0;
+                            if (col >= 0 && col < flowField.cols && row >= 0 && row < flowField.rows) {
+                                const idx = row * flowField.cols + col;
+                                ffX = flowField.flowFieldX[idx];
+                                ffY = flowField.flowFieldY[idx];
+                            }
+
+                            // Blend flow field and formation pull
+                            let dirX = ffX * 0.8;
+                            let dirY = ffY * 0.8;
+                            if (distToForm > 0) {
+                                // Pull towards formation spot
+                                const pullX = dx / distToForm;
+                                const pullY = dy / distToForm;
+                                const pullStrength = Math.min(1.0, distToForm / 50.0);
+                                dirX += pullX * pullStrength * 1.5;
+                                dirY += pullY * pullStrength * 1.5;
+                            }
+                            
+                            const len = Math.sqrt(dirX * dirX + dirY * dirY);
+                            if (len > 0) {
+                                // Slow down if we are ahead of the pack
+                                const speedMod = distToForm > 100 ? 0.5 : 1.0; 
+                                desiredX = (dirX / len) * unitSpeed * speedMod;
+                                desiredY = (dirY / len) * unitSpeed * speedMod;
+                            }
+                            isFormationSteering = true;
+                        }
+                    }
+                    
+                    if (!isFormationSteering && col >= 0 && col < flowField.cols && row >= 0 && row < flowField.rows) {
+                        const idx = row * flowField.cols + col;
+                        desiredX = flowField.flowFieldX[idx] * unitSpeed;
+                        desiredY = flowField.flowFieldY[idx] * unitSpeed;
+                    }
                 }
             }
             
-            if (UnitType[i] === 1 && (WorkerState[i] === 6 || WorkerState[i] === 7 || WorkerState[i] === 8)) {
+            if (t === 1 && (WorkerState[i] === 6 || WorkerState[i] === 7 || WorkerState[i] === 8)) {
                 const targetId = WorkerTargetEntity[i];
                 if (targetId >= 0 && targetId < MAX_ENTITIES && (Masks[targetId] & ComponentMask.Transform) !== 0) {
                     const dx = Transform.x[targetId] - Transform.x[i];
                     const dy = Transform.y[targetId] - Transform.y[i];
                     const dist = Math.sqrt(dx * dx + dy * dy);
                     if (dist > 50) {
-                        desiredX = (dx / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
-                        desiredY = (dy / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
+                        desiredX = (dx / dist) * unitSpeed;
+                        desiredY = (dy / dist) * unitSpeed;
                     } else {
                         desiredX = 0; desiredY = 0;
                     }
@@ -433,22 +538,24 @@ export function movementSystem(ctx: GameContext) {
             let count = 0;
             let attacking = false;
 
-            const neighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 120);
+            const myX = Transform.x[i];
+            const myY = Transform.y[i];
+            const nCount = queryGridInto(ctx.grid, myX, myY, 120, neighborBuf);
             
             // Check if we are attacking
             let targetEnemy = -1;
             let targetScore = -Infinity;
             if (UnitStance[i] !== 2) { // Not Passive
-                for (const neighborId of neighbors) {
-                    if (neighborId !== i && UnitType[neighborId] !== 3 && Faction[neighborId] !== Faction[i] && Combat.hp[neighborId] > 0 && (Masks[neighborId] & ComponentMask.Combat) !== 0) {
-                        const isTargetFlying = isFlyingType(UnitType[neighborId]);
-                        const amIRanged = Combat.attackRange[i] > 30 || UnitType[i] === 4 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 5 || UnitType[i] === 10;
-                        if (isTargetFlying && !isFlying && !amIRanged) continue; // Melee cannot attack flyers
+                const amIRanged = Combat.attackRange[i] > 30 || t === 4 || t === 22 || t === 23 || t === 5 || t === 10;
+                for (let ni = 0; ni < nCount; ni++) {
+                    const neighborId = neighborBuf[ni];
+                    const nType = UnitType[neighborId];
+                    if (neighborId !== i && nType !== 3 && Faction[neighborId] !== myFac && Combat.hp[neighborId] > 0 && (Masks[neighborId] & ComponentMask.Combat) !== 0) {
+                        if (isFlyingType(nType) && !isFlying && !amIRanged) continue; // Melee cannot attack flyers
                         
-                        const dx = Transform.x[i] - Transform.x[neighborId];
-                        const dy = Transform.y[i] - Transform.y[neighborId];
-                        const distSq = dx * dx + dy * dy;
-                        let score = -distSq;
+                        const dx = myX - Transform.x[neighborId];
+                        const dy = myY - Transform.y[neighborId];
+                        const score = -(dx * dx + dy * dy);
                         if (score > targetScore) {
                             targetScore = score;
                             targetEnemy = neighborId;
@@ -458,15 +565,15 @@ export function movementSystem(ctx: GameContext) {
             }
 
             if (targetEnemy !== -1 && (Masks[i] & ComponentMask.Combat) !== 0) {
-                const dx = Transform.x[targetEnemy] - Transform.x[i];
-                const dy = Transform.y[targetEnemy] - Transform.y[i];
+                const dx = Transform.x[targetEnemy] - myX;
+                const dy = Transform.y[targetEnemy] - myY;
                 const distSq = dx * dx + dy * dy;
                 if (distSq <= Combat.attackRange[i] * Combat.attackRange[i]) {
                     attacking = true;
                 } else if (UnitStance[i] === 0) { // Aggressive chase
                     const dist = Math.sqrt(distSq);
-                    desiredX = (dx / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction);
-                    desiredY = (dy / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction);
+                    desiredX = (dx / dist) * unitSpeed;
+                    desiredY = (dy / dist) * unitSpeed;
                 }
             }
 
@@ -478,16 +585,18 @@ export function movementSystem(ctx: GameContext) {
             let cohY = 0;
             let cohCount = 0;
 
-            for (const neighborId of neighbors) {
-                if (neighborId !== i && UnitType[neighborId] !== 3) {
-                    const isNeighborFlying = UnitType[neighborId] === 24 || UnitType[neighborId] === 25;
+            for (let ni = 0; ni < nCount; ni++) {
+                const neighborId = neighborBuf[ni];
+                const nType = UnitType[neighborId];
+                if (neighborId !== i && nType !== 3) {
+                    const isNeighborFlying = nType === 24 || nType === 25;
                     if (isFlying !== isNeighborFlying) continue; // Flyers don't collide with ground units
                     
-                    const dx = Transform.x[i] - Transform.x[neighborId];
-                    const dy = Transform.y[i] - Transform.y[neighborId];
+                    const dx = myX - Transform.x[neighborId];
+                    const dy = myY - Transform.y[neighborId];
                     const distSq = dx * dx + dy * dy;
                     
-                    if (distSq < SEPARATION_RADIUS * SEPARATION_RADIUS && distSq > 0) {
+                    if (distSq < SEPARATION_RADIUS_SQ && distSq > 0) {
                         const dist = Math.sqrt(distSq);
                         const weight = (SEPARATION_RADIUS - dist) / SEPARATION_RADIUS;
                         sepX += (dx / dist) * weight;
@@ -496,7 +605,7 @@ export function movementSystem(ctx: GameContext) {
                     }
                     
                     // Alignment and Cohesion for allies
-                    if (Faction[neighborId] === Faction[i] && distSq < 10000 && distSq > 0) {
+                    if (Faction[neighborId] === myFac && distSq < 10000 && distSq > 0) {
                         alignX += Velocity.x[neighborId];
                         alignY += Velocity.y[neighborId];
                         alignCount++;
@@ -509,8 +618,8 @@ export function movementSystem(ctx: GameContext) {
             }
 
             if (count > 0) {
-                sepX = (sepX / count) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather) * 1.5;
-                sepY = (sepY / count) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather) * 1.5;
+                sepX = (sepX / count) * unitSpeed * 1.5;
+                sepY = (sepY / count) * unitSpeed * 1.5;
             }
             if (alignCount > 0) {
                 alignX = alignX / alignCount;
@@ -521,22 +630,22 @@ export function movementSystem(ctx: GameContext) {
                 cohY = cohY / cohCount;
                 
                 // Vector towards center of mass
-                const dx = cohX - Transform.x[i];
-                const dy = cohY - Transform.y[i];
+                const dx = cohX - myX;
+                const dy = cohY - myY;
                 const dist = Math.sqrt(dx * dx + dy * dy);
                 if (dist > 0) {
-                    cohX = (dx / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
-                    cohY = (dy / dist) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather);
+                    cohX = (dx / dist) * unitSpeed;
+                    cohY = (dy / dist) * unitSpeed;
                 }
             }
 
             // Tactical Fallback Retreat Micro
             if (TacticalMicroState.fallbackTimer[i] > 0) {
-                const base = Faction[i] === 0 ? ctx.playerBase : ctx.enemyBase;
-                const fdx = base.x - Transform.x[i];
-                const fdy = base.y - Transform.y[i];
+                const base = myFac === 0 ? ctx.playerBase : ctx.enemyBase;
+                const fdx = base.x - myX;
+                const fdy = base.y - myY;
                 const fDist = Math.hypot(fdx, fdy) || 1;
-                const spd = getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather) * 1.15;
+                const spd = unitSpeed * 1.15;
                 Transform.x[i] += (fdx / fDist) * spd * ctx.dt;
                 Transform.y[i] += (fdy / fDist) * spd * ctx.dt;
                 Transform.rotation[i] = Math.atan2(fdy, fdx);
@@ -545,7 +654,7 @@ export function movementSystem(ctx: GameContext) {
 
             // Tactical Ranged Kiting Micro
             if (TacticalMicroState.kiteTimer[i] > 0) {
-                const spd = getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction, ctx.currentWeather) * 0.9;
+                const spd = unitSpeed * 0.9;
                 Transform.x[i] += TacticalMicroState.kiteDirX[i] * spd * ctx.dt;
                 Transform.y[i] += TacticalMicroState.kiteDirY[i] * spd * ctx.dt;
                 Transform.rotation[i] = Math.atan2(-TacticalMicroState.kiteDirY[i], -TacticalMicroState.kiteDirX[i]);
@@ -579,8 +688,8 @@ export function movementSystem(ctx: GameContext) {
                 
                 // Only move if speed is significant, reducing jittering
                 if (speed > 5) {
-                    Transform.x[i] += (vx / speed) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction) * ctx.dt;
-                    Transform.y[i] += (vy / speed) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction) * ctx.dt;
+                    Transform.x[i] += (vx / speed) * unitSpeed * ctx.dt;
+                    Transform.y[i] += (vy / speed) * unitSpeed * ctx.dt;
                     
                     // Facing direction
                     Transform.rotation[i] = Math.atan2(vy, vx);
@@ -597,10 +706,13 @@ export function movementSystem(ctx: GameContext) {
                 Velocity.y[i] = sepY;
                 const speed = Math.sqrt(sepX * sepX + sepY * sepY);
                 if (speed > 5) {
-                    Transform.x[i] += (sepX / speed) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction) * ctx.dt * 0.5;
-                    Transform.y[i] += (sepY / speed) * getUnitSpeed(i, UnitType[i], ctx.darkness, Faction[i], ctx.playerFaction) * ctx.dt * 0.5;
+                    Transform.x[i] += (sepX / speed) * unitSpeed * ctx.dt * 0.5;
+                    Transform.y[i] += (sepY / speed) * unitSpeed * ctx.dt * 0.5;
                 }
             }
         }
+    }
+    } finally {
+        releaseQueryBuffer();
     }
 }

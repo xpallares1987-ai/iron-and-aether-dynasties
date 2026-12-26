@@ -47,7 +47,7 @@ export interface ReplayData {
     /** Inline scenario for generated matches that have no Scenarios key (v2+). */
     scenarioConfig?: ScenarioConfig;
     /** AI difficulty the match ran with (v2+). */
-    aiDifficulty?: 'Easy' | 'Medium' | 'Hard';
+    aiDifficulty?: 'Easy' | 'Medium' | 'Hard' | 'Brutal' | 'Endless';
     /** Seed the simulation was really seeded with (v2+; unused in v1 files). */
     randomSeed: number;
     dateRecorded: number; // Unix timestamp

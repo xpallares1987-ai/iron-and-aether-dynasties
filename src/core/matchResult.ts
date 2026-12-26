@@ -1,4 +1,5 @@
 import { readStoredJson, isStringArray, isNumberRecord } from './storage';
+import type { MatchAnalyticsSummary } from './MatchAnalytics';
 
 /**
  * What a finished match hands to the UI. Game computes it and stays free of
@@ -17,6 +18,7 @@ export interface MatchEndResult {
     wave: number;
     gold: number;
     isWorldConquestBattle: boolean;
+    analytics?: MatchAnalyticsSummary;
 }
 
 export interface StarInputs {

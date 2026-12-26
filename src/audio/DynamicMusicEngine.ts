@@ -142,10 +142,42 @@ export class DynamicMusicEngine {
         this.noiseBuffer = buffer;
     }
 
+    private teardownAudioGraph() {
+        if (this.schedulerTimer !== null) {
+            clearInterval(this.schedulerTimer);
+            this.schedulerTimer = null;
+        }
+        const stems = [this.stemCalmGain, this.stemSkirmishGain, this.stemWarGain, this.stemCrisisGain];
+        for (const stem of stems) {
+            if (stem) {
+                try { stem.disconnect(); } catch (_) {}
+            }
+        }
+        this.stemCalmGain = null;
+        this.stemSkirmishGain = null;
+        this.stemWarGain = null;
+        this.stemCrisisGain = null;
+
+        if (this.masterFilter) {
+            try { this.masterFilter.disconnect(); } catch (_) {}
+            this.masterFilter = null;
+        }
+        if (this.masterGain) {
+            try {
+                this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
+                this.masterGain.disconnect();
+            } catch (_) {}
+            this.masterGain = null;
+        }
+    }
+
     public start() {
         if (this.isRunning) return;
 
         try {
+            // Ensure no leftover nodes from a previous partial start remain connected
+            this.teardownAudioGraph();
+
             if (this.ctx.state === 'suspended') {
                 this.ctx.resume();
             }
@@ -188,22 +220,15 @@ export class DynamicMusicEngine {
             }, this.lookaheadMs);
 
         } catch (e) {
+            this.teardownAudioGraph();
+            this.isRunning = false;
             console.warn('[DynamicMusicEngine] Could not start WebAudio engine:', e);
         }
     }
 
     public stop() {
-        if (!this.isRunning) return;
-        if (this.schedulerTimer !== null) {
-            clearInterval(this.schedulerTimer);
-            this.schedulerTimer = null;
-        }
-        if (this.masterGain) {
-            try {
-                this.masterGain.gain.setValueAtTime(0, this.ctx.currentTime);
-                this.masterGain.disconnect();
-            } catch (_) {}
-        }
+        if (!this.isRunning && !this.masterGain && !this.masterFilter) return;
+        this.teardownAudioGraph();
         this.isRunning = false;
     }
 

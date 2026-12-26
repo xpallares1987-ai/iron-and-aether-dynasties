@@ -746,6 +746,7 @@ export class Renderer3D {
     }
 
     public dispose() {
+        this.restore2DSprites();
         window.removeEventListener('resize', this.onResize);
         for (const id in this.batches) this.batches[id as ArchetypeId].dispose();
         this.effects.dispose();

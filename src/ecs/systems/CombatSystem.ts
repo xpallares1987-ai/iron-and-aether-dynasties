@@ -1,15 +1,33 @@
-﻿import { simulationRandom } from '../../core/DeterministicRandom';
+import { simulationRandom } from '../../core/DeterministicRandom';
 import { techFor } from '../../combat/TechState';
 import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, MaterializeTimer, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, ActiveEntities } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, MaterializeTimer, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState } from '../Components';
 
 import { getTargetPriorityScore } from '../../combat/TargetingSystem';
-import { calculateDamage as calcDamageModular, isBiologicalUnit } from '../../combat/DamageCalculator';
-import { isStaticStructure, isBuildingType, isFlyingType } from '../structureTypes';
+import { calculateDamage as calcDamageModular, isBiologicalUnit, type DamageContext } from '../../combat/DamageCalculator';
+import { isStaticStructure, isBuildingType, isFlyingType, isHeroTargetType, isCasterOrHealerType, isRangedOrTowerType, isSiegeStructTargetType } from '../structureTypes';
+import { acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto, acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../EntityPool';
 
+const GREEN_CREEP_DROPS = ['potion_health', 'potion_speed', 'claws_attack_6', 'ring_protection'] as const;
+const ORANGE_CREEP_DROPS = ['potion_invuln', 'boots_speed', 'mask_vampirism', 'cloak_shadows', 'circlet_nobility', 'orb_frost', 'orb_fire', 'scroll_healing'] as const;
+const RED_CREEP_DROPS = ['claws_attack_12', 'crown_kings', 'pendant_vitality', 'scroll_summon_golem', 'tome_exp'] as const;
+const BOSS_CREEP_DROPS = ['orb_fire', 'orb_frost', 'crown_kings', 'mask_vampirism', 'aegis_immortal'] as const;
+
+let activeCombatCtx: GameContext | null = null;
+const pooledDamageCtx: DamageContext = {
+    playerFaction: undefined,
+    aiFaction: undefined,
+    onHeatedShot: (_tId, tx, ty) => {
+        activeCombatCtx?.spawnDamageText(tx, ty - 15, '🔥 HEATED SHOT!', false, 0xf97316);
+    }
+};
 
 export function combatSystem(ctx: GameContext) {
+    activeCombatCtx = ctx;
+    pooledDamageCtx.playerFaction = ctx.playerFaction;
+    pooledDamageCtx.aiFaction = (ctx as any).aiFaction;
+
     const spawnExplosion = (x: number, y: number, color: number, count: number, size: number) => {
         for (let i = 0; i < count; i++) {
             const angle = simulationRandom() * Math.PI * 2;
@@ -24,13 +42,7 @@ export function combatSystem(ctx: GameContext) {
     const activeMask = ComponentMask.Transform;
     
     const calculateDamage = (dmg: number, dType: number, aType: number, targetId?: number, attackerId?: number) => {
-        return calcDamageModular(dmg, dType, aType, targetId, attackerId, {
-            playerFaction: ctx.playerFaction,
-            aiFaction: (ctx as any).aiFaction,
-            onHeatedShot: (_tId, tx, ty) => {
-                ctx.spawnDamageText(tx, ty - 15, '🔥 HEATED SHOT!', false, 0xf97316);
-            }
-        });
+        return calcDamageModular(dmg, dType, aType, targetId, attackerId, pooledDamageCtx);
     };
 
     const tryResurrect = (deadId: number) => {
@@ -88,25 +100,21 @@ export function combatSystem(ctx: GameContext) {
         if (fac === 2 && (ctx as any).heroManager) {
             const hm = (ctx as any).heroManager;
             if (uType === 83 || uType === 84 || uType === 85) { // Green Camp
-                const greenDrops = ['potion_health', 'potion_speed', 'claws_attack_6', 'ring_protection'];
                 if (simulationRandom() < 0.55) {
-                    const itm = greenDrops[Math.floor(simulationRandom() * greenDrops.length)];
+                    const itm = GREEN_CREEP_DROPS[Math.floor(simulationRandom() * GREEN_CREEP_DROPS.length)];
                     hm.spawnGroundItem(itm, dx, dy);
                 }
             } else if (uType === 86 || uType === 87 || uType === 88) { // Orange Camp
-                const orangeDrops = ['potion_invuln', 'boots_speed', 'mask_vampirism', 'cloak_shadows', 'circlet_nobility', 'orb_frost', 'orb_fire', 'scroll_healing'];
                 if (simulationRandom() < 0.80) {
-                    const itm = orangeDrops[Math.floor(simulationRandom() * orangeDrops.length)];
+                    const itm = ORANGE_CREEP_DROPS[Math.floor(simulationRandom() * ORANGE_CREEP_DROPS.length)];
                     hm.spawnGroundItem(itm, dx, dy);
                 }
             } else if (uType === 89 || uType === 90 || uType === 91) { // Red Camp
-                const redDrops = ['claws_attack_12', 'crown_kings', 'pendant_vitality', 'scroll_summon_golem', 'tome_exp'];
-                const itm = redDrops[Math.floor(simulationRandom() * redDrops.length)];
+                const itm = RED_CREEP_DROPS[Math.floor(simulationRandom() * RED_CREEP_DROPS.length)];
                 hm.spawnGroundItem(itm, dx, dy);
             } else if (uType === 92 || uType === 93 || uType === 94) { // Epic World Bosses
                 hm.spawnGroundItem('relic_shard', dx, dy);
-                const bossDrops = ['orb_fire', 'orb_frost', 'crown_kings', 'mask_vampirism', 'aegis_immortal'];
-                const itm = bossDrops[Math.floor(simulationRandom() * bossDrops.length)];
+                const itm = BOSS_CREEP_DROPS[Math.floor(simulationRandom() * BOSS_CREEP_DROPS.length)];
                 hm.spawnGroundItem(itm, dx + 20, dy + 10);
                 
                 // Global team resource bounty
@@ -156,15 +164,22 @@ export function combatSystem(ctx: GameContext) {
             const blastDmg = 45 + 25 * (stacks - 1);
             spawnExplosion(dx, dy, 0xff4500, 25, 4);
             ctx.spawnDamageText(dx, dy - 20, '💥 COMBUSTION!', false, 0xff5500);
-            for (let j = 0; j < MAX_ENTITIES; j++) {
-                if (j !== deadId && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1 && Combat.hp[j] > 0) {
-                    const distSq = (Transform.x[j] - dx) * (Transform.x[j] - dx) + (Transform.y[j] - dy) * (Transform.y[j] - dy);
-                    if (distSq <= 6400) { // 80px radius
-                        Combat.hp[j] -= blastDmg;
-                        ctx.spawnDamageText(Transform.x[j], Transform.y[j], blastDmg, false, 0xff7700);
-                        if (Combat.hp[j] <= 0) handleEntityDeath(j, 0);
+            const blastBuf = acquireQueryBuffer();
+            try {
+                const bCount = queryGridInto(ctx.grid, dx, dy, 80, blastBuf);
+                for (let bi = 0; bi < bCount; bi++) {
+                    const j = blastBuf[bi];
+                    if (j !== deadId && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] === 1 && Combat.hp[j] > 0) {
+                        const distSq = (Transform.x[j] - dx) * (Transform.x[j] - dx) + (Transform.y[j] - dy) * (Transform.y[j] - dy);
+                        if (distSq <= 6400) { // 80px radius
+                            Combat.hp[j] -= blastDmg;
+                            ctx.spawnDamageText(Transform.x[j], Transform.y[j], blastDmg, false, 0xff7700);
+                            if (Combat.hp[j] <= 0) handleEntityDeath(j, 0);
+                        }
                     }
                 }
+            } finally {
+                releaseQueryBuffer();
             }
         }
 
@@ -180,19 +195,25 @@ export function combatSystem(ctx: GameContext) {
         ctx.destroyEntity(deadId);
     };
 
-    // Iterate over a snapshot: deaths during the loop swap-and-pop ActiveEntities.dense,
+    // Iterate over a pooled Int32Array snapshot: deaths during the loop swap-and-pop ActiveEntities.dense,
     // which would otherwise skip the entity moved into the freed slot this tick.
-    const activeCount = ActiveEntities.count;
-    const dense = ActiveEntities.dense.slice(0, activeCount);
+    const dense = acquireEntityBuffer();
+    try {
+    const activeCount = snapshotActiveEntitiesInto(dense);
 
-    // Titan's Heart: factions owning a living Relic Vault (UnitType 117) with a filled pedestal.
-    // Computed once per tick instead of scanning MAX_ENTITIES for every living unit (was O(N * MAX_ENTITIES)).
-    const titanHeartFactions = new Set<number>();
+    // Precompute Relic Vault faction bitmasks once per tick (0 allocations).
+    // Bit (1 << faction): titanHeartMask (pedestal === 1), phoenixCoreMask (pedestal === 4).
+    let titanHeartMask = 0;
+    let phoenixCoreMask = 0;
     for (let k = 0; k < activeCount; k++) {
         const v = dense[k];
-        if (UnitType[v] === 117 && Combat.hp[v] > 0 &&
-            (RelicVaultState.pedestal1[v] === 1 || RelicVaultState.pedestal2[v] === 1 || RelicVaultState.pedestal3[v] === 1)) {
-            titanHeartFactions.add(Faction[v]);
+        if (UnitType[v] === 117 && Combat.hp[v] > 0) {
+            const p1 = RelicVaultState.pedestal1[v];
+            const p2 = RelicVaultState.pedestal2[v];
+            const p3 = RelicVaultState.pedestal3[v];
+            const fBit = 1 << Faction[v];
+            if (p1 === 1 || p2 === 1 || p3 === 1) titanHeartMask |= fBit;
+            if (p1 === 4 || p2 === 4 || p3 === 4) phoenixCoreMask |= fBit;
         }
     }
 
@@ -234,17 +255,23 @@ export function combatSystem(ctx: GameContext) {
             if (UnitType[i] === 19 && AbilityCooldown[i] <= 0 && Faction[i] === 0) { // Assuming player faction for now, or just any Necromancer
                 const hx = Transform.x[i];
                 const hy = Transform.y[i];
-                const neighbors = ctx.grid.query(hx, hy, 300);
-                for (const n of neighbors) {
-                    if (UnitType[n] === 38) { // Is Corpse
-                        ctx.spawnSkeleton(Faction[i], Transform.x[n], Transform.y[n]);
-                        ctx.destroyEntity(n);
-                        AbilityCooldown[i] = 12.0; // 12 seconds cooldown
-                        for(let p=0; p<15; p++) {
-                            ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x8a2be2, 3, 1.0, (simulationRandom()-0.5)*100, (simulationRandom()-0.5)*100 - 50);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, hx, hy, 300, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (UnitType[n] === 38) { // Is Corpse
+                            ctx.spawnSkeleton(Faction[i], Transform.x[n], Transform.y[n]);
+                            ctx.destroyEntity(n);
+                            AbilityCooldown[i] = 12.0; // 12 seconds cooldown
+                            for(let p=0; p<15; p++) {
+                                ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x8a2be2, 3, 1.0, (simulationRandom()-0.5)*100, (simulationRandom()-0.5)*100 - 50);
+                            }
+                            break;
                         }
-                        break;
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             }
             
@@ -261,18 +288,24 @@ export function combatSystem(ctx: GameContext) {
             if (UnitType[i] === 116 && Combat.hp[i] > 0) {
                 const ox = Transform.x[i];
                 const oy = Transform.y[i];
-                const nearby = ctx.grid.query(ox, oy, 120);
                 let pUnits = 0;
                 let aiUnits = 0;
 
-                for (const n of nearby) {
-                    if ((Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0 && UnitType[n] !== 116 && UnitType[n] !== 115) {
-                        const dSq = (Transform.x[n] - ox) ** 2 + (Transform.y[n] - oy) ** 2;
-                        if (dSq <= 120 * 120) {
-                            if (Faction[n] === 0) pUnits++;
-                            else if (Faction[n] === 1) aiUnits++;
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, ox, oy, 120, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if ((Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0 && UnitType[n] !== 116 && UnitType[n] !== 115) {
+                            const dSq = (Transform.x[n] - ox) ** 2 + (Transform.y[n] - oy) ** 2;
+                            if (dSq <= 120 * 120) {
+                                if (Faction[n] === 0) pUnits++;
+                                else if (Faction[n] === 1) aiUnits++;
+                            }
                         }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
 
                 const curCtrl = ObeliskState.controllingFaction[i];
@@ -335,27 +368,39 @@ export function combatSystem(ctx: GameContext) {
                             const mx = tx + (simulationRandom() - 0.5) * 220;
                             const my = ty + (simulationRandom() - 0.5) * 220;
                             ctx.spawnParticle(mx, my, 0xf59e0b, 8, 0.8, (simulationRandom() - 0.5) * 60, -80);
-                            const enemies = ctx.grid.query(mx, my, 80);
-                            for (const e of enemies) {
-                                if (Faction[e] !== fac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                                    Combat.hp[e] -= 65 * ctx.dt * 3;
-                                    HitFlashTimer[e] = 0.1;
-                                    StatusEffects.burnTimer[e] = 3.0;
+                            const qBuf = acquireQueryBuffer();
+                            try {
+                                const qCount = queryGridInto(ctx.grid, mx, my, 80, qBuf);
+                                for (let qi = 0; qi < qCount; qi++) {
+                                    const e = qBuf[qi];
+                                    if (Faction[e] !== fac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
+                                        Combat.hp[e] -= 65 * ctx.dt * 3;
+                                        HitFlashTimer[e] = 0.1;
+                                        StatusEffects.burnTimer[e] = 3.0;
+                                    }
                                 }
+                            } finally {
+                                releaseQueryBuffer();
                             }
                         }
                     } else if (oType === 2) { // Total Eclipse
                         ctx.darkness = 0.65;
                     } else if (oType === 3) { // Thunder Tempest
                         if (simulationRandom() < 0.25) {
-                            const enemies = ctx.grid.query(tx, ty, 250);
-                            for (const e of enemies) {
-                                if (Faction[e] !== fac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                                    Combat.hp[e] -= 40 * ctx.dt * 2;
-                                    HitFlashTimer[e] = 0.1;
-                                    StatusEffects.silenceTimer[e] = 1.0;
-                                    if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[e], Transform.y[e], 0x06b6d4, 4, 0.3, 0, -20);
+                            const qBuf = acquireQueryBuffer();
+                            try {
+                                const qCount = queryGridInto(ctx.grid, tx, ty, 250, qBuf);
+                                for (let qi = 0; qi < qCount; qi++) {
+                                    const e = qBuf[qi];
+                                    if (Faction[e] !== fac && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
+                                        Combat.hp[e] -= 40 * ctx.dt * 2;
+                                        HitFlashTimer[e] = 0.1;
+                                        StatusEffects.silenceTimer[e] = 1.0;
+                                        if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[e], Transform.y[e], 0x06b6d4, 4, 0.3, 0, -20);
+                                    }
                                 }
+                            } finally {
+                                releaseQueryBuffer();
                             }
                         }
                     }
@@ -389,23 +434,29 @@ export function combatSystem(ctx: GameContext) {
                     const hx = Transform.x[i];
                     const hy = Transform.y[i];
                     const myFac = Faction[i];
-                    const nearby = ctx.grid.query(hx, hy, 250);
-                    for (const n of nearby) {
-                        if (Faction[n] !== myFac && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
-                            const nType = UnitType[n];
-                            const dSq = (Transform.x[n] - hx) ** 2 + (Transform.y[n] - hy) ** 2;
-                            // Sentry Ward (115), Guard Tower (4), Magic Tower (30), Frost Hawk (113), Clockwork Drone (105)
-                            const isTrueSight = nType === 115 || nType === 4 || nType === 30 || nType === 113 || nType === 105;
-                            if (isTrueSight && dSq <= 250 * 250) {
-                                detected = true;
-                                break;
-                            }
-                            // Proximity reveal within 35px
-                            if (dSq <= 35 * 35) {
-                                detected = true;
-                                break;
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, hx, hy, 250, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const n = qBuf[qi];
+                            if (Faction[n] !== myFac && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
+                                const nType = UnitType[n];
+                                const dSq = (Transform.x[n] - hx) ** 2 + (Transform.y[n] - hy) ** 2;
+                                // Sentry Ward (115), Guard Tower (4), Magic Tower (30), Frost Hawk (113), Clockwork Drone (105)
+                                const isTrueSight = nType === 115 || nType === 4 || nType === 30 || nType === 113 || nType === 105;
+                                if (isTrueSight && dSq <= 250 * 250) {
+                                    detected = true;
+                                    break;
+                                }
+                                // Proximity reveal within 35px
+                                if (dSq <= 35 * 35) {
+                                    detected = true;
+                                    break;
+                                }
                             }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 }
                 StealthState.isDetected[i] = detected ? 1 : 0;
@@ -480,17 +531,23 @@ export function combatSystem(ctx: GameContext) {
 
                 // 1. Paladin Crusader (21, Path 1): Holy Radiance Aura
                 if (uType === 21 && asc === 1) {
-                    const nearby = ctx.grid.query(hx, hy, 160);
-                    for (const n of nearby) {
-                        if ((Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
-                            if (Faction[n] === myFac) {
-                                Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 15 * ctx.dt);
-                                if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfbbf24, 2, 0.4, 0, -15);
-                            } else {
-                                Combat.hp[n] -= 20 * ctx.dt;
-                                HitFlashTimer[n] = 0.05;
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, hx, hy, 160, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const n = qBuf[qi];
+                            if ((Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
+                                if (Faction[n] === myFac) {
+                                    Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 15 * ctx.dt);
+                                    if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfbbf24, 2, 0.4, 0, -15);
+                                } else {
+                                    Combat.hp[n] -= 20 * ctx.dt;
+                                    HitFlashTimer[n] = 0.05;
+                                }
                             }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 }
 
@@ -504,11 +561,17 @@ export function combatSystem(ctx: GameContext) {
 
                 // 3. Forest Avatar Solar Warden (40, Path 1): Sunfire Radiance
                 if (uType === 40 && asc === 1) {
-                    const nearby = ctx.grid.query(hx, hy, 180);
-                    for (const n of nearby) {
-                        if (Faction[n] === myFac && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
-                            Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 20 * ctx.dt);
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, hx, hy, 180, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const n = qBuf[qi];
+                            if (Faction[n] === myFac && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
+                                Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 20 * ctx.dt);
+                            }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 }
             }
@@ -524,7 +587,7 @@ export function combatSystem(ctx: GameContext) {
             }
 
             // Titan's Heart Passive Regeneration (+3 HP/s)
-            if (hasCombat && Combat.hp[i] > 0 && titanHeartFactions.has(Faction[i])) {
+            if (hasCombat && Combat.hp[i] > 0 && (titanHeartMask & (1 << Faction[i])) !== 0) {
                 Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 3.0 * ctx.dt);
             }
 
@@ -539,29 +602,35 @@ export function combatSystem(ctx: GameContext) {
                 const ty = UnderdarkPortalState.targetY[i];
                 const tLayer = UnderdarkPortalState.targetLayer[i];
 
-                const portalUsers = ctx.grid.query(px, py, 35);
-                for (const u of portalUsers) {
-                    if (u !== i && (Masks[u] & ComponentMask.Transform) !== 0 && UnitLayer[u] === pLayer && UnitType[u] !== 118 && UnitType[u] !== 119 && UnitType[u] !== 120 && Combat.hp[u] > 0) {
-                        const distSq = (Transform.x[u] - px) ** 2 + (Transform.y[u] - py) ** 2;
-                        if (distSq <= 24 * 24) {
-                            // Warp unit to destination layer
-                            Transform.prevX[u] = tx;
-                            Transform.prevY[u] = ty;
-                            Transform.x[u] = tx + (simulationRandom() - 0.5) * 20;
-                            Transform.y[u] = ty + (simulationRandom() - 0.5) * 20;
-                            UnitLayer[u] = tLayer;
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, px, py, 35, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const u = qBuf[qi];
+                        if (u !== i && (Masks[u] & ComponentMask.Transform) !== 0 && UnitLayer[u] === pLayer && UnitType[u] !== 118 && UnitType[u] !== 119 && UnitType[u] !== 120 && Combat.hp[u] > 0) {
+                            const distSq = (Transform.x[u] - px) ** 2 + (Transform.y[u] - py) ** 2;
+                            if (distSq <= 24 * 24) {
+                                // Warp unit to destination layer
+                                Transform.prevX[u] = tx;
+                                Transform.prevY[u] = ty;
+                                Transform.x[u] = tx + (simulationRandom() - 0.5) * 20;
+                                Transform.y[u] = ty + (simulationRandom() - 0.5) * 20;
+                                UnitLayer[u] = tLayer;
 
-                            const warpCol = tLayer === 1 ? 0xa855f7 : 0x38bdf8;
-                            if (ctx.effectManager) {
-                                ctx.effectManager.addBeam(tx, ty - 200, tx, ty, warpCol, 0xffffff, 0.6, 20);
-                                ctx.effectManager.addShockwave(tx, ty, 50, warpCol, 0.4, 3, 0.2);
+                                const warpCol = tLayer === 1 ? 0xa855f7 : 0x38bdf8;
+                                if (ctx.effectManager) {
+                                    ctx.effectManager.addBeam(tx, ty - 200, tx, ty, warpCol, 0xffffff, 0.6, 20);
+                                    ctx.effectManager.addShockwave(tx, ty, 50, warpCol, 0.4, 3, 0.2);
+                                }
+                                if (Faction[u] === 0) {
+                                    ctx.spawnDamageText(tx, ty - 20, tLayer === 1 ? 'Entered Underdark Caverns' : 'Emerged onto Surface', false, warpCol);
+                                }
+                                ctx.audio.playSpatial('heal', tx, ty, 0, 0);
                             }
-                            if (Faction[u] === 0) {
-                                ctx.spawnDamageText(tx, ty - 20, tLayer === 1 ? 'Entered Underdark Caverns' : 'Emerged onto Surface', false, warpCol);
-                            }
-                            ctx.audio.playSpatial('heal', tx, ty, 0, 0);
                         }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             }
 
@@ -596,27 +665,32 @@ export function combatSystem(ctx: GameContext) {
                     const ax = Transform.x[i];
                     const ay = Transform.y[i];
                     const afac = Faction[i];
-                    const nearby = ctx.grid.query(ax, ay, 220);
-
-                    for (const n of nearby) {
-                        if ((Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0 && n !== i) {
-                            if (Faction[n] === afac) {
-                                if (UnitType[i] === 124) { // Archangel: Holy Radiance heal +25 HP/s
-                                    Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 25);
-                                    if (simulationRandom() < 0.2) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfef08a, 2, 0.4, 0, -15);
-                                } else if (UnitType[i] === 125) { // Blood God: Bloodfury (+50% atk speed & 25% lifesteal)
-                                    BuffType[n] = 3;
-                                    BuffTimer[n] = 2.0;
-                                } else if (UnitType[i] === 127) { // Avatar of Elune: Moonlight Grace (+30% move speed)
-                                    BuffType[n] = 2;
-                                    BuffTimer[n] = 2.0;
-                                }
-                            } else if (Faction[n] !== afac) {
-                                if (UnitType[i] === 126) { // Frost Harbinger: Frozen Tomb aura -40% speed
-                                    StatusEffects.slowTimer[n] = 2.0;
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, ax, ay, 220, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const n = qBuf[qi];
+                            if ((Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0 && n !== i) {
+                                if (Faction[n] === afac) {
+                                    if (UnitType[i] === 124) { // Archangel: Holy Radiance heal +25 HP/s
+                                        Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 25);
+                                        if (simulationRandom() < 0.2) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xfef08a, 2, 0.4, 0, -15);
+                                    } else if (UnitType[i] === 125) { // Blood God: Bloodfury (+50% atk speed & 25% lifesteal)
+                                        BuffType[n] = 3;
+                                        BuffTimer[n] = 2.0;
+                                    } else if (UnitType[i] === 127) { // Avatar of Elune: Moonlight Grace (+30% move speed)
+                                        BuffType[n] = 2;
+                                        BuffTimer[n] = 2.0;
+                                    }
+                                } else if (Faction[n] !== afac) {
+                                    if (UnitType[i] === 126) { // Frost Harbinger: Frozen Tomb aura -40% speed
+                                        StatusEffects.slowTimer[n] = 2.0;
+                                    }
                                 }
                             }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 }
             }
@@ -629,31 +703,37 @@ export function combatSystem(ctx: GameContext) {
 
                 if (SiegeTowerState.isDocked[i] === 0) {
                     // Check if near enemy Stone Wall (11)
-                    const walls = ctx.grid.query(sx, sy, 55);
-                    for (const w of walls) {
-                        if (UnitType[w] === 11 && Faction[w] !== sFac && Combat.hp[w] > 0) {
-                            SiegeTowerState.isDocked[i] = 1;
-                            SiegeTowerState.dockedWallId[i] = w;
-                            const wx = Transform.x[w];
-                            const wy = Transform.y[w];
-                            const passengers = SiegeTowerState.passengers[i];
-                            for (const p of passengers) {
-                                if (Masks[p] !== 0) {
-                                    Transform.x[p] = wx + (simulationRandom() - 0.5) * 15;
-                                    Transform.y[p] = wy + (simulationRandom() - 0.5) * 15;
-                                    GarrisonedIn[p] = -1;
-                                    BuffType[p] = 1; // Elevated rampart cover
-                                    BuffTimer[p] = 60.0;
-                                    ctx.spawnDamageText(Transform.x[p], Transform.y[p] - 15, '🏰 STORMED RAMPARTS (+50% Rng & Cov)', false, 0x38bdf8);
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, sx, sy, 55, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const w = qBuf[qi];
+                            if (UnitType[w] === 11 && Faction[w] !== sFac && Combat.hp[w] > 0) {
+                                SiegeTowerState.isDocked[i] = 1;
+                                SiegeTowerState.dockedWallId[i] = w;
+                                const wx = Transform.x[w];
+                                const wy = Transform.y[w];
+                                const passengers = SiegeTowerState.passengers[i];
+                                for (const p of passengers) {
+                                    if (Masks[p] !== 0) {
+                                        Transform.x[p] = wx + (simulationRandom() - 0.5) * 15;
+                                        Transform.y[p] = wy + (simulationRandom() - 0.5) * 15;
+                                        GarrisonedIn[p] = -1;
+                                        BuffType[p] = 1; // Elevated rampart cover
+                                        BuffTimer[p] = 60.0;
+                                        ctx.spawnDamageText(Transform.x[p], Transform.y[p] - 15, '🏰 STORMED RAMPARTS (+50% Rng & Cov)', false, 0x38bdf8);
+                                    }
                                 }
+                                passengers.length = 0;
+                                if (ctx.effectManager) ctx.effectManager.addShockwave(wx, wy, 50, 0x78716c, 0.4, 4, 0.2);
+                                if (ctx.cameraShake) ctx.cameraShake(8);
+                                ctx.audio.playSpatial('build', wx, wy, 0, 0);
+                                ctx.spawnDamageText(wx, wy - 30, '🪜 ASSAULT RAMP DOCKED ONTO WALL!', false, 0xfbbf24);
+                                break;
                             }
-                            SiegeTowerState.passengers[i] = [];
-                            if (ctx.effectManager) ctx.effectManager.addShockwave(wx, wy, 50, 0x78716c, 0.4, 4, 0.2);
-                            if (ctx.cameraShake) ctx.cameraShake(8);
-                            ctx.audio.playSpatial('build', wx, wy, 0, 0);
-                            ctx.spawnDamageText(wx, wy - 30, '🪜 ASSAULT RAMP DOCKED ONTO WALL!', false, 0xfbbf24);
-                            break;
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 }
             }
@@ -667,15 +747,21 @@ export function combatSystem(ctx: GameContext) {
                     const gFac = Faction[i];
                     let allyNearby = false;
 
-                    const neighbors = ctx.grid.query(gx, gy, 50);
-                    for (const n of neighbors) {
-                        if (n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === gFac && Combat.hp[n] > 0 && UnitType[n] !== 32 && UnitType[n] !== 11) {
-                            const dSq = (Transform.x[n] - gx) ** 2 + (Transform.y[n] - gy) ** 2;
-                            if (dSq <= 45 * 45) {
-                                allyNearby = true;
-                                break;
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, gx, gy, 50, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const n = qBuf[qi];
+                            if (n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === gFac && Combat.hp[n] > 0 && UnitType[n] !== 32 && UnitType[n] !== 11) {
+                                const dSq = (Transform.x[n] - gx) ** 2 + (Transform.y[n] - gy) ** 2;
+                                if (dSq <= 45 * 45) {
+                                    allyNearby = true;
+                                    break;
+                                }
                             }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
 
                     const col = Math.floor(gx / 20);
@@ -703,43 +789,48 @@ export function combatSystem(ctx: GameContext) {
                 const mx = Transform.x[i];
                 const my = Transform.y[i];
                 const mFac = Faction[i];
-                const mineNeighbors = ctx.grid.query(mx, my, 35);
                 let shouldDetonate = false;
-
-                for (const n of mineNeighbors) {
-                    if (n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] !== mFac && Combat.hp[n] > 0) {
-                        const dSq = (Transform.x[n] - mx) ** 2 + (Transform.y[n] - my) ** 2;
-                        if (dSq <= 28 * 28) {
-                            shouldDetonate = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (shouldDetonate) {
-                    // Massive underwater geyser blast
-                    for (let p = 0; p < mineNeighbors.length; p++) {
-                        const n = mineNeighbors[p];
-                        if (Faction[n] !== mFac && (Masks[n] & ComponentMask.Combat) !== 0) {
-                            const ndx = Transform.x[n] - mx;
-                            const ndy = Transform.y[n] - my;
-                            const dist = Math.sqrt(ndx * ndx + ndy * ndy);
-                            if (dist <= 65) {
-                                const dmg = Math.round(300 * (1 - dist / 65));
-                                Combat.hp[n] -= dmg;
-                                HitFlashTimer[n] = 0.2;
-                                ctx.spawnDamageText(Transform.x[n], Transform.y[n], `Mine! -${dmg}`, Faction[n] === 0, 0xef4444);
-                                if (Combat.hp[n] <= 0) handleEntityDeath(n, mFac);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, mx, my, 35, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] !== mFac && Combat.hp[n] > 0) {
+                            const dSq = (Transform.x[n] - mx) ** 2 + (Transform.y[n] - my) ** 2;
+                            if (dSq <= 28 * 28) {
+                                shouldDetonate = true;
+                                break;
                             }
                         }
                     }
-                    spawnExplosion(mx, my, 0x38bdf8, 30, 6);
-                    spawnExplosion(mx, my, 0xffffff, 20, 4);
-                    if (ctx.audio) ctx.audio.playSpatial('hit', mx, my, 0, 0);
-                    if (ctx.cameraShake) ctx.cameraShake(14);
-                    ctx.destroyEntity(i);
-                    continue;
+
+                    if (shouldDetonate) {
+                        // Massive underwater geyser blast
+                        for (let p = 0; p < qCount; p++) {
+                            const n = qBuf[p];
+                            if (Faction[n] !== mFac && (Masks[n] & ComponentMask.Combat) !== 0) {
+                                const ndx = Transform.x[n] - mx;
+                                const ndy = Transform.y[n] - my;
+                                const dist = Math.sqrt(ndx * ndx + ndy * ndy);
+                                if (dist <= 65) {
+                                    const dmg = Math.round(300 * (1 - dist / 65));
+                                    Combat.hp[n] -= dmg;
+                                    HitFlashTimer[n] = 0.2;
+                                    ctx.spawnDamageText(Transform.x[n], Transform.y[n], `Mine! -${dmg}`, Faction[n] === 0, 0xef4444);
+                                    if (Combat.hp[n] <= 0) handleEntityDeath(n, mFac);
+                                }
+                            }
+                        }
+                        spawnExplosion(mx, my, 0x38bdf8, 30, 6);
+                        spawnExplosion(mx, my, 0xffffff, 20, 4);
+                        if (ctx.audio) ctx.audio.playSpatial('hit', mx, my, 0, 0);
+                        if (ctx.cameraShake) ctx.cameraShake(14);
+                        ctx.destroyEntity(i);
+                    }
+                } finally {
+                    releaseQueryBuffer();
                 }
+                if (shouldDetonate) continue;
             }
 
             // 2. Grapple Boarding Deck Combat & Capture
@@ -812,19 +903,24 @@ export function combatSystem(ctx: GameContext) {
             if (UnitType[i] === 106 && Combat.hp[i] > 0) {
                 const ox = Transform.x[i];
                 const oy = Transform.y[i];
-                const nearby = ctx.grid.query(ox, oy, 95);
-
                 let playerCount = 0;
                 let aiCount = 0;
 
-                for (const n of nearby) {
-                    if (n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0 && UnitType[n] !== 3 && UnitType[n] !== 14) {
-                        const dSq = (Transform.x[n] - ox) ** 2 + (Transform.y[n] - oy) ** 2;
-                        if (dSq <= 90 * 90) {
-                            if (Faction[n] === 0) playerCount++;
-                            else if (Faction[n] === 1) aiCount++;
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, ox, oy, 95, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0 && UnitType[n] !== 3 && UnitType[n] !== 14) {
+                            const dSq = (Transform.x[n] - ox) ** 2 + (Transform.y[n] - oy) ** 2;
+                            if (dSq <= 90 * 90) {
+                                if (Faction[n] === 0) playerCount++;
+                                else if (Faction[n] === 1) aiCount++;
+                            }
                         }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
 
                 // If only one faction is present in the capture zone
@@ -909,15 +1005,7 @@ export function combatSystem(ctx: GameContext) {
                 }
 
                 // Phoenix Ash Rebirth (25% chance for non-hero combat units to rise from ashes)
-                let hasPhoenixCore = false;
-                for (let v = 0; v < MAX_ENTITIES; v++) {
-                    if (Faction[v] === fac && UnitType[v] === 117 && Combat.hp[v] > 0) {
-                        if (RelicVaultState.pedestal1[v] === 4 || RelicVaultState.pedestal2[v] === 4 || RelicVaultState.pedestal3[v] === 4) {
-                            hasPhoenixCore = true;
-                            break;
-                        }
-                    }
-                }
+                const hasPhoenixCore = (phoenixCoreMask & (1 << fac)) !== 0;
 
                 if (hasPhoenixCore && (Masks[i] & ComponentMask.Hero) === 0 && uT !== 117 && uT !== 116 && simulationRandom() < 0.25) {
                     Combat.hp[i] = Math.round(Combat.maxHp[i] * 0.5);
@@ -942,14 +1030,20 @@ export function combatSystem(ctx: GameContext) {
                 if (uT === 130) {
                     const cx = Transform.x[i];
                     const cy = Transform.y[i];
-                    const victims = ctx.grid.query(cx, cy, 80);
-                    for (const v of victims) {
-                        if (v !== i && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
-                            Combat.hp[v] -= 300;
-                            HitFlashTimer[v] = 0.2;
-                            StatusEffects.stunTimer[v] = 1.5;
-                            ctx.spawnDamageText(Transform.x[v], Transform.y[v] - 15, '🪨 CRUSHING ROCKFALL (-300 HP)', false, 0xef4444);
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, cx, cy, 80, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const v = qBuf[qi];
+                            if (v !== i && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
+                                Combat.hp[v] -= 300;
+                                HitFlashTimer[v] = 0.2;
+                                StatusEffects.stunTimer[v] = 1.5;
+                                ctx.spawnDamageText(Transform.x[v], Transform.y[v] - 15, '🪨 CRUSHING ROCKFALL (-300 HP)', false, 0xef4444);
+                            }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                     const col = Math.floor(cx / 20);
                     const row = Math.floor(cy / 20);
@@ -964,13 +1058,19 @@ export function combatSystem(ctx: GameContext) {
                 if (uT === 129) {
                     const bx = Transform.x[i];
                     const by = Transform.y[i];
-                    const victims = ctx.grid.query(bx, by, 50);
-                    for (const v of victims) {
-                        if (v !== i && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
-                            StatusEffects.slowTimer[v] = 4.0;
-                            Combat.hp[v] -= 120;
-                            ctx.spawnDamageText(Transform.x[v], Transform.y[v] - 15, '🌊 PLUNGED INTO WATER (-120 HP, Slowed)', false, 0x38bdf8);
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, bx, by, 50, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const v = qBuf[qi];
+                            if (v !== i && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
+                                StatusEffects.slowTimer[v] = 4.0;
+                                Combat.hp[v] -= 120;
+                                ctx.spawnDamageText(Transform.x[v], Transform.y[v] - 15, '🌊 PLUNGED INTO WATER (-120 HP, Slowed)', false, 0x38bdf8);
+                            }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                     DestructibleTerrainState.isCollapsed[i] = 1;
                     if (ctx.effectManager) ctx.effectManager.addShockwave(bx, by, 80, 0x38bdf8, 0.6, 5, 0.3);
@@ -1045,15 +1145,21 @@ export function combatSystem(ctx: GameContext) {
                     WorldBossState.abilityCooldown[i] -= ctx.dt;
                 } else if (WorldBossState.telegraphTimer[i] <= 0) {
                     // Choose random nearby target for telegraph attack
-                    const foes = ctx.grid.query(bx, by, 220);
                     let targetX = bx;
                     let targetY = by;
-                    for (const f of foes) {
-                        if (Faction[f] !== 2 && (Masks[f] & ComponentMask.Combat) !== 0 && Combat.hp[f] > 0) {
-                            targetX = Transform.x[f];
-                            targetY = Transform.y[f];
-                            break;
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, bx, by, 220, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const f = qBuf[qi];
+                            if (Faction[f] !== 2 && (Masks[f] & ComponentMask.Combat) !== 0 && Combat.hp[f] > 0) {
+                                targetX = Transform.x[f];
+                                targetY = Transform.y[f];
+                                break;
+                            }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
 
                     WorldBossState.telegraphType[i] = ut === 155 ? 1 : (ut === 156 ? 2 : 3);
@@ -1074,14 +1180,20 @@ export function combatSystem(ctx: GameContext) {
                         const tType = WorldBossState.telegraphType[i];
 
                         // Deal AoE Damage to units caught in telegraph
-                        const caught = ctx.grid.query(tx, ty, trad);
-                        for (const c of caught) {
-                            if (Faction[c] !== 2 && (Masks[c] & ComponentMask.Combat) !== 0 && Combat.hp[c] > 0) {
-                                Combat.hp[c] -= 140;
-                                HitFlashTimer[c] = 0.2;
-                                ctx.spawnDamageText(Transform.x[c], Transform.y[c], '-140 Boss Blast!', Faction[c] === 0, 0xef4444);
-                                if (Combat.hp[c] <= 0) handleEntityDeath(c, 2);
+                        const qBuf = acquireQueryBuffer();
+                        try {
+                            const qCount = queryGridInto(ctx.grid, tx, ty, trad, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const c = qBuf[qi];
+                                if (Faction[c] !== 2 && (Masks[c] & ComponentMask.Combat) !== 0 && Combat.hp[c] > 0) {
+                                    Combat.hp[c] -= 140;
+                                    HitFlashTimer[c] = 0.2;
+                                    ctx.spawnDamageText(Transform.x[c], Transform.y[c], '-140 Boss Blast!', Faction[c] === 0, 0xef4444);
+                                    if (Combat.hp[c] <= 0) handleEntityDeath(c, 2);
+                                }
                             }
+                        } finally {
+                            releaseQueryBuffer();
                         }
 
                         // Spawn persistent Hazard Aura
@@ -1129,14 +1241,20 @@ export function combatSystem(ctx: GameContext) {
                 
                 const kingAuraRadius = hasHeroicMastery ? 400 : 250;
                 const kingHealRate = hasHeroicMastery ? 12 : 5;
-                const neighbors = ctx.grid.query(Transform.x[i], Transform.y[i], kingAuraRadius);
-                for (const n of neighbors) {
-                    if (Faction[n] === Faction[i] && n !== i && (Masks[n] & ComponentMask.Combat) !== 0) {
-                        if (Combat.hp[n] < Combat.maxHp[n]) {
-                            Combat.hp[n] += kingHealRate * ctx.dt;
-                            if (Combat.hp[n] > Combat.maxHp[n]) Combat.hp[n] = Combat.maxHp[n];
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], kingAuraRadius, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (Faction[n] === Faction[i] && n !== i && (Masks[n] & ComponentMask.Combat) !== 0) {
+                            if (Combat.hp[n] < Combat.maxHp[n]) {
+                                Combat.hp[n] += kingHealRate * ctx.dt;
+                                if (Combat.hp[n] > Combat.maxHp[n]) Combat.hp[n] = Combat.maxHp[n];
+                            }
                         }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             } else if (UnitType[i] === 21) {
                 if (HeroCooldowns.heal[i] > 0) HeroCooldowns.heal[i] -= ctx.dt * heroCdMult;
@@ -1171,27 +1289,39 @@ export function combatSystem(ctx: GameContext) {
             // --- NEUTRAL LANDMARKS (Faction 3) ---
             if (Faction[i] === 3) {
                 if (UnitType[i] === 95) { // Wellspring of Vigor (+25 HP/s aura)
-                    const fountainNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 200);
-                    for (const fn of fountainNeighbors) {
-                        if ((Masks[fn] & ComponentMask.Combat) !== 0 && Combat.hp[fn] > 0 && Combat.hp[fn] < Combat.maxHp[fn]) {
-                            Combat.hp[fn] = Math.min(Combat.maxHp[fn], Combat.hp[fn] + 25 * ctx.dt);
-                            if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[fn], Transform.y[fn], 0x22c55e, 2, 0.4, 0, -20);
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 200, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const fn = qBuf[qi];
+                            if ((Masks[fn] & ComponentMask.Combat) !== 0 && Combat.hp[fn] > 0 && Combat.hp[fn] < Combat.maxHp[fn]) {
+                                Combat.hp[fn] = Math.min(Combat.maxHp[fn], Combat.hp[fn] + 25 * ctx.dt);
+                                if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[fn], Transform.y[fn], 0x22c55e, 2, 0.4, 0, -20);
+                            }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 } else if (UnitType[i] === 96) { // Wellspring of Aether (cooldown acceleration aura)
-                    const manaNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 200);
-                    for (const mn of manaNeighbors) {
-                        if ((Masks[mn] & ComponentMask.Combat) !== 0) {
-                            if (HeroCooldowns.battleCry[mn] > 0) HeroCooldowns.battleCry[mn] -= 2.0 * ctx.dt;
-                            if (HeroCooldowns.meteor[mn] > 0) HeroCooldowns.meteor[mn] -= 2.0 * ctx.dt;
-                            if (HeroCooldowns.reinforce[mn] > 0) HeroCooldowns.reinforce[mn] -= 2.0 * ctx.dt;
-                            if (HeroCooldowns.deathCoil[mn] > 0) HeroCooldowns.deathCoil[mn] -= 2.0 * ctx.dt;
-                            if (HeroCooldowns.animateDead[mn] > 0) HeroCooldowns.animateDead[mn] -= 2.0 * ctx.dt;
-                            if (HeroCooldowns.chainLightning[mn] > 0) HeroCooldowns.chainLightning[mn] -= 2.0 * ctx.dt;
-                            if (HeroCooldowns.feralSpirit[mn] > 0) HeroCooldowns.feralSpirit[mn] -= 2.0 * ctx.dt;
-                            if (HeroCooldowns.frostNova[mn] > 0) HeroCooldowns.frostNova[mn] -= 2.0 * ctx.dt;
-                            if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[mn], Transform.y[mn], 0x38bdf8, 2, 0.4, 0, -20);
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 200, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const mn = qBuf[qi];
+                            if ((Masks[mn] & ComponentMask.Combat) !== 0) {
+                                if (HeroCooldowns.battleCry[mn] > 0) HeroCooldowns.battleCry[mn] -= 2.0 * ctx.dt;
+                                if (HeroCooldowns.meteor[mn] > 0) HeroCooldowns.meteor[mn] -= 2.0 * ctx.dt;
+                                if (HeroCooldowns.reinforce[mn] > 0) HeroCooldowns.reinforce[mn] -= 2.0 * ctx.dt;
+                                if (HeroCooldowns.deathCoil[mn] > 0) HeroCooldowns.deathCoil[mn] -= 2.0 * ctx.dt;
+                                if (HeroCooldowns.animateDead[mn] > 0) HeroCooldowns.animateDead[mn] -= 2.0 * ctx.dt;
+                                if (HeroCooldowns.chainLightning[mn] > 0) HeroCooldowns.chainLightning[mn] -= 2.0 * ctx.dt;
+                                if (HeroCooldowns.feralSpirit[mn] > 0) HeroCooldowns.feralSpirit[mn] -= 2.0 * ctx.dt;
+                                if (HeroCooldowns.frostNova[mn] > 0) HeroCooldowns.frostNova[mn] -= 2.0 * ctx.dt;
+                                if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[mn], Transform.y[mn], 0x38bdf8, 2, 0.4, 0, -20);
+                            }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 } else if (UnitType[i] === 97) { // Gearling Merchant (ambient shop sparkles)
                     if (simulationRandom() < 0.04) ctx.spawnParticle(Transform.x[i], Transform.y[i] - 10, 0xfbbf24, 2, 0.5, (simulationRandom()-0.5)*15, -15);
@@ -1254,29 +1384,43 @@ export function combatSystem(ctx: GameContext) {
                             ctx.audio.playSpatial('hit', bx, by, 0, 0);
                             ctx.spawnDamageText(bx, by - 30, 'EARTHQUAKE SLAM!', false, 0xd97706);
                             if (ctx.cameraShake) ctx.cameraShake(14);
-                            for (let p = 0; p < MAX_ENTITIES; p++) {
-                                if ((Masks[p] & ComponentMask.Combat) !== 0 && Faction[p] !== 2 && Faction[p] !== 3 && Combat.hp[p] > 0) {
-                                    const d2 = (Transform.x[p] - bx) ** 2 + (Transform.y[p] - by) ** 2;
-                                    if (d2 < 250 * 250) {
-                                        Combat.hp[p] -= 85;
-                                        StatusEffects.stunTimer[p] = 2.5;
-                                        ctx.spawnDamageText(Transform.x[p], Transform.y[p], '85 (Stun)', Faction[p] === 0, 0xd97706);
+                            const qBuf = acquireQueryBuffer();
+                            try {
+                                const qCount = queryGridInto(ctx.grid, bx, by, 250, qBuf);
+                                for (let qi = 0; qi < qCount; qi++) {
+                                    const p = qBuf[qi];
+                                    if ((Masks[p] & ComponentMask.Combat) !== 0 && Faction[p] !== 2 && Faction[p] !== 3 && Combat.hp[p] > 0) {
+                                        const d2 = (Transform.x[p] - bx) ** 2 + (Transform.y[p] - by) ** 2;
+                                        if (d2 < 250 * 250) {
+                                            Combat.hp[p] -= 85;
+                                            StatusEffects.stunTimer[p] = 2.5;
+                                            ctx.spawnDamageText(Transform.x[p], Transform.y[p], '85 (Stun)', Faction[p] === 0, 0xd97706);
+                                        }
                                     }
                                 }
+                            } finally {
+                                releaseQueryBuffer();
                             }
                         } else if (UnitType[i] === 93) { // Dragon Broodmother Fire Breath & Swarm
                             CreepState.bossAbilityTimer[i] = 8.0;
                             ctx.audio.playSpatial('hit', bx, by, 0, 0);
                             ctx.spawnDamageText(bx, by - 30, 'BROOD INFERNO!', false, 0xb91c1c);
-                            for (let p = 0; p < MAX_ENTITIES; p++) {
-                                if ((Masks[p] & ComponentMask.Combat) !== 0 && Faction[p] !== 2 && Faction[p] !== 3 && Combat.hp[p] > 0) {
-                                    const d2 = (Transform.x[p] - bx) ** 2 + (Transform.y[p] - by) ** 2;
-                                    if (d2 < 280 * 280) {
-                                        Combat.hp[p] -= 75;
-                                        StatusEffects.burnTimer[p] = 4.0;
-                                        ctx.spawnDamageText(Transform.x[p], Transform.y[p], '75 Burn', Faction[p] === 0, 0xb91c1c);
+                            const qBuf = acquireQueryBuffer();
+                            try {
+                                const qCount = queryGridInto(ctx.grid, bx, by, 280, qBuf);
+                                for (let qi = 0; qi < qCount; qi++) {
+                                    const p = qBuf[qi];
+                                    if ((Masks[p] & ComponentMask.Combat) !== 0 && Faction[p] !== 2 && Faction[p] !== 3 && Combat.hp[p] > 0) {
+                                        const d2 = (Transform.x[p] - bx) ** 2 + (Transform.y[p] - by) ** 2;
+                                        if (d2 < 280 * 280) {
+                                            Combat.hp[p] -= 75;
+                                            StatusEffects.burnTimer[p] = 4.0;
+                                            ctx.spawnDamageText(Transform.x[p], Transform.y[p], '75 Burn', Faction[p] === 0, 0xb91c1c);
+                                        }
                                     }
                                 }
+                            } finally {
+                                releaseQueryBuffer();
                             }
                             if ((ctx as any).combatManager?.spawnDragonWhelp) {
                                 (ctx as any).combatManager.spawnDragonWhelp(2, bx + 30, by + 30, 2);
@@ -1287,15 +1431,22 @@ export function combatSystem(ctx: GameContext) {
                             ctx.audio.playSpatial('hit', bx, by, 0, 0);
                             ctx.spawnDamageText(bx, by - 30, 'TIDAL SURGE!', false, 0x0f766e);
                             if (ctx.cameraShake) ctx.cameraShake(10);
-                            for (let p = 0; p < MAX_ENTITIES; p++) {
-                                if ((Masks[p] & ComponentMask.Combat) !== 0 && Faction[p] !== 2 && Faction[p] !== 3 && Combat.hp[p] > 0) {
-                                    const d2 = (Transform.x[p] - bx) ** 2 + (Transform.y[p] - by) ** 2;
-                                    if (d2 < 300 * 300) {
-                                        Combat.hp[p] -= 100;
-                                        StatusEffects.slowTimer[p] = 4.5;
-                                        ctx.spawnDamageText(Transform.x[p], Transform.y[p], '100 Slow', Faction[p] === 0, 0x0f766e);
+                            const qBuf = acquireQueryBuffer();
+                            try {
+                                const qCount = queryGridInto(ctx.grid, bx, by, 300, qBuf);
+                                for (let qi = 0; qi < qCount; qi++) {
+                                    const p = qBuf[qi];
+                                    if ((Masks[p] & ComponentMask.Combat) !== 0 && Faction[p] !== 2 && Faction[p] !== 3 && Combat.hp[p] > 0) {
+                                        const d2 = (Transform.x[p] - bx) ** 2 + (Transform.y[p] - by) ** 2;
+                                        if (d2 < 300 * 300) {
+                                            Combat.hp[p] -= 100;
+                                            StatusEffects.slowTimer[p] = 4.5;
+                                            ctx.spawnDamageText(Transform.x[p], Transform.y[p], '100 Slow', Faction[p] === 0, 0x0f766e);
+                                        }
                                     }
                                 }
+                            } finally {
+                                releaseQueryBuffer();
                             }
                         }
                     }
@@ -1411,14 +1562,21 @@ export function combatSystem(ctx: GameContext) {
                                         };
                                         
                                         if (isExplosive) {
-                                            for (let j = 0; j < MAX_ENTITIES; j++) {
-                                                if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== Faction[i] && UnitType[j] !== 3 && UnitType[j] !== 14) {
-                                                    const ddx = Transform.x[i] - Transform.x[j];
-                                                    const ddy = Transform.y[i] - Transform.y[j];
-                                                    if (ddx * ddx + ddy * ddy < 10000) { 
-                                                        damageUnit(j, dmg);
+                                            const qBuf = acquireQueryBuffer();
+                                            try {
+                                                const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 100, qBuf);
+                                                for (let qi = 0; qi < qCount; qi++) {
+                                                    const j = qBuf[qi];
+                                                    if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== Faction[i] && UnitType[j] !== 3 && UnitType[j] !== 14) {
+                                                        const ddx = Transform.x[i] - Transform.x[j];
+                                                        const ddy = Transform.y[i] - Transform.y[j];
+                                                        if (ddx * ddx + ddy * ddy < 10000) { 
+                                                            damageUnit(j, dmg);
+                                                        }
                                                     }
                                                 }
+                                            } finally {
+                                                releaseQueryBuffer();
                                             }
                                         } else {
                                             damageUnit(neighborId, dmg);
@@ -1429,14 +1587,21 @@ export function combatSystem(ctx: GameContext) {
                                                 const splashDmg = 30 + 15 * (sStacks - 1);
                                                 const tx = Transform.x[i];
                                                 const ty = Transform.y[i];
-                                                for (let j = 0; j < MAX_ENTITIES; j++) {
-                                                    if (j !== i && j !== neighborId && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== Faction[i] && UnitType[j] !== 3 && UnitType[j] !== 14) {
-                                                        const ddx = tx - Transform.x[j];
-                                                        const ddy = ty - Transform.y[j];
-                                                        if (ddx * ddx + ddy * ddy <= 3600) { // 60px radius
-                                                            damageUnit(j, splashDmg);
+                                                const qBuf = acquireQueryBuffer();
+                                                try {
+                                                    const qCount = queryGridInto(ctx.grid, tx, ty, 60, qBuf);
+                                                    for (let qi = 0; qi < qCount; qi++) {
+                                                        const j = qBuf[qi];
+                                                        if (j !== i && j !== neighborId && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== Faction[i] && UnitType[j] !== 3 && UnitType[j] !== 14) {
+                                                            const ddx = tx - Transform.x[j];
+                                                            const ddy = ty - Transform.y[j];
+                                                            if (ddx * ddx + ddy * ddy <= 3600) { // 60px radius
+                                                                damageUnit(j, splashDmg);
+                                                            }
                                                         }
                                                     }
+                                                } finally {
+                                                    releaseQueryBuffer();
                                                 }
                                                 for (let p = 0; p < 12; p++) {
                                                     ctx.spawnParticle(tx, ty, 0xff7700, 3, 0.4, (simulationRandom()-0.5)*120, (simulationRandom()-0.5)*120);
@@ -1451,18 +1616,24 @@ export function combatSystem(ctx: GameContext) {
                                                     const tx = Transform.x[neighborId];
                                                     const ty = Transform.y[neighborId];
                                                     ctx.spawnDamageText(tx, ty - 20, '⚡ CHAIN LIGHTNING!', false, 0x38bdf8);
-                                                    const chainNeighbors = ctx.grid.query(tx, ty, 150);
-                                                    let zaps = 0;
-                                                    for (const cn of chainNeighbors) {
-                                                        if (cn !== neighborId && cn !== i && (Masks[cn] & ComponentMask.Combat) !== 0 && Faction[cn] !== Faction[i] && Combat.hp[cn] > 0) {
-                                                            Combat.hp[cn] -= 35;
-                                                            HitFlashTimer[cn] = 0.1;
-                                                            ctx.spawnDamageText(Transform.x[cn], Transform.y[cn], '35', Faction[cn] === 0, 0x38bdf8);
-                                                            for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (simulationRandom()-0.5)*50, (simulationRandom()-0.5)*50);
-                                                            if (Combat.hp[cn] <= 0) handleEntityDeath(cn, 0);
-                                                            zaps++;
-                                                            if (zaps >= 3) break;
+                                                    const qBuf = acquireQueryBuffer();
+                                                    try {
+                                                        const qCount = queryGridInto(ctx.grid, tx, ty, 150, qBuf);
+                                                        let zaps = 0;
+                                                        for (let qi = 0; qi < qCount; qi++) {
+                                                            const cn = qBuf[qi];
+                                                            if (cn !== neighborId && cn !== i && (Masks[cn] & ComponentMask.Combat) !== 0 && Faction[cn] !== Faction[i] && Combat.hp[cn] > 0) {
+                                                                Combat.hp[cn] -= 35;
+                                                                HitFlashTimer[cn] = 0.1;
+                                                                ctx.spawnDamageText(Transform.x[cn], Transform.y[cn], '35', Faction[cn] === 0, 0x38bdf8);
+                                                                for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (simulationRandom()-0.5)*50, (simulationRandom()-0.5)*50);
+                                                                if (Combat.hp[cn] <= 0) handleEntityDeath(cn, 0);
+                                                                zaps++;
+                                                                if (zaps >= 3) break;
+                                                            }
                                                         }
+                                                    } finally {
+                                                        releaseQueryBuffer();
                                                     }
                                                 }
                                             }
@@ -1491,18 +1662,25 @@ export function combatSystem(ctx: GameContext) {
                     if (!hit && isExplosiveProjectile) {
                         // Explode anyway!
                         const dmg = Combat.damage[i];
-                        for (let j = 0; j < MAX_ENTITIES; j++) {
-                            if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== Faction[i] && UnitType[j] !== 3 && UnitType[j] !== 14) {
-                                const ddx = Transform.x[i] - Transform.x[j];
-                                const ddy = Transform.y[i] - Transform.y[j];
-                                if (ddx * ddx + ddy * ddy < 10000) { 
-                                    let damageAmount = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[j]);
-                                    Combat.hp[j] -= damageAmount;
-                                    ctx.spawnDamageText(Transform.x[j], Transform.y[j], damageAmount, Faction[j] === 0);
-                                    // Full death path: game over, corpses, XP and bounty.
-                                    if (Combat.hp[j] <= 0) handleEntityDeath(j, Faction[i]);
+                        const qBuf = acquireQueryBuffer();
+                        try {
+                            const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 100, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const j = qBuf[qi];
+                                if (j !== i && (Masks[j] & ComponentMask.Combat) !== 0 && Faction[j] !== Faction[i] && UnitType[j] !== 3 && UnitType[j] !== 14) {
+                                    const ddx = Transform.x[i] - Transform.x[j];
+                                    const ddy = Transform.y[i] - Transform.y[j];
+                                    if (ddx * ddx + ddy * ddy < 10000) { 
+                                        let damageAmount = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[j]);
+                                        Combat.hp[j] -= damageAmount;
+                                        ctx.spawnDamageText(Transform.x[j], Transform.y[j], damageAmount, Faction[j] === 0);
+                                        // Full death path: game over, corpses, XP and bounty.
+                                        if (Combat.hp[j] <= 0) handleEntityDeath(j, Faction[i]);
+                                    }
                                 }
                             }
+                        } finally {
+                            releaseQueryBuffer();
                         }
                         const pCount = 40;
                         const pColor = 0xffaa00;
@@ -1535,60 +1713,66 @@ export function combatSystem(ctx: GameContext) {
             let targetScore = -Infinity;
 
             const searchRadius = Math.max(150, Combat.attackRange[i]);
-            const neighbors = ctx.grid.query(Transform.x[i], Transform.y[i], searchRadius);
+            const myType = UnitType[i];
+            const myFaction = Faction[i];
+            const myLayer = UnitLayer[i];
+            const myX = Transform.x[i];
+            const myY = Transform.y[i];
+            const amIFlyer = isFlyingType(myType);
+            const amIRanged = Combat.attackRange[i] > 30 || isRangedOrTowerType(myType);
+            const isSiegeWeapon = myType === 26 || myType === 27;
+            const napActive = MajorDiplomacy.napTimer > 0;
+            const kiteThreshSq = (Combat.attackRange[i] * 0.65) * (Combat.attackRange[i] * 0.65);
 
-            for (const neighborId of neighbors) {
-                if (neighborId !== i && UnitLayer[neighborId] === UnitLayer[i] && UnitType[neighborId] !== 3 && UnitType[neighborId] !== 14 && UnitType[neighborId] !== 55 && Faction[neighborId] !== Faction[i] && Faction[neighborId] !== 3 && Combat.hp[neighborId] > 0 && (Masks[neighborId] & ComponentMask.Combat) !== 0) {
-                    if (MajorDiplomacy.napTimer > 0 && ((Faction[i] === 0 && Faction[neighborId] === 1) || (Faction[i] === 1 && Faction[neighborId] === 0))) continue; // Non-Aggression Pact active!
-                    if (GarrisonedIn[neighborId] !== -1) continue; // Cannot directly hit garrisoned passenger
+            const targetBuf = acquireQueryBuffer();
+            try {
+                const nCount = queryGridInto(ctx.grid, myX, myY, searchRadius, targetBuf);
+                for (let ni = 0; ni < nCount; ni++) {
+                    const neighborId = targetBuf[ni];
+                    const nType = UnitType[neighborId];
+                    const nFac = Faction[neighborId];
+                    if (neighborId !== i && UnitLayer[neighborId] === myLayer && nType !== 3 && nType !== 14 && nType !== 55 && nFac !== myFaction && nFac !== 3 && Combat.hp[neighborId] > 0 && (Masks[neighborId] & ComponentMask.Combat) !== 0) {
+                        if (napActive && ((myFaction === 0 && nFac === 1) || (myFaction === 1 && nFac === 0))) continue; // Non-Aggression Pact active!
+                        if (GarrisonedIn[neighborId] !== -1) continue; // Cannot directly hit garrisoned passenger
 
-                    const dx = Transform.x[i] - Transform.x[neighborId];
-                    const dy = Transform.y[i] - Transform.y[neighborId];
-                    const distSq = dx * dx + dy * dy;
+                        const dx = myX - Transform.x[neighborId];
+                        const dy = myY - Transform.y[neighborId];
+                        const distSq = dx * dx + dy * dy;
 
-                    // Creeps only aggro if enemy enters their 250px camp zone
-                    if (Faction[i] === 2 && distSq > 250 * 250) continue;
+                        // Creeps only aggro if enemy enters their 250px camp zone
+                        if (myFaction === 2 && distSq > 250 * 250) continue;
 
-                    const isTargetFlying = isFlyingType(UnitType[neighborId]);
-                    const amIFlyer = isFlyingType(UnitType[i]);
-                    const amIRanged = Combat.attackRange[i] > 30 || UnitType[i] === 4 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 45 || UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 47 || UnitType[i] === 48 || UnitType[i] === 56 || UnitType[i] === 57 || UnitType[i] === 58 || UnitType[i] === 59 || UnitType[i] === 60 || UnitType[i] === 61 || UnitType[i] === 62 || UnitType[i] === 63 || UnitType[i] === 64 || UnitType[i] === 65 || UnitType[i] === 66 || UnitType[i] === 67 || UnitType[i] === 78 || UnitType[i] === 79 || UnitType[i] === 84 || UnitType[i] === 86 || UnitType[i] === 89 || UnitType[i] === 93 || UnitType[i] === 94;
-                    if (isTargetFlying && !amIFlyer && !amIRanged) continue; // Melee cannot attack flyers
-                    
-                    const isSiegeWeapon = UnitType[i] === 26 || UnitType[i] === 27;
-                    const isBuilding = isBuildingType(UnitType[neighborId]);
-                    if (isSiegeWeapon && !isBuilding) continue; // Siege weapons ONLY attack buildings
-                    
-                    let score = -distSq * 0.1;
-                    const weight = getTargetPriorityScore(UnitType[i], UnitType[neighborId]);
-                    score += weight * 10000;
+                        if (isFlyingType(nType) && !amIFlyer && !amIRanged) continue; // Melee cannot attack flyers
+                        if (isSiegeWeapon && !isBuildingType(nType)) continue; // Siege weapons ONLY attack buildings
+                        
+                        let score = -distSq * 0.1;
+                        score += getTargetPriorityScore(myType, nType) * 10000;
 
-                    // Focus-fire low HP units
-                    const tHpRatio = Combat.hp[neighborId] / (Combat.maxHp[neighborId] || 1);
-                    if (tHpRatio < 0.25) score += 35000;
-                    else if (tHpRatio < 0.50) score += 18000;
+                        // Focus-fire low HP units
+                        const tHpRatio = Combat.hp[neighborId] / (Combat.maxHp[neighborId] || 1);
+                        if (tHpRatio < 0.25) score += 35000;
+                        else if (tHpRatio < 0.50) score += 18000;
 
-                    // High-threat priority
-                    const tType = UnitType[neighborId];
-                    const isTargetHero = [15, 21, 28, 34, 36, 37, 40, 53, 54].includes(tType);
-                    if (isTargetHero) score += 25000;
-                    const isCasterOrHealer = [6, 19, 28, 43].includes(tType);
-                    if (isCasterOrHealer) score += 20000;
+                        // High-threat priority (O(1) typed-array bitmask lookup, zero allocations)
+                        if (isHeroTargetType(nType)) score += 25000;
+                        if (isCasterOrHealerType(nType)) score += 20000;
 
-                    // Ranged units kiting trigger when enemy melee is too close during attack cooldown
-                    if (amIRanged && Combat.attackCooldown[i] > 0.2 && distSq < (Combat.attackRange[i] * 0.65) * (Combat.attackRange[i] * 0.65)) {
-                        TacticalMicroState.kiteTimer[i] = 0.5;
-                        const kdx = Transform.x[i] - Transform.x[neighborId];
-                        const kdy = Transform.y[i] - Transform.y[neighborId];
-                        const kDist = Math.hypot(kdx, kdy) || 1;
-                        TacticalMicroState.kiteDirX[i] = kdx / kDist;
-                        TacticalMicroState.kiteDirY[i] = kdy / kDist;
-                    }
+                        // Ranged units kiting trigger when enemy melee is too close during attack cooldown
+                        if (amIRanged && Combat.attackCooldown[i] > 0.2 && distSq < kiteThreshSq) {
+                            TacticalMicroState.kiteTimer[i] = 0.5;
+                            const kDist = Math.hypot(dx, dy) || 1;
+                            TacticalMicroState.kiteDirX[i] = dx / kDist;
+                            TacticalMicroState.kiteDirY[i] = dy / kDist;
+                        }
 
-                    if (score > targetScore) {
-                        targetScore = score;
-                        targetEnemy = neighborId;
+                        if (score > targetScore) {
+                            targetScore = score;
+                            targetEnemy = neighborId;
+                        }
                     }
                 }
+            } finally {
+                releaseQueryBuffer();
             }
 
             if (targetEnemy !== -1) {
@@ -1808,15 +1992,21 @@ export function combatSystem(ctx: GameContext) {
 
                             // Branch 1 Node 3 (Bit 2): Cleaving Momentum (40% splash in 90px)
                             if ((heroTalents & (1 << 2)) !== 0 && dmg > 0) {
-                                const cleaveTargets = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 90);
                                 const cleaveDmg = Math.round(dmg * 0.4);
-                                for (const ct of cleaveTargets) {
-                                    if (ct !== targetEnemy && ct !== i && (Masks[ct] & ComponentMask.Combat) !== 0 && Faction[ct] === Faction[targetEnemy] && Combat.hp[ct] > 0) {
-                                        Combat.hp[ct] -= cleaveDmg;
-                                        HitFlashTimer[ct] = 0.1;
-                                        ctx.spawnDamageText(Transform.x[ct], Transform.y[ct], `${cleaveDmg}`, Faction[ct] === 0, 0xf97316);
-                                        if (Combat.hp[ct] <= 0) handleEntityDeath(ct, Faction[i]);
+                                const qBuf = acquireQueryBuffer();
+                                try {
+                                    const qCount = queryGridInto(ctx.grid, Transform.x[targetEnemy], Transform.y[targetEnemy], 90, qBuf);
+                                    for (let qi = 0; qi < qCount; qi++) {
+                                        const ct = qBuf[qi];
+                                        if (ct !== targetEnemy && ct !== i && (Masks[ct] & ComponentMask.Combat) !== 0 && Faction[ct] === Faction[targetEnemy] && Combat.hp[ct] > 0) {
+                                            Combat.hp[ct] -= cleaveDmg;
+                                            HitFlashTimer[ct] = 0.1;
+                                            ctx.spawnDamageText(Transform.x[ct], Transform.y[ct], `${cleaveDmg}`, Faction[ct] === 0, 0xf97316);
+                                            if (Combat.hp[ct] <= 0) handleEntityDeath(ct, Faction[i]);
+                                        }
                                     }
+                                } finally {
+                                    releaseQueryBuffer();
                                 }
                             }
 
@@ -1833,15 +2023,21 @@ export function combatSystem(ctx: GameContext) {
                                 if (heroSetBonus === 1 || heroSetBonus === 2) { // Fire
                                     StatusEffects.burnTimer[targetEnemy] = 4.0;
                                     if (heroSetBonus === 2) {
-                                        const fbSplash = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 80);
-                                        for (const sp of fbSplash) {
-                                            if (sp !== i && (Masks[sp] & ComponentMask.Combat) !== 0 && Faction[sp] === Faction[targetEnemy] && Combat.hp[sp] > 0) {
-                                                Combat.hp[sp] -= 50;
-                                                HitFlashTimer[sp] = 0.1;
-                                                StatusEffects.burnTimer[sp] = 3.0;
-                                                ctx.spawnDamageText(Transform.x[sp], Transform.y[sp], '50 🔥', Faction[sp] === 0, 0xef4444);
-                                                if (Combat.hp[sp] <= 0) handleEntityDeath(sp, Faction[i]);
+                                        const qBuf = acquireQueryBuffer();
+                                        try {
+                                            const qCount = queryGridInto(ctx.grid, Transform.x[targetEnemy], Transform.y[targetEnemy], 80, qBuf);
+                                            for (let qi = 0; qi < qCount; qi++) {
+                                                const sp = qBuf[qi];
+                                                if (sp !== i && (Masks[sp] & ComponentMask.Combat) !== 0 && Faction[sp] === Faction[targetEnemy] && Combat.hp[sp] > 0) {
+                                                    Combat.hp[sp] -= 50;
+                                                    HitFlashTimer[sp] = 0.1;
+                                                    StatusEffects.burnTimer[sp] = 3.0;
+                                                    ctx.spawnDamageText(Transform.x[sp], Transform.y[sp], '50 🔥', Faction[sp] === 0, 0xef4444);
+                                                    if (Combat.hp[sp] <= 0) handleEntityDeath(sp, Faction[i]);
+                                                }
                                             }
+                                        } finally {
+                                            releaseQueryBuffer();
                                         }
                                         for (let p = 0; p < 10; p++) ctx.spawnParticle(Transform.x[targetEnemy], Transform.y[targetEnemy], 0xef4444, 4, 0.5, (simulationRandom() - 0.5) * 80, (simulationRandom() - 0.5) * 80);
                                     }
@@ -1852,19 +2048,25 @@ export function combatSystem(ctx: GameContext) {
                                         ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 20, '❄️ FROZEN SOLID!', false, 0x38bdf8);
                                     }
                                 } else if (heroSetBonus === 5 || heroSetBonus === 6) { // Storm
-                                    const chainTargets = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 120);
-                                    let zaps = 0;
-                                    const maxZaps = heroSetBonus === 6 ? 3 : 1;
-                                    const zapDmg = heroSetBonus === 6 ? 60 : 35;
-                                    for (const ct of chainTargets) {
-                                        if (ct !== targetEnemy && ct !== i && (Masks[ct] & ComponentMask.Combat) !== 0 && Faction[ct] === Faction[targetEnemy] && Combat.hp[ct] > 0) {
-                                            Combat.hp[ct] -= zapDmg;
-                                            HitFlashTimer[ct] = 0.1;
-                                            ctx.spawnDamageText(Transform.x[ct], Transform.y[ct], `${zapDmg} ⚡`, Faction[ct] === 0, 0xfacc15);
-                                            if (Combat.hp[ct] <= 0) handleEntityDeath(ct, Faction[i]);
-                                            zaps++;
-                                            if (zaps >= maxZaps) break;
+                                    const qBuf = acquireQueryBuffer();
+                                    try {
+                                        const qCount = queryGridInto(ctx.grid, Transform.x[targetEnemy], Transform.y[targetEnemy], 120, qBuf);
+                                        let zaps = 0;
+                                        const maxZaps = heroSetBonus === 6 ? 3 : 1;
+                                        const zapDmg = heroSetBonus === 6 ? 60 : 35;
+                                        for (let qi = 0; qi < qCount; qi++) {
+                                            const ct = qBuf[qi];
+                                            if (ct !== targetEnemy && ct !== i && (Masks[ct] & ComponentMask.Combat) !== 0 && Faction[ct] === Faction[targetEnemy] && Combat.hp[ct] > 0) {
+                                                Combat.hp[ct] -= zapDmg;
+                                                HitFlashTimer[ct] = 0.1;
+                                                ctx.spawnDamageText(Transform.x[ct], Transform.y[ct], `${zapDmg} ⚡`, Faction[ct] === 0, 0xfacc15);
+                                                if (Combat.hp[ct] <= 0) handleEntityDeath(ct, Faction[i]);
+                                                zaps++;
+                                                if (zaps >= maxZaps) break;
+                                            }
                                         }
+                                    } finally {
+                                        releaseQueryBuffer();
                                     }
                                 } else if (heroSetBonus === 7 || heroSetBonus === 8) { // Life
                                     const lifeHeal = Math.round(dmg * 0.15);
@@ -1874,13 +2076,19 @@ export function combatSystem(ctx: GameContext) {
                                     ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 15, '25 🌌', false, 0xa855f7);
                                     if (heroSetBonus === 10 && simulationRandom() < 0.20) {
                                         ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy] - 30, '🕳️ VOID SINGULARITY! -80', false, 0x7c3aed);
-                                        const singTargets = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 100);
-                                        for (const st of singTargets) {
-                                            if (st !== i && (Masks[st] & ComponentMask.Combat) !== 0 && Faction[st] === Faction[targetEnemy] && Combat.hp[st] > 0) {
-                                                Combat.hp[st] -= 80;
-                                                HitFlashTimer[st] = 0.1;
-                                                if (Combat.hp[st] <= 0) handleEntityDeath(st, Faction[i]);
+                                        const qBuf = acquireQueryBuffer();
+                                        try {
+                                            const qCount = queryGridInto(ctx.grid, Transform.x[targetEnemy], Transform.y[targetEnemy], 100, qBuf);
+                                            for (let qi = 0; qi < qCount; qi++) {
+                                                const st = qBuf[qi];
+                                                if (st !== i && (Masks[st] & ComponentMask.Combat) !== 0 && Faction[st] === Faction[targetEnemy] && Combat.hp[st] > 0) {
+                                                    Combat.hp[st] -= 80;
+                                                    HitFlashTimer[st] = 0.1;
+                                                    if (Combat.hp[st] <= 0) handleEntityDeath(st, Faction[i]);
+                                                }
                                             }
+                                        } finally {
+                                            releaseQueryBuffer();
                                         }
                                     }
                                 }
@@ -1900,13 +2108,19 @@ export function combatSystem(ctx: GameContext) {
                                     StatusEffects.burnTimer[targetEnemy] = 3.0;
                                     ctx.spawnDamageText(tx, ty - 15, '🔥 FIRE CLEAVE! +15', false, 0xef4444);
                                     for (let p = 0; p < 8; p++) ctx.spawnParticle(tx, ty, 0xef4444, 3, 0.5, (simulationRandom()-0.5)*60, -30);
-                                    const splashNeighbors = ctx.grid.query(tx, ty, 60);
-                                    for (const sn of splashNeighbors) {
-                                        if (sn !== targetEnemy && sn !== i && (Masks[sn] & ComponentMask.Combat) !== 0 && Faction[sn] === Faction[targetEnemy]) {
-                                            Combat.hp[sn] -= 15;
-                                            HitFlashTimer[sn] = 0.1;
-                                            ctx.spawnDamageText(Transform.x[sn], Transform.y[sn], 15, Faction[sn] === 0, 0xef4444);
+                                    const qBuf = acquireQueryBuffer();
+                                    try {
+                                        const qCount = queryGridInto(ctx.grid, tx, ty, 60, qBuf);
+                                        for (let qi = 0; qi < qCount; qi++) {
+                                            const sn = qBuf[qi];
+                                            if (sn !== targetEnemy && sn !== i && (Masks[sn] & ComponentMask.Combat) !== 0 && Faction[sn] === Faction[targetEnemy]) {
+                                                Combat.hp[sn] -= 15;
+                                                HitFlashTimer[sn] = 0.1;
+                                                ctx.spawnDamageText(Transform.x[sn], Transform.y[sn], 15, Faction[sn] === 0, 0xef4444);
+                                            }
                                         }
+                                    } finally {
+                                        releaseQueryBuffer();
                                     }
                                 } else if (wRune === 2) { // Frost Rune: Slow & Frost Nova
                                     StatusEffects.slowTimer[targetEnemy] = 3.0;
@@ -1919,15 +2133,21 @@ export function combatSystem(ctx: GameContext) {
                                     if (simulationRandom() < 0.25) {
                                         ctx.spawnDamageText(tx, ty - 15, '⚡ CHAIN LIGHTNING! -45', false, 0xfacc15);
                                         for (let p = 0; p < 12; p++) ctx.spawnParticle(tx, ty, 0xfacc15, 3, 0.5, (simulationRandom()-0.5)*100, -50);
-                                        const arcTargets = ctx.grid.query(tx, ty, 120);
-                                        let arcs = 0;
-                                        for (const at of arcTargets) {
-                                            if (at !== targetEnemy && at !== i && (Masks[at] & ComponentMask.Combat) !== 0 && Faction[at] === Faction[targetEnemy] && arcs < 3) {
-                                                Combat.hp[at] -= 45;
-                                                HitFlashTimer[at] = 0.1;
-                                                ctx.spawnDamageText(Transform.x[at], Transform.y[at], 45, Faction[at] === 0, 0xfacc15);
-                                                arcs++;
+                                        const qBuf = acquireQueryBuffer();
+                                        try {
+                                            const qCount = queryGridInto(ctx.grid, tx, ty, 120, qBuf);
+                                            let arcs = 0;
+                                            for (let qi = 0; qi < qCount; qi++) {
+                                                const at = qBuf[qi];
+                                                if (at !== targetEnemy && at !== i && (Masks[at] & ComponentMask.Combat) !== 0 && Faction[at] === Faction[targetEnemy] && arcs < 3) {
+                                                    Combat.hp[at] -= 45;
+                                                    HitFlashTimer[at] = 0.1;
+                                                    ctx.spawnDamageText(Transform.x[at], Transform.y[at], 45, Faction[at] === 0, 0xfacc15);
+                                                    arcs++;
+                                                }
                                             }
+                                        } finally {
+                                            releaseQueryBuffer();
                                         }
                                     }
                                 } else if (wRune === 4) { // Void Rune: Lifesteal & Void Strike
@@ -1969,18 +2189,24 @@ export function combatSystem(ctx: GameContext) {
                                     const tx = Transform.x[targetEnemy];
                                     const ty = Transform.y[targetEnemy];
                                     ctx.spawnDamageText(tx, ty - 20, '⚡ CHAIN LIGHTNING!', false, 0x38bdf8);
-                                    const chainNeighbors = ctx.grid.query(tx, ty, 150);
-                                    let zaps = 0;
-                                    for (const cn of chainNeighbors) {
-                                        if (cn !== targetEnemy && cn !== i && (Masks[cn] & ComponentMask.Combat) !== 0 && Faction[cn] === Faction[targetEnemy] && Combat.hp[cn] > 0) {
-                                            Combat.hp[cn] -= 35;
-                                            HitFlashTimer[cn] = 0.1;
-                                            ctx.spawnDamageText(Transform.x[cn], Transform.y[cn], '35', Faction[cn] === 0, 0x38bdf8);
-                                            for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (simulationRandom()-0.5)*50, (simulationRandom()-0.5)*50);
-                                            if (Combat.hp[cn] <= 0) handleEntityDeath(cn, 0);
-                                            zaps++;
-                                            if (zaps >= 3) break;
+                                    const qBuf = acquireQueryBuffer();
+                                    try {
+                                        const qCount = queryGridInto(ctx.grid, tx, ty, 150, qBuf);
+                                        let zaps = 0;
+                                        for (let qi = 0; qi < qCount; qi++) {
+                                            const cn = qBuf[qi];
+                                            if (cn !== targetEnemy && cn !== i && (Masks[cn] & ComponentMask.Combat) !== 0 && Faction[cn] === Faction[targetEnemy] && Combat.hp[cn] > 0) {
+                                                Combat.hp[cn] -= 35;
+                                                HitFlashTimer[cn] = 0.1;
+                                                ctx.spawnDamageText(Transform.x[cn], Transform.y[cn], '35', Faction[cn] === 0, 0x38bdf8);
+                                                for (let p = 0; p < 6; p++) ctx.spawnParticle(Transform.x[cn], Transform.y[cn], 0x38bdf8, 3, 0.4, (simulationRandom()-0.5)*50, (simulationRandom()-0.5)*50);
+                                                if (Combat.hp[cn] <= 0) handleEntityDeath(cn, 0);
+                                                zaps++;
+                                                if (zaps >= 3) break;
+                                            }
                                         }
+                                    } finally {
+                                        releaseQueryBuffer();
                                     }
                                 }
                             }
@@ -1989,17 +2215,23 @@ export function combatSystem(ctx: GameContext) {
                             if (UnitType[i] === 0 && isOrc && techFor(ctx.tech, Faction[i]).OrcCleave) {
                                 const splashRadius = 40;
                                 const splashMult = 0.4;
-                                const neighbors = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], splashRadius);
-                                for (const n of neighbors) {
-                                    if (n !== targetEnemy && n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === Faction[targetEnemy]) {
-                                        const ndx = Transform.x[n] - Transform.x[targetEnemy];
-                                        const ndy = Transform.y[n] - Transform.y[targetEnemy];
-                                        if (ndx * ndx + ndy * ndy <= splashRadius * splashRadius) {
-                                            Combat.hp[n] -= dmg * splashMult;
-                                            HitFlashTimer[n] = 0.1;
-                                            ctx.spawnDamageText(Transform.x[n], Transform.y[n], dmg * splashMult, Faction[n] === 0);
+                                const qBuf = acquireQueryBuffer();
+                                try {
+                                    const qCount = queryGridInto(ctx.grid, Transform.x[targetEnemy], Transform.y[targetEnemy], splashRadius, qBuf);
+                                    for (let qi = 0; qi < qCount; qi++) {
+                                        const n = qBuf[qi];
+                                        if (n !== targetEnemy && n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === Faction[targetEnemy]) {
+                                            const ndx = Transform.x[n] - Transform.x[targetEnemy];
+                                            const ndy = Transform.y[n] - Transform.y[targetEnemy];
+                                            if (ndx * ndx + ndy * ndy <= splashRadius * splashRadius) {
+                                                Combat.hp[n] -= dmg * splashMult;
+                                                HitFlashTimer[n] = 0.1;
+                                                ctx.spawnDamageText(Transform.x[n], Transform.y[n], dmg * splashMult, Faction[n] === 0);
+                                            }
                                         }
                                     }
+                                } finally {
+                                    releaseQueryBuffer();
                                 }
                             }
 
@@ -2130,17 +2362,22 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             // Aether Skiff Flak Splash vs Flyers
-                            if (UnitType[i] === 65 && (UnitType[targetEnemy] === 24 || UnitType[targetEnemy] === 25 || UnitType[targetEnemy] === 50 || UnitType[targetEnemy] === 62 || UnitType[targetEnemy] === 63 || UnitType[targetEnemy] === 64 || UnitType[targetEnemy] === 65 || UnitType[targetEnemy] === 66 || UnitType[targetEnemy] === 67)) {
-                                const flakNeighbors = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 60);
-                                for (const n of flakNeighbors) {
-                                    if (n !== targetEnemy && n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === Faction[targetEnemy]) {
-                                        const isFly = UnitType[n] === 24 || UnitType[n] === 25 || UnitType[n] === 50 || UnitType[n] === 62 || UnitType[n] === 63 || UnitType[n] === 64 || UnitType[n] === 65 || UnitType[n] === 66 || UnitType[n] === 67;
-                                        if (isFly) {
-                                            Combat.hp[n] -= rangedDmg * 0.5;
-                                            HitFlashTimer[n] = 0.1;
-                                            ctx.spawnDamageText(Transform.x[n], Transform.y[n], rangedDmg * 0.5, false, 0x60a5fa);
+                            if (UnitType[i] === 65 && isFlyingType(UnitType[targetEnemy])) {
+                                const qBuf = acquireQueryBuffer();
+                                try {
+                                    const qCount = queryGridInto(ctx.grid, Transform.x[targetEnemy], Transform.y[targetEnemy], 60, qBuf);
+                                    for (let qi = 0; qi < qCount; qi++) {
+                                        const n = qBuf[qi];
+                                        if (n !== targetEnemy && n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === Faction[targetEnemy]) {
+                                            if (isFlyingType(UnitType[n])) {
+                                                Combat.hp[n] -= rangedDmg * 0.5;
+                                                HitFlashTimer[n] = 0.1;
+                                                ctx.spawnDamageText(Transform.x[n], Transform.y[n], rangedDmg * 0.5, false, 0x60a5fa);
+                                            }
                                         }
                                     }
+                                } finally {
+                                    releaseQueryBuffer();
                                 }
                             }
 
@@ -2152,16 +2389,22 @@ export function combatSystem(ctx: GameContext) {
 
                             // Glaive Clipper Bouncing Glaives
                             if (UnitType[i] === 61) {
-                                const bounceNeighbors = ctx.grid.query(Transform.x[targetEnemy], Transform.y[targetEnemy], 100);
-                                let bounces = 0;
-                                for (const n of bounceNeighbors) {
-                                    if (n !== targetEnemy && n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === Faction[targetEnemy]) {
-                                        Combat.hp[n] -= rangedDmg * 0.5;
-                                        HitFlashTimer[n] = 0.1;
-                                        ctx.spawnDamageText(Transform.x[n], Transform.y[n], rangedDmg * 0.5, false, 0x14b8a6);
-                                        bounces++;
-                                        if (bounces >= 2) break;
+                                const qBuf = acquireQueryBuffer();
+                                try {
+                                    const qCount = queryGridInto(ctx.grid, Transform.x[targetEnemy], Transform.y[targetEnemy], 100, qBuf);
+                                    let bounces = 0;
+                                    for (let qi = 0; qi < qCount; qi++) {
+                                        const n = qBuf[qi];
+                                        if (n !== targetEnemy && n !== i && (Masks[n] & ComponentMask.Combat) !== 0 && Faction[n] === Faction[targetEnemy]) {
+                                            Combat.hp[n] -= rangedDmg * 0.5;
+                                            HitFlashTimer[n] = 0.1;
+                                            ctx.spawnDamageText(Transform.x[n], Transform.y[n], rangedDmg * 0.5, false, 0x14b8a6);
+                                            bounces++;
+                                            if (bounces >= 2) break;
+                                        }
                                     }
+                                } finally {
+                                    releaseQueryBuffer();
                                 }
                             }
 
@@ -2241,61 +2484,68 @@ export function combatSystem(ctx: GameContext) {
                     const auraRange = hasHeroicMastery ? 220 : 150;
                     const auraRangeSq = auraRange * auraRange;
 
-                    const neighbors = ctx.grid.query(hx, hy, auraRange);
-                    const hasHolyRadiance = Faction[i] === 0 && (ctx as any).boonManager?.hasBoon('holy_radiance');
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, hx, hy, auraRange, qBuf);
+                        const hasHolyRadiance = Faction[i] === 0 && (ctx as any).boonManager?.hasBoon('holy_radiance');
 
-                    for (const n of neighbors) {
-                        if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
-                            if (Combat.hp[n] < Combat.maxHp[n]) {
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const n = qBuf[qi];
+                            if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
+                                if (Combat.hp[n] < Combat.maxHp[n]) {
+                                    const dx = Transform.x[n] - hx;
+                                    const dy = Transform.y[n] - hy;
+                                    if (dx * dx + dy * dy <= auraRangeSq) {
+                                        const healAmt = hasHeroicMastery ? 20 : 10;
+                                        Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + healAmt);
+                                        healedAnyone = true;
+                                        ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x4ade80, 2, 0.3, 0, -50);
+                                    }
+                                }
+                            } else if (hasHolyRadiance && Faction[n] !== Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
+                                // Holy Radiance Paladin pulse damage to enemies
                                 const dx = Transform.x[n] - hx;
                                 const dy = Transform.y[n] - hy;
                                 if (dx * dx + dy * dy <= auraRangeSq) {
-                                    const healAmt = hasHeroicMastery ? 20 : 10;
-                                    Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + healAmt);
-                                    healedAnyone = true;
-                                    ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x4ade80, 2, 0.3, 0, -50);
-                                }
-                            }
-                        } else if (hasHolyRadiance && Faction[n] !== Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
-                            // Holy Radiance Paladin pulse damage to enemies
-                            const dx = Transform.x[n] - hx;
-                            const dy = Transform.y[n] - hy;
-                            if (dx * dx + dy * dy <= auraRangeSq) {
-                                Combat.hp[n] -= 25;
-                                HitFlashTimer[n] = 0.1;
-                                ctx.spawnDamageText(Transform.x[n], Transform.y[n], '25 ☀️', false, 0xfacc15);
-                                if (Combat.hp[n] <= 0) handleEntityDeath(n, 0);
-                            }
-                        }
-                    }
-
-                    if (healedAnyone) {
-                        ctx.audio.playSpatial('heal', hx, hy, (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
-                        for (let p = 0; p < 16; p++) {
-                            const angle = (p / 16) * Math.PI * 2;
-                            ctx.spawnParticle(hx, hy, 0x4ade80, 4, 0.5, Math.cos(angle) * 100, Math.sin(angle) * 100);
-                        }
-                    }
-
-                    if (isOrc && AbilityCooldown[i] <= 0) {
-                        let bloodlustAnyone = false;
-                        for (const n of neighbors) {
-                            if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
-                                const dx = Transform.x[n] - hx;
-                                const dy = Transform.y[n] - hy;
-                                if (dx * dx + dy * dy <= 22500) {
-                                    BuffType[n] = 3;
-                                    BuffTimer[n] = 5.0; // 5 seconds of Bloodlust
-                                    bloodlustAnyone = true;
-                                    ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xff0000, 3, 0.5, 0, -30);
+                                    Combat.hp[n] -= 25;
+                                    HitFlashTimer[n] = 0.1;
+                                    ctx.spawnDamageText(Transform.x[n], Transform.y[n], '25 ☀️', false, 0xfacc15);
+                                    if (Combat.hp[n] <= 0) handleEntityDeath(n, 0);
                                 }
                             }
                         }
-                        if (bloodlustAnyone) {
-                            AbilityCooldown[i] = 8.0; // 8 seconds cooldown
+
+                        if (healedAnyone) {
                             ctx.audio.playSpatial('heal', hx, hy, (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
-                            ctx.spawnDamageText(hx, hy, 'Bloodlust!', false, 0xff0000);
+                            for (let p = 0; p < 16; p++) {
+                                const angle = (p / 16) * Math.PI * 2;
+                                ctx.spawnParticle(hx, hy, 0x4ade80, 4, 0.5, Math.cos(angle) * 100, Math.sin(angle) * 100);
+                            }
                         }
+
+                        if (isOrc && AbilityCooldown[i] <= 0) {
+                            let bloodlustAnyone = false;
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const n = qBuf[qi];
+                                if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
+                                    const dx = Transform.x[n] - hx;
+                                    const dy = Transform.y[n] - hy;
+                                    if (dx * dx + dy * dy <= 22500) {
+                                        BuffType[n] = 3;
+                                        BuffTimer[n] = 5.0; // 5 seconds of Bloodlust
+                                        bloodlustAnyone = true;
+                                        ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xff0000, 3, 0.5, 0, -30);
+                                    }
+                                }
+                            }
+                            if (bloodlustAnyone) {
+                                AbilityCooldown[i] = 8.0; // 8 seconds cooldown
+                                ctx.audio.playSpatial('heal', hx, hy, (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                                ctx.spawnDamageText(hx, hy, 'Bloodlust!', false, 0xff0000);
+                            }
+                        }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 }
             }
@@ -2307,47 +2557,71 @@ export function combatSystem(ctx: GameContext) {
                     const hx = Transform.x[i];
                     const hy = Transform.y[i];
 
-                    const neighbors = ctx.grid.query(hx, hy, 150);
-                    for (const n of neighbors) {
-                        if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
-                            const dx = Transform.x[n] - hx;
-                            const dy = Transform.y[n] - hy;
-                            if (dx * dx + dy * dy <= 22500) {
-                                StatusEffects.speedTimer[n] = 1.2;
-                                StatusEffects.regenTimer[n] = 1.2;
-                                if (simulationRandom() < 0.3) {
-                                    ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7e22ce, 1, 0.5, 0, -30);
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, hx, hy, 150, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const n = qBuf[qi];
+                            if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
+                                const dx = Transform.x[n] - hx;
+                                const dy = Transform.y[n] - hy;
+                                if (dx * dx + dy * dy <= 22500) {
+                                    StatusEffects.speedTimer[n] = 1.2;
+                                    StatusEffects.regenTimer[n] = 1.2;
+                                    if (simulationRandom() < 0.3) {
+                                        ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7e22ce, 1, 0.5, 0, -30);
+                                    }
                                 }
                             }
                         }
+                    } finally {
+                        releaseQueryBuffer();
                     }
                 }
             }
 
             // Town Hall Tier 3 Faction Auras
             if (UnitType[i] === 77) { // Ashen Clans Fortress - War Drums Aura (+15% attack speed)
-                const drumsNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 160);
-                for (const n of drumsNeighbors) {
-                    if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
-                        if (Combat.attackCooldown[n] > 0) Combat.attackCooldown[n] -= ctx.dt * 0.15;
-                        if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xea580c, 1, 0.3, 0, -15);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 160, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
+                            if (Combat.attackCooldown[n] > 0) Combat.attackCooldown[n] -= ctx.dt * 0.15;
+                            if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xea580c, 1, 0.3, 0, -15);
+                        }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             } else if (UnitType[i] === 79) { // Pale Dominion Ebon Sepulchre - Blight Surge (+15 HP/s)
-                const blightNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 220);
-                for (const n of blightNeighbors) {
-                    if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
-                        Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 15 * ctx.dt);
-                        if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7c3aed, 1, 0.3, 0, -15);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 220, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
+                            Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 15 * ctx.dt);
+                            if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x7c3aed, 1, 0.3, 0, -15);
+                        }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             } else if (UnitType[i] === 81) { // Verdant Wardens Evergrove Crown - Wellspring Aura (+12 HP/s)
-                const wellNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 220);
-                for (const n of wellNeighbors) {
-                    if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
-                        Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 12 * ctx.dt);
-                        if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x10b981, 1, 0.3, 0, -15);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 220, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (Faction[n] === Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0) {
+                            Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 12 * ctx.dt);
+                            if (simulationRandom() < 0.05) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x10b981, 1, 0.3, 0, -15);
+                        }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             }
 
@@ -2356,12 +2630,18 @@ export function combatSystem(ctx: GameContext) {
                 if (AerialState.paratrooperCooldown[i] > 0) AerialState.paratrooperCooldown[i] -= ctx.dt;
                 if (AerialState.broadsideCooldown[i] > 0) AerialState.broadsideCooldown[i] -= ctx.dt;
 
-                const aeroNeighbors = ctx.grid.query(Transform.x[i], Transform.y[i], 200);
-                for (const n of aeroNeighbors) {
-                    if (Faction[n] === Faction[i] && Flying[n] === 1 && (Masks[n] & ComponentMask.Combat) !== 0) {
-                        Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 30 * ctx.dt);
-                        if (simulationRandom() < 0.08) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x38bdf8, 1, 0.4, 0, -20);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 200, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (Faction[n] === Faction[i] && Flying[n] === 1 && (Masks[n] & ComponentMask.Combat) !== 0) {
+                            Combat.hp[n] = Math.min(Combat.maxHp[n], Combat.hp[n] + 30 * ctx.dt);
+                            if (simulationRandom() < 0.08) ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x38bdf8, 1, 0.4, 0, -20);
+                        }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             }
 
@@ -2389,25 +2669,37 @@ export function combatSystem(ctx: GameContext) {
 
                     // Bit 5: Aegis Protector Aura (+4 armor / damage reduction buff to allies in 180px)
                     if ((hBitmask & (1 << 5)) !== 0) {
-                        const allies = ctx.grid.query(hx, hy, 180);
-                        for (const a of allies) {
-                            if (Faction[a] === Faction[i] && (Masks[a] & ComponentMask.Combat) !== 0) {
-                                StatusEffects.speedTimer[a] = Math.max(StatusEffects.speedTimer[a], 1.2);
-                                if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x38bdf8, 1, 0.3, 0, -10);
+                        const qBuf = acquireQueryBuffer();
+                        try {
+                            const qCount = queryGridInto(ctx.grid, hx, hy, 180, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const a = qBuf[qi];
+                                if (Faction[a] === Faction[i] && (Masks[a] & ComponentMask.Combat) !== 0) {
+                                    StatusEffects.speedTimer[a] = Math.max(StatusEffects.speedTimer[a], 1.2);
+                                    if (simulationRandom() < 0.1) ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x38bdf8, 1, 0.3, 0, -10);
+                                }
                             }
+                        } finally {
+                            releaseQueryBuffer();
                         }
                     }
 
                     // Bit 11: Demigod Transcendence / Elemental Ascendant / Soul Reaper Aura (30 DPS in 180px)
                     if ((hBitmask & (1 << 11)) !== 0) {
-                        const foes = ctx.grid.query(hx, hy, 180);
-                        for (const f of foes) {
-                            if (Faction[f] !== Faction[i] && (Masks[f] & ComponentMask.Combat) !== 0 && Combat.hp[f] > 0) {
-                                Combat.hp[f] -= 30;
-                                HitFlashTimer[f] = 0.1;
-                                ctx.spawnDamageText(Transform.x[f], Transform.y[f], '30 ⚡', Faction[f] === 0, 0xf59e0b);
-                                if (Combat.hp[f] <= 0) handleEntityDeath(f, Faction[i]);
+                        const qBuf = acquireQueryBuffer();
+                        try {
+                            const qCount = queryGridInto(ctx.grid, hx, hy, 180, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const f = qBuf[qi];
+                                if (Faction[f] !== Faction[i] && (Masks[f] & ComponentMask.Combat) !== 0 && Combat.hp[f] > 0) {
+                                    Combat.hp[f] -= 30;
+                                    HitFlashTimer[f] = 0.1;
+                                    ctx.spawnDamageText(Transform.x[f], Transform.y[f], '30 ⚡', Faction[f] === 0, 0xf59e0b);
+                                    if (Combat.hp[f] <= 0) handleEntityDeath(f, Faction[i]);
+                                }
                             }
+                        } finally {
+                            releaseQueryBuffer();
                         }
                         if (simulationRandom() < 0.3) {
                             for (let p = 0; p < 6; p++) ctx.spawnParticle(hx, hy, 0xf59e0b, 2, 0.4, (simulationRandom() - 0.5) * 60, (simulationRandom() - 0.5) * 60);
@@ -2416,13 +2708,19 @@ export function combatSystem(ctx: GameContext) {
 
                     // Life 3-piece Set Bonus (setBonus === 8): Pulses 75 HP healing to self and allies within 160px
                     if (HeroProgression.activeSetBonus[i] === 8) {
-                        const lifeAllies = ctx.grid.query(hx, hy, 160);
-                        for (const la of lifeAllies) {
-                            if (Faction[la] === Faction[i] && (Masks[la] & ComponentMask.Combat) !== 0 && Combat.hp[la] > 0) {
-                                Combat.hp[la] = Math.min(Combat.maxHp[la], Combat.hp[la] + 75);
-                                ctx.spawnDamageText(Transform.x[la], Transform.y[la] - 15, '+75 🌿', false, 0x22c55e);
-                                ctx.spawnParticle(Transform.x[la], Transform.y[la], 0x22c55e, 2, 0.4, 0, -20);
+                        const qBuf = acquireQueryBuffer();
+                        try {
+                            const qCount = queryGridInto(ctx.grid, hx, hy, 160, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const la = qBuf[qi];
+                                if (Faction[la] === Faction[i] && (Masks[la] & ComponentMask.Combat) !== 0 && Combat.hp[la] > 0) {
+                                    Combat.hp[la] = Math.min(Combat.maxHp[la], Combat.hp[la] + 75);
+                                    ctx.spawnDamageText(Transform.x[la], Transform.y[la] - 15, '+75 🌿', false, 0x22c55e);
+                                    ctx.spawnParticle(Transform.x[la], Transform.y[la], 0x22c55e, 2, 0.4, 0, -20);
+                                }
                             }
+                        } finally {
+                            releaseQueryBuffer();
                         }
                     }
                 }
@@ -2451,13 +2749,19 @@ export function combatSystem(ctx: GameContext) {
                         const fac = Faction[i];
 
                         // Bomb explosion dealing 120 AoE damage
-                        const victims = ctx.grid.query(bx, by, 65);
-                        for (const v of victims) {
-                            if (Faction[v] !== fac && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
-                                Combat.hp[v] -= 120;
-                                HitFlashTimer[v] = 0.2;
-                                ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xf59e0b, 3, 0.5, (simulationRandom()-0.5)*40, -40);
+                        const qBuf = acquireQueryBuffer();
+                        try {
+                            const qCount = queryGridInto(ctx.grid, bx, by, 65, qBuf);
+                            for (let qi = 0; qi < qCount; qi++) {
+                                const v = qBuf[qi];
+                                if (Faction[v] !== fac && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
+                                    Combat.hp[v] -= 120;
+                                    HitFlashTimer[v] = 0.2;
+                                    ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xf59e0b, 3, 0.5, (simulationRandom()-0.5)*40, -40);
+                                }
                             }
+                        } finally {
+                            releaseQueryBuffer();
                         }
                         if (ctx.effectManager) ctx.effectManager.addShockwave(bx, by, 65, 0xf59e0b, 0.4, 4, 0.2);
                         ctx.audio.playSpatial('hit', bx, by, 0, 0);
@@ -2470,26 +2774,32 @@ export function combatSystem(ctx: GameContext) {
 
             // Flak Cannon (141) - Spawn lingering Shrapnel Smoke Clouds on attack
             if (UnitType[i] === 141 && Combat.attackCooldown[i] <= 0) {
-                const enemies = ctx.grid.query(Transform.x[i], Transform.y[i], 220);
-                for (const e of enemies) {
-                    if (Faction[e] !== Faction[i] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                        Combat.attackCooldown[i] = 1.6;
-                        ActiveFlakClouds.push({
-                            x: Transform.x[e] + (simulationRandom() - 0.5) * 20,
-                            y: Transform.y[e] + (simulationRandom() - 0.5) * 20,
-                            life: 3.0,
-                            maxLife: 3.0,
-                            radius: 70,
-                            faction: Faction[i]
-                        });
-                        const isAir = Flying[e] === 1;
-                        const dmg = isAir ? 170 : 85;
-                        Combat.hp[e] -= dmg;
-                        HitFlashTimer[e] = 0.2;
-                        if (ctx.effectManager) ctx.effectManager.addShockwave(Transform.x[e], Transform.y[e], 50, 0x64748b, 0.3, 3, 0.1);
-                        ctx.audio.playSpatial('hit', Transform.x[e], Transform.y[e], 0, 0);
-                        break;
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 220, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const e = qBuf[qi];
+                        if (Faction[e] !== Faction[i] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
+                            Combat.attackCooldown[i] = 1.6;
+                            ActiveFlakClouds.push({
+                                x: Transform.x[e] + (simulationRandom() - 0.5) * 20,
+                                y: Transform.y[e] + (simulationRandom() - 0.5) * 20,
+                                life: 3.0,
+                                maxLife: 3.0,
+                                radius: 70,
+                                faction: Faction[i]
+                            });
+                            const isAir = Flying[e] === 1;
+                            const dmg = isAir ? 170 : 85;
+                            Combat.hp[e] -= dmg;
+                            HitFlashTimer[e] = 0.2;
+                            if (ctx.effectManager) ctx.effectManager.addShockwave(Transform.x[e], Transform.y[e], 50, 0x64748b, 0.3, 3, 0.1);
+                            ctx.audio.playSpatial('hit', Transform.x[e], Transform.y[e], 0, 0);
+                            break;
+                        }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             }
 
@@ -2503,18 +2813,22 @@ export function combatSystem(ctx: GameContext) {
                     }
                 }
                 // Continuous Rock-Grinder vs nearby walls/structures
-                const nearby = ctx.grid.query(Transform.x[i], Transform.y[i], 50);
-                for (const n of nearby) {
-                    if (Faction[n] !== Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
-                        const ut = UnitType[n];
-                        const isStruct = ut === 11 || ut === 32 || ut === 4 || ut === 5 || ut === 7 || ut === 9 || ut === 10 || ut === 22 || ut === 23 || ut === 29 || ut === 30 || ut === 31 || ut === 39 || ut === 45 || ut === 129 || ut === 130 || ut === 141 || ut === 145;
-                        if (isStruct) {
-                            Combat.hp[n] -= 180 * ctx.dt;
-                            if (simulationRandom() < 0.25) {
-                                ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x78716c, 2, 0.3, (simulationRandom()-0.5)*30, -15);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 50, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (Faction[n] !== Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
+                            if (isSiegeStructTargetType(UnitType[n])) {
+                                Combat.hp[n] -= 180 * ctx.dt;
+                                if (simulationRandom() < 0.25) {
+                                    ctx.spawnParticle(Transform.x[n], Transform.y[n], 0x78716c, 2, 0.3, (simulationRandom()-0.5)*30, -15);
+                                }
                             }
                         }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             }
 
@@ -2522,18 +2836,22 @@ export function combatSystem(ctx: GameContext) {
             if (UnitType[i] === 144) {
                 if (EarthShakerState.fissureCooldown[i] > 0) EarthShakerState.fissureCooldown[i] -= ctx.dt;
                 // Passive Tectonic Aftershock Aura on nearby structures
-                const nearby = ctx.grid.query(Transform.x[i], Transform.y[i], 100);
-                for (const n of nearby) {
-                    if (Faction[n] !== Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
-                        const ut = UnitType[n];
-                        const isStruct = ut === 11 || ut === 32 || ut === 4 || ut === 5 || ut === 7 || ut === 9 || ut === 10 || ut === 22 || ut === 23 || ut === 29 || ut === 30 || ut === 31 || ut === 39 || ut === 45 || ut === 129 || ut === 130 || ut === 141 || ut === 145;
-                        if (isStruct) {
-                            Combat.hp[n] -= 25 * ctx.dt;
-                            if (simulationRandom() < 0.1) {
-                                ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xd97706, 2, 0.3, (simulationRandom()-0.5)*20, -10);
+                const qBuf = acquireQueryBuffer();
+                try {
+                    const qCount = queryGridInto(ctx.grid, Transform.x[i], Transform.y[i], 100, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if (Faction[n] !== Faction[i] && (Masks[n] & ComponentMask.Combat) !== 0 && Combat.hp[n] > 0) {
+                            if (isSiegeStructTargetType(UnitType[n])) {
+                                Combat.hp[n] -= 25 * ctx.dt;
+                                if (simulationRandom() < 0.1) {
+                                    ctx.spawnParticle(Transform.x[n], Transform.y[n], 0xd97706, 2, 0.3, (simulationRandom()-0.5)*20, -10);
+                                }
                             }
                         }
                     }
+                } finally {
+                    releaseQueryBuffer();
                 }
             }
 
@@ -2556,7 +2874,7 @@ export function combatSystem(ctx: GameContext) {
                             StatusEffects.stunTimer[uid] = 1.5;
                         }
                     }
-                    TransitTubeGarrison[i] = [];
+                    passengers.length = 0;
                     ctx.spawnDamageText(tx, ty - 25, '⚠️ TUBE COLLAPSED! Units Ejected!', true, 0xef4444);
                 }
             }
@@ -2576,29 +2894,36 @@ export function combatSystem(ctx: GameContext) {
                     let detected = false;
 
                     // True Sight sources: Sentry Ward (115), Aether Skiff (65), Towers (45, 141), Inquisitor (131)
-                    const checkers = ctx.grid.query(ix, iy, 160);
-                    for (const c of checkers) {
-                        if (Faction[c] !== fac && (Masks[c] & ComponentMask.Combat) !== 0 && Combat.hp[c] > 0) {
-                            const cut = UnitType[c];
-                            if (cut === 115 || cut === 65 || cut === 45 || cut === 141 || cut === 131) {
-                                detected = true;
-                                break;
-                            }
-                        }
-                    }
-
-                    // Spy Network radar detection near buildings
-                    if (!detected && oppTech.spyNetwork) {
-                        const nearbyBld = ctx.grid.query(ix, iy, 300);
-                        for (const b of nearbyBld) {
-                            if (Faction[b] !== fac && (Masks[b] & ComponentMask.Combat) !== 0 && Combat.hp[b] > 0) {
-                                const but = UnitType[b];
-                                if (but === 4 || but === 5 || but === 7 || but === 10 || but === 45 || but === 75 || but === 76 || but === 77 || but === 78 || but === 79 || but === 80 || but === 81) {
+                    const qBuf = acquireQueryBuffer();
+                    try {
+                        const qCount = queryGridInto(ctx.grid, ix, iy, 160, qBuf);
+                        for (let qi = 0; qi < qCount; qi++) {
+                            const c = qBuf[qi];
+                            if (Faction[c] !== fac && (Masks[c] & ComponentMask.Combat) !== 0 && Combat.hp[c] > 0) {
+                                const cut = UnitType[c];
+                                if (cut === 115 || cut === 65 || cut === 45 || cut === 141 || cut === 131) {
                                     detected = true;
                                     break;
                                 }
                             }
                         }
+
+                        // Spy Network radar detection near buildings
+                        if (!detected && oppTech.spyNetwork) {
+                            const bCount = queryGridInto(ctx.grid, ix, iy, 300, qBuf);
+                            for (let qi = 0; qi < bCount; qi++) {
+                                const b = qBuf[qi];
+                                if (Faction[b] !== fac && (Masks[b] & ComponentMask.Combat) !== 0 && Combat.hp[b] > 0) {
+                                    const but = UnitType[b];
+                                    if (but === 4 || but === 5 || but === 7 || but === 10 || but === 45 || but === 75 || but === 76 || but === 77 || but === 78 || but === 79 || but === 80 || but === 81) {
+                                        detected = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    } finally {
+                        releaseQueryBuffer();
                     }
 
                     EspionageState.isUnmasked[i] = detected ? 1 : 0;
@@ -2608,26 +2933,37 @@ export function combatSystem(ctx: GameContext) {
             }
         }
     }
+    } finally {
+        releaseEntityBuffer();
+    }
 
     // Global (non-per-entity) passes: run once per tick, not once per live entity.
     // Active Flak Smoke Clouds Update
-    for (let idx = ActiveFlakClouds.length - 1; idx >= 0; idx--) {
-        const cloud = ActiveFlakClouds[idx];
-        cloud.life -= ctx.dt;
-        if (cloud.life <= 0) {
-            ActiveFlakClouds.splice(idx, 1);
-            continue;
-        }
+    if (ActiveFlakClouds.length > 0) {
+        const qBuf = acquireQueryBuffer();
+        try {
+            for (let idx = ActiveFlakClouds.length - 1; idx >= 0; idx--) {
+                const cloud = ActiveFlakClouds[idx];
+                cloud.life -= ctx.dt;
+                if (cloud.life <= 0) {
+                    ActiveFlakClouds.splice(idx, 1);
+                    continue;
+                }
 
-        const affected = ctx.grid.query(cloud.x, cloud.y, cloud.radius);
-        for (const a of affected) {
-            if (Faction[a] !== cloud.faction && Flying[a] === 1 && (Masks[a] & ComponentMask.Combat) !== 0 && Combat.hp[a] > 0) {
-                Combat.hp[a] -= 25 * ctx.dt;
-                StatusEffects.slowTimer[a] = 1.0;
-                if (simulationRandom() < 0.1) {
-                    ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x475569, 1, 0.4, (simulationRandom()-0.5)*20, -10);
+                const qCount = queryGridInto(ctx.grid, cloud.x, cloud.y, cloud.radius, qBuf);
+                for (let qi = 0; qi < qCount; qi++) {
+                    const a = qBuf[qi];
+                    if (Faction[a] !== cloud.faction && Flying[a] === 1 && (Masks[a] & ComponentMask.Combat) !== 0 && Combat.hp[a] > 0) {
+                        Combat.hp[a] -= 25 * ctx.dt;
+                        StatusEffects.slowTimer[a] = 1.0;
+                        if (simulationRandom() < 0.1) {
+                            ctx.spawnParticle(Transform.x[a], Transform.y[a], 0x475569, 1, 0.4, (simulationRandom()-0.5)*20, -10);
+                        }
+                    }
                 }
             }
+        } finally {
+            releaseQueryBuffer();
         }
     }
 
@@ -2641,71 +2977,88 @@ export function combatSystem(ctx: GameContext) {
     }
 
     // Active Satchel Charges Update & Detonation / Defusal
-    for (let idx = ActiveSatchelCharges.length - 1; idx >= 0; idx--) {
-        const charge = ActiveSatchelCharges[idx];
-        charge.isBeingDefused = false;
-        if (charge.targetEntity !== -1 && Masks[charge.targetEntity] !== 0) {
-            const workers = ctx.grid.query(charge.x, charge.y, 45);
-            for (const w of workers) {
-                if (Faction[w] !== charge.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
-                    charge.isBeingDefused = true;
-                    charge.defuseProgress += ctx.dt;
-                    if (simulationRandom() < 0.2) {
-                        ctx.spawnParticle(charge.x, charge.y, 0x38bdf8, 2, 0.4, (simulationRandom() - 0.5) * 30, -20);
-                    }
-                    if (charge.defuseProgress >= 2.5) {
-                        ActiveSatchelCharges.splice(idx, 1);
-                        ctx.audio.playSpatial('build', charge.x, charge.y, 0, 0);
-                        ctx.spawnDamageText(charge.x, charge.y - 30, '🛡️ SATCHEL CHARGE DEFUSED!', true, 0x10b981);
-                        break;
+    if (ActiveSatchelCharges.length > 0) {
+        const qBuf = acquireQueryBuffer();
+        try {
+            for (let idx = ActiveSatchelCharges.length - 1; idx >= 0; idx--) {
+                const charge = ActiveSatchelCharges[idx];
+                charge.isBeingDefused = false;
+                if (charge.targetEntity !== -1 && Masks[charge.targetEntity] !== 0) {
+                    const qCount = queryGridInto(ctx.grid, charge.x, charge.y, 45, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const w = qBuf[qi];
+                        if (Faction[w] !== charge.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
+                            charge.isBeingDefused = true;
+                            charge.defuseProgress += ctx.dt;
+                            if (simulationRandom() < 0.2) {
+                                ctx.spawnParticle(charge.x, charge.y, 0x38bdf8, 2, 0.4, (simulationRandom() - 0.5) * 30, -20);
+                            }
+                            if (charge.defuseProgress >= 2.5) {
+                                ActiveSatchelCharges.splice(idx, 1);
+                                ctx.audio.playSpatial('build', charge.x, charge.y, 0, 0);
+                                ctx.spawnDamageText(charge.x, charge.y - 30, '🛡️ SATCHEL CHARGE DEFUSED!', true, 0x10b981);
+                                break;
+                            }
+                        }
                     }
                 }
-            }
-        }
 
-        if (!charge.isBeingDefused) {
-            charge.timer -= ctx.dt;
-            if (charge.timer <= 0) {
-                // Detonate!
-                ActiveSatchelCharges.splice(idx, 1);
-                const victims = ctx.grid.query(charge.x, charge.y, charge.radius);
-                for (const v of victims) {
-                    if (Faction[v] !== charge.faction && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
-                        Combat.hp[v] -= charge.damage;
-                        HitFlashTimer[v] = 0.4;
-                        ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xef4444, 4, 0.6, (simulationRandom()-0.5)*60, -40);
+                if (!charge.isBeingDefused) {
+                    charge.timer -= ctx.dt;
+                    if (charge.timer <= 0) {
+                        // Detonate!
+                        ActiveSatchelCharges.splice(idx, 1);
+                        const vCount = queryGridInto(ctx.grid, charge.x, charge.y, charge.radius, qBuf);
+                        for (let qi = 0; qi < vCount; qi++) {
+                            const v = qBuf[qi];
+                            if (Faction[v] !== charge.faction && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
+                                Combat.hp[v] -= charge.damage;
+                                HitFlashTimer[v] = 0.4;
+                                ctx.spawnParticle(Transform.x[v], Transform.y[v], 0xef4444, 4, 0.6, (simulationRandom()-0.5)*60, -40);
+                            }
+                        }
+                        if (ctx.effectManager) ctx.effectManager.addShockwave(charge.x, charge.y, charge.radius, 0xf97316, 0.7, 7, 0.3);
+                        ctx.audio.playSpatial('hit', charge.x, charge.y, 0, 0);
+                        if (ctx.cameraShake) ctx.cameraShake(18);
+                        ctx.spawnDamageText(charge.x, charge.y - 35, `💥 SATCHEL EXPLOSION (-${charge.damage})!`, true, 0xef4444);
                     }
                 }
-                if (ctx.effectManager) ctx.effectManager.addShockwave(charge.x, charge.y, charge.radius, 0xf97316, 0.7, 7, 0.3);
-                ctx.audio.playSpatial('hit', charge.x, charge.y, 0, 0);
-                if (ctx.cameraShake) ctx.cameraShake(18);
-                ctx.spawnDamageText(charge.x, charge.y - 35, `💥 SATCHEL EXPLOSION (-${charge.damage})!`, true, 0xef4444);
             }
+        } finally {
+            releaseQueryBuffer();
         }
     }
 
     // Poisoned Buildings Update
-    for (let idx = PoisonedBuildings.length - 1; idx >= 0; idx--) {
-        const pb = PoisonedBuildings[idx];
-        pb.timer -= ctx.dt;
-        if (pb.timer <= 0 || Masks[pb.entityId] === 0 || Combat.hp[pb.entityId] <= 0) {
-            PoisonedBuildings.splice(idx, 1);
-            continue;
-        }
+    if (PoisonedBuildings.length > 0) {
+        const qBuf = acquireQueryBuffer();
+        try {
+            for (let idx = PoisonedBuildings.length - 1; idx >= 0; idx--) {
+                const pb = PoisonedBuildings[idx];
+                pb.timer -= ctx.dt;
+                if (pb.timer <= 0 || Masks[pb.entityId] === 0 || Combat.hp[pb.entityId] <= 0) {
+                    PoisonedBuildings.splice(idx, 1);
+                    continue;
+                }
 
-        const bx = Transform.x[pb.entityId]; const by = Transform.y[pb.entityId];
-        if (simulationRandom() < 0.2) {
-            ctx.spawnParticle(bx, by, 0x22c55e, 3, 0.6, (simulationRandom() - 0.5) * 30, -30);
-        }
+                const bx = Transform.x[pb.entityId]; const by = Transform.y[pb.entityId];
+                if (simulationRandom() < 0.2) {
+                    ctx.spawnParticle(bx, by, 0x22c55e, 3, 0.6, (simulationRandom() - 0.5) * 30, -30);
+                }
 
-        // Poison any enemy workers delivering resources in 80px
-        const workers = ctx.grid.query(bx, by, 80);
-        for (const w of workers) {
-            if (Faction[w] !== pb.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
-                Combat.hp[w] -= pb.dps * ctx.dt;
-                StatusEffects.poisonTimer[w] = 3.0;
-                StatusEffects.slowTimer[w] = 2.0;
+                // Poison any enemy workers delivering resources in 80px
+                const qCount = queryGridInto(ctx.grid, bx, by, 80, qBuf);
+                for (let qi = 0; qi < qCount; qi++) {
+                    const w = qBuf[qi];
+                    if (Faction[w] !== pb.faction && UnitType[w] === 1 && (Masks[w] & ComponentMask.Combat) !== 0 && Combat.hp[w] > 0) {
+                        Combat.hp[w] -= pb.dps * ctx.dt;
+                        StatusEffects.poisonTimer[w] = 3.0;
+                        StatusEffects.slowTimer[w] = 2.0;
+                    }
+                }
             }
+        } finally {
+            releaseQueryBuffer();
         }
     }
 

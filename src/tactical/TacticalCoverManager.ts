@@ -1,8 +1,9 @@
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     TacticalCoverState, ActiveCraters, ActiveSmokeScreens, Masks, ComponentMask, 
     Transform, Combat, Faction, UnitType, Render, ActiveEntities 
 } from '../ecs/Components';
+import { acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../ecs/EntityPool';
 
 export interface CrewWeaponDef {
     unitType: number;
@@ -202,7 +203,9 @@ export class TacticalCoverManager {
         // 3. Update Unit Cover & Suppression Decay over Dense Active Entities
         const activeCount = ActiveEntities.count;
         const dense = ActiveEntities.dense;
+        const queryBuf = doCoverScan ? acquireQueryBuffer() : null;
 
+        try {
         for (let k = 0; k < activeCount; k++) {
             const i = dense[k];
             if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) {
@@ -216,14 +219,16 @@ export class TacticalCoverManager {
             const ux = Transform.x[i];
             const uy = Transform.y[i];
 
-            if (doCoverScan) {
+            if (queryBuf !== null) {
                 let detectedCover = 0;
                 let bestCoverAngle = 0;
 
                 // A. Check Blast Craters (Crater Cover = 3)
-                for (const crater of ActiveCraters.craters) {
-                    const dist = Math.hypot(ux - crater.x, uy - crater.y);
-                    if (dist <= crater.radius) {
+                for (let ci = 0; ci < ActiveCraters.craters.length; ci++) {
+                    const crater = ActiveCraters.craters[ci];
+                    const dx = ux - crater.x;
+                    const dy = uy - crater.y;
+                    if (dx * dx + dy * dy <= crater.radius * crater.radius) {
                         detectedCover = 3;
                         break;
                     }
@@ -231,13 +236,15 @@ export class TacticalCoverManager {
 
                 // B. Check Walls & Fortifications (Heavy Cover = 2)
                 if (detectedCover === 0) {
-                    const nearby = this.game.grid.query(ux, uy, 40);
-                    for (const n of nearby) {
-                        if (UnitType[n] === 10 || UnitType[n] === 11 || UnitType[n] === 194) { // Walls, Gates, Landmarks
+                    const nCount = queryGridInto(this.game.grid, ux, uy, 40, queryBuf);
+                    for (let ni = 0; ni < nCount; ni++) {
+                        const n = queryBuf[ni];
+                        const ut = UnitType[n];
+                        if (ut === 10 || ut === 11 || ut === 194) { // Walls, Gates, Landmarks
                             detectedCover = 2;
                             bestCoverAngle = Math.atan2(Transform.y[n] - uy, Transform.x[n] - ux);
                             break;
-                        } else if (UnitType[n] === 4 || UnitType[n] === 45) { // Watch towers / barricades
+                        } else if (ut === 4 || ut === 45) { // Watch towers / barricades
                             detectedCover = 1;
                             bestCoverAngle = Math.atan2(Transform.y[n] - uy, Transform.x[n] - ux);
                         }
@@ -261,6 +268,9 @@ export class TacticalCoverManager {
                     TacticalCoverState.isPinned[i] = 0;
                 }
             }
+        }
+        } finally {
+            if (queryBuf !== null) releaseQueryBuffer();
         }
     }
 }

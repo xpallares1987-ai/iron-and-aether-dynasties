@@ -2,9 +2,9 @@ import { materialize } from '../economy/Materialize';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
-    Masks, ComponentMask, Transform, Render, Combat, Faction,
+    ActiveEntities, Masks, ComponentMask, Transform, Render, Combat, Faction,
     UnitType, Selected, UnitLayer, AvatarState, BuffType, BuffTimer,
-    WorkerState, HitFlashTimer, StatusEffects, MAX_ENTITIES
+    WorkerState, HitFlashTimer, StatusEffects
 } from '../ecs/Components';
 
 export class DoctrineEliteManager {
@@ -140,7 +140,10 @@ export class DoctrineEliteManager {
         else this.game.aiFavor -= 100;
 
         // Apply +20% damage, +5 armor, +10 HP/s to all faction units for 30s
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const activeCount = ActiveEntities.count;
+        for (let k = 0; k < activeCount; k++) {
+            const i = dense[k];
             if (Faction[i] === faction && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                 BuffType[i] = 1;
                 BuffTimer[i] = 30.0;

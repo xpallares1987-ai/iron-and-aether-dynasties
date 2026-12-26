@@ -3,11 +3,7 @@ import type { Game } from '../Game';
 import type { PeerConnection } from './PeerConnection';
 import type { NetworkCommand, LockstepTurnPayload, DesyncReportPayload } from './NetworkTypes';
 import type { ReplayManager } from '../replay/ReplayManager';
-import {
-    Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES, ConstructionProgress, UnitType,
-    AbilityCooldown, HealAuraCooldown, MineCooldown, HeroCooldowns, OfficerCooldowns, CommanderState,
-    CityStates, MajorDiplomacy,
-} from '../ecs/Components';
+import { Transform, Combat, Faction, ComponentMask, Masks, MAX_ENTITIES, ConstructionProgress, UnitType } from '../ecs/Components';
 import { isTrainableUnitName, PRODUCTION_BUILDING_TYPES } from '../config/TrainableUnits';
 import { GameConfig } from '../config/GameConfig';
 import {
@@ -16,7 +12,6 @@ import {
 import { getSimulationRandomState, resetSimulationRandom, seedSimulationRandom } from '../core/DeterministicRandom';
 import { getUiAction, isEntityIndex, type UiActionContext, type UiActionCost } from './UiActionRegistry';
 import { isStructureBuildType } from '../managers/BuildingPlacementHandler';
-import { TILE_SIZE } from '../core/Constants';
 
 /**
  * Fixed simulation ticks per lockstep turn. The game runs logic at 60 Hz, so
@@ -30,28 +25,7 @@ export const LOCKSTEP_TICKS_PER_TURN = 3;
  * Turns between checksum samples. The state at the start of every turn that
  * is a multiple of this is hashed by both peers and compared.
  */
-
 export const CHECKSUM_INTERVAL_TURNS = 50;
-
-/**
- * Hero ability cooldown columns in declaration order (Components.ts), hashed
- * for Hero-masked entities only: every hero spawner sets ComponentMask.Hero,
- * so non-hero slots hold reset defaults and hashing 32 zeros per unit would
- * only cost CPU. Explicit list, never Object.keys order.
- */
-const HERO_COOLDOWN_COLUMNS: readonly Float32Array[] = [
-    HeroCooldowns.battleCry, HeroCooldowns.meteor, HeroCooldowns.meteorSwarm, HeroCooldowns.reinforce,
-    HeroCooldowns.deathCoil, HeroCooldowns.raiseGiantZombie, HeroCooldowns.darkMending, HeroCooldowns.heal,
-    HeroCooldowns.smite, HeroCooldowns.resurrection, HeroCooldowns.fireball, HeroCooldowns.blizzard,
-    HeroCooldowns.massTeleport, HeroCooldowns.chainLightning, HeroCooldowns.feralSpirit, HeroCooldowns.earthquake,
-    HeroCooldowns.animateDead, HeroCooldowns.deathPact, HeroCooldowns.frostNova, HeroCooldowns.frostArmor,
-    HeroCooldowns.deathAndDecay, HeroCooldowns.darkRitual, HeroCooldowns.overgrowth, HeroCooldowns.entanglingRoots,
-    HeroCooldowns.starfall, HeroCooldowns.breathOfFire, HeroCooldowns.drunkenHaze, HeroCooldowns.stormEarthFire,
-    HeroCooldowns.blackArrow, HeroCooldowns.silence, HeroCooldowns.lifeDrain, HeroCooldowns.charm,
-];
-
-/** Commodity order for the economy phase; matches EconomyManager's price table. */
-const CHECKSUM_COMMODITIES = ['wood', 'stone', 'food', 'mithril'] as const;
 
 export interface LockstepCallbacks {
     onDesync?: (report: DesyncReportPayload) => void;
@@ -76,13 +50,6 @@ export class LockstepController {
     private remoteCommandQueue: Map<number, NetworkCommand[]> = new Map();
     /** Single-player orders waiting for the next turn boundary (runLocalTurn). */
     private pendingLocalCommands: NetworkCommand[] = [];
-    /**
-     * Last simulation time each cooldown-gated UI action ran, keyed by
-     * player, actor and action. Game time advances by a fixed step on
-     * every peer (and in replays), so the gate opens on the same turn
-     * everywhere; a modified peer cannot forge it from the packet.
-     */
-    private uiActionCooldowns: Map<string, number> = new Map();
     /** Checksums of the state at the start of a turn, keyed by that turn. */
     private localChecksums: Map<number, number> = new Map();
     private remoteChecksums: Map<number, number> = new Map();
@@ -144,7 +111,6 @@ export class LockstepController {
         this.localChecksums.clear();
         this.remoteChecksums.clear();
         this.outgoingChecksums.clear();
-        this.uiActionCooldowns.clear();
         if (this.isWaitingForRemote) {
             this.isWaitingForRemote = false;
             this.callbacks.onLagStateChanged?.(false, '');
@@ -382,19 +348,50 @@ export class LockstepController {
      */
     public executeCommand(cmd: NetworkCommand) {
         if (cmd.playerIndex !== 0 && cmd.playerIndex !== 1) return;
+        this.game.matchAnalytics?.recordCommand(cmd.playerIndex);
         switch (cmd.type) {
             case 'MOVE':
                 // A real move order (formation, flow field, smart-click on
                 // resources / gates / garrisons), not a teleport.
                 if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
                     const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
-                    this.game.inputManager.orderCommandHandler.executeMoveOrder(ids, cmd.targetX, cmd.targetY, cmd.playerIndex);
+                    if (cmd.queue) {
+                        this.game.inputManager.orderCommandHandler.executeMoveOrder(
+                            ids, cmd.targetX, cmd.targetY, cmd.playerIndex, true, 'move'
+                        );
+                    } else {
+                        this.game.inputManager.orderCommandHandler.executeMoveOrder(
+                            ids, cmd.targetX, cmd.targetY, cmd.playerIndex
+                        );
+                    }
+                }
+                break;
+
+            case 'ATTACK_MOVE':
+                if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
+                    const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
+                    this.game.inputManager.orderCommandHandler.executeMoveOrder(
+                        ids, cmd.targetX, cmd.targetY, cmd.playerIndex, Boolean(cmd.queue), 'attackMove'
+                    );
+                }
+                break;
+
+            case 'SET_RALLY':
+                if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
+                    const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
+                    this.game.inputManager.orderCommandHandler.executeSetRallyOrder(
+                        ids, cmd.targetX, cmd.targetY, cmd.playerIndex
+                    );
                 }
                 break;
 
             case 'SET_STANCE':
                 if (cmd.stance !== undefined && cmd.stance >= 0 && cmd.stance <= 3) {
-                    this.game.applyStance(this.ownedIds(cmd.entityIds, cmd.playerIndex), cmd.stance);
+                    const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
+                    this.game.applyStance(ids, cmd.stance);
+                    if (cmd.stance === 1) {
+                        for (const id of ids) this.game.waypoints?.clearEntityOrders(id);
+                    }
                 }
                 break;
 
@@ -427,8 +424,14 @@ export class LockstepController {
 
             case 'PATROL':
                 if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
-                    this.game.inputManager.orderCommandHandler.executePatrolOrder(
-                        this.ownedIds(cmd.entityIds, cmd.playerIndex), cmd.targetX, cmd.targetY);
+                    const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
+                    if (cmd.queue) {
+                        this.game.inputManager.orderCommandHandler.executePatrolOrder(
+                            ids, cmd.targetX, cmd.targetY, true);
+                    } else {
+                        this.game.inputManager.orderCommandHandler.executePatrolOrder(
+                            ids, cmd.targetX, cmd.targetY);
+                    }
                 }
                 break;
 
@@ -524,29 +527,10 @@ export class LockstepController {
             if (spec.targetTypes && !spec.targetTypes.includes(UnitType[target])) return;
         }
 
-        if (spec.point) {
-            // Finite and inside the map. The map size comes from the
-            // scenario both peers loaded, never from the packet; with no
-            // map loaded there is nowhere legitimate to aim, so fail closed.
-            const mapW = this.game.cols * TILE_SIZE;
-            const mapH = this.game.rows * TILE_SIZE;
-            if (!(Number.isFinite(cmd.targetX) && Number.isFinite(cmd.targetY)
-                && cmd.targetX! >= 0 && cmd.targetX! <= mapW
-                && cmd.targetY! >= 0 && cmd.targetY! <= mapH)) return;
-        }
-        if (spec.range !== undefined && actor !== -1) {
-            const tx = target !== -1 ? Transform.x[target] : cmd.targetX!;
-            const ty = target !== -1 ? Transform.y[target] : cmd.targetY!;
-            const dx = tx - Transform.x[actor];
-            const dy = ty - Transform.y[actor];
-            // NaN positions fail this comparison, as they should.
-            if (!(dx * dx + dy * dy <= spec.range * spec.range)) return;
-        }
+        if (spec.point && !(Number.isFinite(cmd.targetX) && Number.isFinite(cmd.targetY))) return;
         const value = cmd.value ?? 0;
-        if (!Number.isFinite(value)) return;
         if (spec.values && !spec.values.includes(value)) return;
         const param = cmd.param ?? '';
-        if (typeof param !== 'string') return;
         if (spec.params && !spec.params.includes(param)) return;
 
         const ctx: UiActionContext = {
@@ -556,13 +540,6 @@ export class LockstepController {
             spend: (cost: UiActionCost) => this.trySpend(player, normalizeCost(cost)),
         };
         if (spec.check && !spec.check(ctx)) return;
-        if (spec.cooldown !== undefined) {
-            const now = Number.isFinite(this.game.gameTime) ? this.game.gameTime : 0;
-            const key = `${player}:${actor}:${cmd.actionName}`;
-            const last = this.uiActionCooldowns.get(key);
-            if (last !== undefined && now >= last && now - last < spec.cooldown) return;
-            this.uiActionCooldowns.set(key, now);
-        }
         spec.run(ctx);
     }
 
@@ -651,29 +628,14 @@ export class LockstepController {
     }
 
     /**
-     * Deterministic checksum of the simulation state both peers must share.
-     * Integer or integer-quantised inputs only (positions/HP rounded to
-     * units, timers/cooldowns to simulation ticks at 60 Hz, prices to cents,
-     * tariff rate to basis points), stable iteration order everywhere
-     * (entity id, sorted building/city-state id, array order for queues,
-     * futures and trade routes), so float noise below the quantum cannot
-     * report a false desync and both peers hash the same sequence.
-     *
-     * Phases: (0) both resource pools incl. favor, researched tech, PRNG
-     * state; (1) cooldowns — per rendered entity attack/ability/heal-aura/
-     * mine, per Hero-masked entity every HeroCooldowns column, plus the
-     * per-faction officer and commander cooldowns; (2) production queues
-     * (non-empty only: a locally opened building panel creates an empty
-     * queue entry, which must not desync); (3) diplomacy — MajorDiplomacy
-     * and every CityStates entry; (4) economy — commodity prices, futures,
-     * trade routes, supply-line collapse timers, recent caravan losses and
-     * the active tariff.
-     *
-     * Not yet covered (later phases, need accessors or a wider sweep):
-     * EconomyManager's private drift/history/loss timers, price history
-     * (chart only), status-effect and specialised naval/aerial/siege
-     * cooldown columns, hero inventory cooldowns, and other managers'
-     * private timers.
+     * Deterministic checksum of the simulation state both peers must share:
+     * both resource pools, researched tech, the simulation PRNG state, and
+     * per rendered entity its id, type, component mask, faction, rounded
+     * position/HP and rounded construction progress. Integer or
+     * integer-rounded inputs only, so float noise below one unit cannot
+     * report a false desync; a diverged PRNG stream (e.g. a local-only
+     * consumer) is caught at the next sample instead of whenever it happens
+     * to change a unit.
      */
     public calculateStateChecksum(): number {
         // FNV-1a in 32-bit integer arithmetic (Math.imul), so the hash never
@@ -681,19 +643,13 @@ export class LockstepController {
         let hash = 0x811c9dc5 | 0;
         const prime = 0x01000193;
         const mix = (v: number) => { hash = Math.imul(hash ^ (v | 0), prime); };
-        // Seconds -> simulation ticks (fixed 1/60 step on both peers).
-        const mixTicks = (seconds: number) => mix(Math.round(seconds * 60));
-        const mixText = (text: string) => {
-            mix(text.length);
-            for (let c = 0; c < text.length; c++) mix(text.charCodeAt(c));
-        };
 
-        // Phase 0: both resource pools (favor included) and researched tech.
+        // Hash both resource pools.
         const g = this.game;
         mix(Math.floor(g.resources)); mix(Math.floor(g.wood)); mix(Math.floor(g.stone)); mix(Math.floor(g.food));
-        mix(Math.floor(g.favor ?? 0));
         mix(Math.floor(g.aiResources)); mix(Math.floor(g.aiWood)); mix(Math.floor(g.aiStone)); mix(Math.floor(g.aiFood));
-        mix(Math.floor(g.aiFavor ?? 0));
+
+        // Hash each faction's researched tech (levels and one-off flags).
         if (g.tech) {
             for (const state of g.tech) {
                 for (const key of UPGRADE_TECH_TYPES) mix(Number(state[key]));
@@ -704,131 +660,17 @@ export class LockstepController {
         // invariant, and this detects a divergence before it moves a unit.
         mix(getSimulationRandomState());
 
-        // Phase 1 (per entity) + base entity state, in entity-id order.
-        // Inlined FNV step (no closure call per field): this loop is the
-        // whole CPU cost at MAX_ENTITIES, measured in ChecksumCoverage.test.
+        // Hash entities
         for (let i = 0; i < MAX_ENTITIES; i++) {
             if ((Masks[i] & ComponentMask.Render) && (Masks[i] & ComponentMask.Transform)) {
-                hash = Math.imul(hash ^ i, prime);
-                hash = Math.imul(hash ^ UnitType[i], prime);
-                hash = Math.imul(hash ^ Masks[i], prime);
-                hash = Math.imul(hash ^ (Math.round(Transform.x[i]) & 0xffff), prime);
-                hash = Math.imul(hash ^ (Math.round(Transform.y[i]) & 0xffff), prime);
-                hash = Math.imul(hash ^ (Math.round(Combat.hp[i]) & 0xffff), prime);
-                hash = Math.imul(hash ^ (Math.round(ConstructionProgress[i]) & 0xffff), prime);
-                hash = Math.imul(hash ^ (Faction[i] & 0xf), prime);
-                hash = Math.imul(hash ^ Math.round(Combat.attackCooldown[i] * 60), prime);
-                hash = Math.imul(hash ^ Math.round(AbilityCooldown[i] * 60), prime);
-                hash = Math.imul(hash ^ Math.round(HealAuraCooldown[i] * 60), prime);
-                hash = Math.imul(hash ^ Math.round(MineCooldown[i] * 60), prime);
-                if (Masks[i] & ComponentMask.Hero) {
-                    for (const column of HERO_COOLDOWN_COLUMNS) {
-                        hash = Math.imul(hash ^ Math.round(column[i] * 60), prime);
-                    }
-                }
-            }
-        }
-        // Per-faction cooldowns (officer abilities, commander abilities).
-        for (let f = 0; f < 4; f++) {
-            mixTicks(OfficerCooldowns.rallyHornCd[f]);
-            mixTicks(OfficerCooldowns.fearRoarCd[f]);
-            mixTicks(OfficerCooldowns.holdLineCd[f]);
-            mixTicks(CommanderState.cd1[f]);
-            mixTicks(CommanderState.cd2[f]);
-            mixTicks(CommanderState.cd3[f]);
-            mixTicks(CommanderState.cd4[f]);
-        }
-
-        // Phase 2: production queues, building-id order, items in queue order.
-        const queues = g.productionQueues;
-        if (queues) {
-            const buildingIds = [...queues.keys()].sort((a, b) => a - b);
-            for (const buildingId of buildingIds) {
-                const queue = queues.get(buildingId);
-                if (!queue || queue.length === 0) continue;
-                mix(buildingId);
-                mix(queue.length);
-                for (const item of queue) {
-                    mixText(item.id);
-                    mixText(item.unitName);
-                    mix(item.faction);
-                    mixTicks(item.trainTime);
-                    mixTicks(item.progress);
-                    mix(Math.round(item.costs.gold)); mix(Math.round(item.costs.wood));
-                    mix(Math.round(item.costs.stone)); mix(Math.round(item.costs.food));
-                }
-            }
-        }
-
-        // Phase 3: diplomacy — major pact/relation state, then city-states
-        // in entity-id order (name is derived from type, not hashed).
-        mixTicks(MajorDiplomacy.napTimer);
-        mixTicks(MajorDiplomacy.napCooldown);
-        mix(Math.round(MajorDiplomacy.tributeDemanded));
-        mixTicks(MajorDiplomacy.tributeDemandTimer);
-        mix(Math.round(MajorDiplomacy.aiRelation));
-        mix(MajorDiplomacy.isDishonored ? 1 : 0);
-        const cityStates = [...CityStates].sort((a, b) => a.id - b.id);
-        mix(cityStates.length);
-        for (const cs of cityStates) {
-            mix(cs.id);
-            mixText(cs.type);
-            mix(Math.round(cs.playerInfluence));
-            mix(Math.round(cs.aiInfluence));
-            mix(cs.suzerain);
-            mix(cs.isPuppet ? 1 : 0);
-            mix(cs.isRazed ? 1 : 0);
-            mixTicks(cs.callToArmsCooldown);
-            mixTicks(cs.tradeTributeTimer);
-            mix(cs.questTargetCampId);
-            mix(cs.questRewardClaimed ? 1 : 0);
-            mix(Math.round(cs.x));
-            mix(Math.round(cs.y));
-        }
-
-        // Phase 4: economy — prices (cents), futures and trade routes in
-        // array order, collapse/loss counters, active tariff.
-        const economy = g.economyManager;
-        if (economy) {
-            for (const commodity of CHECKSUM_COMMODITIES) {
-                const price = economy.prices[commodity];
-                mix(Math.round(price.buy * 100));
-                mix(Math.round(price.sell * 100));
-            }
-            mix(economy.activeFutures.length);
-            for (const contract of economy.activeFutures) {
-                mixText(contract.id);
-                mix(contract.faction);
-                mixText(contract.type);
-                mixText(contract.commodity);
-                mix(Math.round(contract.strikePrice * 100));
-                mix(Math.round(contract.cost));
-                mixTicks(contract.timeRemaining);
-                mixTicks(contract.duration);
-            }
-            mix(economy.tradeRoutes.length);
-            for (const route of economy.tradeRoutes) {
-                mixText(route.id);
-                mix(route.caravanId);
-                mix(route.faction);
-                mix(route.tier);
-                mix(Math.round(route.homeX)); mix(Math.round(route.homeY));
-                mix(Math.round(route.targetX)); mix(Math.round(route.targetY));
-                mix(Math.round(route.distance));
-                mix(Math.round(route.cargoValue));
-                mix(Math.round(route.profitPerTrip));
-                mixText(route.status);
-            }
-            for (let f = 0; f < 4; f++) {
-                mixTicks(economy.supplyLineCollapseTimer[f]);
-                mix(Math.round(economy.recentCaravanLosses[f] ?? 0));
-            }
-            const tariff = economy.activeTariff;
-            mix(tariff ? 1 : 0);
-            if (tariff) {
-                mix(tariff.fromFaction);
-                mix(tariff.onFaction);
-                mix(Math.round(tariff.rate * 10000));
+                mix(i);
+                mix(UnitType[i]);
+                mix(Masks[i]);
+                mix(Math.round(Transform.x[i]) & 0xffff);
+                mix(Math.round(Transform.y[i]) & 0xffff);
+                mix(Math.round(Combat.hp[i]) & 0xffff);
+                mix(Math.round(ConstructionProgress[i]) & 0xffff);
+                mix(Faction[i] & 0xf);
             }
         }
         return hash >>> 0;

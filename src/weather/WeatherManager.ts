@@ -1,6 +1,6 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
-import { Masks, ComponentMask, Transform, Combat, UnitType, StatusEffects, MAX_ENTITIES } from '../ecs/Components';
+import type { Game } from '../Game';
+import { Masks, ComponentMask, Transform, Combat, UnitType, StatusEffects, ActiveEntities } from '../ecs/Components';
 
 export type WeatherType = 'Clear' | 'Rain' | 'Blizzard' | 'Sandstorm' | 'Thunderstorm';
 
@@ -163,7 +163,10 @@ export class WeatherManager {
 
         // 3. Heavy Rain Elemental Effects (Extinguish Fire)
         if (this.currentWeather === 'Rain') {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const dense = ActiveEntities.dense;
+            const count = ActiveEntities.count;
+            for (let idx = 0; idx < count; idx++) {
+                const i = dense[idx];
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && StatusEffects.burnTimer[i] > 0) {
                     StatusEffects.burnTimer[i] = 0;
                     this.game.combatManager.spawnParticle(Transform.x[i], Transform.y[i], 0x38bdf8, 3, 0.4, 0, -20);
@@ -180,7 +183,10 @@ export class WeatherManager {
 
                 // Pick a target for the lightning strike
                 const potentialTargets: number[] = [];
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                const dense = ActiveEntities.dense;
+                const count = ActiveEntities.count;
+                for (let idx = 0; idx < count; idx++) {
+                    const i = dense[idx];
                     if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                         const uType = UnitType[i];
                         // High-metal/armored units or buildings are lightning attractors
@@ -189,6 +195,7 @@ export class WeatherManager {
                         }
                     }
                 }
+                potentialTargets.sort((a, b) => a - b);
 
                 if (potentialTargets.length > 0) {
                     const victim = potentialTargets[Math.floor(simulationRandom() * potentialTargets.length)];

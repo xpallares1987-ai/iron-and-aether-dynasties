@@ -3,7 +3,7 @@ import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, 
 import type { GameContext } from '../Systems';
 import { constructionStage, STAGE_HEIGHT } from '../../economy/ConstructionRules';
 import { materializeFraction } from '../../economy/Materialize';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, MAX_ENTITIES, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, Patrol, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
 import * as PIXI from 'pixi.js';
 
 // Base (texture-normalising) scale captured right after a sprite is sized via width/height.
@@ -1654,7 +1654,10 @@ export function renderSystem(gameCtx: GameContext) {
     }
 
     // Draw Active World Boss Telegraph Circles & Persistent Hazard Zones
-    for (let b = 0; b < MAX_ENTITIES; b++) {
+    const bossDense = ActiveEntities.dense;
+    const bossCount = ActiveEntities.count;
+    for (let idx = 0; idx < bossCount; idx++) {
+        const b = bossDense[idx];
         if (WorldBossState.isWorldBoss[b] === 1 && WorldBossState.telegraphTimer[b] > 0) {
             const tx = WorldBossState.telegraphX[b];
             const ty = WorldBossState.telegraphY[b];
@@ -2902,8 +2905,159 @@ export function renderSystem(gameCtx: GameContext) {
         }
     }
 
+    // ==========================================
+    // 🚩 TACTICAL WAYPOINTS, PATROL ROUTES & RALLY LINES
+    // ==========================================
+    if (gameCtx.waypoints) {
+        drawTacticalWaypointsAndRallies(selectionGraphics, gameCtx, activeCount, dense);
+    }
+
     // UI
     uiText.text = `Resources: ${Math.floor((gameCtx as any).resources || 0)}`;
+}
+
+function drawDashedSegment(
+    gfx: PIXI.Graphics,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    dashLen: number,
+    gapLen: number,
+    color: number,
+    width: number,
+    alpha: number,
+): void {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const total = Math.hypot(dx, dy);
+    if (total < 1) return;
+    const ux = dx / total;
+    const uy = dy / total;
+    const step = dashLen + gapLen;
+    for (let d = 0; d < total; d += step) {
+        const end = Math.min(total, d + dashLen);
+        gfx.moveTo(x1 + ux * d, y1 + uy * d);
+        gfx.lineTo(x1 + ux * end, y1 + uy * end);
+    }
+    gfx.stroke({ width, color, alpha });
+}
+
+function drawWaypointNode(gfx: PIXI.Graphics, x: number, y: number, color: number, radius: number = 5): void {
+    gfx.poly([
+        x, y - radius,
+        x + radius, y,
+        x, y + radius,
+        x - radius, y,
+    ]).fill({ color, alpha: 0.9 }).stroke({ width: 1.4, color: 0x0f172a, alpha: 0.95 });
+}
+
+function drawRallyFlag(gfx: PIXI.Graphics, x: number, y: number): void {
+    // Ground ring
+    gfx.circle(x, y, 7).stroke({ width: 1.8, color: 0xf59e0b, alpha: 0.9 });
+    // Flag pole
+    gfx.moveTo(x, y).lineTo(x, y - 22).stroke({ width: 2, color: 0xfef3c7, alpha: 0.95 });
+    // Amber pennant
+    gfx.poly([x, y - 22, x + 15, y - 16, x, y - 10])
+        .fill({ color: 0xf59e0b, alpha: 0.95 })
+        .stroke({ width: 1.2, color: 0x78350f, alpha: 0.9 });
+}
+
+function drawTacticalWaypointsAndRallies(
+    gfx: PIXI.Graphics,
+    gameCtx: GameContext,
+    activeCount: number,
+    dense: Int32Array,
+): void {
+    const wpMgr = gameCtx.waypoints!;
+    const drawnChains = new Set<string>();
+    const drawnRallies = new Set<string>();
+
+    for (let k = 0; k < activeCount; k++) {
+        const i = dense[k];
+        if ((Masks[i] & ComponentMask.Transform) === 0 || Combat.hp[i] <= 0) continue;
+        if (Selected[i] !== 1) continue;
+        if (GarrisonedIn[i] !== -1) continue;
+        if (UnitLayer[i] !== (gameCtx.currentViewLayer || 0)) continue;
+
+        const ux = Transform.x[i];
+        const uy = Transform.y[i];
+
+        // 1. Selected production building rally point
+        const rally = wpMgr.getRallyPoint(i);
+        if (rally) {
+            drawDashedSegment(gfx, ux, uy, rally.x, rally.y, 10, 7, 0xf59e0b, 2, 0.85);
+            const rKey = `${Math.round(rally.x / 4)},${Math.round(rally.y / 4)}`;
+            if (!drawnRallies.has(rKey)) {
+                drawnRallies.add(rKey);
+                drawRallyFlag(gfx, rally.x, rally.y);
+            }
+            continue;
+        }
+
+        // 2. Selected unit active patrol loop
+        const queue = wpMgr.getQueue(i);
+        if (Patrol.active[i] === 1) {
+            const sx = Patrol.startX[i];
+            const sy = Patrol.startY[i];
+            const tx = Patrol.targetX[i];
+            const ty = Patrol.targetY[i];
+            const destX = Patrol.movingToTarget[i] === 1 ? tx : sx;
+            const destY = Patrol.movingToTarget[i] === 1 ? ty : sy;
+            drawDashedSegment(gfx, ux, uy, destX, destY, 8, 6, 0x22d3ee, 1.5, 0.55);
+
+            const chainKey = `P:${Math.round(sx / 8)},${Math.round(sy / 8)}->${Math.round(tx / 8)},${Math.round(ty / 8)}:${queue.length}`;
+            if (!drawnChains.has(chainKey)) {
+                drawnChains.add(chainKey);
+                drawDashedSegment(gfx, sx, sy, tx, ty, 9, 6, 0x22d3ee, 2, 0.82);
+                drawWaypointNode(gfx, sx, sy, 0x22d3ee, 4.5);
+                drawWaypointNode(gfx, tx, ty, 0x22d3ee, 5.5);
+
+                let prevX = tx;
+                let prevY = ty;
+                let hasQueuedPatrol = false;
+                for (let qIdx = 0; qIdx < queue.length; qIdx++) {
+                    const node = queue[qIdx];
+                    const nColor = node.kind === 'attackMove' ? 0xf43f5e : (node.kind === 'patrol' ? 0x22d3ee : 0x22c55e);
+                    drawDashedSegment(gfx, prevX, prevY, node.x, node.y, 8, 6, nColor, 2, 0.85);
+                    drawWaypointNode(gfx, node.x, node.y, nColor, 5);
+                    if (node.kind === 'patrol') hasQueuedPatrol = true;
+                    prevX = node.x;
+                    prevY = node.y;
+                }
+                if (hasQueuedPatrol) {
+                    // Close multi-point patrol polygon visually back to start
+                    drawDashedSegment(gfx, prevX, prevY, sx, sy, 6, 6, 0x22d3ee, 1.4, 0.45);
+                }
+            }
+            continue;
+        }
+
+        // 3. Selected unit active Move / Attack-Move + Shift-queued waypoint chain
+        const active = wpMgr.getActiveOrder(i);
+        if (!active && queue.length === 0) continue;
+
+        const first = active ?? queue[0];
+        const firstColor = first.kind === 'attackMove' ? 0xf43f5e : (first.kind === 'patrol' ? 0x22d3ee : 0x22c55e);
+        drawDashedSegment(gfx, ux, uy, first.x, first.y, 8, 6, firstColor, 1.5, 0.42);
+
+        const chainSig = `${first.kind}:${Math.round(first.x / 8)},${Math.round(first.y / 8)}:${queue.length}`;
+        if (!drawnChains.has(chainSig)) {
+            drawnChains.add(chainSig);
+            drawWaypointNode(gfx, first.x, first.y, firstColor, 5);
+            let prevX = first.x;
+            let prevY = first.y;
+            const startIdx = active ? 0 : 1;
+            for (let qIdx = startIdx; qIdx < queue.length; qIdx++) {
+                const node = queue[qIdx];
+                const nColor = node.kind === 'attackMove' ? 0xf43f5e : (node.kind === 'patrol' ? 0x22d3ee : 0x22c55e);
+                drawDashedSegment(gfx, prevX, prevY, node.x, node.y, 9, 6, nColor, 2, 0.85);
+                drawWaypointNode(gfx, node.x, node.y, nColor, 5);
+                prevX = node.x;
+                prevY = node.y;
+            }
+        }
+    }
 }
 
 /** Sprite tint per construction stage: raw timber, framed, plastered, nearly finished. */

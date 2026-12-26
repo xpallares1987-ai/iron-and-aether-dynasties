@@ -4,6 +4,7 @@ import {
     ActiveEntities, Masks, ComponentMask, UnitType, Faction, Combat, Transform,
     PowerGridState, GeneratorState, type PowerGridStatus 
 } from '../ecs/Components';
+import { acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../ecs/EntityPool';
 
 
 export interface PowerConsumerDef {
@@ -269,12 +270,18 @@ export class PowerManager {
         else if (uType === 263) { dmg = 280; radius = 120; }
 
         // Volatile electrical shockwave damage to nearby units
-        const nearby = this.game.grid.query(gx, gy, radius);
-        for (const n of nearby) {
-            if (Combat.hp[n] > 0) {
-                Combat.hp[n] -= dmg;
-                this.game.renderManager.spawnDamageText(Transform.x[n], Transform.y[n], `-${dmg} ⚡ ARC!`, false, 0x38bdf8);
+        const qBuf = acquireQueryBuffer();
+        try {
+            const qCount = queryGridInto(this.game.grid, gx, gy, radius, qBuf);
+            for (let qi = 0; qi < qCount; qi++) {
+                const n = qBuf[qi];
+                if (Combat.hp[n] > 0) {
+                    Combat.hp[n] -= dmg;
+                    this.game.renderManager.spawnDamageText(Transform.x[n], Transform.y[n], `-${dmg} ⚡ ARC!`, false, 0x38bdf8);
+                }
             }
+        } finally {
+            releaseQueryBuffer();
         }
 
         this.game.renderManager.spawnDamageText(gx, gy - 40, '💥 GENERATOR VOLATILE DETONATION!', false, 0xf59e0b);

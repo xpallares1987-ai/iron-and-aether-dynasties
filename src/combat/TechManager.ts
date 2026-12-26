@@ -5,7 +5,7 @@ import type { CombatManager } from '../managers/CombatManager';
 import { GameConfig } from '../config/GameConfig';
 import { researchCost, recordResearch } from './TechState';
 import {
-    UnitType, Transform, Combat, Masks, ComponentMask, Faction, MAX_ENTITIES
+    ActiveEntities, UnitType, Transform, Combat, Masks, ComponentMask, Faction
 } from '../ecs/Components';
 
 /** Technology names (the runtime list lives in CommandAllowlists). */
@@ -57,7 +57,10 @@ export class TechManager {
 
         recordResearch(state, type);
         const race = faction === 0 ? this.game.playerFaction : this.game.aiFaction;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const activeCount = ActiveEntities.count;
+        for (let k = 0; k < activeCount; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Combat) === 0 || Faction[i] !== faction) continue;
             const u = UnitType[i];
             if (type === 'ReinforcedMasonry') {

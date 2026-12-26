@@ -4,6 +4,7 @@ import {
     HitFlashTimer, CityStates, MajorDiplomacy, ActiveCallToArmsSquads,
     ActiveHazardAuras, WorldBossSlayerBuff
 } from '../../Components';
+import { acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../../EntityPool';
 
 /**
  * Handles global timers, diplomacy treaties, city-state tributes,
@@ -84,22 +85,30 @@ export function updateDiplomacyAndAurasPass(ctx: GameContext) {
     }
 
     // 4. Active World Boss Persistent Hazard Auras (Magma, Whirlpools, Void Rifts)
-    for (let h = ActiveHazardAuras.length - 1; h >= 0; h--) {
-        const aura = ActiveHazardAuras[h];
-        aura.life -= ctx.dt;
+    if (ActiveHazardAuras.length > 0) {
+        const victimsBuf = acquireQueryBuffer();
+        try {
+            for (let h = ActiveHazardAuras.length - 1; h >= 0; h--) {
+                const aura = ActiveHazardAuras[h];
+                aura.life -= ctx.dt;
 
-        // Deal persistent DPS
-        const victims = ctx.grid.query(aura.x, aura.y, aura.radius);
-        for (const v of victims) {
-            if (Faction[v] !== 2 && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
-                const dmg = aura.dps * ctx.dt;
-                Combat.hp[v] -= dmg;
-                HitFlashTimer[v] = 0.05;
+                // Deal persistent DPS
+                const vCount = queryGridInto(ctx.grid, aura.x, aura.y, aura.radius, victimsBuf);
+                for (let vi = 0; vi < vCount; vi++) {
+                    const v = victimsBuf[vi];
+                    if (Faction[v] !== 2 && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
+                        const dmg = aura.dps * ctx.dt;
+                        Combat.hp[v] -= dmg;
+                        HitFlashTimer[v] = 0.05;
+                    }
+                }
+
+                if (aura.life <= 0) {
+                    ActiveHazardAuras.splice(h, 1);
+                }
             }
-        }
-
-        if (aura.life <= 0) {
-            ActiveHazardAuras.splice(h, 1);
+        } finally {
+            releaseQueryBuffer();
         }
     }
 

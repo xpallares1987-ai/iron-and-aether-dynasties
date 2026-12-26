@@ -37,14 +37,14 @@ export const LIMITS = {
 type Obj = Record<string, unknown>;
 
 const FACTIONS = ['Humans', 'Orcs', 'Undead', 'NightElves'] as const;
-const AI_DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Endless'] as const;
+const AI_DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Brutal', 'Endless'] as const;
 const CHAT_CHANNELS = ['all', 'team'] as const;
 const PING_TYPES = ['attack', 'defend', 'retreat', 'warning'] as const;
 const COMMAND_TYPES: readonly NetworkCommandType[] = [
     'MOVE', 'ATTACK_TARGET', 'ATTACK_MOVE', 'HOLD_POSITION', 'STOP', 'SET_STANCE',
     'CAST_SPELL', 'TRAIN_UNIT', 'CANCEL_TRAIN', 'BUILD_STRUCTURE', 'UPGRADE_BUILDING',
     'BUY_ITEM', 'DROP_ITEM', 'USE_ITEM', 'REVIVE_HERO',
-    'PATROL', 'POSSESS', 'UNGARRISON', 'RESEARCH', 'MORALE_ABILITY', 'COMMANDER_ABILITY', 'UI_ACTION',
+    'PATROL', 'POSSESS', 'UNGARRISON', 'RESEARCH', 'MORALE_ABILITY', 'COMMANDER_ABILITY', 'UI_ACTION', 'SET_RALLY',
 ];
 const VALID_TILE_IDS = new Set([0, 1, 2, 3, 4, 5, 6]);
 
@@ -183,6 +183,7 @@ export function isNetworkCommand(v: unknown): v is NetworkCommand {
         && optional(v.entityIds, x => isBoundedArray(x, LIMITS.maxEntityIds, isInt))
         && optional(v.targetX, isNum)
         && optional(v.targetY, isNum)
+        && optional(v.queue, isBool)
         && optional(v.targetEntityId, isInt)
         && optional(v.spellName, x => isStr(x, 64))
         && optional(v.unitType, isInt)

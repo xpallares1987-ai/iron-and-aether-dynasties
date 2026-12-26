@@ -1,9 +1,5 @@
-﻿import './style.css';
-// PixiJS generates shader/UBO code with eval unless this patch module is
-// loaded; it swaps in CSP-safe implementations so the production policy
-// (vite.config.ts) can keep script-src 'self' without 'unsafe-eval'.
-import 'pixi.js/unsafe-eval';
-import { isTypingTarget } from './core/keyboard';
+import './style.css';
+import { closeTopOpenModal, computeCommandCardSignature, type ModalClosable } from './core/HotkeyRouter';
 import { readStoredJson, isStringArray, isNumberRecord, isPlainObject } from './core/storage';
 import { TacticalMoraleHUD } from './ui/hud/TacticalMoraleHUD';
 import { CastleLifeModal } from './ui/modals/CastleLifeModal';
@@ -12,7 +8,8 @@ import { CommanderHUD } from './ui/hud/CommanderHUD';
 import { WeatherForecastModal } from './ui/modals/WeatherForecastModal';
 import { HeroSheetModal } from './ui/modals/HeroSheetModal';
 import { StockMarketModal } from './ui/modals/StockMarketModal';
-import { Masks, ComponentMask, UnitType, Selected, Combat, MAX_ENTITIES, Faction, Transform, GlobalCelestialState, CityStates, MajorDiplomacy, TowerDefenseState, SuperweaponState } from './ecs/Components';
+import { renderPostMatchScoreboard } from './ui/modals/PostMatchScoreboard';
+import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Combat, Faction, Transform, GlobalCelestialState, CityStates, MajorDiplomacy, TowerDefenseState, SuperweaponState } from './ecs/Components';
 import { ITEM_DATABASE, RECIPES } from './items/ItemDatabase';
 import { WEATHER_INFO } from './weather/WeatherManager';
 
@@ -31,7 +28,9 @@ import { WorldCampaignUI } from './campaign/WorldCampaignUI';
 import { initLeaderboardUI, saveEntry } from './ui/LeaderboardManager';
 import { recordScenarioVictory, type MatchEndResult } from './core/matchResult';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
+import { UNIT_PORTRAITS, UNIT_NAME_PORTRAITS } from './ui/UIConstants';
 import { installImageFallback } from './ui/imageFallback';
+import { ModalFocusTrap, attachModalFocusObservers, applyIconButtonAriaLabels, mountKeybindsPanel } from './ui/Accessibility';
 
 // Before any <img> is created: missing art shows a placeholder instead of a broken icon.
 installImageFallback();
@@ -127,7 +126,10 @@ if (seasonIndicator) {
 if (fallenHeroAlert) {
     fallenHeroAlert.onclick = () => {
         // Find player's Altar
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === game.localPlayerIndex && UnitType[i] === 52) {
                 game.inputManager.clearSelection();
                 Selected[i] = 1;
@@ -473,7 +475,7 @@ function openMissionBriefing(scenarioId: string) {
         briefingDifficultyBadge.textContent = scenario.aiDifficulty;
         const diffClass = scenario.aiDifficulty === 'Easy' ? 'diff-easy'
             : scenario.aiDifficulty === 'Medium' ? 'diff-medium'
-            : scenario.aiDifficulty === 'Hard' ? 'diff-hard'
+            : (scenario.aiDifficulty === 'Hard' || scenario.aiDifficulty === 'Brutal') ? 'diff-hard'
             : 'diff-endless';
         briefingDifficultyBadge.className = `diff-badge ${diffClass}`;
     }
@@ -729,7 +731,7 @@ function renderCampaignScenarios() {
 
             const diffClass = map.aiDifficulty === 'Easy' ? 'diff-easy'
                 : map.aiDifficulty === 'Medium' ? 'diff-medium'
-                : map.aiDifficulty === 'Hard' ? 'diff-hard'
+                : (map.aiDifficulty === 'Hard' || map.aiDifficulty === 'Brutal') ? 'diff-hard'
                 : 'diff-endless';
 
             card.innerHTML = `
@@ -802,7 +804,7 @@ function renderCampaignScenarios() {
 
         const diffClass = scenario.aiDifficulty === 'Easy' ? 'diff-easy'
             : scenario.aiDifficulty === 'Medium' ? 'diff-medium'
-            : scenario.aiDifficulty === 'Hard' ? 'diff-hard'
+            : (scenario.aiDifficulty === 'Hard' || scenario.aiDifficulty === 'Brutal') ? 'diff-hard'
             : 'diff-endless';
 
         const starsHtml = stars > 0 ? `<div class="scenario-stars">${'⭐'.repeat(stars)}</div>` : (isUnlocked ? '<span style="color:#9ca3af; font-size:0.75rem;">Not Played</span>' : '<span style="color:#ef4444; font-size:0.75rem;"><i data-lucide="lock" style="width:12px; height:12px; display:inline-block; vertical-align:middle;"></i> Locked</span>');
@@ -1268,6 +1270,14 @@ function showMatchResult(result: MatchEndResult) {
         }
         if (result.scenarioId) recordScenarioVictory(result.scenarioId, result.stars);
     }
+    const scoreboardSlot = document.getElementById('post-match-scoreboard');
+    if (scoreboardSlot) {
+        if (result.analytics) {
+            renderPostMatchScoreboard(scoreboardSlot, result.analytics, game.localPlayerIndex);
+        } else {
+            scoreboardSlot.replaceChildren();
+        }
+    }
     document.getElementById('game-over-screen')?.classList.remove('hidden');
 
     try {
@@ -1542,6 +1552,10 @@ if (settingsCloseBtn) {
     settingsCloseBtn.addEventListener('click', closeSettings);
     settingsCloseBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
 }
+const keybindsPanelEl = document.getElementById('keybinds-settings-panel');
+if (keybindsPanelEl) {
+    mountKeybindsPanel(keybindsPanelEl, game.keybinds, () => game.audio.playUIClick());
+}
 
 // Volume sliders
 function wireSlider(id: string, valId: string, onChange: (v: number) => void) {
@@ -1616,8 +1630,9 @@ if (render3dToggle) {
     render3dToggle.addEventListener('click', () => {
         game.audio.playUIClick();
         const rm = game.renderManager;
-        rm.set3DEnabled(!rm.is3DWanted);
-        paint3d(rm.is3DWanted);
+        const target = !rm.is3DWanted;
+        paint3d(target);
+        void rm.set3DEnabled(target).then((active) => paint3d(active));
     });
 }
 
@@ -1649,109 +1664,7 @@ if (layerToggleBtn) {
 }
 
 
-window.addEventListener('keydown', (e) => {
-    if (isTypingTarget(e)) return;
-    if (e.key === 'Escape') {
-        const docModal = document.getElementById('doctrine-modal') as HTMLDivElement;
-        if (docModal && !docModal.classList.contains('hidden')) {
-            docModal.classList.add('hidden');
-            return;
-        }
-        const recipeModal = document.getElementById('recipe-book-modal') as HTMLDivElement;
-        if (recipeModal && !recipeModal.classList.contains('hidden')) {
-            recipeModal.classList.add('hidden');
-            return;
-        }
-        const dipModal = document.getElementById('diplomacy-modal') as HTMLDivElement;
-        if (dipModal && !dipModal.classList.contains('hidden')) {
-            dipModal.classList.add('hidden');
-            return;
-        }
-        const exchModal = document.getElementById('exchange-modal') as HTMLDivElement;
-        if (exchModal && !exchModal.classList.contains('hidden')) {
-            exchModal.classList.add('hidden');
-            return;
-        }
-        const hcModal = document.getElementById('hero-character-modal') as HTMLDivElement;
-        if (hcModal && !hcModal.classList.contains('hidden')) {
-            hcModal.classList.add('hidden');
-            return;
-        }
-        const cmdModal = document.getElementById('commander-modal') as HTMLDivElement;
-        if (cmdModal && !cmdModal.classList.contains('hidden')) {
-            cmdModal.classList.add('hidden');
-            return;
-        }
-        const aModal = document.getElementById('age-up-modal') as HTMLDivElement;
-        if (aModal && !aModal.classList.contains('hidden')) {
-            aModal.classList.add('hidden');
-            return;
-        }
-        if (game.commanderManager && game.commanderManager.activeTargetingSlot) {
-            game.commanderManager.cancelTargeting();
-            return;
-        }
-        const sm = document.getElementById('settings-modal') as HTMLDivElement;
-        if (sm && !sm.classList.contains('hidden')) {
-            closeSettings();
-            return;
-        }
-        if (game.isPlaying && !game.isGameOver) {
-            game.audio.playUIClick();
-            game.setPaused(!game.isPaused);
-            if (game.isPaused) {
-                pauseMenu.classList.remove('hidden');
-            } else {
-                pauseMenu.classList.add('hidden');
-            }
-            updatePauseDisplay();
-        }
-    }
-    if (e.key === ' ' && game.isPlaying && !game.isGameOver) {
-        e.preventDefault();
-        game.audio.playUIClick();
-        game.setPaused(!game.isPaused);
-        updatePauseDisplay();
-    }
-    if (e.key.toLowerCase() === 'o' && game.isPlaying && !game.isGameOver) {
-        if (objectivesModal) {
-            if (objectivesModal.classList.contains('hidden')) {
-                openObjectivesModal();
-            } else {
-                objectivesModal.classList.add('hidden');
-            }
-        }
-    }
-    if ((e.key === '+' || e.key === '=') && game.isPlaying && !game.isGameOver) {
-        game.audio.playUIClick();
-        currentSpeedIdx = Math.min(currentSpeedIdx + 1, speedLevels.length - 1);
-        game.gameSpeed = speedLevels[currentSpeedIdx];
-        updateSpeedDisplay();
-    }
-    if (e.key === '-' && game.isPlaying && !game.isGameOver) {
-        game.audio.playUIClick();
-        currentSpeedIdx = Math.max(currentSpeedIdx - 1, 0);
-        game.gameSpeed = speedLevels[currentSpeedIdx];
-        updateSpeedDisplay();
-    }
-    const layerKey = (e.key === 'Tab' && game.getSelectionSummary().length === 0)
-        || (e.key.toLowerCase() === 'u' && !currentCommandSlots.some(c => c && c.hotkey === 'U'));
-    if (layerKey && game.isPlaying && !game.isGameOver) {
-        e.preventDefault();
-        game.audio.playUIClick();
-        game.toggleViewLayer();
-        updateUI();
-    }
-    if (e.key.toLowerCase() === 'd' && game.isPlaying && !game.isGameOver && game.getSelectionSummary().length === 0) {
-        if (diplomacyModal) {
-            if (diplomacyModal.classList.contains('hidden')) {
-                openDiplomacyModal();
-            } else {
-                diplomacyModal.classList.add('hidden');
-            }
-        }
-    }
-});
+// Keyboard routing is consolidated via game.hotkeyRouter below (modal -> command-card -> gameplay -> global).
 
 
 function formatTime(seconds: number): string {
@@ -1823,7 +1736,7 @@ interface CommandDef {
 let lastCommandState = '';
 
 function updateCommandCard(commands: (CommandDef | null)[]) {
-    const stateStr = JSON.stringify(commands.map(c => c ? {l:c.label, i:c.icon, a:c.isActive, h:c.hotkey, ac:c.autoCastActive} : null));
+    const stateStr = computeCommandCardSignature(commands);
     if (stateStr === lastCommandState) return;
     lastCommandState = stateStr;
 
@@ -1840,8 +1753,10 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
         const slot = document.createElement('div');
         slot.className = 'cmd-slot';
         if (cmd) {
+            const slotIdx = i;
             const btn = document.createElement('button');
             btn.className = 'cmd-btn' + (cmd.isActive ? ' active' : '') + (cmd.disabled ? ' disabled' : '') + (cmd.autoCastActive ? ' autocast-active' : '');
+            btn.setAttribute('aria-label', cmd.hotkey ? `${cmd.label} (${cmd.hotkey})` : cmd.label);
             if (cmd.disabled) btn.disabled = true;
             btn.innerHTML = `
                 <div class="hotkey-badge">${cmd.hotkey || ''}</div>
@@ -1849,31 +1764,39 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
                 <i data-lucide="${cmd.icon}"></i>
                 <span>${cmd.label}</span>
             `;
+            // Look up the live slot at click/hover time so reusing DOM across identical
+            // signatures (e.g. switching between two Barracks) never fires a stale closure.
             if (!cmd.disabled) {
                 btn.onclick = () => {
+                    const liveCmd = currentCommandSlots[slotIdx];
+                    if (!liveCmd || liveCmd.disabled) return;
                     game.audio.playUIClick();
-                    cmd.onClick();
+                    liveCmd.onClick();
                 };
                 if (cmd.onRightClick) {
                     btn.oncontextmenu = (e) => {
                         e.preventDefault();
-                        cmd.onRightClick!();
+                        const liveCmd = currentCommandSlots[slotIdx];
+                        if (!liveCmd || liveCmd.disabled || !liveCmd.onRightClick) return;
+                        liveCmd.onRightClick();
                     };
                 }
             }
             if (cmd.tooltip) {
-                btn.onmouseenter = () => {
+                const showTooltip = () => {
+                    const liveCmd = currentCommandSlots[slotIdx] ?? cmd;
+                    const tip = liveCmd.tooltip ?? cmd.tooltip!;
                     game.audio.playUIHover();
                     tooltip.classList.add('visible');
-                    tooltipTitle.innerText = cmd.tooltip!.title;
-                    let desc = cmd.tooltip!.desc;
-                    if (cmd.isAutoCast) {
-                        desc += `\n[Right-Click: Toggle Auto-Cast (${cmd.autoCastActive ? 'ACTIVE' : 'INACTIVE'})]`;
+                    tooltipTitle.innerText = tip.title;
+                    let desc = tip.desc;
+                    if (liveCmd.isAutoCast) {
+                        desc += `\n[Right-Click: Toggle Auto-Cast (${liveCmd.autoCastActive ? 'ACTIVE' : 'INACTIVE'})]`;
                     }
                     tooltipDesc.innerText = desc;
                     tooltipCost.innerHTML = '';
-                    if (cmd.tooltip!.cost) {
-                        const c = cmd.tooltip!.cost;
+                    if (tip.cost) {
+                        const c = tip.cost;
                         if (c.gold) tooltipCost.innerHTML += `<div class="cost-item cost-gold"><i data-lucide="coins"></i>${c.gold}</div>`;
                         if (c.wood) tooltipCost.innerHTML += `<div class="cost-item cost-wood"><i data-lucide="trees"></i>${c.wood}</div>`;
                         if (c.stone) tooltipCost.innerHTML += `<div class="cost-item cost-stone"><i data-lucide="mountain"></i>${c.stone}</div>`;
@@ -1881,9 +1804,13 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
                     }
                     refreshIcons(tooltipCost);
                 };
-                btn.onmouseleave = () => {
+                const hideTooltip = () => {
                     tooltip.classList.remove('visible');
                 };
+                btn.onmouseenter = showTooltip;
+                btn.onmouseleave = hideTooltip;
+                btn.onfocus = showTooltip;
+                btn.onblur = hideTooltip;
             } else {
                 btn.onmouseenter = () => game.audio.playUIHover();
             }
@@ -2000,245 +1927,6 @@ const UNIT_COLORS: Record<number, string> = {
     169: '#b45309'  // Sunken Shipwreck
 };
 
-const UNIT_PORTRAITS: Record<number, string> = {
-    0: '/assets/fighter.webp',
-    1: '/assets/worker.webp',
-    2: '/assets/archer.webp',
-    4: '/assets/tower.webp',
-    5: '/assets/base.webp',
-    6: '/assets/healer.webp',
-    7: '/assets/barracks.webp',
-    8: '/assets/cavalry.webp',
-    9: '/assets/blacksmith.webp',
-    10: '/assets/castle.webp',
-    11: '/assets/wall.webp',
-    12: '/assets/pikeman.webp',
-    13: '/assets/catapult.webp',
-    15: '/portraits/king.webp',
-    16: '/assets/skeleton.webp',
-    17: '/assets/skeleton.webp',
-    18: '/assets/zombie.webp',
-    19: '/assets/necromancer.webp',
-    20: '/assets/giant_zombie.webp',
-    21: '/portraits/paladin.webp',
-    22: '/assets/cannon_tower.webp',
-    23: '/assets/magic_tower.webp',
-    24: '/assets/gryphon.webp',
-    25: '/assets/bone_dragon.webp',
-    26: '/assets/battering_ram.webp',
-    27: '/assets/meat_wagon.webp',
-    28: '/assets/mage.webp',
-    29: '/assets/siege_workshop.webp',
-    30: '/assets/lumber_mill.webp',
-    31: '/assets/gold_mine.webp',
-    32: '/assets/gate.webp',
-    34: '/portraits/farseer.webp',
-    35: '/assets/fighter.webp',
-    36: '/portraits/death_knight.webp',
-    37: '/assets/necromancer.webp',
-    38: '/assets/zombie.webp',
-    39: '/assets/gold_mine.webp',
-    40: '/assets/tree.webp',
-    41: '/assets/cavalry.webp',
-    42: '/assets/archer.webp',
-    43: '/assets/healer.webp',
-    44: '/assets/catapult.webp',
-    45: '/assets/cannon_tower.webp',
-    46: '/assets/siege_workshop.webp',
-    47: '/assets/catapult.webp',
-    48: '/assets/cavalry.webp',
-    49: '/assets/battering_ram.webp',
-    50: '/assets/gryphon.webp',
-    51: '/assets/base.webp',
-    52: '/assets/base.webp',
-    53: '/portraits/king.webp',
-    54: '/assets/archer.webp',
-    56: '/assets/catapult.webp',
-    57: '/assets/cavalry.webp',
-    58: '/assets/catapult.webp',
-    59: '/assets/cavalry.webp',
-    60: '/assets/battering_ram.webp',
-    61: '/assets/archer.webp',
-    62: '/assets/gryphon.webp',
-    63: '/assets/bone_dragon.webp',
-    64: '/assets/cavalry.webp',
-    65: '/assets/gryphon.webp',
-    66: '/assets/archer.webp',
-    67: '/assets/bone_dragon.webp',
-    68: '/assets/siege_workshop.webp',
-    69: '/assets/barracks.webp',
-    70: '/assets/blacksmith.webp',
-    71: '/assets/tree.webp',
-    72: '/assets/siege_workshop.webp',
-    73: '/assets/siege_workshop.webp',
-    74: '/assets/siege_workshop.webp',
-    75: '/assets/castle.webp',
-    76: '/assets/base.webp',
-    77: '/assets/castle.webp',
-    78: '/assets/base.webp',
-    79: '/assets/castle.webp',
-    80: '/assets/tree.webp',
-    81: '/assets/tree.webp',
-    82: '/assets/fighter.webp',
-    83: '/assets/fighter.webp',
-    84: '/assets/archer.webp',
-    85: '/assets/fighter.webp',
-    86: '/assets/mage.webp',
-    87: '/assets/giant_zombie.webp',
-    88: '/assets/cavalry.webp',
-    89: '/assets/bone_dragon.webp',
-    90: '/assets/giant_zombie.webp',
-    91: '/assets/giant_zombie.webp',
-    92: '/assets/giant_zombie.webp',
-    93: '/assets/bone_dragon.webp',
-    94: '/assets/bone_dragon.webp',
-    95: '/assets/healer.webp',
-    96: '/assets/mage.webp',
-    97: '/assets/worker.webp',
-    98: '/assets/gold_mine.webp',
-    99: '/assets/fighter.webp',
-    100: '/assets/mage.webp',
-    101: '/assets/catapult.webp',
-    102: '/assets/giant_zombie.webp',
-    103: '/assets/barracks.webp',
-    104: '/assets/siege_workshop.webp',
-    105: '/assets/gryphon.webp',
-    106: '/assets/tower.webp',
-    107: '/assets/marketplace.webp',
-    108: '/assets/trade_caravan.webp',
-    109: '/assets/runeforge.webp',
-    110: '/assets/beast_kennel.webp',
-    111: '/assets/dire_wolf.webp',
-    112: '/assets/armored_bear.webp',
-    113: '/assets/frost_hawk.webp',
-    114: '/assets/shadow_panther.webp',
-    115: '/assets/sentry_ward.webp',
-    116: '/assets/ancient_obelisk.webp',
-    117: '/assets/relic_vault.webp',
-    118: '/assets/cave_entrance.webp',
-    119: '/assets/tunnel_shaft.webp',
-    120: '/assets/glow_crystals.webp',
-    121: '/assets/cave_crawler.webp',
-    122: '/assets/shadow_beholder.webp',
-    123: '/assets/magma_wurm.webp',
-    124: '/assets/archangel_light.webp',
-    125: '/assets/avatar_blood_god.webp',
-    126: '/assets/frost_harbinger.webp',
-    127: '/assets/avatar_elune.webp',
-    128: '/assets/siege_tower.webp',
-    129: '/assets/bridge.webp',
-    130: '/assets/cliff.webp',
-    131: '/assets/scarlet_inquisitor.webp',
-    132: '/assets/arcane_golem.webp',
-    133: '/assets/iron_juggernaut.webp',
-    134: '/assets/void_souleater.webp',
-    135: '/assets/plague_abomination.webp',
-    136: '/assets/dread_knight.webp',
-    137: '/assets/druid_wild.webp',
-    138: '/assets/shadow_warden.webp',
-    139: '/assets/sky_citadel.webp',
-    140: '/assets/carpet_bomber.webp',
-    141: '/assets/flak_cannon.webp',
-    142: '/assets/paratrooper.webp',
-    143: '/assets/tunnel_borer.webp',
-    144: '/assets/earth_shaker.webp',
-    145: '/assets/transit_tube.webp',
-    146: '/assets/shadow_infiltrator.webp',
-    147: '/assets/master_saboteur.webp',
-    148: '/assets/shadow_guild.webp',
-    149: '/assets/base.webp',
-    150: '/assets/base.webp',
-    151: '/assets/base.webp',
-    152: '/assets/cavalry.webp',
-    153: '/assets/archer.webp',
-    154: '/assets/fighter.webp',
-    155: '/assets/bone_dragon.webp',
-    156: '/assets/catapult.webp',
-    157: '/assets/necromancer.webp',
-    158: '/assets/fighter.webp',
-    159: '/assets/skeleton.webp',
-    160: '/assets/catapult.webp',
-    161: '/assets/gold_mine.webp',
-    168: '/assets/cannon_tower.webp',
-    169: '/assets/gold_mine.webp'
-};
-
-const UNIT_NAME_PORTRAITS: Record<string, string> = {
-    'CoastalCannon': '/assets/cannon_tower.webp',
-    'SunkenShipwreck': '/assets/gold_mine.webp',
-    'Worker': '/assets/worker.webp',
-    'Fighter': '/assets/fighter.webp',
-    'Archer': '/assets/archer.webp',
-    'Healer': '/assets/healer.webp',
-    'Cavalry': '/assets/cavalry.webp',
-    'Pikeman': '/assets/pikeman.webp',
-    'Catapult': '/assets/catapult.webp',
-    'BatteringRam': '/assets/battering_ram.webp',
-    'Stormwing': '/assets/gryphon.webp',
-    'Mage': '/assets/mage.webp',
-    'Rimecaller': '/assets/mage.webp',
-    'Paladin': '/portraits/paladin.webp',
-    'Stormseer': '/portraits/farseer.webp',
-    'GraveKnight': '/portraits/death_knight.webp',
-    'ForestAvatar': '/assets/tree.webp',
-    'Caskwarden': '/portraits/king.webp',
-    'DarkRanger': '/assets/archer.webp',
-    'Battleship': '/assets/catapult.webp',
-    'Frigate': '/assets/cavalry.webp',
-    'TransportShip': '/assets/battering_ram.webp',
-    'ScoutSkiff': '/assets/cavalry.webp',
-    'WarGalleon': '/assets/catapult.webp',
-    'LandingGalleon': '/assets/battering_ram.webp',
-    'BombardGalleass': '/assets/catapult.webp',
-    'FactionFlagship': '/assets/catapult.webp',
-    'TradeCaravan': '/assets/trade_caravan.webp',
-    'Plundered Cargo Chest': '/assets/gold_mine.webp',
-    'Pack Mule': '/assets/worker.webp',
-    'Armored Carriage': '/assets/battering_ram.webp',
-    'Heavy Steam Wagon': '/assets/catapult.webp',
-    'AirTransport': '/assets/gryphon.webp',
-    'GuardTower': '/assets/cannon_tower.webp',
-    'Shipyard': '/assets/siege_workshop.webp',
-    'BoneGalleon': '/assets/catapult.webp',
-    'WraithRaider': '/assets/cavalry.webp',
-    'OrcJuggernaut': '/assets/catapult.webp',
-    'RaiderSkiff': '/assets/cavalry.webp',
-    'DragonTurtle': '/assets/battering_ram.webp',
-    'GlaiveClipper': '/assets/archer.webp',
-    'Stoneshrike': '/assets/gryphon.webp',
-    'RimeDrake': '/assets/bone_dragon.webp',
-    'AshwingRider': '/assets/cavalry.webp',
-    'AetherSkiff': '/assets/gryphon.webp',
-    'ThornwingRider': '/assets/archer.webp',
-    'Twinmaw': '/assets/bone_dragon.webp',
-    'Aviary': '/assets/siege_workshop.webp',
-    'Bestiary': '/assets/barracks.webp',
-    'Boneyard': '/assets/blacksmith.webp',
-    'AncientOfWind': '/assets/tree.webp',
-    'CursedDock': '/assets/siege_workshop.webp',
-    'OrcShipyard': '/assets/siege_workshop.webp',
-    'ElvenAnchorage': '/assets/siege_workshop.webp',
-    'Keep': '/assets/castle.webp',
-    'Stronghold': '/assets/base.webp',
-    'Fortress': '/assets/castle.webp',
-    'HallsOfTheDead': '/assets/base.webp',
-    'BlackCitadel': '/assets/castle.webp',
-    'TreeOfAges': '/assets/tree.webp',
-    'TreeOfEternity': '/assets/tree.webp',
-    'Militia': '/assets/fighter.webp',
-    'TownHallTier2': '/assets/castle.webp',
-    'TownHallTier3': '/assets/castle.webp',
-    'TunnelBorer': '/assets/battering_ram.webp',
-    'EarthShaker': '/assets/tree.webp',
-    'TransitTube': '/assets/gold_mine.webp',
-    'ShadowInfiltrator': '/assets/archer.webp',
-    'MasterSaboteur': '/assets/catapult.webp',
-    'ShadowGuild': '/assets/blacksmith.webp',
-    'CentaurOutrider': '/assets/cavalry.webp',
-    'GearlingRocketeer': '/assets/catapult.webp',
-    'TrollIceBerserker': '/assets/fighter.webp'
-};
-
 function renderSpectatorArmy(barEl: HTMLElement, pillsEl: HTMLElement, breakdown: { counts: Record<number, number>, total: number }) {
     if (breakdown.total === 0) {
         barEl.innerHTML = '<div style="width: 100%; height: 100%; background: #374151;"></div>';
@@ -2288,7 +1976,7 @@ function updateSpectatorUI(isNight: boolean, progress: number) {
     // Blue Faction
     specBlueTitle.textContent = `Blue (${game.playerFaction})`;
     specBlueWave.textContent = `Wave ${game.playerAIDirector?.currentWave ?? 1}`;
-    specBlueSupply.textContent = `Supply: ${game.getPopulation(0)}/50`;
+    specBlueSupply.textContent = `Supply: ${game.getPopulation(0)}/${game.getMaxPopulation(0)}`;
     specBlueGold.textContent = Math.floor(game.resources).toString();
     specBlueWood.textContent = Math.floor(game.wood).toString();
     specBlueStone.textContent = Math.floor(game.stone).toString();
@@ -2299,7 +1987,7 @@ function updateSpectatorUI(isNight: boolean, progress: number) {
     // Red Faction
     specRedTitle.textContent = `Red (${game.aiFaction})`;
     specRedWave.textContent = `Wave ${game.aiDirector.currentWave}`;
-    specRedSupply.textContent = `Supply: ${game.getPopulation(1)}/50`;
+    specRedSupply.textContent = `Supply: ${game.getPopulation(1)}/${game.getMaxPopulation(1)}`;
     specRedGold.textContent = Math.floor(game.aiResources).toString();
     specRedWood.textContent = Math.floor(game.aiWood).toString();
     specRedStone.textContent = Math.floor(game.aiStone).toString();
@@ -2328,14 +2016,18 @@ function openRecipeBookModal() {
 
     // Find selected hero or primary player hero
     let activeHeroId = -1;
-    for (let i = 0; i < MAX_ENTITIES; i++) {
+    const activeCount = ActiveEntities.count;
+    const activeDense = ActiveEntities.dense;
+    for (let k = 0; k < activeCount; k++) {
+        const i = activeDense[k];
         if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex && game.heroManager.isHero(i)) {
             activeHeroId = i;
             break;
         }
     }
     if (activeHeroId === -1) {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (let k = 0; k < activeCount; k++) {
+            const i = activeDense[k];
             if (Faction[i] === game.localPlayerIndex && game.heroManager.isHero(i) && Combat.hp[i] > 0) {
                 activeHeroId = i;
                 break;
@@ -2449,13 +2141,14 @@ function updateUI() {
         controlGroupsBar.classList.remove('hidden');
     }
 
-    // Top Bar (Player Mode)
-    resourceCount.textContent = Math.floor(game.resources).toString();
-    woodCount.textContent = Math.floor(game.wood).toString();
-    stoneCount.textContent = Math.floor(game.stone).toString();
-    foodCount.textContent = Math.floor(game.food).toString();
-    populationCount.textContent = `${game.getPopulation()}/50`;
-    if (favorCount) favorCount.textContent = `${Math.floor(game.favor)}/500`;
+    // Top Bar (Player Mode) — always reflect the local seat (host=0, guest=1)
+    const me = game.localPlayerIndex;
+    resourceCount.textContent = Math.floor(game.goldOf(me)).toString();
+    woodCount.textContent = Math.floor(game.woodOf(me)).toString();
+    stoneCount.textContent = Math.floor(game.stoneOf(me)).toString();
+    foodCount.textContent = Math.floor(game.foodOf(me)).toString();
+    populationCount.textContent = `${game.getPopulation(me)}/${game.getMaxPopulation(me)}`;
+    if (favorCount) favorCount.textContent = `${Math.floor(game.favorOf(me))}/${game.maxFavor}`;
     commanderHUD.update();
     dynasticAgeModal.update();
     tacticalMoraleHUD.update();
@@ -2464,11 +2157,9 @@ function updateUI() {
     castleLifeModal.update();
     updateMusicPillUI();
 
-    const docBadge = document.getElementById('doctrine-badge');
-    const docText = document.getElementById('doctrine-badge-text');
-    if (docBadge && docText) {
+    if (cachedDocBadge && cachedDocText) {
         if (game.playerDoctrine) {
-            docBadge.style.display = 'flex';
+            cachedDocBadge.style.display = 'flex';
             const shortNames: Record<string, string> = {
                 'ScarletCrusade': '🔥 Dawnfire Crusade',
                 'KirinTor': '⚡ Aetherium Order',
@@ -2479,9 +2170,9 @@ function updateUI() {
                 'DruidicConclave': '🌿 Druids',
                 'ShadowWardens': '🗡️ Wardens'
             };
-            docText.textContent = shortNames[game.playerDoctrine] || game.playerDoctrine;
+            cachedDocText.textContent = shortNames[game.playerDoctrine] || game.playerDoctrine;
         } else {
-            docBadge.style.display = 'none';
+            cachedDocBadge.style.display = 'none';
         }
     }
     
@@ -2497,14 +2188,23 @@ function updateUI() {
         if (obj) {
             if (obj.type === 'DestroyEnemy') objectiveDisplay.textContent = 'Objective: Destroy Enemy Base';
             else if (obj.type === 'Survive') objectiveDisplay.textContent = `Survive: ${formatTime(Math.max(0, (obj.targetTime || 0) - game.gameTime))}`;
-            else if (obj.type === 'Gather') objectiveDisplay.textContent = `Gather: ${Math.floor(game[obj.targetResource as keyof typeof game] as number)} / ${obj.targetAmount} ${obj.targetResource}`;
+            else if (obj.type === 'Gather') {
+                const resAmount = obj.targetResource === 'wood'
+                    ? game.woodOf(me)
+                    : obj.targetResource === 'stone'
+                        ? game.stoneOf(me)
+                        : obj.targetResource === 'food'
+                            ? game.foodOf(me)
+                            : game.goldOf(me);
+                objectiveDisplay.textContent = `Gather: ${Math.floor(resAmount)} / ${obj.targetAmount} ${obj.targetResource}`;
+            }
             else if (obj.type === 'Escort') objectiveDisplay.textContent = 'Objective: Protect the King';
             else if (obj.type === 'SlayBoss') objectiveDisplay.textContent = 'Objective: Slay the Boss';
         }
     }
 
     // Fallen Hero Top Bar Alert
-    const playerFallen = game.heroManager.getFallenHeroes(0);
+    const playerFallen = game.heroManager.getFallenHeroes(me);
     if (fallenHeroAlert && fallenHeroText) {
         if (playerFallen.length > 0) {
             fallenHeroAlert.classList.remove('hidden');
@@ -2626,19 +2326,22 @@ function updateUI() {
         combatAlertBanner.classList.add('hidden');
     }
 
-    // Control Group HUD Indicators
+    // Control Group HUD Indicators (cached DOM references)
     for (let g = 1; g <= 9; g++) {
-        const btn = document.querySelector(`.cg-badge[data-group="${g}"]`) as HTMLButtonElement | null;
-        if (btn) {
+        const entry = cachedControlGroupBadges[g];
+        if (entry) {
             const group = game.inputManager.controlGroups[g] || [];
-            const alive = group.filter(id => Masks[id] !== 0 && Combat.hp[id] > 0).length;
-            const countEl = btn.querySelector('.cg-count');
+            let alive = 0;
+            for (let idx = 0; idx < group.length; idx++) {
+                const id = group[idx];
+                if (Masks[id] !== 0 && Combat.hp[id] > 0) alive++;
+            }
             if (alive > 0) {
-                btn.classList.add('active');
-                if (countEl) countEl.textContent = alive.toString();
+                entry.btn.classList.add('active');
+                if (entry.countEl) entry.countEl.textContent = alive.toString();
             } else {
-                btn.classList.remove('active');
-                if (countEl) countEl.textContent = '';
+                entry.btn.classList.remove('active');
+                if (entry.countEl) entry.countEl.textContent = '';
             }
         }
     }
@@ -2647,6 +2350,7 @@ function updateUI() {
     const commandSlots: (CommandDef | null)[] = Array(9).fill(null);
 
     if (selection.length === 0) {
+        game.activeSubgroupType = null;
         selectionPortrait.style.display = 'none';
         selectionTray.classList.add('hidden');
         selectionTray.innerHTML = '';
@@ -2665,16 +2369,18 @@ function updateUI() {
         }
         
         let desc = '';
-        let primaryType = -1;
+        let fallbackPrimaryType = -1;
         let maxCount = 0;
         for (const [tStr, count] of Object.entries(typeCount)) {
             const t = parseInt(tStr);
             desc += `${count}x ${unitTypeNames[t]} `;
             if (count > maxCount) {
                 maxCount = count;
-                primaryType = t;
+                fallbackPrimaryType = t;
             }
         }
+        const primaryType = game.getActiveSubgroupType(selection) ?? fallbackPrimaryType;
+        const primaryCount = typeCount[primaryType] ?? maxCount;
 
         // Multi-selection Tray
         if (selection.length > 1) {
@@ -2686,8 +2392,8 @@ function updateUI() {
                 let trayHtml = '';
                 for (const [tStr, count] of Object.entries(typeCount)) {
                     const t = parseInt(tStr);
-                    const portrait = UNIT_PORTRAITS[t] || '/assets/fighter.webp';
-                    trayHtml += `<div class="tray-item" data-type="${t}" title="${unitTypeNames[t]} (${count}) - Click to sub-select">
+                    const portrait = UNIT_PORTRAITS[t] || '/assets/fighter.jpg';
+                    trayHtml += `<div class="tray-item" data-type="${t}" title="${unitTypeNames[t]} (${count}) - Click to sub-select (Tab to cycle)">
                         <img src="${portrait}" alt="${unitTypeNames[t]}" />
                         <span class="tray-count">${count}</span>
                     </div>`;
@@ -2698,9 +2404,14 @@ function updateUI() {
                         const t = parseInt(el.getAttribute('data-type')!);
                         game.audio.playUIClick();
                         game.selectOnlyTypeInCurrentSelection(t);
+                        updateUI();
                     });
                 });
             }
+            selectionTray.querySelectorAll('.tray-item').forEach(el => {
+                const t = parseInt(el.getAttribute('data-type') || '-1');
+                el.classList.toggle('active', t === primaryType);
+            });
         } else {
             selectionTray.classList.add('hidden');
             selectionTray.removeAttribute('data-signature');
@@ -2712,7 +2423,7 @@ function updateUI() {
             }
         }
         
-        const newSelectionName = `<i data-lucide="users" style="margin-right: 5px;"></i> ${unitTypeNames[primaryType]} (${maxCount})`;
+        const newSelectionName = `<i data-lucide="users" style="margin-right: 5px;"></i> ${unitTypeNames[primaryType]} (${primaryCount})`;
         if (selectionName.innerHTML !== newSelectionName && !selectionName.innerHTML.includes('<svg')) {
             selectionName.innerHTML = newSelectionName;
         } else if (selectionName.getAttribute('data-raw') !== newSelectionName) {
@@ -2730,7 +2441,10 @@ function updateUI() {
     // Production Queue UI
     let selectedPlayerBuildingId = -1;
     const prodBlds = [5, 7, 10, 29, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 148];
-    for (let i = 0; i < MAX_ENTITIES; i++) {
+    const activeCount = ActiveEntities.count;
+    const activeDense = ActiveEntities.dense;
+    for (let k = 0; k < activeCount; k++) {
+        const i = activeDense[k];
         if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex) {
             const u = UnitType[i];
             if (prodBlds.includes(u)) {
@@ -2755,7 +2469,7 @@ function updateUI() {
                 let slotsHtml = '';
                 for (let qIdx = 0; qIdx < queue.length; qIdx++) {
                     const item = queue[qIdx];
-                    const icon = UNIT_NAME_PORTRAITS[item.unitName] || '/assets/fighter.webp';
+                    const icon = UNIT_NAME_PORTRAITS[item.unitName] || '/assets/fighter.jpg';
                     slotsHtml += `<div class="pq-slot" data-qidx="${qIdx}" title="${item.unitName} (Click to Cancel & Refund)">
                         <img src="${icon}" alt="${item.unitName}" />
                     </div>`;
@@ -2794,19 +2508,95 @@ const HOTKEY_MAP: Record<string, number> = {
 
 let currentCommandSlots: (CommandDef | null)[] = Array(9).fill(null);
 
-window.addEventListener('keydown', (e) => {
-    if (isTypingTarget(e)) return;
+function elementModalAdapter(getEl: () => HTMLElement | null, onClose?: () => void): ModalClosable {
+    return {
+        isOpen: () => {
+            const el = getEl();
+            return !!el && !el.classList.contains('hidden');
+        },
+        close: () => {
+            if (onClose) {
+                onClose();
+            } else {
+                const el = getEl();
+                if (el) el.classList.add('hidden');
+            }
+        }
+    };
+}
+
+const escapeModalStack: ModalClosable[] = [
+    elementModalAdapter(() => document.getElementById('doctrine-modal')),
+    elementModalAdapter(() => recipeBookModal),
+    elementModalAdapter(() => diplomacyModal),
+    elementModalAdapter(() => objectivesModal),
+    stockMarketModal,
+    heroSheetModal,
+    commanderHUD,
+    dynasticAgeModal,
+    castleLifeModal,
+    weatherForecastModal,
+    elementModalAdapter(() => document.getElementById('settings-modal'), () => closeSettings())
+];
+
+const modalFocusTrap = new ModalFocusTrap();
+attachModalFocusObservers([
+    settingsModal,
+    diplomacyModal,
+    objectivesModal,
+    recipeBookModal,
+    pauseMenu,
+    document.getElementById('exchange-modal'),
+    document.getElementById('doctrine-modal'),
+], modalFocusTrap);
+applyIconButtonAriaLabels(document);
+
+// Layer 1: Modals & Escape handling (always synchronized via each modal's close() method)
+game.hotkeyRouter.register('modal', (e) => {
+    if (game.keybinds.isCapturing) return false;
+    if (e.key !== 'Escape') return false;
+
+    if (closeTopOpenModal(escapeModalStack)) {
+        return true;
+    }
+    if (game.commanderManager && game.commanderManager.activeTargetingSlot) {
+        game.commanderManager.cancelTargeting();
+        return true;
+    }
+    if (game.superweaponManager && game.superweaponManager.activeTargetingFaction === game.localPlayerIndex) {
+        game.superweaponManager.cancelTargeting();
+        return true;
+    }
+    if (game.isPlaying && !game.isGameOver) {
+        game.audio.playUIClick();
+        game.setPaused(!game.isPaused);
+        if (game.isPaused) {
+            pauseMenu.classList.remove('hidden');
+        } else {
+            pauseMenu.classList.add('hidden');
+        }
+        updatePauseDisplay();
+        return true;
+    }
+    return false;
+});
+
+// Layer 2: Command card & Tab subgroup cycling (takes precedence over gameplay/global keys)
+game.hotkeyRouter.register('command-card', (e) => {
+    if (!game.isPlaying || game.isGameOver || game.isAIVsAI) return false;
+    if (game.keybinds.isCapturing) return false;
+
     if (e.code === 'Tab') {
-        // Tab with a selection cycles the active sub-group (empty selection toggles the view layer above).
         if (game.getSelectionSummary().length > 0) {
             e.preventDefault();
             game.cycleSubSelection(e.shiftKey);
             updateUI();
+            return true;
         }
-        return;
+        return false;
     }
-    if (e.repeat) return; // Ignore held keys
-    if (e.ctrlKey || e.metaKey || e.altKey) return; // Leave browser/control-group shortcuts alone
+    if (e.repeat) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
 
     // A command's own letter hotkey wins; otherwise fall back to the QWE/ASD/ZXC grid position.
     const k = e.key.toUpperCase();
@@ -2820,29 +2610,103 @@ window.addEventListener('keydown', (e) => {
     }
     if (cmd && cmd.onClick) {
         cmd.onClick();
-        return;
+        return true;
     }
-
-    // Hero sheet: N always, C only when no command claimed the key.
-    if (k === 'N' || k === 'C') {
-        if (heroSheetModal.isOpen()) heroSheetModal.close();
-        else openHeroSheetModal();
-    }
+    return false;
 });
 
-// Start UI loop (the only place that schedules UI frames)
-function uiLoop() {
-    if (game.isPlaying && !game.isGameOver) {
-        // FPS counter
+// Layer 4: Global match shortcuts (run only if modal, command-card, and gameplay did not claim the key)
+game.hotkeyRouter.register('global', (e) => {
+    if (!game.isPlaying || game.isGameOver) return false;
+    if (game.keybinds.isCapturing) return false;
+    if (e.ctrlKey || e.metaKey || e.altKey) return false;
+
+    const kb = game.keybinds;
+    if (kb.matches('pause', e)) {
+        e.preventDefault();
+        game.audio.playUIClick();
+        game.setPaused(!game.isPaused);
+        updatePauseDisplay();
+        return true;
+    }
+    if (kb.matches('objectives', e) && objectivesModal) {
+        if (objectivesModal.classList.contains('hidden')) {
+            openObjectivesModal();
+        } else {
+            objectivesModal.classList.add('hidden');
+        }
+        return true;
+    }
+    if (kb.matches('speedUp', e)) {
+        game.audio.playUIClick();
+        currentSpeedIdx = Math.min(currentSpeedIdx + 1, speedLevels.length - 1);
+        game.gameSpeed = speedLevels[currentSpeedIdx];
+        updateSpeedDisplay();
+        return true;
+    }
+    if (kb.matches('speedDown', e)) {
+        game.audio.playUIClick();
+        currentSpeedIdx = Math.max(currentSpeedIdx - 1, 0);
+        game.gameSpeed = speedLevels[currentSpeedIdx];
+        updateSpeedDisplay();
+        return true;
+    }
+    if ((e.code === 'Tab' || kb.matches('toggleLayer', e)) && game.getSelectionSummary().length === 0) {
+        e.preventDefault();
+        game.audio.playUIClick();
+        game.toggleViewLayer();
+        updateUI();
+        return true;
+    }
+    if (kb.matches('diplomacy', e) && game.getSelectionSummary().length === 0 && diplomacyModal) {
+        if (diplomacyModal.classList.contains('hidden')) {
+            openDiplomacyModal();
+        } else {
+            diplomacyModal.classList.add('hidden');
+        }
+        return true;
+    }
+    const lower = e.key.toLowerCase();
+    if (!e.repeat && (kb.matches('heroSheet', e) || lower === 'c')) {
+        if (heroSheetModal.isOpen()) heroSheetModal.close();
+        else openHeroSheetModal();
+        return true;
+    }
+    return false;
+});
+
+// Cached static HUD references to avoid repeated DOM queries during UI refreshes
+const cachedDocBadge = document.getElementById('doctrine-badge');
+const cachedDocText = document.getElementById('doctrine-badge-text');
+const cachedControlGroupBadges: Record<number, { btn: HTMLButtonElement; countEl: Element | null }> = {};
+for (let g = 1; g <= 9; g++) {
+    const btn = document.querySelector(`.cg-badge[data-group="${g}"]`) as HTMLButtonElement | null;
+    if (btn) cachedControlGroupBadges[g] = { btn, countEl: btn.querySelector('.cg-count') };
+}
+
+// Start UI loop (the only place that schedules UI frames).
+// Routine HUD polling is throttled to ~10 Hz; explicit user actions (Tab, clicks, commands)
+// still call updateUI() directly for instant feedback.
+const UI_REFRESH_INTERVAL_MS = 100;
+let lastUiRefreshTime = 0;
+let lastUiPlayingState = false;
+
+function uiLoop(now: number) {
+    const isActiveMatch = game.isPlaying && !game.isGameOver;
+    if (isActiveMatch) {
+        // FPS counter runs every rAF for accurate frame measurement
         fpsFrames++;
-        const fpsNow = performance.now();
-        if (fpsNow - fpsLastTime >= 1000) {
+        if (now - fpsLastTime >= 1000) {
             if (showFps) fpsCounter.textContent = `FPS: ${fpsFrames}`;
             fpsFrames = 0;
-            fpsLastTime = fpsNow;
+            fpsLastTime = now;
         }
     }
-    updateUI();
+    if (isActiveMatch !== lastUiPlayingState || now - lastUiRefreshTime >= UI_REFRESH_INTERVAL_MS) {
+        lastUiPlayingState = isActiveMatch;
+        lastUiRefreshTime = now;
+        updateUI();
+    }
     requestAnimationFrame(uiLoop);
 }
 requestAnimationFrame(uiLoop);

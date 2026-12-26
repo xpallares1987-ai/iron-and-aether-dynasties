@@ -74,7 +74,7 @@ export interface CustomMapData {
     tileGrid: number[][];
     playerFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
     aiFaction: 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
-    aiDifficulty: 'Easy' | 'Medium' | 'Hard' | 'Endless';
+    aiDifficulty: 'Easy' | 'Medium' | 'Hard' | 'Brutal' | 'Endless';
     aiVsAI?: boolean;
     heroName: string;
     heroType: number;

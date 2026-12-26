@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { workerSystem } from '../systems/WorkerSystem';
 import {
-    Masks, ComponentMask, Transform, UnitType, Faction, Combat, WorkerState, WorkerTargetEntity,
+    ActiveEntities, Masks, ComponentMask, Transform, UnitType, Faction, Combat, WorkerState, WorkerTargetEntity,
     ConstructionProgress, ConstructionTime, ConstructionAutoBuild, GarrisonedIn, Selected, Render,
 } from '../Components';
 import { resetEntityColumns } from '../componentColumns';
@@ -24,8 +24,24 @@ function makeCtx(dt: number): any {
 const SITE = 9100;
 const WORKERS = [9101, 9102, 9103];
 
+function registerActive(id: number): void {
+    if (ActiveEntities.indices[id] === -1) {
+        const idx = ActiveEntities.count++;
+        ActiveEntities.dense[idx] = id;
+        ActiveEntities.indices[id] = idx;
+    }
+}
+
+function clearActive(): void {
+    for (const id of [SITE, ...WORKERS]) {
+        ActiveEntities.indices[id] = -1;
+    }
+    ActiveEntities.count = 0;
+}
+
 function spawnSite(seconds: number, autoBuild = false): void {
     Masks[SITE] = ComponentMask.Transform | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType;
+    registerActive(SITE);
     Transform.x[SITE] = 500; Transform.y[SITE] = 500;
     UnitType[SITE] = 7; Faction[SITE] = 0; Render.radius[SITE] = 25;
     Combat.maxHp[SITE] = 1000; Combat.hp[SITE] = 1000;
@@ -34,6 +50,7 @@ function spawnSite(seconds: number, autoBuild = false): void {
 
 function spawnWorker(id: number, x: number): void {
     Masks[id] = ComponentMask.Transform | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType;
+    registerActive(id);
     Transform.x[id] = x; Transform.y[id] = 500;
     UnitType[id] = 1; Faction[id] = 0; Combat.hp[id] = 50; Selected[id] = 1;
     WorkerState[id] = 6; WorkerTargetEntity[id] = SITE;
@@ -43,8 +60,8 @@ describe('progressive construction', () => {
     beforeAll(() => {
         (globalThis as any).window ??= { innerWidth: 800, innerHeight: 600 };
     });
-    beforeEach(() => { [SITE, ...WORKERS].forEach(resetEntityColumns); });
-    afterEach(() => { [SITE, ...WORKERS].forEach(id => { Masks[id] = 0; resetEntityColumns(id); }); });
+    beforeEach(() => { clearActive(); [SITE, ...WORKERS].forEach(resetEntityColumns); });
+    afterEach(() => { clearActive(); [SITE, ...WORKERS].forEach(id => { Masks[id] = 0; resetEntityColumns(id); }); });
 
     it('a worker-race site is placed half-built with matching hit points', () => {
         spawnSite(100);

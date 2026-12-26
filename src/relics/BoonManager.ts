@@ -1,7 +1,8 @@
 import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
-import { refreshIcons } from '../main';
-import { Masks, ComponentMask, Faction, Combat, MAX_ENTITIES, UnitType } from '../ecs/Components';
+import { refreshIcons } from '../ui/IconHelper';
+import { h, lucideIcon } from '../ui/dom';
+import { Masks, ComponentMask, Faction, Combat, ActiveEntities, UnitType } from '../ecs/Components';
 
 export type BoonRarity = 'common' | 'rare' | 'legendary';
 
@@ -78,7 +79,10 @@ export const ALL_BOONS: BoonDefinition[] = [
         rarity: 'common',
         icon: 'shield-alert',
         applyImmediate: (_game: Game, _stack: number) => {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const dense = ActiveEntities.dense;
+            const count = ActiveEntities.count;
+            for (let idx = 0; idx < count; idx++) {
+                const i = dense[idx];
                 if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 0) {
                     Combat.maxHp[i] += 60;
                     Combat.hp[i] += 60;
@@ -224,7 +228,6 @@ export class BoonManager {
         }
 
         if (!grid) return;
-        grid.innerHTML = '';
 
         const rarityStyles = {
             common: {
@@ -253,42 +256,64 @@ export class BoonManager {
             }
         };
 
-        this.currentDraftChoices.forEach((boon) => {
+        const cards = this.currentDraftChoices.map((boon) => {
             const style = rarityStyles[boon.rarity];
             const currentStacks = this.activeBoons.get(boon.id) || 0;
-            const stackBadge = currentStacks > 0 ? `<span style="background:#0f172a; color:#f8fafc; font-size:0.75rem; padding:2px 8px; border-radius:12px; border:1px solid ${style.border};">Rank ${currentStacks + 1}</span>` : '';
 
-            const card = document.createElement('div');
-            card.className = 'boon-card';
-            card.style.cssText = `
-                background: ${style.bg};
-                border: 2px solid ${style.border};
-                border-radius: 12px;
-                padding: 20px;
-                display: flex;
-                flex-direction: column;
-                justify-content: space-between;
-                align-items: center;
-                cursor: pointer;
-                transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s;
-                box-shadow: 0 4px 15px rgba(0,0,0,0.5);
-                position: relative;
-            `;
-
-            card.innerHTML = `
-                <div style="width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <span style="font-size: 0.72rem; font-weight: bold; background: ${style.badgeBg}; color: ${style.badgeText}; padding: 3px 10px; border-radius: 10px; text-transform: uppercase;">${style.label}</span>
-                    ${stackBadge}
-                </div>
-                <div style="width: 64px; height: 64px; border-radius: 50%; background: rgba(0,0,0,0.4); border: 2px solid ${style.border}; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; box-shadow: 0 0 15px ${style.border}44;">
-                    <i data-lucide="${boon.icon}" style="width: 32px; height: 32px; color: ${style.titleColor};"></i>
-                </div>
-                <h3 style="margin: 0 0 8px 0; font-size: 1.25rem; color: ${style.titleColor}; text-shadow: 0 0 10px ${style.border}55;">${boon.name}</h3>
-                <p style="margin: 0 0 16px 0; color: #cbd5e1; font-size: 0.88rem; line-height: 1.4; flex-grow: 1;">${boon.description}</p>
-                <button class="primary-btn" style="width: 100%; padding: 10px 0; font-weight: bold; font-size: 0.95rem; border-radius: 6px; background: ${style.border}; color: #000; border: none; cursor: pointer;">
-                    Claim Boon
-                </button>
-            `;
+            const card = h(
+                'div',
+                {
+                    className: 'boon-card',
+                    style: `background: ${style.bg}; border: 2px solid ${style.border}; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; justify-content: space-between; align-items: center; cursor: pointer; transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s; box-shadow: 0 4px 15px rgba(0,0,0,0.5); position: relative;`,
+                    onClick: () => {
+                        this.pickBoon(boon.id);
+                    },
+                },
+                h(
+                    'div',
+                    { style: 'width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;' },
+                    h(
+                        'span',
+                        {
+                            style: `font-size: 0.72rem; font-weight: bold; background: ${style.badgeBg}; color: ${style.badgeText}; padding: 3px 10px; border-radius: 4px; text-transform: uppercase;`,
+                        },
+                        style.label,
+                    ),
+                    currentStacks > 0 &&
+                        h(
+                            'span',
+                            {
+                                style: `background: #0f172a; color: #f8fafc; font-size: 0.75rem; padding: 2px 8px; border-radius: 4px; border: 1px solid ${style.border};`,
+                            },
+                            `Rank ${currentStacks + 1}`,
+                        ),
+                ),
+                h(
+                    'div',
+                    {
+                        style: `width: 64px; height: 64px; border-radius: 50%; background: rgba(0,0,0,0.4); border: 2px solid ${style.border}; display: flex; align-items: center; justify-content: center; margin-bottom: 14px; box-shadow: 0 0 15px ${style.border}44;`,
+                    },
+                    lucideIcon(boon.icon, `width: 32px; height: 32px; color: ${style.titleColor};`),
+                ),
+                h(
+                    'h3',
+                    { style: `margin: 0 0 8px 0; font-size: 1.25rem; color: ${style.titleColor}; text-shadow: 0 0 10px ${style.border}55;` },
+                    boon.name,
+                ),
+                h(
+                    'p',
+                    { style: 'margin: 0 0 16px 0; color: #cbd5e1; font-size: 0.88rem; line-height: 1.4; flex-grow: 1;' },
+                    boon.description,
+                ),
+                h(
+                    'button',
+                    {
+                        className: 'primary-btn',
+                        style: `width: 100%; padding: 10px 0; font-weight: bold; font-size: 0.95rem; border-radius: 6px; background: ${style.border}; color: #000; border: none; cursor: pointer;`,
+                    },
+                    'Claim Boon',
+                ),
+            );
 
             card.addEventListener('mouseenter', () => {
                 card.style.transform = 'translateY(-6px) scale(1.02)';
@@ -298,58 +323,56 @@ export class BoonManager {
                 card.style.transform = 'translateY(0) scale(1)';
                 card.style.boxShadow = '0 4px 15px rgba(0,0,0,0.5)';
             });
-            card.addEventListener('click', () => {
-                this.pickBoon(boon.id);
-            });
 
-            grid.appendChild(card);
+            return card;
         });
 
+        grid.replaceChildren(...cards);
         refreshIcons(grid);
     }
 
     public refreshActiveBoonsTray(): void {
         const tray = document.getElementById('active-boons-tray');
         if (!tray) return;
-        tray.innerHTML = '';
 
-        if (this.activeBoons.size === 0) return;
+        if (this.activeBoons.size === 0) {
+            tray.replaceChildren();
+            return;
+        }
 
+        const rarityColors = {
+            common: '#3b82f6',
+            rare: '#a855f7',
+            legendary: '#eab308'
+        };
+
+        const badges: HTMLElement[] = [];
         this.activeBoons.forEach((stacks, boonId) => {
             const boon = ALL_BOONS.find(b => b.id === boonId);
             if (!boon) return;
 
-            const rarityColors = {
-                common: '#3b82f6',
-                rare: '#a855f7',
-                legendary: '#eab308'
-            };
             const color = rarityColors[boon.rarity];
-
-            const badge = document.createElement('div');
-            badge.style.cssText = `
-                position: relative;
-                width: 30px;
-                height: 30px;
-                border-radius: 6px;
-                background: #0f172a;
-                border: 1.5px solid ${color};
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                cursor: help;
-                box-shadow: 0 0 8px ${color}44;
-            `;
-            badge.title = `${boon.name} (x${stacks})\n${boon.description}`;
-
-            badge.innerHTML = `
-                <i data-lucide="${boon.icon}" style="width: 16px; height: 16px; color: ${color};"></i>
-                ${stacks > 1 ? `<span style="position:absolute; bottom:-4px; right:-4px; background:${color}; color:#000; font-size:0.65rem; font-weight:bold; width:14px; height:14px; border-radius:50%; display:flex; align-items:center; justify-content:center;">${stacks}</span>` : ''}
-            `;
-
-            tray.appendChild(badge);
+            badges.push(
+                h(
+                    'div',
+                    {
+                        style: `position: relative; width: 30px; height: 30px; border-radius: 6px; background: #0f172a; border: 1.5px solid ${color}; display: flex; align-items: center; justify-content: center; cursor: help; box-shadow: 0 0 8px ${color}44;`,
+                        title: `${boon.name} (x${stacks})\n${boon.description}`,
+                    },
+                    lucideIcon(boon.icon, `width: 16px; height: 16px; color: ${color};`),
+                    stacks > 1 &&
+                        h(
+                            'span',
+                            {
+                                style: `position: absolute; bottom: -4px; right: -4px; background: ${color}; color: #000; font-size: 0.65rem; font-weight: bold; width: 14px; height: 14px; border-radius: 50%; display: flex; align-items: center; justify-content: center;`,
+                            },
+                            stacks,
+                        ),
+                ),
+            );
         });
 
+        tray.replaceChildren(...badges);
         refreshIcons(tray);
     }
 
@@ -362,7 +385,10 @@ export class BoonManager {
         const siegeStack = this.getStack('siege_fortification');
         if (siegeStack > 0) {
             const healAmount = 8 * siegeStack * dt;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const dense = ActiveEntities.dense;
+            const count = ActiveEntities.count;
+            for (let idx = 0; idx < count; idx++) {
+                const i = dense[idx];
                 if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === 0) {
                     const u = UnitType[i];
                     if ((u === 11 || u === 32 || u === 7) && Combat.hp[i] < Combat.maxHp[i] && Combat.hp[i] > 0) {

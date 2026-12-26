@@ -5,6 +5,7 @@ import { FlowField } from '../pathfinding/FlowField';
 import { SpatialHashGrid } from './SpatialHashGrid';
 import { AudioManager } from '../audio/AudioManager';
 import { EffectManager } from '../effects/EffectManager';
+import type { WaypointManager } from '../core/WaypointQueue';
 
 
 export interface GameContext {
@@ -132,5 +133,6 @@ export interface GameContext {
     castleManager?: any;
     powerManager?: any;
     boonManager?: any;
+    waypoints?: WaypointManager;
 }
 

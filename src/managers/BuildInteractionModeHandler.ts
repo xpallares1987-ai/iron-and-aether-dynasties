@@ -1,7 +1,6 @@
-﻿import type { Game } from '../Game';
+import type { Game } from '../Game';
 import type { StructureBuildType } from './BuildingPlacementHandler';
-import { MAX_ENTITIES } from '../core/Constants';
-import { Selected, Faction, UnitType } from '../ecs/Components';
+import { Selected, Faction, UnitType, ActiveEntities } from '../ecs/Components';
 
 export class BuildInteractionModeHandler {
     private game: Game;
@@ -101,7 +100,10 @@ export class BuildInteractionModeHandler {
 
     /** First selected unit of the local player with one of these types. */
     private selectedLocalUnit(types: readonly number[]): number {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if (Selected[i] === 1 && Faction[i] === this.game.localPlayerIndex && types.includes(UnitType[i])) {
                 return i;
             }

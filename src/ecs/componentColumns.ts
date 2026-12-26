@@ -43,11 +43,30 @@ export const ENTITY_COLUMNS: readonly ColumnDefault[] = (() => {
     return out;
 })();
 
+const ZERO_COLUMNS: EntityColumn[] = [];
+const NON_ZERO_COLUMNS: EntityColumn[] = [];
+const NON_ZERO_VALUES_LIST: number[] = [];
+
+for (let c = 0; c < ENTITY_COLUMNS.length; c++) {
+    const entry = ENTITY_COLUMNS[c];
+    if (entry.value === 0) {
+        ZERO_COLUMNS.push(entry.column);
+    } else {
+        NON_ZERO_COLUMNS.push(entry.column);
+        NON_ZERO_VALUES_LIST.push(entry.value);
+    }
+}
+const NON_ZERO_VALUES = new Float64Array(NON_ZERO_VALUES_LIST);
+
 /** Restores every per-entity column of `id` to its default value. */
 export function resetEntityColumns(id: number): void {
-    for (let c = 0; c < ENTITY_COLUMNS.length; c++) {
-        const entry = ENTITY_COLUMNS[c];
-        entry.column[id] = entry.value;
+    const zeroLen = ZERO_COLUMNS.length;
+    for (let c = 0; c < zeroLen; c++) {
+        ZERO_COLUMNS[c][id] = 0;
+    }
+    const nzLen = NON_ZERO_COLUMNS.length;
+    for (let c = 0; c < nzLen; c++) {
+        NON_ZERO_COLUMNS[c][id] = NON_ZERO_VALUES[c];
     }
     Components.TransitTubeGarrison[id].length = 0;
     Components.Garrison.delete(id);

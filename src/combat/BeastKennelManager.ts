@@ -5,7 +5,7 @@ import type { CombatManager } from '../managers/CombatManager';
 import {
     Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction,
     UnitType, Selected, HitFlashTimer, StatusEffects, PetCompanionState,
-    MAX_ENTITIES
+    ActiveEntities
 } from '../ecs/Components';
 
 export class BeastKennelManager {
@@ -172,7 +172,10 @@ export class BeastKennelManager {
         // Find nearest friendly Hero
         let targetHero = -1;
         let minDistSq = Infinity;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Hero) !== 0 && Faction[i] === fac && Combat.hp[i] > 0) {
                 const dSq = (Transform.x[i] - kx) ** 2 + (Transform.y[i] - ky) ** 2;
                 if (dSq < minDistSq) {
@@ -225,7 +228,10 @@ export class BeastKennelManager {
 
         // Check if hero has a bonded mountable pet (Bear = 2, Panther = 4) nearby
         let petId = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Combat) !== 0 && PetCompanionState.bondedHeroId[i] === heroId && Combat.hp[i] > 0) {
                 if (PetCompanionState.petType[i] === 2 || PetCompanionState.petType[i] === 4) {
                     petId = i;

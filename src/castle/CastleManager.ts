@@ -1,10 +1,11 @@
 import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     CastleLifeState, FortificationTrapState, ActivePitchInfernos, Masks, ComponentMask, 
     Transform, Combat, Faction, UnitType, StatusEffects, ActiveEntities, ConstructionProgress 
 } from '../ecs/Components';
+import { acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../ecs/EntityPool';
 
 export class CastleManager {
     public game: Game;
@@ -98,13 +99,19 @@ export class CastleManager {
         }
 
         // Damage enemies in 100px area
-        const nearby = this.game.grid.query(targetX, targetY, 100);
-        for (const n of nearby) {
-            if (Faction[n] !== fac && Combat.hp[n] > 0) {
-                Combat.hp[n] -= 350;
-                StatusEffects.burnTimer[n] = 6.0;
-                this.game.renderManager.spawnDamageText(Transform.x[n], Transform.y[n], '-350 🔥 BOILING OIL!', false, 0xef4444);
+        const qBuf = acquireQueryBuffer();
+        try {
+            const qCount = queryGridInto(this.game.grid, targetX, targetY, 100, qBuf);
+            for (let qi = 0; qi < qCount; qi++) {
+                const n = qBuf[qi];
+                if (Faction[n] !== fac && Combat.hp[n] > 0) {
+                    Combat.hp[n] -= 350;
+                    StatusEffects.burnTimer[n] = 6.0;
+                    this.game.renderManager.spawnDamageText(Transform.x[n], Transform.y[n], '-350 🔥 BOILING OIL!', false, 0xef4444);
+                }
             }
+        } finally {
+            releaseQueryBuffer();
         }
 
         this.game.renderManager.spawnDamageText(targetX, targetY - 30, '🛢️ BOILING PITCH POURED!', false, 0xf97316);
@@ -152,21 +159,29 @@ export class CastleManager {
 
     public update(dt: number) {
         // 1. Update Active Pitch Infernos
-        for (let i = ActivePitchInfernos.infernos.length - 1; i >= 0; i--) {
-            const inferno = ActivePitchInfernos.infernos[i];
-            inferno.duration -= dt;
+        if (ActivePitchInfernos.infernos.length > 0) {
+            const qBuf = acquireQueryBuffer();
+            try {
+                for (let i = ActivePitchInfernos.infernos.length - 1; i >= 0; i--) {
+                    const inferno = ActivePitchInfernos.infernos[i];
+                    inferno.duration -= dt;
 
-            // Damage enemy ground units inside inferno
-            const nearby = this.game.grid.query(inferno.x, inferno.y, inferno.radius);
-            for (const n of nearby) {
-                if ((Masks[n] & ComponentMask.Transform) !== 0 && Combat.hp[n] > 0) {
-                    Combat.hp[n] -= inferno.damagePerSec * dt;
-                    StatusEffects.burnTimer[n] = 2.0;
+                    // Damage enemy ground units inside inferno
+                    const qCount = queryGridInto(this.game.grid, inferno.x, inferno.y, inferno.radius, qBuf);
+                    for (let qi = 0; qi < qCount; qi++) {
+                        const n = qBuf[qi];
+                        if ((Masks[n] & ComponentMask.Transform) !== 0 && Combat.hp[n] > 0) {
+                            Combat.hp[n] -= inferno.damagePerSec * dt;
+                            StatusEffects.burnTimer[n] = 2.0;
+                        }
+                    }
+
+                    if (inferno.duration <= 0) {
+                        ActivePitchInfernos.infernos.splice(i, 1);
+                    }
                 }
-            }
-
-            if (inferno.duration <= 0) {
-                ActivePitchInfernos.infernos.splice(i, 1);
+            } finally {
+                releaseQueryBuffer();
             }
         }
 

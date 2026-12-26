@@ -1,21 +1,11 @@
 version: 2
 updates:
   # pnpm projects use the npm ecosystem; Dependabot updates pnpm-lock.yaml.
-  # Groups cover minor/patch only: a major matches no group and opens its own
-  # pull request, so a major can never ride along in a grouped update (the
-  # broken lockfile in PR #22 came from merging a grouped Dependabot update
-  # against a main that had already moved).
-  # Cooldown delays version updates only; security updates are not delayed.
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
-    cooldown:
-      default-days: 7
-      semver-major-days: 14
-      semver-minor-days: 7
-      semver-patch-days: 3
     commit-message:
       prefix: deps
       prefix-development: deps-dev
@@ -27,17 +17,12 @@ updates:
         dependency-type: production
         update-types: [minor, patch]
 
-  # github-actions supports only default-days cooldown (no semver-* keys).
-  # The group is limited to minor/patch so action majors also arrive alone.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    cooldown:
-      default-days: 7
     commit-message:
       prefix: ci
     groups:
-      actions-minor-patch:
+      actions:
         patterns: ['*']
-        update-types: [minor, patch]

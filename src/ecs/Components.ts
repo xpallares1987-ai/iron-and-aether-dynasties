@@ -745,8 +745,34 @@ export const ActiveSmokeScreens = {
 export const ActiveEntities = {
     dense: new Int32Array(MAX_ENTITIES),
     indices: new Int32Array(MAX_ENTITIES).fill(-1),
-    count: 0
+    count: 0,
+    add(id: number): void {
+        if (id < 0 || id >= MAX_ENTITIES || this.indices[id] !== -1) return;
+        const idx = this.count;
+        this.dense[idx] = id;
+        this.indices[id] = idx;
+        this.count = idx + 1;
+    },
+    remove(id: number): void {
+        if (id < 0 || id >= MAX_ENTITIES) return;
+        const idx = this.indices[id];
+        if (idx === -1) return;
+        const lastIdx = this.count - 1;
+        const lastId = this.dense[lastIdx];
+        this.dense[idx] = lastId;
+        this.indices[lastId] = idx;
+        this.indices[id] = -1;
+        this.count = lastIdx;
+    }
 };
+
+/**
+ * Returns a snapshot of currently active entity IDs.
+ * Safe to iterate even when the loop body creates or destroys entities (which swap-and-pop ActiveEntities.dense).
+ */
+export function snapshotActiveEntities(): Int32Array {
+    return ActiveEntities.dense.slice(0, ActiveEntities.count);
+}
 
 export const RadarState = {
     radarRadius: new Float32Array(MAX_ENTITIES), // 0 or radius (e.g. 650 for Radar Tower 240, 350 for Jammer 241)

@@ -1,11 +1,12 @@
 import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { 
     Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, 
-    NavalCombatState, Garrison, MAX_ENTITIES, HitFlashTimer, StatusEffects, Selected 
+    NavalCombatState, Garrison, MAX_ENTITIES, HitFlashTimer, StatusEffects, Selected, ActiveEntities 
 } from '../ecs/Components';
+import { acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto } from '../ecs/EntityPool';
 import { initCombatTypes } from '../ecs/UnitStats';
 
 export interface MaelstromHazard {
@@ -624,18 +625,25 @@ export class NavalManager {
             Velocity.y[flagshipId] = Math.sin(heading) * 180;
 
             // Shockwave damage to all nearby enemy vessels
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if (Masks[i] !== 0 && Faction[i] !== Faction[flagshipId]) {
-                    const dSq = (Transform.x[i] - sx) ** 2 + (Transform.y[i] - sy) ** 2;
-                    if (dSq < 90 * 90) {
-                        Combat.hp[i] -= 320;
-                        this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], '-320 STEAM RAM!', false, 0xf97316);
-                        if (Combat.hp[i] <= 0) {
-                            Combat.hp[i] = 0;
-                            this.game.ecs.destroyEntity(i);
+            const snap = acquireEntityBuffer();
+            try {
+                const count = snapshotActiveEntitiesInto(snap);
+                for (let idx = 0; idx < count; idx++) {
+                    const i = snap[idx];
+                    if (Masks[i] !== 0 && Faction[i] !== Faction[flagshipId]) {
+                        const dSq = (Transform.x[i] - sx) ** 2 + (Transform.y[i] - sy) ** 2;
+                        if (dSq < 90 * 90) {
+                            Combat.hp[i] -= 320;
+                            this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], '-320 STEAM RAM!', false, 0xf97316);
+                            if (Combat.hp[i] <= 0) {
+                                Combat.hp[i] = 0;
+                                this.game.ecs.destroyEntity(i);
+                            }
                         }
                     }
                 }
+            } finally {
+                releaseEntityBuffer();
             }
             this.game.renderManager.spawnDamageText(sx, sy - 25, '⚡ STEAM RAM CHARGE!', false, 0xfbbf24);
             if (this.game.renderManager) (this.game.renderManager as any).cameraShake = 15;
@@ -674,24 +682,31 @@ export class NavalManager {
             const tx = targetX || sx + 150;
             const ty = targetY || sy;
 
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                if (Masks[i] !== 0) {
-                    const dSq = (Transform.x[i] - tx) ** 2 + (Transform.y[i] - ty) ** 2;
-                    if (dSq < 120 * 120) {
-                        if (Faction[i] !== Faction[flagshipId]) {
-                            Combat.hp[i] -= 280;
-                            this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], '-280 MOONBEAM!', false, 0x38bdf8);
-                            if (Combat.hp[i] <= 0) {
-                                Combat.hp[i] = 0;
-                                this.game.ecs.destroyEntity(i);
+            const snap = acquireEntityBuffer();
+            try {
+                const count = snapshotActiveEntitiesInto(snap);
+                for (let idx = 0; idx < count; idx++) {
+                    const i = snap[idx];
+                    if (Masks[i] !== 0) {
+                        const dSq = (Transform.x[i] - tx) ** 2 + (Transform.y[i] - ty) ** 2;
+                        if (dSq < 120 * 120) {
+                            if (Faction[i] !== Faction[flagshipId]) {
+                                Combat.hp[i] -= 280;
+                                this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], '-280 MOONBEAM!', false, 0x38bdf8);
+                                if (Combat.hp[i] <= 0) {
+                                    Combat.hp[i] = 0;
+                                    this.game.ecs.destroyEntity(i);
+                                }
+                            } else {
+                                // Healing allies
+                                Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 200);
+                                this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], '+200 LUNAR HEAL', false, 0x4ade80);
                             }
-                        } else {
-                            // Healing allies
-                            Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + 200);
-                            this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], '+200 LUNAR HEAL', false, 0x4ade80);
                         }
                     }
                 }
+            } finally {
+                releaseEntityBuffer();
             }
             this.game.renderManager.spawnDamageText(tx, ty - 30, '🌙 MOONBEAM ORBITAL STRIKE!', false, 0x38bdf8);
             if (this.game.renderManager) (this.game.renderManager as any).cameraShake = 10;
@@ -716,7 +731,10 @@ export class NavalManager {
         const docks: { id: number, faction: number, x: number, y: number }[] = [];
         const shipwrecks: { id: number, x: number, y: number }[] = [];
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const activeDense = ActiveEntities.dense;
+        const activeCount = ActiveEntities.count;
+        for (let idx = 0; idx < activeCount; idx++) {
+            const i = activeDense[idx];
             if (Masks[i] === 0) continue;
             const uType = UnitType[i];
             if (uType === 46 || uType === 72 || uType === 73 || uType === 74) {
@@ -727,7 +745,11 @@ export class NavalManager {
         }
 
         // 1. Update Ship Cooldowns, Sail Integrity, Drydock Healing & Shipwreck Salvaging
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const snap = acquireEntityBuffer();
+        try {
+        const snapCount = snapshotActiveEntitiesInto(snap);
+        for (let idx = 0; idx < snapCount; idx++) {
+            const i = snap[idx];
             if (Masks[i] === 0) continue;
 
             const isShip = NavalCombatState.isShip[i] === 1;
@@ -849,6 +871,9 @@ export class NavalManager {
                     }
                 }
             }
+        }
+        } finally {
+            releaseEntityBuffer();
         }
     }
 }

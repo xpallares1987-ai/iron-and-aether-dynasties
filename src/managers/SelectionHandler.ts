@@ -1,7 +1,56 @@
 import type { Game } from '../Game';
 import { worldToScreen } from '../core/CameraView';
-import { MAX_ENTITIES } from '../core/Constants';
-import { Masks, ComponentMask, Transform, Selected, Faction, UnitType, GarrisonedIn } from '../ecs/Components';
+import { Masks, ComponentMask, Transform, Selected, Faction, UnitType, GarrisonedIn, ActiveEntities } from '../ecs/Components';
+
+/**
+ * Resolves the active subgroup type for a selection while keeping all units selected.
+ * Returns null when nothing is selected; keeps currentSubgroup if still present;
+ * otherwise selects the most abundant unit type (tie-broken by lowest UnitTypeId).
+ */
+export function resolveActiveSubgroup(
+    selectionTypes: readonly number[],
+    currentSubgroup: number | null
+): number | null {
+    if (selectionTypes.length === 0) return null;
+    if (currentSubgroup !== null && selectionTypes.includes(currentSubgroup)) {
+        return currentSubgroup;
+    }
+    const counts = new Map<number, number>();
+    for (const t of selectionTypes) {
+        counts.set(t, (counts.get(t) ?? 0) + 1);
+    }
+    let bestType = -1;
+    let bestCount = -1;
+    for (const [t, count] of counts.entries()) {
+        if (count > bestCount || (count === bestCount && t < bestType)) {
+            bestCount = count;
+            bestType = t;
+        }
+    }
+    return bestType === -1 ? null : bestType;
+}
+
+/**
+ * Cycles the active subgroup forward (Tab) or backward (Shift+Tab) across the
+ * sorted unique unit types in the current selection without deselecting any unit.
+ */
+export function cycleSubgroup(
+    selectionTypes: readonly number[],
+    currentSubgroup: number | null,
+    reverse: boolean = false
+): number | null {
+    if (selectionTypes.length === 0) return null;
+    const uniqueTypes = Array.from(new Set(selectionTypes)).sort((a, b) => a - b);
+    if (uniqueTypes.length <= 1) return uniqueTypes[0] ?? null;
+
+    const active = resolveActiveSubgroup(selectionTypes, currentSubgroup);
+    const curIdx = active !== null ? uniqueTypes.indexOf(active) : 0;
+    const safeIdx = curIdx === -1 ? 0 : curIdx;
+    const nextIdx = reverse
+        ? (safeIdx - 1 + uniqueTypes.length) % uniqueTypes.length
+        : (safeIdx + 1) % uniqueTypes.length;
+    return uniqueTypes[nextIdx];
+}
 
 export class SelectionHandler {
     private game: Game;
@@ -15,11 +64,15 @@ export class SelectionHandler {
     }
 
     public clearSelection(): void {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Selected) !== 0) {
                 Selected[i] = 0;
             }
         }
+        this.game.activeSubgroupType = null;
     }
 
     public selectUnitsInBox(isShiftDown: boolean): void {
@@ -41,7 +94,10 @@ export class SelectionHandler {
         const mask = ComponentMask.Transform | ComponentMask.Selected | ComponentMask.Faction;
         let selectedAny = false;
         let primaryUnit = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & mask) === mask) {
                 // Units housed in a building or transport (garrison, builders) are hidden: not selectable.
                 if (Faction[i] === this.game.localPlayerIndex && GarrisonedIn[i] === -1) { 
@@ -65,7 +121,10 @@ export class SelectionHandler {
     public selectUnitsByTypeOnScreen(x: number, y: number, isShiftDown: boolean): void {
         const searchMask = ComponentMask.Transform | ComponentMask.Selected | ComponentMask.Faction | ComponentMask.UnitType;
         let clickedType = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & searchMask) === searchMask && Faction[i] === this.game.localPlayerIndex) {
                 const dx = Transform.x[i] - x;
                 const dy = Transform.y[i] - y;
@@ -85,7 +144,10 @@ export class SelectionHandler {
             const p = { x: 0, y: 0 };
 
             let firstId = -1;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const selDense = ActiveEntities.dense;
+            const selCount = ActiveEntities.count;
+            for (let idx = 0; idx < selCount; idx++) {
+                const i = selDense[idx];
                 if ((Masks[i] & searchMask) === searchMask && Faction[i] === this.game.localPlayerIndex && UnitType[i] === clickedType && GarrisonedIn[i] === -1) {
                     this.toScreen(Transform.x[i], Transform.y[i], p);
                     if (p.x >= 0 && p.x <= vw && p.y >= 0 && p.y <= vh) {

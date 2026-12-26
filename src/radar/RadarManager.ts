@@ -1,5 +1,5 @@
 import { cosmeticRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     RadarState, ActiveRadarBlips, ActiveSatelliteScans, Masks, ComponentMask, 
     Transform, Combat, Faction, UnitType, EspionageState, ActiveEntities 

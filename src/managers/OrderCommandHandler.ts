@@ -1,10 +1,10 @@
 import type { Game } from '../Game';
-import { MAX_ENTITIES } from '../ecs/Components';
 import { UnitTypeId } from '../core/Constants';
 import { isStaticStructure } from '../ecs/structureTypes';
+import { PRODUCTION_BUILDING_TYPES } from '../config/TrainableUnits';
 import {
-    Masks, ComponentMask, Selected, Faction, Transform, UnitType,
-    WorkerState, Squad, Patrol, SquadTargetX, SquadTargetY,
+    ActiveEntities, Masks, ComponentMask, Selected, Faction, Transform, UnitType,
+    WorkerState, Squad, Patrol, SquadTargetX, SquadTargetY, UnitStance,
     FormationOffsetX, FormationOffsetY, Combat, WorkerTargetEntity, CarryType, ConstructionProgress
 } from '../ecs/Components';
 
@@ -18,14 +18,19 @@ export class OrderCommandHandler {
         this.game = game;
     }
 
+    private isMobileEntity(entityId: number): boolean {
+        const u = UnitType[entityId];
+        return u !== 4 && u !== 5 && u !== 7 && u !== 9 && u !== 10 && u !== 11 && !isStaticStructure(u);
+    }
+
     /**
      * Patrol order for the local selection. Facade: the order runs through
      * Game.issueOrder (lockstep), see executePatrolOrder.
      */
-    public issuePatrolCommand(x: number, y: number): void {
+    public issuePatrolCommand(x: number, y: number, queue: boolean = false): void {
         const entityIds = this.game.getLocalSelectedIds();
         if (entityIds.length === 0) return;
-        this.game.issueOrder({ type: 'PATROL', entityIds, targetX: x, targetY: y });
+        this.game.issueOrder({ type: 'PATROL', entityIds, targetX: x, targetY: y, ...(queue ? { queue: true } : {}) });
         for (let p = 0; p < 10; p++) {
             const angle = (p / 10) * Math.PI * 2;
             this.game.combatManager.spawnParticle(x, y, 0x00ffff, 2, 0.4, Math.cos(angle) * 50, Math.sin(angle) * 50);
@@ -35,29 +40,87 @@ export class OrderCommandHandler {
     /**
      * Executes a PATROL order at a turn boundary: mobile units among
      * `entityIds` (the issuer's own) patrol between where they stand and
-     * (x, y). Buildings are skipped.
+     * (x, y), or append a patrol leg when `queue` is true. Buildings are skipped.
      */
-    public executePatrolOrder(entityIds: readonly number[], x: number, y: number): void {
+    public executePatrolOrder(entityIds: readonly number[], x: number, y: number, queue: boolean = false): void {
+        const wp = this.game.waypoints;
         for (const i of entityIds) {
-            if (UnitType[i] !== 4 && UnitType[i] !== 5 && UnitType[i] !== 7 && UnitType[i] !== 9 && UnitType[i] !== 10 && UnitType[i] !== 11) {
+            if (!this.isMobileEntity(i)) continue;
+            const hasActiveMotion = wp?.getActiveOrder(i) !== undefined || Patrol.active[i] === 1;
+            if (queue && hasActiveMotion && wp) {
+                wp.enqueue(i, { kind: 'patrol', x, y });
+            } else {
+                wp?.clearQueue(i);
                 Patrol.active[i] = 1;
                 Patrol.startX[i] = Transform.x[i];
                 Patrol.startY[i] = Transform.y[i];
                 Patrol.targetX[i] = x;
                 Patrol.targetY[i] = y;
                 Patrol.movingToTarget[i] = 1;
+                Squad[i] = -1;
+                wp?.setActiveOrder(i, 'patrol', x, y);
             }
         }
     }
 
     /**
-     * Right-click / Command-mode move for the local selection. Facade: the
-     * order itself runs through Game.issueOrder (lockstep), see
-     * executeMoveOrder.
+     * Sets the rally point for selected local production buildings.
      */
-    public issueMoveCommand(x: number, y: number): void {
+    public issueRallyCommand(x: number, y: number): void {
+        const selectedIds = this.game.getLocalSelectedIds();
+        const buildingIds = selectedIds.filter(
+            id => PRODUCTION_BUILDING_TYPES.includes(UnitType[id]) && Combat.hp[id] > 0
+        );
+        if (buildingIds.length === 0) return;
+        this.game.issueOrder({ type: 'SET_RALLY', entityIds: buildingIds, targetX: x, targetY: y });
+        for (let p = 0; p < 8; p++) {
+            const angle = (p / 8) * Math.PI * 2;
+            this.game.combatManager.spawnParticle(x, y, 0xf59e0b, 2.5, 0.45, Math.cos(angle) * 42, Math.sin(angle) * 42);
+        }
+    }
+
+    /**
+     * Executes a SET_RALLY order at a turn boundary for the issuer's production buildings.
+     */
+    public executeSetRallyOrder(entityIds: readonly number[], x: number, y: number, faction: number): void {
+        const wp = this.game.waypoints;
+        if (!wp) return;
+        let updated = 0;
+        for (const id of entityIds) {
+            if (Combat.hp[id] <= 0) continue;
+            if (!PRODUCTION_BUILDING_TYPES.includes(UnitType[id])) continue;
+            wp.setRallyPoint(id, x, y);
+            updated++;
+        }
+        if (updated > 0 && faction === this.game.localPlayerIndex) {
+            this.game.audio?.playUIClick();
+        }
+    }
+
+    /**
+     * Attack-move order for the local selection (aggressive stance + waypoint chain).
+     */
+    public issueAttackMoveCommand(x: number, y: number, queue: boolean = false): void {
+        const entityIds = this.game.getLocalSelectedIds();
+        if (entityIds.length === 0) return;
+        this.game.issueOrder({ type: 'ATTACK_MOVE', entityIds, targetX: x, targetY: y, ...(queue ? { queue: true } : {}) });
+        for (let p = 0; p < 8; p++) {
+            const angle = (p / 8) * Math.PI * 2;
+            this.game.combatManager.spawnParticle(x, y, 0xf43f5e, 2, 0.4, Math.cos(angle) * 50, Math.sin(angle) * 50);
+        }
+    }
+
+    /**
+     * Right-click / Command-mode move for the local selection. If only
+     * production buildings are selected, sets their rally point instead.
+     * Facade: the order itself runs through Game.issueOrder (lockstep).
+     */
+    public issueMoveCommand(x: number, y: number, queue: boolean = false): void {
         let anySelected = false;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const activeCount = ActiveEntities.count;
+        const activeDense = ActiveEntities.dense;
+        for (let k = 0; k < activeCount; k++) {
+            const i = activeDense[k];
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Selected[i] === 1) {
                 anySelected = true;
                 break;
@@ -65,24 +128,79 @@ export class OrderCommandHandler {
         }
 
         if (!anySelected) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
-                Selected[i] = 0;
-            }
+            Selected.fill(0);
             return;
         }
 
-        this.game.issueOrder({ type: 'MOVE', entityIds: this.game.getLocalSelectedIds(), targetX: x, targetY: y });
+        const selectedIds = this.game.getLocalSelectedIds();
+        if (selectedIds.length === 0) return;
+
+        // If every selected entity is a production building, right-click sets their rally point.
+        const hasMobileUnit = selectedIds.some(id => this.isMobileEntity(id));
+        const hasProductionBuilding = selectedIds.some(
+            id => PRODUCTION_BUILDING_TYPES.includes(UnitType[id]) && Combat.hp[id] > 0
+        );
+        if (!hasMobileUnit && hasProductionBuilding) {
+            this.issueRallyCommand(x, y);
+            return;
+        }
+
+        this.game.issueOrder({
+            type: 'MOVE',
+            entityIds: selectedIds,
+            targetX: x,
+            targetY: y,
+            ...(queue ? { queue: true } : {}),
+        });
     }
 
     /**
-     * Executes a MOVE order for `faction` at a turn boundary (lockstep,
-     * single-player and replay alike). `entityIds` are the issuer's own
-     * entities, ascending. Smart-click targets (gate, rooted mine, friendly
+     * Executes a MOVE or ATTACK_MOVE order for `faction` at a turn boundary
+     * (lockstep, single-player and replay alike). `entityIds` are the issuer's
+     * own entities, ascending. Smart-click targets (gate, rooted mine, friendly
      * building, resource) are resolved here, against the simulation state of
      * the turn, so every peer resolves them identically.
      */
-    public executeMoveOrder(entityIds: readonly number[], x: number, y: number, faction: number): void {
+    public executeMoveOrder(
+        entityIds: readonly number[],
+        x: number,
+        y: number,
+        faction: number,
+        queue: boolean = false,
+        kind: 'move' | 'attackMove' = 'move',
+    ): void {
         const isLocal = faction === this.game.localPlayerIndex;
+        const wp = this.game.waypoints;
+
+        // Shift-queued waypoints for units already on the move append without
+        // interrupting their current path; idle units start moving immediately.
+        if (queue && wp) {
+            const toQueue: number[] = [];
+            const toStartNow: number[] = [];
+            for (const i of entityIds) {
+                if (!this.isMobileEntity(i)) continue;
+                if (wp.getActiveOrder(i) !== undefined || Patrol.active[i] === 1) {
+                    toQueue.push(i);
+                } else {
+                    toStartNow.push(i);
+                }
+            }
+            if (toQueue.length > 0) {
+                for (const i of toQueue) {
+                    wp.enqueue(i, { kind, x, y });
+                }
+                if (isLocal) {
+                    const pColor = kind === 'attackMove' ? 0xf43f5e : 0x38bdf8;
+                    for (let p = 0; p < 6; p++) {
+                        const angle = (p / 6) * Math.PI * 2;
+                        this.game.combatManager.spawnParticle(x, y, pColor, 2, 0.35, Math.cos(angle) * 38, Math.sin(angle) * 38);
+                    }
+                }
+            }
+            if (toStartNow.length === 0) return;
+            entityIds = toStartNow;
+        }
+
         const squadId = this.nextSquadId;
         this.nextSquadId = (this.nextSquadId + 1) % 10;
 
@@ -92,50 +210,55 @@ export class OrderCommandHandler {
         let workerStateTarget = -1;
         let clickedResource = false;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
-                const u = UnitType[i];
-                const dx = Transform.x[i] - x;
-                const dy = Transform.y[i] - y;
-                if (dx * dx + dy * dy < 900) { // ~30px radius
-                    if (u === 32 && Faction[i] === faction) { // Interactive Gate
-                        clickedGate = i;
-                        break;
-                    } else if (u === UnitTypeId.RootedGoldMine && Faction[i] === faction) { // Rooted Gold Mine
-                        clickedRootedMine = i;
-                        break;
-                    } else if (Faction[i] === faction && (isStaticStructure(u) || u === UnitTypeId.TransitTube)) {
-                        clickedFriendlyBuilding = i;
-                        break;
+        if (kind === 'move') {
+            const activeCount = ActiveEntities.count;
+            const activeDense = ActiveEntities.dense;
+            for (let k = 0; k < activeCount; k++) {
+                const i = activeDense[k];
+                if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
+                    const u = UnitType[i];
+                    const dx = Transform.x[i] - x;
+                    const dy = Transform.y[i] - y;
+                    if (dx * dx + dy * dy < 900) { // ~30px radius
+                        if (u === 32 && Faction[i] === faction) { // Interactive Gate
+                            clickedGate = i;
+                            break;
+                        } else if (u === UnitTypeId.RootedGoldMine && Faction[i] === faction) { // Rooted Gold Mine
+                            clickedRootedMine = i;
+                            break;
+                        } else if (Faction[i] === faction && (isStaticStructure(u) || u === UnitTypeId.TransitTube)) {
+                            clickedFriendlyBuilding = i;
+                            break;
+                        }
                     }
                 }
             }
-        }
 
-        if (clickedGate !== -1) {
-            this.game.combatManager.toggleGate(clickedGate);
-            return;
-        }
-        
-        for (const node of this.game.mapManager.resourceNodes) {
-            if (Math.hypot(node.x - x, node.y - y) < 40) {
-                workerStateTarget = 0; 
-                clickedResource = true; break;
+            if (clickedGate !== -1) {
+                this.game.combatManager.toggleGate(clickedGate);
+                return;
             }
-        }
-        if (!clickedResource) {
-            for (const node of this.game.mapManager.treeNodes) {
+            
+            for (const node of this.game.mapManager.resourceNodes) {
                 if (Math.hypot(node.x - x, node.y - y) < 40) {
-                    workerStateTarget = 2; 
+                    workerStateTarget = 0; 
                     clickedResource = true; break;
                 }
             }
-        }
-        if (!clickedResource) {
-            for (const node of this.game.mapManager.stoneNodes) {
-                if (Math.hypot(node.x - x, node.y - y) < 40) {
-                    workerStateTarget = 4; 
-                    break;
+            if (!clickedResource) {
+                for (const node of this.game.mapManager.treeNodes) {
+                    if (Math.hypot(node.x - x, node.y - y) < 40) {
+                        workerStateTarget = 2; 
+                        clickedResource = true; break;
+                    }
+                }
+            }
+            if (!clickedResource) {
+                for (const node of this.game.mapManager.stoneNodes) {
+                    if (Math.hypot(node.x - x, node.y - y) < 40) {
+                        workerStateTarget = 4; 
+                        break;
+                    }
                 }
             }
         }
@@ -177,7 +300,7 @@ export class OrderCommandHandler {
 
         const selectedEntities: number[] = [];
         for (const i of entityIds) {
-            if (UnitType[i] !== 4 && UnitType[i] !== 5 && UnitType[i] !== 7 && UnitType[i] !== 9 && UnitType[i] !== 10 && UnitType[i] !== 11) {
+            if (this.isMobileEntity(i)) {
                 selectedEntities.push(i);
             }
         }
@@ -186,6 +309,8 @@ export class OrderCommandHandler {
         if (count > 0) {
             const spacing = 45;
             const cols = Math.ceil(Math.sqrt(count));
+            SquadTargetX[squadId] = x;
+            SquadTargetY[squadId] = y;
             
             for (let idx = 0; idx < count; idx++) {
                 const i = selectedEntities[idx];
@@ -196,20 +321,33 @@ export class OrderCommandHandler {
                 const offsetY = (r - (Math.ceil(count / cols) - 1) / 2) * spacing;
 
                 Squad[i] = squadId;
-                SquadTargetX[i] = x;
-                SquadTargetY[i] = y;
                 FormationOffsetX[i] = offsetX;
                 FormationOffsetY[i] = offsetY;
                 Patrol.active[i] = 0;
+                if (kind === 'attackMove') {
+                    UnitStance[i] = 0; // Aggressive engagement along route
+                }
+                if (wp) {
+                    wp.clearQueue(i);
+                    // Only track ground move/attack-move waypoint when not switching into a worker gather/build/repair task
+                    if (UnitType[i] !== 1 || WorkerState[i] === -1) {
+                        wp.setActiveOrder(i, kind, x, y);
+                    } else {
+                        wp.clearActiveOrder(i);
+                    }
+                }
             }
 
             const col = Math.floor(x / 20);
             const row = Math.floor(y / 20);
             if (col >= 0 && col < this.game.cols && row >= 0 && row < this.game.rows) {
-                this.game.pathfindingManager.generateFlowFieldWorker(this.game.pathfindingManager.playerSquadFlowFields[squadId], [{ col, row }]);
+                if (faction === 0) {
+                    this.game.pathfindingManager.generateFlowFieldWorker(this.game.pathfindingManager.playerSquadFlowFields[squadId], [{ col, row }]);
+                }
+                const pColor = kind === 'attackMove' ? 0xf43f5e : 0x00ff00;
                 for (let p = 0; isLocal && p < 8; p++) {
                     const angle = (p / 8) * Math.PI * 2;
-                    this.game.combatManager.spawnParticle(x, y, 0x00ff00, 2, 0.4, Math.cos(angle) * 50, Math.sin(angle) * 50);
+                    this.game.combatManager.spawnParticle(x, y, pColor, 2, 0.4, Math.cos(angle) * 50, Math.sin(angle) * 50);
                 }
             }
         }
@@ -264,7 +402,10 @@ export class OrderCommandHandler {
 
         // Check corpses (radius 40)
         if (possessTargetType === -1) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const activeCount = ActiveEntities.count;
+            const activeDense = ActiveEntities.dense;
+            for (let k = 0; k < activeCount; k++) {
+                const i = activeDense[k];
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && UnitType[i] === 38) { // Corpse
                     if (Math.hypot(Transform.x[i] - x, Transform.y[i] - y) < 40) {
                         possessTargetType = 2;
@@ -299,7 +440,10 @@ export class OrderCommandHandler {
     public sweepPossessMarkers(): void {
         if (this.possessMarkers.size === 0) return;
         const referenced = new Set<number>();
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const activeCount = ActiveEntities.count;
+        const activeDense = ActiveEntities.dense;
+        for (let k = 0; k < activeCount; k++) {
+            const i = activeDense[k];
             if (WorkerState[i] === 8 && (Masks[i] & ComponentMask.Transform) !== 0) referenced.add(WorkerTargetEntity[i]);
         }
         for (const [id, at] of this.possessMarkers) {

@@ -1,9 +1,8 @@
 import type { Game } from '../../Game';
 import type { CommandDef } from '../../core/Types';
-import { MAX_ENTITIES } from '../../core/Constants';
 import { ITEM_DATABASE } from '../../items/ItemDatabase';
 import {
-    Masks, UnitType, Combat, Transform, Faction,
+    ActiveEntities, Masks, UnitType, Combat, Transform, Faction,
     HeroProgression, OutpostState, RelicVaultState,
     UnderdarkPortalState, AvatarState, SiegeTowerState, DestructibleTerrainState
 } from '../../ecs/Components';
@@ -58,7 +57,10 @@ export class NeutralCommands {
 
             // Check if player has an ascended hero eligible for respec
             let ascendedHeroId = -1;
-            for (let h = 0; h < MAX_ENTITIES; h++) {
+            const activeCount = ActiveEntities.count;
+            const activeDense = ActiveEntities.dense;
+            for (let k = 0; k < activeCount; k++) {
+                const h = activeDense[k];
                 if (Faction[h] === game.localPlayerIndex && game.heroManager.isHero(h) && HeroProgression.ascendancyPath[h] > 0 && Combat.hp[h] > 0) {
                     ascendedHeroId = h;
                     break;
@@ -229,7 +231,10 @@ export class NeutralCommands {
 
             // Find closest player hero to receive purchases
             let buyerHero = -1;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const activeCount = ActiveEntities.count;
+            const activeDense = ActiveEntities.dense;
+            for (let k = 0; k < activeCount; k++) {
+                const i = activeDense[k];
                 if (game.heroManager.isHero(i) && Faction[i] === game.localPlayerIndex && Combat.hp[i] > 0) {
                     buyerHero = i;
                     break;
@@ -350,17 +355,22 @@ export class NeutralCommands {
                 onClick: () => { openExchangeModal(); },
                 tooltip: { title: 'Grand Merchant Exchange & Stock Market', desc: 'Opens interactive commodity spot markets, 45s speculative futures trading, and active trade route manager.' }
             };
+            const findTradeTargetHub = () => {
+                const hubs: number[] = [];
+                const activeCount = ActiveEntities.count;
+                const activeDense = ActiveEntities.dense;
+                for (let k = 0; k < activeCount; k++) {
+                    const i = activeDense[k];
+                    if (Masks[i] !== 0 && (UnitType[i] === 107 || UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 106)) hubs.push(i);
+                }
+                return hubs.find(h => h !== marketId) || marketId;
+            };
             commandSlots[1] = {
                 label: 'Pack Mule [60g,40w]',
                 icon: 'shopping-bag',
                 hotkey: 'W',
                 onClick: () => {
-                    const hubs = [];
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if (Masks[i] !== 0 && (UnitType[i] === 107 || UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 106)) hubs.push(i);
-                    }
-                    const targetHub = hubs.find(h => h !== marketId) || marketId;
-                    game.requestUiAction('spawnCaravan', { actor: marketId, target: targetHub, value: 1 });
+                    game.requestUiAction('spawnCaravan', { actor: marketId, target: findTradeTargetHub(), value: 1 });
                     updateUI();
                 },
                 tooltip: { title: 'Dispatch Pack Mule (Tier 1)', desc: 'Fast, nimble trade mule ferrying 80 cargo with distance-scaled profit.', cost: { gold: 60, wood: 40 } }
@@ -370,12 +380,7 @@ export class NeutralCommands {
                 icon: 'shield',
                 hotkey: 'E',
                 onClick: () => {
-                    const hubs = [];
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if (Masks[i] !== 0 && (UnitType[i] === 107 || UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 106)) hubs.push(i);
-                    }
-                    const targetHub = hubs.find(h => h !== marketId) || marketId;
-                    game.requestUiAction('spawnCaravan', { actor: marketId, target: targetHub, value: 2 });
+                    game.requestUiAction('spawnCaravan', { actor: marketId, target: findTradeTargetHub(), value: 2 });
                     updateUI();
                 },
                 tooltip: { title: 'Dispatch Armored Carriage (Tier 2)', desc: 'Reinforced 550 HP / 4 Armor merchant carriage carrying 220 cargo.', cost: { gold: 120, wood: 80, stone: 30 } }
@@ -385,12 +390,7 @@ export class NeutralCommands {
                 icon: 'truck',
                 hotkey: 'R',
                 onClick: () => {
-                    const hubs = [];
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if (Masks[i] !== 0 && (UnitType[i] === 107 || UnitType[i] === 5 || UnitType[i] === 10 || UnitType[i] === 106)) hubs.push(i);
-                    }
-                    const targetHub = hubs.find(h => h !== marketId) || marketId;
-                    game.requestUiAction('spawnCaravan', { actor: marketId, target: targetHub, value: 3 });
+                    game.requestUiAction('spawnCaravan', { actor: marketId, target: findTradeTargetHub(), value: 3 });
                     updateUI();
                 },
                 tooltip: { title: 'Dispatch Heavy Steam Wagon (Tier 3)', desc: 'Colossal 1,100 HP steam wagon carrying 500 cargo with mounted auto-firing defense swivel gun.', cost: { gold: 200, wood: 140, stone: 80 } }

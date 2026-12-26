@@ -1,8 +1,7 @@
 import type { Game } from '../../Game';
 import type { CommandDef } from '../../core/Types';
-import { MAX_ENTITIES } from '../../core/Constants';
 import {
-    Masks, UnitType, ComponentMask, Selected,
+    ActiveEntities, Masks, UnitType, ComponentMask, Selected,
     FortificationState, Garrison, StatusEffects
 } from '../../ecs/Components';
 
@@ -141,7 +140,7 @@ export class BuildingCommands {
                     const reqT2 = currentTier < 2;
                     commandSlots[2] = { label: reqT2 ? 'Req Tier 2' : (isU ? 'Bone Dragon' : (isOrc ? 'Wolf Rider' : 'Cavalry')), icon: 'target', hotkey: 'E', onClick: () => { game.spawnMode = 'Cavalry'; }, isActive: game.spawnMode === 'Cavalry', disabled: reqT2, tooltip: { title: isU ? 'Bone Dragon' : (isOrc ? 'Wolf Rider' : 'Cavalry'), desc: reqT2 ? 'Requires Tier 2 Town Hall (Keep / Stronghold / Halls of the Dead / Tree of Ages)' : 'Fast mounted/flying unit.', cost: { food: isU ? 50 : (isOrc ? 60 : 40) } } };
                     commandSlots[3] = { label: isU ? 'Necromancer' : (isOrc ? 'Shaman' : 'Healer'), icon: 'shield', hotkey: 'A', onClick: () => { game.spawnMode = 'Healer'; }, isActive: game.spawnMode === 'Healer', tooltip: { title: isU ? 'Necromancer' : (isOrc ? 'Shaman' : 'Healer'), desc: 'Support/magic unit.', cost: { food: isU ? 50 : (isOrc ? 50 : 40), gold: isU ? 30 : (isOrc ? 15 : 10) } } };
-                    const reqBs = !game.hasBuilding(9);
+                    const reqBs = !game.hasBuilding(9, game.localPlayerIndex);
                     commandSlots[4] = { label: reqBs ? 'Req Blacksmith' : (isU ? 'Zombie' : (isOrc ? 'Ogre Bruiser' : 'Pikeman')), icon: 'sword', hotkey: 'S', onClick: () => { game.spawnMode = 'Pikeman'; }, isActive: game.spawnMode === 'Pikeman', disabled: reqBs, tooltip: { title: isU ? 'Zombie' : (isOrc ? 'Ogre Bruiser' : 'Pikeman'), desc: isU ? 'Slow, durable tank.' : (isOrc ? 'Massive tank unit.' : 'Anti-melee unit.'), cost: { food: isU ? 25 : (isOrc ? 30 : 15), wood: isU ? 0 : (isOrc ? 20 : 10) } } };
         
                     if (game.playerDoctrine === 'ScarletCrusade') {
@@ -177,13 +176,16 @@ export class BuildingCommands {
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
         
                     let towerId = -1;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    const activeCount = ActiveEntities.count;
+                    const activeDense = ActiveEntities.dense;
+                    for (let k = 0; k < activeCount; k++) {
+                        const i = activeDense[k];
                         if ((Masks[i] & ComponentMask.Selected) !== 0 && (Masks[i] & ComponentMask.UnitType) !== 0) {
                             if (Selected[i] === 1 && (UnitType[i] === 4 || UnitType[i] === 22 || UnitType[i] === 23 || UnitType[i] === 45)) towerId = i;
                         }
                     }
                     if (primaryType === 4) {
-                        const reqBs = !game.hasBuilding(9);
+                        const reqBs = !game.hasBuilding(9, game.localPlayerIndex);
                         commandSlots[0] = { label: reqBs ? 'Req Blacksmith' : 'Upgrade Cannon (100g,50w,50s)', icon: 'target', hotkey: 'Q', onClick: () => { game.requestTowerUpgrade(towerId, 'CannonTower'); }, disabled: reqBs };
                         const currentTier = game.getTownHallTier(game.localPlayerIndex);
                         const reqT3 = currentTier < 3;
@@ -280,7 +282,10 @@ export class BuildingCommands {
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                     
                     let wsId = -1;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    const activeCount = ActiveEntities.count;
+                    const activeDense = ActiveEntities.dense;
+                    for (let k = 0; k < activeCount; k++) {
+                        const i = activeDense[k];
                         if (Selected[i] === 1 && UnitType[i] === 29) wsId = i;
                     }
         
@@ -353,7 +358,10 @@ export class BuildingCommands {
                     if (selectionName.getAttribute('data-raw') !== newName) { selectionName.setAttribute('data-raw', newName); selectionName.innerHTML = newName; }
                     
                     let lmId = -1;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    const activeCount = ActiveEntities.count;
+                    const activeDense = ActiveEntities.dense;
+                    for (let k = 0; k < activeCount; k++) {
+                        const i = activeDense[k];
                         if (Selected[i] === 1 && UnitType[i] === 30) lmId = i;
                     }
         
@@ -371,7 +379,10 @@ export class BuildingCommands {
                     
                     // Find the selected blacksmith ID to play particle effect
                     let bsId = -1;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    const activeCount = ActiveEntities.count;
+                    const activeDense = ActiveEntities.dense;
+                    for (let k = 0; k < activeCount; k++) {
+                        const i = activeDense[k];
                         if ((Masks[i] & ComponentMask.Selected) !== 0 && (Masks[i] & ComponentMask.UnitType) !== 0) {
                             if (Selected[i] === 1 && UnitType[i] === 9) bsId = i;
                         }

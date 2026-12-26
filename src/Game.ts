@@ -2,6 +2,8 @@ import { canAffordFor, spendFor, refundFor, type ResourceCost } from './economy/
 import { createTechState, techFor, researchCost, type TechState } from './combat/TechState';
 import { simulationRandom, seedSimulationRandom, createSimulationSeed } from './core/DeterministicRandom';
 import { aiDirectorRuns, raceOfFaction } from './core/FactionSeats';
+import { HotkeyRouter } from './core/HotkeyRouter';
+import { KeybindManager } from './core/KeybindConfig';
 import { ECS } from './ecs/ECS';
 import { spatialGridSystem } from './ecs/systems/SpatialGridSystem';
 import { workerSystem } from './ecs/systems/WorkerSystem';
@@ -9,7 +11,8 @@ import { combatSystem } from './ecs/systems/CombatSystem';
 import { movementSystem } from './ecs/systems/MovementSystem';
 import type { GameContext } from './ecs/Systems';
 import { GameConfig } from './config/GameConfig';
-import { ComponentMask, Transform, Combat, Faction, UnitType, Selected, Masks, MAX_ENTITIES, HeroCooldowns, UnitStance, ConstructionProgress, HeroProgression, TowerDefenseState } from './ecs/Components';
+import { ActiveEntities, ComponentMask, Transform, Combat, Faction, UnitType, Selected, Masks, MAX_ENTITIES, HeroCooldowns, UnitStance, ConstructionProgress, HeroProgression, TowerDefenseState } from './ecs/Components';
+import { cycleSubgroup, resolveActiveSubgroup } from './managers/SelectionHandler';
 import { SpatialHashGrid } from './ecs/SpatialHashGrid';
 import { AudioManager } from './audio/AudioManager';
 import { VoiceManager } from './audio/VoiceManager';
@@ -26,6 +29,7 @@ import { CastleManager } from './castle/CastleManager';
 import { PowerManager } from './power/PowerManager';
 import * as PIXI from 'pixi.js';
 import { AIDirector } from './ai/AIDirector';
+import { getAIDifficultyProfile, type AIDifficultyLevel } from './ai/AIDifficulty';
 import type { InteractionMode } from './core/Types';
 import { EffectManager } from './effects/EffectManager';
 
@@ -52,9 +56,11 @@ import { GlobalCelestialState } from './ecs/Components';
 import { resetMatchGlobals } from './ecs/matchGlobals';
 import { ProductionQueueStore, type ProductionQueueItem } from './economy/productionQueues';
 import { restoreFreshState } from './core/freshState';
-import { TOWN_HALL_TIER, isTownHall, isBuildingType, isPopulationUnit } from './ecs/structureTypes';
+import { getTownHallTier, isTownHall, isBuildingType, isPopulationUnit } from './ecs/structureTypes';
 import { UnitTypeId } from './core/Constants';
 import { computeVictoryStars, type MatchEndResult } from './core/matchResult';
+import { WaypointManager } from './core/WaypointQueue';
+import { MatchAnalytics, type FactionLiveState } from './core/MatchAnalytics';
 import { NavalManager } from './managers/NavalManager';
 import { BoonManager } from './relics/BoonManager';
 import type { UiActionArgs, UiActionName } from './network/UiActionRegistry';
@@ -129,7 +135,7 @@ export class Game {
     public salvagedShipwreckCount: number = 0;
     public activeMiracleObeliskId: number = -1;
     public currentViewLayer: 0 | 1 = 0;
-    public aiDifficulty: 'Easy' | 'Medium' | 'Hard' = 'Medium';
+    public aiDifficulty: AIDifficultyLevel = 'Medium';
     /**
      * Race of faction 0 and of faction 1. Simulation code reads them as
      * "faction === 0 ? playerFaction : aiFaction", so they name the same
@@ -159,6 +165,8 @@ export class Game {
      * replay viewer watches. Render-only; the simulation never reads it.
      */
     public fowVisionFaction: number = 0;
+    /** Currently focused UnitTypeId within a mixed selection (cycled via Tab / Shift+Tab). */
+    public activeSubgroupType: number | null = null;
     public isPaused: boolean = false;
     public gameSpeed: number = 1;
     public killsBlue: number = 0;
@@ -168,6 +176,10 @@ export class Game {
     public resources: number = 250;
     public food: number = 300;
     public favor: number = 50;
+    public readonly maxFavor: number = 500;
+    public keybinds: KeybindManager = new KeybindManager();
+    public waypoints: WaypointManager = new WaypointManager();
+    public matchAnalytics: MatchAnalytics = new MatchAnalytics();
     public aiResources: number = 200;
     public aiWood: number = 200;
     public aiStone: number = 200;
@@ -220,6 +232,10 @@ export class Game {
     public currentSeed: number = 0;
     /** Monotonic id for production-queue entries (deterministic, unlike a random draw). */
     private nextQueueItemId: number = 1;
+    /** Reusable scratch buffer for blight map change detection (avoids per-second Uint8Array allocation). */
+    private blightPrevBuffer: Uint8Array | null = null;
+    /** Pooled simulation GameContext reused across fixed ticks (avoids per-tick object + closure allocations). */
+    private simCtx: GameContext | null = null;
     /** Catch-up cap so a long stall (tab in background) cannot freeze the page re-simulating. */
     private static readonly MAX_TICKS_PER_FRAME = 60;
     private canvas: HTMLCanvasElement;
@@ -237,6 +253,7 @@ export class Game {
     public gameTime: number = 0;
     public darkness: number = 0;
     public renderManager: RenderManager;
+    public hotkeyRouter: HotkeyRouter = new HotkeyRouter();
     public inputManager: InputManager;
     public combatManager: CombatManager;
     public navalManager: NavalManager;
@@ -282,6 +299,7 @@ export class Game {
         this.rows = Math.ceil(window.innerHeight / 20);
         this.grid = new SpatialHashGrid(this.cols, this.rows, 20, MAX_ENTITIES);
         this.renderManager = new RenderManager(this, this.canvas);
+        this.hotkeyRouter.attach(window);
         this.inputManager = new InputManager(this, this.canvas);
         this.combatManager = new CombatManager(this);
         this.navalManager = this.combatManager.navalManager;
@@ -320,8 +338,11 @@ export class Game {
     }
 
     public getMajorityStance(): number {
-        let counts = [0, 0, 0];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const counts = [0, 0, 0];
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
                 counts[UnitStance[i]]++;
             }
@@ -359,11 +380,16 @@ export class Game {
     /** Ids of the local player's selected entities, in ascending order. */
     public getLocalSelectedIds(): number[] {
         const ids: number[] = [];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === this.localPlayerIndex) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        const me = this.localPlayerIndex;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === me) {
                 ids.push(i);
             }
         }
+        ids.sort((a, b) => a - b);
         return ids;
     }
 
@@ -380,9 +406,14 @@ export class Game {
         const me = this.localPlayerIndex;
         let buildingId = this.getLocalSelectedIds().find(id => PRODUCTION_BUILDING_TYPES.includes(UnitType[id])) ?? -1;
         if (buildingId === -1) {
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const count = ActiveEntities.count;
+            const dense = ActiveEntities.dense;
+            for (let k = 0; k < count; k++) {
+                const i = dense[k];
                 if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === me && (Masks[i] & ComponentMask.Transform) !== 0) {
-                    if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) { buildingId = i; break; }
+                    if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) {
+                        if (buildingId === -1 || i < buildingId) buildingId = i;
+                    }
                 }
             }
         }
@@ -474,7 +505,10 @@ export class Game {
     }
 
     public hasBuilding(typeId: number, faction: number = 0): boolean {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.UnitType) !== 0 && (Masks[i] & ComponentMask.Faction) !== 0 && Combat.hp[i] > 0 && ConstructionProgress[i] === 0) {
                 if (Faction[i] === faction) {
                     const uT = UnitType[i];
@@ -491,7 +525,10 @@ export class Game {
 
     public getSelectionSummary(): number[] {
         const types: number[] = [];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
                 types.push(UnitType[i]);
             }
@@ -505,23 +542,38 @@ export class Game {
     }
 
     public getSelectedHeroCooldowns() {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if (Selected[i] === 1 && Faction[i] === 0) {
-                if (UnitType[i] === 15 || UnitType[i] === 21 || UnitType[i] === 28 || UnitType[i] === 34 || UnitType[i] === 36 || UnitType[i] === 37 || UnitType[i] === 40 || UnitType[i] === 53 || UnitType[i] === 54) {
-                    return {
-                        battleCry: HeroCooldowns.battleCry[i], meteor: HeroCooldowns.meteor[i], meteorSwarm: HeroCooldowns.meteorSwarm[i],
-                        reinforce: HeroCooldowns.reinforce[i], smite: HeroCooldowns.smite[i], heal: HeroCooldowns.heal[i],
-                        resurrection: HeroCooldowns.resurrection[i], fireball: HeroCooldowns.fireball[i], blizzard: HeroCooldowns.blizzard[i],
-                        massTeleport: HeroCooldowns.massTeleport[i], chainLightning: HeroCooldowns.chainLightning[i], feralSpirit: HeroCooldowns.feralSpirit[i],
-                        earthquake: HeroCooldowns.earthquake[i], animateDead: HeroCooldowns.animateDead[i], deathPact: HeroCooldowns.deathPact[i],
-                        deathCoil: HeroCooldowns.deathCoil[i], frostNova: HeroCooldowns.frostNova[i], frostArmor: HeroCooldowns.frostArmor[i],
-                        deathAndDecay: HeroCooldowns.deathAndDecay[i], darkRitual: HeroCooldowns.darkRitual[i], overgrowth: HeroCooldowns.overgrowth[i],
-                        entanglingRoots: HeroCooldowns.entanglingRoots[i], starfall: HeroCooldowns.starfall[i], breathOfFire: HeroCooldowns.breathOfFire[i],
-                        drunkenHaze: HeroCooldowns.drunkenHaze[i], stormEarthFire: HeroCooldowns.stormEarthFire[i], blackArrow: HeroCooldowns.blackArrow[i],
-                        silence: HeroCooldowns.silence[i], lifeDrain: HeroCooldowns.lifeDrain[i], charm: HeroCooldowns.charm[i]
-                    };
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        const me = this.localPlayerIndex;
+        let fallbackHero = -1;
+        let heroId = -1;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if (Selected[i] === 1 && Faction[i] === me) {
+                const t = UnitType[i];
+                if (t === 15 || t === 21 || t === 28 || t === 34 || t === 36 || t === 37 || t === 40 || t === 53 || t === 54) {
+                    if (this.activeSubgroupType === t) {
+                        heroId = i;
+                        break;
+                    }
+                    if (fallbackHero === -1) fallbackHero = i;
                 }
             }
+        }
+        const i = heroId !== -1 ? heroId : fallbackHero;
+        if (i !== -1) {
+            return {
+                battleCry: HeroCooldowns.battleCry[i], meteor: HeroCooldowns.meteor[i], meteorSwarm: HeroCooldowns.meteorSwarm[i],
+                reinforce: HeroCooldowns.reinforce[i], smite: HeroCooldowns.smite[i], heal: HeroCooldowns.heal[i],
+                resurrection: HeroCooldowns.resurrection[i], fireball: HeroCooldowns.fireball[i], blizzard: HeroCooldowns.blizzard[i],
+                massTeleport: HeroCooldowns.massTeleport[i], chainLightning: HeroCooldowns.chainLightning[i], feralSpirit: HeroCooldowns.feralSpirit[i],
+                earthquake: HeroCooldowns.earthquake[i], animateDead: HeroCooldowns.animateDead[i], deathPact: HeroCooldowns.deathPact[i],
+                deathCoil: HeroCooldowns.deathCoil[i], frostNova: HeroCooldowns.frostNova[i], frostArmor: HeroCooldowns.frostArmor[i],
+                deathAndDecay: HeroCooldowns.deathAndDecay[i], darkRitual: HeroCooldowns.darkRitual[i], overgrowth: HeroCooldowns.overgrowth[i],
+                entanglingRoots: HeroCooldowns.entanglingRoots[i], starfall: HeroCooldowns.starfall[i], breathOfFire: HeroCooldowns.breathOfFire[i],
+                drunkenHaze: HeroCooldowns.drunkenHaze[i], stormEarthFire: HeroCooldowns.stormEarthFire[i], blackArrow: HeroCooldowns.blackArrow[i],
+                silence: HeroCooldowns.silence[i], lifeDrain: HeroCooldowns.lifeDrain[i], charm: HeroCooldowns.charm[i]
+            };
         }
         return { 
             battleCry: 0, meteor: 0, meteorSwarm: 0, reinforce: 0, smite: 0, heal: 0, resurrection: 0, fireball: 0, blizzard: 0, massTeleport: 0, chainLightning: 0, feralSpirit: 0, earthquake: 0, animateDead: 0, deathPact: 0, frostNova: 0, frostArmor: 0, deathAndDecay: 0, darkRitual: 0, deathCoil: 0, overgrowth: 0, entanglingRoots: 0, starfall: 0,
@@ -572,6 +624,9 @@ export class Game {
         this.simTick = 0;
         this.accumulator = 0;
         this.nextQueueItemId = 1;
+        this.activeSubgroupType = null;
+        this.waypoints.reset();
+        this.matchAnalytics.reset();
         this.resetMatchGlobals();
         this.ecs.reset();
         this.effectManager.reset();
@@ -598,6 +653,12 @@ export class Game {
             this.wood = scenario.playerStart.wood ?? 200;
             this.stone = scenario.playerStart.stone ?? 50;
             this.food = scenario.playerStart.food ?? 200;
+        }
+        if (!this.isMultiplayer) {
+            const aiMult = getAIDifficultyProfile(this.aiDifficulty).incomeMultiplier;
+            this.aiResources = Math.round(this.aiResources * aiMult);
+            this.aiWood = Math.round(this.aiWood * aiMult);
+            this.aiStone = Math.round(this.aiStone * aiMult);
         }
         if (scenario.fowEnabled !== undefined) this.fowEnabled = scenario.fowEnabled;
         this.killsBlue = 0;
@@ -918,7 +979,10 @@ export class Game {
         if (this.isWorldConquestBattle && this.worldCampaignManager && this.worldConquestProvince) {
             const playerWon = losingFaction !== 0;
             let heroUpdate: any = undefined;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const count = ActiveEntities.count;
+            const dense = ActiveEntities.dense;
+            for (let k = 0; k < count; k++) {
+                const i = dense[k];
                 if (Faction[i] === 0 && this.heroManager.isHero(i)) {
                     const inv = this.heroManager.getInventory(i);
                     heroUpdate = {
@@ -932,7 +996,8 @@ export class Game {
             }
             this.worldCampaignManager.onBattleResolved(playerWon, this.worldConquestProvince.id, heroUpdate, this.killsBlue);
         }
-        const victory = losingFaction !== 0;
+        this.sampleMatchAnalytics(true);
+        const victory = losingFaction !== this.localPlayerIndex;
         const bonusObj = this.currentScenario?.objectives.find(o => o.isOptional);
         const result: MatchEndResult = {
             outcome: victory ? 'Victory' : 'Defeat',
@@ -947,14 +1012,59 @@ export class Game {
                 allCampsCleared: this.creepManager.camps.length > 0 && this.creepManager.camps.every(c => c.isCleared)
             }) : 0,
             gameTime: this.gameTime,
-            kills: this.killsBlue,
-            losses: this.lossesBlue,
+            kills: this.localPlayerIndex === 1 ? this.killsRed : this.killsBlue,
+            losses: this.localPlayerIndex === 1 ? this.lossesRed : this.lossesBlue,
             wave: this.currentWave || 0,
-            gold: Math.max(this.resources, 0),
-            isWorldConquestBattle: this.isWorldConquestBattle
+            gold: Math.max(this.localPlayerIndex === 1 ? this.aiResources : this.resources, 0),
+            isWorldConquestBattle: this.isWorldConquestBattle,
+            analytics: this.matchAnalytics.getSummary(
+                this.gameTime,
+                `${this.playerFaction} (You)`,
+                `${this.aiFaction} (${this.isMultiplayer ? 'Opponent' : this.aiDifficulty + ' AI'})`,
+            ),
         };
         // Result screen, saved progress and leaderboard belong to the UI layer.
         this.onMatchEnded?.(result);
+    }
+
+    private sampleMatchAnalytics(force: boolean): void {
+        const live: [FactionLiveState, FactionLiveState] = [
+            {
+                resourcesBanked: this.resources + this.wood + this.stone + this.food,
+                armySize: 0,
+                workers: 0,
+                structures: 0,
+                kills: this.killsBlue,
+                losses: this.lossesBlue,
+            },
+            {
+                resourcesBanked: this.aiResources + this.aiWood + this.aiStone + this.aiFood,
+                armySize: 0,
+                workers: 0,
+                structures: 0,
+                kills: this.killsRed,
+                losses: this.lossesRed,
+            },
+        ];
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Faction) === 0 || (Masks[i] & ComponentMask.UnitType) === 0) continue;
+            if (Combat.hp[i] <= 0) continue;
+            const fac = Faction[i];
+            if (fac !== 0 && fac !== 1) continue;
+            const u = UnitType[i];
+            if (isBuildingType(u)) {
+                live[fac].structures++;
+            } else if (u === 1) {
+                live[fac].workers++;
+                live[fac].armySize++;
+            } else if (isPopulationUnit(u)) {
+                live[fac].armySize++;
+            }
+        }
+        this.matchAnalytics.sampleIfDue(this.gameTime, live, force);
     }
 
     /**
@@ -973,6 +1083,7 @@ export class Game {
         this.isPlaying = false;
         this.isGameOver = false;
         this.isPaused = false;
+        this.activeSubgroupType = null;
     }
 
     public onWaveCleared = (waveNum: number) => {
@@ -1057,7 +1168,10 @@ export class Game {
 
     public getPopulation(faction: number = 0): number {
         let pop = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
                 const type = UnitType[i];
                 if (isPopulationUnit(type)) {
@@ -1068,6 +1182,19 @@ export class Game {
         return pop;
     }
 
+    public getMaxPopulation(faction: number = 0): number {
+        let hallTiers = 0;
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
+                hallTiers += getTownHallTier(UnitType[i]);
+            }
+        }
+        return 50 + Math.max(0, hallTiers - 1) * 15;
+    }
+
     public destroyEntity(id: number) {
         if ((Masks[id] & ComponentMask.Faction) !== 0 && (Masks[id] & ComponentMask.UnitType) !== 0) {
             const uType = UnitType[id];
@@ -1075,8 +1202,10 @@ export class Game {
             if (isCombatOrWorker) {
                 if (Faction[id] === 0) { this.lossesBlue++; this.killsRed++; }
                 else if (Faction[id] === 1) { this.lossesRed++; this.killsBlue++; }
+                this.matchAnalytics.recordEntityDestroyed(Faction[id], isBuildingType(uType));
             }
         }
+        this.waypoints.onEntityDestroyed(id);
         const uType = UnitType[id];
         const isHero = this.heroManager.isHero(id);
         if (isHero) {
@@ -1088,7 +1217,10 @@ export class Game {
             let minDistSq = Infinity;
             const cx = Transform.x[id];
             const cy = Transform.y[id];
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const count = ActiveEntities.count;
+            const dense = ActiveEntities.dense;
+            for (let k = 0; k < count; k++) {
+                const i = dense[k];
                 if (i !== id && (Faction[i] === 0 || Faction[i] === 1) && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     const dx = Transform.x[i] - cx;
                     const dy = Transform.y[i] - cy;
@@ -1123,7 +1255,10 @@ export class Game {
     public getFactionUnitBreakdown(faction: number): { counts: Record<number, number>, total: number } {
         const counts: Record<number, number> = {};
         let total = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.UnitType) !== 0 && (Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
                 const uType = UnitType[i];
                 if (isPopulationUnit(uType)) {
@@ -1136,32 +1271,34 @@ export class Game {
     }
 
     public selectOnlyTypeInCurrentSelection(typeId: number) {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
                 if (UnitType[i] !== typeId) Selected[i] = 0;
             }
         }
+        this.activeSubgroupType = typeId;
     }
 
+    /** Returns the active subgroup type for the current selection (keeps full group selected). */
+    public getActiveSubgroupType(selection?: readonly number[]): number | null {
+        const types = selection ?? this.getSelectionSummary();
+        this.activeSubgroupType = resolveActiveSubgroup(types, this.activeSubgroupType);
+        return this.activeSubgroupType;
+    }
+
+    /** Cycles the active subgroup (Tab / Shift+Tab) without deselecting any units. */
     public cycleSubSelection(reverse: boolean = false): void {
-        const types: number[] = [];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
-                const t = UnitType[i];
-                if (!types.includes(t)) types.push(t);
-            }
+        const selection = this.getSelectionSummary();
+        if (selection.length <= 1) {
+            this.activeSubgroupType = selection[0] ?? null;
+            return;
         }
-        if (types.length <= 1) return;
-
-        // Determine current primary (first active) or cycle to next
-        const currentType = types[0];
-        const curIdx = types.indexOf(currentType);
-        const nextIdx = reverse
-            ? (curIdx - 1 + types.length) % types.length
-            : (curIdx + 1) % types.length;
-        const targetType = types[nextIdx];
-
-        this.selectOnlyTypeInCurrentSelection(targetType);
+        const nextType = cycleSubgroup(selection, this.activeSubgroupType, reverse);
+        if (nextType === null || nextType === this.activeSubgroupType) return;
+        this.activeSubgroupType = nextType;
         this.audio.playUIClick();
     }
 
@@ -1276,7 +1413,10 @@ export class Game {
 
     public getTownHallTier(faction: number): number {
         let maxTier = 1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
                 const u = UnitType[i];
                 if (u === 10 || u === 77 || u === 79 || u === 81) return 3;
@@ -1297,6 +1437,15 @@ export class Game {
 
     /** Gold held by a faction (faction 0: resources, otherwise aiResources). */
     public goldOf(faction: number): number { return faction === 0 ? this.resources : this.aiResources; }
+
+    /** Wood held by a faction (faction 0: wood, otherwise aiWood). */
+    public woodOf(faction: number): number { return faction === 0 ? this.wood : this.aiWood; }
+
+    /** Stone held by a faction (faction 0: stone, otherwise aiStone). */
+    public stoneOf(faction: number): number { return faction === 0 ? this.stone : this.aiStone; }
+
+    /** Food held by a faction (faction 0: food, otherwise aiFood). */
+    public foodOf(faction: number): number { return faction === 0 ? this.food : this.aiFood; }
 
     /** Divine favor held by a faction. */
     public favorOf(faction: number): number { return faction === 0 ? this.favor : this.aiFavor; }
@@ -1350,7 +1499,24 @@ export class Game {
                 if (current.unitName === 'TownHallTier2' || current.unitName === 'TownHallTier3') {
                     this.combatManager.upgradeTownHall(buildingId);
                 } else {
+                    const preCount = ActiveEntities.count;
                     this.combatManager.spawnUnitByName(current.unitName, current.faction, bx + (simulationRandom() - 0.5) * 30, by);
+                    this.matchAnalytics.recordUnitTrained(current.faction);
+                    const rally = this.waypoints.getRallyPoint(buildingId);
+                    if (rally && ActiveEntities.count > preCount) {
+                        const spawnedIds: number[] = [];
+                        for (let s = preCount; s < ActiveEntities.count; s++) {
+                            const sid = ActiveEntities.dense[s];
+                            if ((Masks[sid] & ComponentMask.Faction) !== 0 && Faction[sid] === current.faction) {
+                                spawnedIds.push(sid);
+                            }
+                        }
+                        if (spawnedIds.length > 0) {
+                            this.inputManager.orderCommandHandler.executeMoveOrder(
+                                spawnedIds, rally.x, rally.y, current.faction, false, 'move'
+                            );
+                        }
+                    }
                     this.combatManager.spawnParticle(bx, by, 0x00ff00, 3, 0.6, (simulationRandom()-0.5)*40, -50);
                     this.audio.playSpatial('build', bx, by, (-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale);
                 }
@@ -1372,31 +1538,51 @@ export class Game {
         
         let playerBaseCount = 0;
         let aiBaseCount = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const activeCount = ActiveEntities.count;
+        const activeDense = ActiveEntities.dense;
+        for (let k = 0; k < activeCount; k++) {
+            const i = activeDense[k];
             if ((Masks[i] & ComponentMask.Faction) === 0) continue;
-            const tierVal = TOWN_HALL_TIER.get(UnitType[i]);
-            if (tierVal !== undefined) {
+            const tierVal = getTownHallTier(UnitType[i]);
+            if (tierVal > 0) {
                 if (Faction[i] === 0) playerBaseCount += tierVal;
                 else if (Faction[i] === 1) aiBaseCount += tierVal;
             }
         }
-        this.food += dt * 2 * playerBaseCount;
-        this.resources += dt * 2 * playerBaseCount;
-        this.aiFood += dt * 2 * aiBaseCount;
-        this.aiResources += dt * 2 * aiBaseCount;
+        const aiIncomeMult = this.isMultiplayer ? 1 : getAIDifficultyProfile(this.aiDifficulty).incomeMultiplier;
+        const pIncome = dt * 2 * playerBaseCount;
+        const aIncome = dt * 2 * aiBaseCount * aiIncomeMult;
+        this.food += pIncome;
+        this.resources += pIncome;
+        this.aiFood += aIncome;
+        this.aiResources += aIncome;
+        if (pIncome > 0) {
+            this.matchAnalytics.recordResource(0, 0, pIncome);
+            this.matchAnalytics.recordResource(0, 3, pIncome);
+        }
+        if (aIncome > 0) {
+            this.matchAnalytics.recordResource(1, 0, aIncome);
+            this.matchAnalytics.recordResource(1, 3, aIncome);
+        }
+        this.sampleMatchAnalytics(false);
 
         this.timeSinceBlightUpdate += dt;
         if (this.timeSinceBlightUpdate >= 1.0) {
             this.timeSinceBlightUpdate = 0;
             const bMap = this.mapManager.blightMap;
             let blightChanged = false;
-            const prevSnapshot = new Uint8Array(bMap);
+            if (!this.blightPrevBuffer || this.blightPrevBuffer.length !== bMap.length) {
+                this.blightPrevBuffer = new Uint8Array(bMap.length);
+            }
+            const prevSnapshot = this.blightPrevBuffer;
+            prevSnapshot.set(bMap);
             bMap.fill(0);
             const isPlayerUndead = this.playerFaction === 'Undead';
             const isAIUndead = this.aiFaction === 'Undead';
             const isPlayerNE = this.playerFaction === 'NightElves';
             const isAINE = this.aiFaction === 'NightElves';
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (let k = 0; k < activeCount; k++) {
+                const i = activeDense[k];
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0) {
                     const isBuilding = isBuildingType(UnitType[i]);
                     if (isBuilding) {
@@ -1439,92 +1625,183 @@ export class Game {
         }
         this.effectManager.update(dt);
 
-        const gameCtx: GameContext = {
-            dt: dt,
-            playerFaction: this.playerFaction,
-            aiFaction: this.aiFaction,
-            fowEnabled: this.fowEnabled,
-            darkness: this.darkness,
-            playerSquadFlowFields: this.pathfindingManager.playerSquadFlowFields,
-            enemyFlowField: this.pathfindingManager.enemyFlowField,
-            enemyFlankFlowField: this.pathfindingManager.enemyFlankFlowField,
-            playerAIFlowField: this.pathfindingManager.playerAIFlowField,
-            playerAIFlankFlowField: this.pathfindingManager.playerAIFlankFlowField,
-            resourceFlowField: this.pathfindingManager.resourceFlowField,
-            treeFlowField: this.pathfindingManager.treeFlowField,
-            stoneFlowField: this.pathfindingManager.stoneFlowField,
-            baseFlowField: this.pathfindingManager.baseFlowField,
-            enemyBaseFlowField: this.pathfindingManager.enemyBaseFlowField,
-            grid: this.grid,
-            playerBase: this.mapManager.playerBase,
-            enemyBase: this.mapManager.enemyBase,
-            resourceNodes: this.mapManager.resourceNodes,
-            treeNodes: this.mapManager.treeNodes,
-            stoneNodes: this.mapManager.stoneNodes,
-            addResource: (amount: number, type: number) => { if (type === 0) this.resources += amount; else if (type === 1) this.wood += amount; else if (type === 2) this.stone += amount; else if (type === 3) this.food += amount; },
-            addResourceAI: (amount: number, type: number) => { if (type === 0) this.aiResources += amount; else if (type === 1) this.aiWood += amount; else if (type === 2) this.aiStone += amount; else if (type === 3) this.aiFood += amount; },
-            selectionBox: this.selectionBox,
-            spawnProjectile: this.combatManager.spawnProjectile,
-            spawnParticle: this.combatManager.spawnParticle,
-            spawnDamageText: (x, y, d, c, color?) => this.renderManager.spawnDamageText(x, y, d, c, color),
-            toggleObstacle: (c, r, s) => this.pathfindingManager.toggleObstacle(c, r, s),
-            onGameOver: this.onGameOver,
-            destroyEntity: (id: number) => { this.destroyEntity(id); }, 
-            spawnSkeleton: (faction: number, x: number, y: number) => { this.combatManager.spawnSkeleton(faction, x, y); }, 
-            spawnCorpse: (x: number, y: number) => { this.combatManager.spawnCorpse(x, y); },
-            spawnSylvanUnit: (type: number, faction: number, x: number, y: number) => { 
-                if (type === 41) materialize(this.combatManager.spawnMoonstalker(faction, x, y), 'reinforcement');
-                else if (type === 42) materialize(this.combatManager.spawnSylvanArcher(faction, x, y), 'reinforcement');
-                else if (type === 43) materialize(this.combatManager.spawnBriarkin(faction, x, y), 'reinforcement');
-                else if (type === 44) materialize(this.combatManager.spawnBoughBallista(faction, x, y), 'reinforcement');
-            },
-            hasBuilding: (typeId: number, faction: number) => this.hasBuilding(typeId, faction),  
-            onAttackAlert: (x: number, y: number) => this.triggerAttackAlert(x, y),
-            tech: this.tech,
-            upgradeMelee: this.upgradeMelee, upgradeRanged: this.upgradeRanged, aiUpgradeMelee: this.aiDirector.aiUpgradeMelee, aiUpgradeRanged: this.aiDirector.aiUpgradeRanged, upgradeOrcCleave: this.upgradeOrcCleave, upgradeOrcEnsnare: this.upgradeOrcEnsnare, upgradeHumanDefend: this.upgradeHumanDefend, upgradeHumanLongbows: this.upgradeHumanLongbows,
-            upgradeGuardTower: this.upgradeGuardTower,
-            upgradeImprovedHarvesting: this.upgradeImprovedHarvesting,
-            upgradeReinforcedMasonry: this.upgradeReinforcedMasonry,
-            upgradeSpikedBarricades: this.upgradeSpikedBarricades,
-            upgradeGunpowder: this.upgradeGunpowder,
-            upgradeBurningArrows: this.upgradeBurningArrows,
-            upgradeNavalArmor: this.upgradeNavalArmor,
-            upgradeHeavyBroadsides: this.upgradeHeavyBroadsides,
-            upgradeArrowSlits: this.upgradeArrowSlits,
-            tileGrid: this.mapManager.grid,
-            alpha: 1.0,
-            camera: this.camera,
-            
-            fowVisionGraphics: this.renderManager.fowVisionGraphics,
-            exploredGraphics: this.renderManager.exploredGraphics,
-            fowContainer: this.renderManager.fowContainer,
-            fowRenderTexture: this.renderManager.fowRenderTexture,
-            ghostMemoryGraphics: this.renderManager.ghostMemoryGraphics,
-            allyVisionEnabled: this.renderManager.allyVisionEnabled,
-
-            
-            pixiApp: this.renderManager.pixiApp,
-            worldContainer: this.renderManager.worldContainer,
-            entityLayer: this.renderManager.entityLayer,
-            entityGraphics: this.renderManager.entityGraphics,
-            mapGraphics: this.renderManager.mapGraphics,
-            mapSpriteContainer: this.renderManager.mapSpriteContainer,
-            blightGraphics: this.renderManager.blightGraphics,
-            blightMap: this.mapManager.blightMap,
-            blightNeedsRedraw: this.timeSinceBlightUpdate === 0,
-            selectionGraphics: this.renderManager.selectionGraphics,
-            minimapGraphics: this.renderManager.minimapGraphics,
-            particleGraphics: this.renderManager.particleGraphics,
-            minimapNeedsUpdate: false,
-            uiText: this.renderManager.uiText,
-            mapNeedsRedraw: this.mapNeedsRedraw,
-            textures: this.renderManager.loadedTextures,
-            audio: this.audio,
-            effectManager: this.effectManager,
-            currentWeather: this.weatherManager.currentWeather,
-            lightningFlashAlpha: this.weatherManager.lightningFlashAlpha,
-            boonManager: this.boonManager
-        };
+        if (!this.simCtx) {
+            this.simCtx = {
+                dt,
+                playerFaction: this.playerFaction,
+                aiFaction: this.aiFaction,
+                fowEnabled: this.fowEnabled,
+                darkness: this.darkness,
+                playerSquadFlowFields: this.pathfindingManager.playerSquadFlowFields,
+                enemyFlowField: this.pathfindingManager.enemyFlowField,
+                enemyFlankFlowField: this.pathfindingManager.enemyFlankFlowField,
+                playerAIFlowField: this.pathfindingManager.playerAIFlowField,
+                playerAIFlankFlowField: this.pathfindingManager.playerAIFlankFlowField,
+                resourceFlowField: this.pathfindingManager.resourceFlowField,
+                treeFlowField: this.pathfindingManager.treeFlowField,
+                stoneFlowField: this.pathfindingManager.stoneFlowField,
+                baseFlowField: this.pathfindingManager.baseFlowField,
+                enemyBaseFlowField: this.pathfindingManager.enemyBaseFlowField,
+                grid: this.grid,
+                playerBase: this.mapManager.playerBase,
+                enemyBase: this.mapManager.enemyBase,
+                resourceNodes: this.mapManager.resourceNodes,
+                treeNodes: this.mapManager.treeNodes,
+                stoneNodes: this.mapManager.stoneNodes,
+                addResource: (amount: number, type: number) => {
+                    if (type === 0) this.resources += amount;
+                    else if (type === 1) this.wood += amount;
+                    else if (type === 2) this.stone += amount;
+                    else if (type === 3) this.food += amount;
+                    if (amount > 0) this.matchAnalytics.recordResource(0, type, amount);
+                },
+                addResourceAI: (amount: number, type: number) => {
+                    const scaled = this.isMultiplayer ? amount : amount * getAIDifficultyProfile(this.aiDifficulty).incomeMultiplier;
+                    if (type === 0) this.aiResources += scaled;
+                    else if (type === 1) this.aiWood += scaled;
+                    else if (type === 2) this.aiStone += scaled;
+                    else if (type === 3) this.aiFood += scaled;
+                    if (scaled > 0) this.matchAnalytics.recordResource(1, type, scaled);
+                },
+                selectionBox: this.selectionBox,
+                spawnProjectile: this.combatManager.spawnProjectile,
+                spawnParticle: this.combatManager.spawnParticle,
+                spawnDamageText: (x, y, d, c, color?) => this.renderManager.spawnDamageText(x, y, d, c, color),
+                toggleObstacle: (c, r, s) => this.pathfindingManager.toggleObstacle(c, r, s),
+                onGameOver: this.onGameOver,
+                destroyEntity: (id: number) => { this.destroyEntity(id); },
+                spawnSkeleton: (faction: number, x: number, y: number) => { this.combatManager.spawnSkeleton(faction, x, y); },
+                spawnCorpse: (x: number, y: number) => { this.combatManager.spawnCorpse(x, y); },
+                spawnSylvanUnit: (type: number, faction: number, x: number, y: number) => {
+                    if (type === 41) materialize(this.combatManager.spawnMoonstalker(faction, x, y), 'reinforcement');
+                    else if (type === 42) materialize(this.combatManager.spawnSylvanArcher(faction, x, y), 'reinforcement');
+                    else if (type === 43) materialize(this.combatManager.spawnBriarkin(faction, x, y), 'reinforcement');
+                    else if (type === 44) materialize(this.combatManager.spawnBoughBallista(faction, x, y), 'reinforcement');
+                },
+                hasBuilding: (typeId: number, faction: number) => this.hasBuilding(typeId, faction),
+                onAttackAlert: (x: number, y: number) => this.triggerAttackAlert(x, y),
+                tech: this.tech,
+                upgradeMelee: this.upgradeMelee,
+                upgradeRanged: this.upgradeRanged,
+                aiUpgradeMelee: this.aiDirector.aiUpgradeMelee,
+                aiUpgradeRanged: this.aiDirector.aiUpgradeRanged,
+                upgradeOrcCleave: this.upgradeOrcCleave,
+                upgradeOrcEnsnare: this.upgradeOrcEnsnare,
+                upgradeHumanDefend: this.upgradeHumanDefend,
+                upgradeHumanLongbows: this.upgradeHumanLongbows,
+                upgradeGuardTower: this.upgradeGuardTower,
+                upgradeImprovedHarvesting: this.upgradeImprovedHarvesting,
+                upgradeReinforcedMasonry: this.upgradeReinforcedMasonry,
+                upgradeSpikedBarricades: this.upgradeSpikedBarricades,
+                upgradeGunpowder: this.upgradeGunpowder,
+                upgradeBurningArrows: this.upgradeBurningArrows,
+                upgradeNavalArmor: this.upgradeNavalArmor,
+                upgradeHeavyBroadsides: this.upgradeHeavyBroadsides,
+                upgradeArrowSlits: this.upgradeArrowSlits,
+                tileGrid: this.mapManager.grid,
+                alpha: 1.0,
+                camera: this.camera,
+                fowVisionGraphics: this.renderManager.fowVisionGraphics,
+                exploredGraphics: this.renderManager.exploredGraphics,
+                fowContainer: this.renderManager.fowContainer,
+                fowRenderTexture: this.renderManager.fowRenderTexture,
+                ghostMemoryGraphics: this.renderManager.ghostMemoryGraphics,
+                allyVisionEnabled: this.renderManager.allyVisionEnabled,
+                pixiApp: this.renderManager.pixiApp,
+                worldContainer: this.renderManager.worldContainer,
+                entityLayer: this.renderManager.entityLayer,
+                entityGraphics: this.renderManager.entityGraphics,
+                mapGraphics: this.renderManager.mapGraphics,
+                mapSpriteContainer: this.renderManager.mapSpriteContainer,
+                blightGraphics: this.renderManager.blightGraphics,
+                blightMap: this.mapManager.blightMap,
+                blightNeedsRedraw: this.timeSinceBlightUpdate === 0,
+                selectionGraphics: this.renderManager.selectionGraphics,
+                minimapGraphics: this.renderManager.minimapGraphics,
+                particleGraphics: this.renderManager.particleGraphics,
+                minimapNeedsUpdate: false,
+                uiText: this.renderManager.uiText,
+                mapNeedsRedraw: this.mapNeedsRedraw,
+                textures: this.renderManager.loadedTextures,
+                audio: this.audio,
+                effectManager: this.effectManager,
+                currentWeather: this.weatherManager.currentWeather,
+                lightningFlashAlpha: this.weatherManager.lightningFlashAlpha,
+                boonManager: this.boonManager,
+                waypoints: this.waypoints,
+            };
+        }
+        const gameCtx = this.simCtx;
+        gameCtx.dt = dt;
+        gameCtx.playerFaction = this.playerFaction;
+        gameCtx.aiFaction = this.aiFaction;
+        gameCtx.fowEnabled = this.fowEnabled;
+        gameCtx.darkness = this.darkness;
+        gameCtx.playerSquadFlowFields = this.pathfindingManager.playerSquadFlowFields;
+        gameCtx.enemyFlowField = this.pathfindingManager.enemyFlowField;
+        gameCtx.enemyFlankFlowField = this.pathfindingManager.enemyFlankFlowField;
+        gameCtx.playerAIFlowField = this.pathfindingManager.playerAIFlowField;
+        gameCtx.playerAIFlankFlowField = this.pathfindingManager.playerAIFlankFlowField;
+        gameCtx.resourceFlowField = this.pathfindingManager.resourceFlowField;
+        gameCtx.treeFlowField = this.pathfindingManager.treeFlowField;
+        gameCtx.stoneFlowField = this.pathfindingManager.stoneFlowField;
+        gameCtx.baseFlowField = this.pathfindingManager.baseFlowField;
+        gameCtx.enemyBaseFlowField = this.pathfindingManager.enemyBaseFlowField;
+        gameCtx.grid = this.grid;
+        gameCtx.playerBase = this.mapManager.playerBase;
+        gameCtx.enemyBase = this.mapManager.enemyBase;
+        gameCtx.resourceNodes = this.mapManager.resourceNodes;
+        gameCtx.treeNodes = this.mapManager.treeNodes;
+        gameCtx.stoneNodes = this.mapManager.stoneNodes;
+        gameCtx.selectionBox = this.selectionBox;
+        gameCtx.spawnProjectile = this.combatManager.spawnProjectile;
+        gameCtx.spawnParticle = this.combatManager.spawnParticle;
+        gameCtx.onGameOver = this.onGameOver;
+        gameCtx.tech = this.tech;
+        gameCtx.upgradeMelee = this.upgradeMelee;
+        gameCtx.upgradeRanged = this.upgradeRanged;
+        gameCtx.aiUpgradeMelee = this.aiDirector.aiUpgradeMelee;
+        gameCtx.aiUpgradeRanged = this.aiDirector.aiUpgradeRanged;
+        gameCtx.upgradeOrcCleave = this.upgradeOrcCleave;
+        gameCtx.upgradeOrcEnsnare = this.upgradeOrcEnsnare;
+        gameCtx.upgradeHumanDefend = this.upgradeHumanDefend;
+        gameCtx.upgradeHumanLongbows = this.upgradeHumanLongbows;
+        gameCtx.upgradeGuardTower = this.upgradeGuardTower;
+        gameCtx.upgradeImprovedHarvesting = this.upgradeImprovedHarvesting;
+        gameCtx.upgradeReinforcedMasonry = this.upgradeReinforcedMasonry;
+        gameCtx.upgradeSpikedBarricades = this.upgradeSpikedBarricades;
+        gameCtx.upgradeGunpowder = this.upgradeGunpowder;
+        gameCtx.upgradeBurningArrows = this.upgradeBurningArrows;
+        gameCtx.upgradeNavalArmor = this.upgradeNavalArmor;
+        gameCtx.upgradeHeavyBroadsides = this.upgradeHeavyBroadsides;
+        gameCtx.upgradeArrowSlits = this.upgradeArrowSlits;
+        gameCtx.tileGrid = this.mapManager.grid;
+        gameCtx.camera = this.camera;
+        gameCtx.fowVisionGraphics = this.renderManager.fowVisionGraphics;
+        gameCtx.exploredGraphics = this.renderManager.exploredGraphics;
+        gameCtx.fowContainer = this.renderManager.fowContainer;
+        gameCtx.fowRenderTexture = this.renderManager.fowRenderTexture;
+        gameCtx.ghostMemoryGraphics = this.renderManager.ghostMemoryGraphics;
+        gameCtx.allyVisionEnabled = this.renderManager.allyVisionEnabled;
+        gameCtx.pixiApp = this.renderManager.pixiApp;
+        gameCtx.worldContainer = this.renderManager.worldContainer;
+        gameCtx.entityLayer = this.renderManager.entityLayer;
+        gameCtx.entityGraphics = this.renderManager.entityGraphics;
+        gameCtx.mapGraphics = this.renderManager.mapGraphics;
+        gameCtx.mapSpriteContainer = this.renderManager.mapSpriteContainer;
+        gameCtx.blightGraphics = this.renderManager.blightGraphics;
+        gameCtx.blightMap = this.mapManager.blightMap;
+        gameCtx.blightNeedsRedraw = this.timeSinceBlightUpdate === 0;
+        gameCtx.selectionGraphics = this.renderManager.selectionGraphics;
+        gameCtx.minimapGraphics = this.renderManager.minimapGraphics;
+        gameCtx.particleGraphics = this.renderManager.particleGraphics;
+        gameCtx.minimapNeedsUpdate = false;
+        gameCtx.uiText = this.renderManager.uiText;
+        gameCtx.mapNeedsRedraw = this.mapNeedsRedraw;
+        gameCtx.textures = this.renderManager.loadedTextures;
+        gameCtx.currentWeather = this.weatherManager.currentWeather;
+        gameCtx.lightningFlashAlpha = this.weatherManager.lightningFlashAlpha;
+        gameCtx.boonManager = this.boonManager;
 
         tickMaterializing(dt);
         spatialGridSystem(gameCtx);
@@ -1560,7 +1837,10 @@ export class Game {
                 } else if (obj.type === 'SlayBoss') {
                     let bossAlive = false;
                     const bossType = obj.targetUnitType || 37;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    const objCount = ActiveEntities.count;
+                    const objDense = ActiveEntities.dense;
+                    for (let k = 0; k < objCount; k++) {
+                        const i = objDense[k];
                         if (UnitType[i] === bossType && Faction[i] === 1 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                             bossAlive = true;
                             break;
@@ -1569,14 +1849,18 @@ export class Game {
                     if (bossAlive) allMandatoryDone = false;
                 } else if (obj.type === 'Escort') {
                     let kingAlive = false;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    const objCount = ActiveEntities.count;
+                    const objDense = ActiveEntities.dense;
+                    for (let k = 0; k < objCount; k++) {
+                        const i = objDense[k];
                         if (UnitType[i] === 15 && Faction[i] === 0 && Combat.hp[i] > 0) { kingAlive = true; break; }
                     }
                     if (!kingAlive) {
                         anyMandatoryFailed = true;
                     } else {
                         let enemyBasesLeft = 0;
-                        for (let i = 0; i < MAX_ENTITIES; i++) {
+                        for (let k = 0; k < objCount; k++) {
+                            const i = objDense[k];
                             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 4 || isTownHall(UnitType[i]))) {
                                 enemyBasesLeft++;
                             }
@@ -1585,7 +1869,10 @@ export class Game {
                     }
                 } else if (obj.type === 'DestroyEnemy') {
                     let enemyBasesLeft = 0;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
+                    const objCount = ActiveEntities.count;
+                    const objDense = ActiveEntities.dense;
+                    for (let k = 0; k < objCount; k++) {
+                        const i = objDense[k];
                         if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === 1 && (UnitType[i] === 4 || isTownHall(UnitType[i]))) {
                             enemyBasesLeft++;
                         }

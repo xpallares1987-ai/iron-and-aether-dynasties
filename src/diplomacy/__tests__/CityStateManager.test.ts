@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CityStateManager } from '../CityStateManager';
 import {
-    CityStates, Combat, ComponentMask, Faction, Masks, Transform, UnitType,
+    ActiveEntities, CityStates, Combat, ComponentMask, Faction, Masks, Transform, UnitType,
     type CityStateData,
 } from '../../ecs/Components';
 import type { Game } from '../../Game';
@@ -34,6 +34,7 @@ function makeManager() {
     Transform.y[CITY] = 500;
     Combat.hp[CITY] = 1600;
     Combat.maxHp[CITY] = 1600;
+    ActiveEntities.add(CITY);
     return { game, manager, cs };
 }
 
@@ -45,11 +46,13 @@ function placeSoldier(faction: number, x: number, y: number, type = 0) {
     Transform.y[SOLDIER] = y;
     Combat.hp[SOLDIER] = 100;
     Combat.damage[SOLDIER] = 10;
+    ActiveEntities.add(SOLDIER);
 }
 
 afterEach(() => {
     CityStates.length = 0;
     for (const id of [CITY, SOLDIER]) {
+        ActiveEntities.remove(id);
         Masks[id] = 0; Faction[id] = 0; UnitType[id] = 0;
         Combat.hp[id] = 0; Combat.maxHp[id] = 0; Combat.damage[id] = 0;
     }

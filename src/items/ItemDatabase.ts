@@ -1,7 +1,6 @@
 import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
-import { Combat, Transform, Masks, ComponentMask, Faction, StatusEffects, HeroProgression, UnitType, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../ecs/Components';
-import { MAX_ENTITIES } from '../ecs/Components';
+import { Combat, Transform, Masks, ComponentMask, Faction, StatusEffects, HeroProgression, UnitType, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns, ActiveEntities } from '../ecs/Components';
 
 
 export type ItemType = 'Consumable' | 'Equippable' | 'Tome';
@@ -199,7 +198,10 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
             Transform.y[heroId] = targetY;
 
             // Teleport nearby allies
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const dense = ActiveEntities.dense;
+            const count = ActiveEntities.count;
+            for (let idx = 0; idx < count; idx++) {
+                const i = dense[idx];
                 if (i !== heroId && (Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === Faction[heroId]) {
                     const dx = Transform.x[i] - hx;
                     const dy = Transform.y[i] - hy;
@@ -232,7 +234,10 @@ export const ITEM_DATABASE: Record<string, ItemDef> = {
             const fac = Faction[heroId];
             let healedCount = 0;
 
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const dense = ActiveEntities.dense;
+            const count = ActiveEntities.count;
+            for (let idx = 0; idx < count; idx++) {
+                const i = dense[idx];
                 if ((Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] === fac && Combat.hp[i] > 0) {
                     const dx = Transform.x[i] - hx;
                     const dy = Transform.y[i] - hy;

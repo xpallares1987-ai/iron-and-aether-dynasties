@@ -1,11 +1,10 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { MAX_ENTITIES } from '../core/Constants';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
     Masks, ComponentMask, Transform, Render, Combat, Faction,
     UnitType, Selected, Squad, CityStates, type CityStateData,
-    MajorDiplomacy, ActiveCallToArmsSquads
+    MajorDiplomacy, ActiveCallToArmsSquads, ActiveEntities
 } from '../ecs/Components';
 
 /** A city-state can only be forced once combat has weakened it to this HP share. */
@@ -246,7 +245,10 @@ export class CityStateManager {
         const maxHp = Combat.maxHp[entityId];
         if (!(hp > 0) || !(maxHp > 0) || hp > maxHp * CITY_STATE_FORCE_HP_FRACTION) return false;
         const rangeSq = CITY_STATE_FORCE_RANGE * CITY_STATE_FORCE_RANGE;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if (i === entityId) continue;
             if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0) continue;
             if (Faction[i] !== conquerorFaction || Combat.hp[i] <= 0 || Combat.damage[i] <= 0) continue;

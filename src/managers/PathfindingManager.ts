@@ -1,7 +1,7 @@
 import { FlowField } from '../pathfinding/FlowField';
 import { computeFlowField, IMPASSABLE_COST, type FlowFieldTarget } from '../pathfinding/computeFlowField';
 import type { Game } from '../Game';
-import { Masks, ComponentMask, Faction, UnitType, MAX_ENTITIES, Transform } from '../ecs/Components';
+import { Masks, ComponentMask, Faction, UnitType, Transform, ActiveEntities } from '../ecs/Components';
 export class PathfindingManager {
     private game: Game;
     
@@ -80,7 +80,10 @@ export class PathfindingManager {
         const playerBaseTargets: {col: number, row: number}[] = [];
         const enemyBaseTargets: {col: number, row: number}[] = [];
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Faction) !== 0 && UnitType[i] === 5) {
                 const target = {
                     col: Math.floor(Transform.x[i] / 20),

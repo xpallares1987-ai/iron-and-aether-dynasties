@@ -1,11 +1,12 @@
 import { beginConstruction } from '../economy/Construction';
 import { buildTimeSeconds } from '../economy/ConstructionRules';
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     TowerDefenseState, TowerElementalData, Masks, ComponentMask, Transform, Velocity, 
-    Combat, Faction, UnitType, Render, StatusEffects, Flying, MAX_ENTITIES 
+    Combat, Faction, UnitType, Render, StatusEffects, Flying 
 } from '../ecs/Components';
+import { acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto } from '../ecs/EntityPool';
 
 export interface TDTowerDef {
     unitType: number;
@@ -444,42 +445,49 @@ export class TowerDefenseManager {
         const tx = TowerDefenseState.targetPointX;
         const ty = TowerDefenseState.targetPointY;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0) continue;
-            if (Faction[i] !== 1 || Combat.hp[i] <= 0) continue;
+        const snap = acquireEntityBuffer();
+        try {
+            const count = snapshotActiveEntitiesInto(snap);
+            for (let idx = 0; idx < count; idx++) {
+                const i = snap[idx];
+                if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0) continue;
+                if (Faction[i] !== 1 || Combat.hp[i] <= 0) continue;
 
-            activeCreeps++;
+                activeCreeps++;
 
-            // Move towards target heart
-            const dx = tx - Transform.x[i];
-            const dy = ty - Transform.y[i];
-            const dist = Math.hypot(dx, dy);
+                // Move towards target heart
+                const dx = tx - Transform.x[i];
+                const dy = ty - Transform.y[i];
+                const dist = Math.hypot(dx, dy);
 
-            if ((Masks[i] & ComponentMask.Velocity) !== 0 && dist > 15) {
-                const spd = (this.currentWaveDef?.speed || 60) * (StatusEffects.slowTimer[i] > 0 ? 0.5 : 1.0);
-                Velocity.x[i] = (dx / dist) * spd;
-                Velocity.y[i] = (dy / dist) * spd;
-            }
+                if ((Masks[i] & ComponentMask.Velocity) !== 0 && dist > 15) {
+                    const spd = (this.currentWaveDef?.speed || 60) * (StatusEffects.slowTimer[i] > 0 ? 0.5 : 1.0);
+                    Velocity.x[i] = (dx / dist) * spd;
+                    Velocity.y[i] = (dy / dist) * spd;
+                }
 
-            // Creep reached target Castle Heart
-            if (dist <= 25) {
-                const isBoss = this.currentWaveDef?.isBoss || false;
-                const livesLost = isBoss ? 5 : 1;
-                TowerDefenseState.lives = Math.max(0, TowerDefenseState.lives - livesLost);
+                // Creep reached target Castle Heart
+                if (dist <= 25) {
+                    const isBoss = this.currentWaveDef?.isBoss || false;
+                    const livesLost = isBoss ? 5 : 1;
+                    TowerDefenseState.lives = Math.max(0, TowerDefenseState.lives - livesLost);
 
-                this.game.renderManager.spawnDamageText(tx, ty - 20, `💔 -${livesLost} LIVES!`, false, 0xef4444);
-                this.game.audio.playSpatial('alert', tx, ty, 0, 0);
+                    this.game.renderManager.spawnDamageText(tx, ty - 20, `💔 -${livesLost} LIVES!`, false, 0xef4444);
+                    this.game.audio.playSpatial('alert', tx, ty, 0, 0);
 
-                // Destroy leaked creep
-                Combat.hp[i] = 0;
-                this.game.ecs.destroyEntity(i);
+                    // Destroy leaked creep
+                    Combat.hp[i] = 0;
+                    this.game.ecs.destroyEntity(i);
 
-                if (TowerDefenseState.lives <= 0) {
-                    TowerDefenseState.waveState = 'defeat';
-                    this.game.isGameOver = true;
-                    return;
+                    if (TowerDefenseState.lives <= 0) {
+                        TowerDefenseState.waveState = 'defeat';
+                        this.game.isGameOver = true;
+                        return;
+                    }
                 }
             }
+        } finally {
+            releaseEntityBuffer();
         }
 
         TowerDefenseState.creepsRemainingInWave = activeCreeps;

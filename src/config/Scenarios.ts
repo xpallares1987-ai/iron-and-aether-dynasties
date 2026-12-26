@@ -28,7 +28,7 @@ export interface ScenarioConfig {
         stone: number;
         food: number;
     };
-    aiDifficulty: 'Easy' | 'Medium' | 'Hard' | 'Endless';
+    aiDifficulty: 'Easy' | 'Medium' | 'Hard' | 'Brutal' | 'Endless';
     objectives: ScenarioObjective[];
     unlockedByDefault?: boolean;
     unlocks?: string[];

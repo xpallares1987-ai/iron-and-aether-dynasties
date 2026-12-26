@@ -4,7 +4,7 @@ import type { CombatManager } from '../managers/CombatManager';
 import {
     Masks, ComponentMask, Transform, Render, Combat, Faction,
     UnitType, Selected, HitFlashTimer, StatusEffects, HeroRunes,
-    ObeliskState, RelicVaultState, HeroCooldowns, MAX_ENTITIES
+    ObeliskState, RelicVaultState, HeroCooldowns, snapshotActiveEntities
 } from '../ecs/Components';
 
 export class RuneforgeManager {
@@ -83,7 +83,7 @@ export class RuneforgeManager {
         // Find nearest friendly hero
         let nearestHero = -1;
         let minDistSq = Infinity;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Hero) !== 0 && Faction[i] === fac && Combat.hp[i] > 0) {
                 const dSq = (Transform.x[i] - fx) ** 2 + (Transform.y[i] - fy) ** 2;
                 if (dSq < minDistSq) {
@@ -174,7 +174,7 @@ export class RuneforgeManager {
             this.game.audio.playHeroSpellSound('ChainLightning', targetX, targetY, this.game.camera.x, this.game.camera.y);
         } else if (oType === 4) { // Divine Aegis: 15 seconds duration
             ObeliskState.activeMiracleTimer[obeliskId] = 15.0;
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] === fac && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     Combat.hp[i] = Math.min(Combat.maxHp[i] + 500, Combat.hp[i] + 500);
                 }
@@ -313,7 +313,7 @@ export class RuneforgeManager {
         } else if (rType === 3) { // Tidal Surge: Giant tidal wave slowing enemies by 40%
             this.game.renderManager.spawnDamageText(vx, vy - 40, "🌊 TIDAL SURGE RELEASED!", false, 0x06b6d4);
             this.game.effectManager.addShockwave(vx, vy, 400, 0x06b6d4, 1.5, 10, 0.5);
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] !== fac && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     StatusEffects.slowTimer[i] = 6.0;
                     Transform.x[i] += (simulationRandom() - 0.5) * 30;
@@ -324,7 +324,7 @@ export class RuneforgeManager {
         } else if (rType === 4) { // Rebirth Fanfare: Instantly resets all friendly hero ability cooldowns
             this.game.renderManager.spawnDamageText(vx, vy - 40, "🔥 PHOENIX REBIRTH FANFARE!", false, 0xf59e0b);
             this.game.effectManager.addBeam(vx, vy - 400, vx, vy, 0xf59e0b, 0xffffff, 1.5, 45);
-            for (let h = 0; h < MAX_ENTITIES; h++) {
+            for (const h of snapshotActiveEntities()) {
                 if (Faction[h] === fac && (Masks[h] & ComponentMask.Hero) !== 0 && Combat.hp[h] > 0) {
                     HeroCooldowns.battleCry[h] = 0;
                     HeroCooldowns.meteor[h] = 0;
@@ -356,7 +356,7 @@ export class RuneforgeManager {
         } else if (rType === 5) { // Heart of the Firelord: Pyroclasm Cataclysm (150 AoE fire dmg to all foes)
             this.game.renderManager.spawnDamageText(vx, vy - 40, "🔥 PYROCLASM CATACLYSM UNLEASHED!", false, 0xef4444);
             this.game.effectManager.addShockwave(vx, vy, 500, 0xef4444, 1.5, 12, 0.5);
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            for (const i of snapshotActiveEntities()) {
                 if (Faction[i] !== fac && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     Combat.hp[i] -= 150;
                     HitFlashTimer[i] = 0.4;
@@ -385,7 +385,7 @@ export class RuneforgeManager {
         let vaultId = -1;
         let minD = Infinity;
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (Faction[i] === fac && UnitType[i] === 117 && Combat.hp[i] > 0) {
                 const d = (Transform.x[i] - Transform.x[heroId]) ** 2 + (Transform.y[i] - Transform.y[heroId]) ** 2;
                 if (d < minD) { minD = d; vaultId = i; }

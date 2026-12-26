@@ -3,6 +3,7 @@ import {
     UnitType, Faction, Transform, GarrisonedIn, FortificationState,
     Flying, NavalCombatState, StatusEffects, GlobalCelestialState
 } from '../ecs/Components';
+import { UNIT_TYPE_FLAGS, UNIT_TYPE_TABLE_SIZE, UNIT_FLAG_BIOLOGICAL } from '../ecs/structureTypes';
 
 // Damage types: 0=Normal, 1=Piercing, 2=Magic, 3=Siege, 4=Hero/Chaos
 // Armor types:  0=Light,  1=Heavy,    2=Fortified
@@ -13,6 +14,15 @@ export const ARMOR_DAMAGE_MATRIX: number[][] = [
     [0.5, 0.5, 3.0], // Siege deals 300% to Fortified!
     [1.0, 1.0, 1.0]  // Hero/Chaos
 ];
+
+// Flat Float32Array (5 damage types x 3 armor types) for cache-friendly O(1) lookup.
+const ARMOR_DAMAGE_FLAT = new Float32Array([
+    1.0, 1.0, 0.5,
+    1.5, 0.5, 0.5,
+    0.5, 1.5, 1.0,
+    0.5, 0.5, 3.0,
+    1.0, 1.0, 1.0
+]);
 
 export interface DamageContext {
     playerFaction?: string;
@@ -28,8 +38,8 @@ export function calculateDamage(
     attackerId?: number,
     ctx?: DamageContext
 ): number {
-    const row = ARMOR_DAMAGE_MATRIX[dType] || ARMOR_DAMAGE_MATRIX[0];
-    let mult = row[aType] !== undefined ? row[aType] : 1.0;
+    const clampedD = (dType >>> 0) < 5 ? dType : 0;
+    let mult = (aType >>> 0) < 3 ? ARMOR_DAMAGE_FLAT[clampedD * 3 + aType] : 1.0;
 
     // Battering Ram specialty: 500% against walls & gates
     if (attackerId !== undefined && UnitType[attackerId] === 26) {
@@ -109,7 +119,5 @@ export function calculateDamage(
 
 /** Determines if a unit is biological and leaves a corpse on death */
 export function isBiologicalUnit(type: number): boolean {
-    return type === 0 || type === 1 || type === 2 || type === 6 || type === 8 ||
-           type === 12 || type === 15 || type === 21 || type === 34 || type === 24 ||
-           type === 18 || (type >= 83 && type <= 91);
+    return (type >>> 0) < UNIT_TYPE_TABLE_SIZE && (UNIT_TYPE_FLAGS[type] & UNIT_FLAG_BIOLOGICAL) !== 0;
 }

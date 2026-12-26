@@ -1,6 +1,6 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
-import { Masks, ComponentMask, Transform, Combat, UnitType, StatusEffects, MAX_ENTITIES, GlobalCelestialState, Faction, StealthState } from '../ecs/Components';
+import type { Game } from '../Game';
+import { Masks, ComponentMask, Transform, Combat, UnitType, StatusEffects, ActiveEntities, GlobalCelestialState, Faction, StealthState } from '../ecs/Components';
 import type { SeasonType, CelestialEventType } from '../ecs/Components';
 
 export class CelestialManager {
@@ -189,7 +189,10 @@ export class CelestialManager {
         const isNight = !GlobalCelestialState.isDay;
         const isBloodMoon = GlobalCelestialState.currentEvent === 'BloodMoon';
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
 
             const fac = Faction[i];

@@ -1,4 +1,4 @@
-﻿import { Masks, ComponentMask, Selected, Faction, Transform, UnitType, Combat } from '../ecs/Components';
+import { ActiveEntities, Masks, ComponentMask, Selected, Faction, Transform, UnitType, Combat } from '../ecs/Components';
 import { isTypingTarget } from '../core/keyboard';
 import { BuildInteractionModeHandler } from './BuildInteractionModeHandler';
 import { CameraInputHandler } from './CameraInputHandler';
@@ -7,7 +7,6 @@ import { ControlGroupHandler } from './ControlGroupHandler';
 import { BuildingPlacementHandler, type StructureBuildType } from './BuildingPlacementHandler';
 import { OrderCommandHandler } from './OrderCommandHandler';
 import { SelectionHandler } from './SelectionHandler';
-import { MAX_ENTITIES } from '../ecs/Components';
 import type { Game } from '../Game';
 
 export class InputManager {
@@ -57,40 +56,68 @@ export class InputManager {
     private setupKeyboard() {
         window.addEventListener('keydown', (e) => {
             if (this.game.isGameOver) return;
-            // Typing in chat, lobby or editor fields must never trigger gameplay hotkeys.
+            // Typing in chat, lobby or editor fields must never set held movement/modifier flags.
             if (isTypingTarget(e)) return;
             this.keys[e.code] = true;
-            if (this.game.isAIVsAI) return; // Spectator mode: ignore gameplay keys
-            
-            if (e.key === 'g' || e.key === 'G') { this.game.spawnMode = 'Stormwing'; return; }
-            if (e.key === 'r' || e.key === 'R') { this.game.spawnMode = 'BatteringRam'; return; }
-            if (e.key === 'u' || e.key === 'U') { this.game.requestUngarrisonSelected(); return; }
-            if (e.key === 'F1') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 1); return; }
-            if (e.key === 'F2') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 2); return; }
-            if (e.key === 'F3') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 3); return; }
-            if (e.key === 'F4') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 4); return; }
-
-            if (e.key === 'v' || e.key === 'V') { this.game.requestOfficerAbility('rallyHorn'); return; }
-            if (e.key === 'b' || e.key === 'B') { this.game.requestOfficerAbility('fearRoar'); return; }
-            if (e.key === 'h' || e.key === 'H') { this.game.requestOfficerAbility('holdLine'); return; }
-
-            if (e.key >= '0' && e.key <= '9') {
-                const groupIdx = parseInt(e.key);
-                if (e.ctrlKey) {
-                    this.controlGroups[groupIdx] = [];
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
-                            this.controlGroups[groupIdx].push(i);
-                        }
-                    }
-                } else {
-                    this.selectControlGroup(groupIdx);
-                }
-            }
         });
-        
+
         window.addEventListener('keyup', (e) => {
             this.keys[e.code] = false;
+        });
+
+        window.addEventListener('blur', () => {
+            this.keys = {};
+        });
+
+        this.game.hotkeyRouter.register('gameplay', (e) => {
+            if (!this.game.isPlaying || this.game.isGameOver) return false;
+            if (this.game.isAIVsAI) return false; // Spectator mode: ignore gameplay keys
+            if (this.game.keybinds?.isCapturing) return false;
+
+            const kb = this.game.keybinds;
+            if (kb ? kb.matches('commanderPower1', e) : e.key === 'F1') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 1); return true; }
+            if (kb ? kb.matches('commanderPower2', e) : e.key === 'F2') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 2); return true; }
+            if (kb ? kb.matches('commanderPower3', e) : e.key === 'F3') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 3); return true; }
+            if (kb ? kb.matches('commanderPower4', e) : e.key === 'F4') { e.preventDefault(); this.game.commanderManager?.startTargeting(this.game.localPlayerIndex, 4); return true; }
+
+            if (e.key >= '0' && e.key <= '9' && !e.altKey && !e.metaKey) {
+                const groupIdx = parseInt(e.key, 10);
+                if (e.ctrlKey) {
+                    e.preventDefault();
+                    const group: number[] = [];
+                    const count = ActiveEntities.count;
+                    const dense = ActiveEntities.dense;
+                    for (let k = 0; k < count; k++) {
+                        const i = dense[k];
+                        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1) {
+                            group.push(i);
+                        }
+                    }
+                    this.controlGroups[groupIdx] = group;
+                    return true;
+                }
+                this.selectControlGroup(groupIdx);
+                return true;
+            }
+
+            // Never hijack browser shortcuts like Ctrl+R or Cmd+B
+            if (e.ctrlKey || e.metaKey || e.altKey) return false;
+
+            const key = e.key.toLowerCase();
+            if (key === 'g') { this.game.spawnMode = 'Stormwing'; return true; }
+            if (key === 'r') { this.game.spawnMode = 'BatteringRam'; return true; }
+            if (kb ? kb.matches('ungarrison', e) : key === 'u') {
+                if (this.game.getSelectionSummary().length > 0) {
+                    this.game.requestUngarrisonSelected();
+                    return true;
+                }
+                return false;
+            }
+            if (kb ? kb.matches('rallyHorn', e) : key === 'v') { this.game.requestOfficerAbility('rallyHorn'); return true; }
+            if (kb ? kb.matches('fearRoar', e) : key === 'b') { this.game.requestOfficerAbility('fearRoar'); return true; }
+            if (kb ? kb.matches('holdLine', e) : key === 'h') { this.game.requestOfficerAbility('holdLine'); return true; }
+
+            return false;
         });
     }
 
@@ -99,6 +126,10 @@ export class InputManager {
     }
 
     private setupInput() {
+        this.canvas.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+        });
+
         this.canvas.addEventListener('pointerdown', (e) => {
             if (this.game.isGameOver) return;
             if (e.clientX < 200 && e.clientY > window.innerHeight - 200) return;
@@ -150,11 +181,27 @@ export class InputManager {
             }
 
             if (e.button === 2) {
+                // Cancel build placement or special targeting modes back to Select
+                if (this.game.interactionMode !== 'Select' && this.game.interactionMode !== 'Command') {
+                    this.wallDragStart = null;
+                    this.wallDragCurrent = null;
+                    this.game.interactionMode = 'Select';
+                    return;
+                }
+                if (this.game.superweaponManager
+                    && this.game.superweaponManager.activeTargetingFaction === this.game.localPlayerIndex) {
+                    this.game.superweaponManager.cancelTargeting();
+                    return;
+                }
+
                 // Re-crew Abandoned Weapon Kit on right-click
                 const nearbyKits = this.game.grid.query(wx, wy, 24);
                 for (const kitId of nearbyKits) {
                     if (UnitType[kitId] === 233) {
-                        for (let sId = 0; sId < MAX_ENTITIES; sId++) {
+                        const count = ActiveEntities.count;
+                        const dense = ActiveEntities.dense;
+                        for (let k = 0; k < count; k++) {
+                            const sId = dense[k];
                             if ((Masks[sId] & ComponentMask.Selected) !== 0 && Selected[sId] === 1 && Faction[sId] === this.game.localPlayerIndex && Combat.hp[sId] > 0) {
                                 if (UnitType[sId] === 0 || UnitType[sId] === 1 || UnitType[sId] === 2 || UnitType[sId] === 6) {
                                     this.game.requestUiAction('reCrewWeaponKit', { actor: sId, target: kitId });
@@ -164,6 +211,10 @@ export class InputManager {
                         }
                     }
                 }
+
+                // Standard RTS right-click: smart move / Shift-queued waypoint / building rally point
+                this.issueMoveCommand(wx, wy, e.shiftKey || this.isShiftDown);
+                return;
             }
 
             if (e.altKey && this.game.inGameComms) {
@@ -318,7 +369,10 @@ export class InputManager {
                         }
                         let clickedUnit = -1;
                         let minD = 30 * 30;
-                        for (let i = 0; i < MAX_ENTITIES; i++) {
+                        const count = ActiveEntities.count;
+                        const dense = ActiveEntities.dense;
+                        for (let k = 0; k < count; k++) {
+                            const i = dense[k];
                             if ((Masks[i] & ComponentMask.Selected) !== 0 && (Masks[i] & ComponentMask.Transform) !== 0 && Faction[i] === this.game.localPlayerIndex) {
                                 const dx = Transform.x[i] - wx;
                                 const dy = Transform.y[i] - wy;
@@ -338,8 +392,13 @@ export class InputManager {
                 }
             } else if (this.game.interactionMode === 'Command' || this.game.interactionMode === 'Patrol') {
                 if (!this.isDragging) {
-                    if (this.game.interactionMode === 'Patrol') this.issuePatrolCommand(wx, wy);
-                    else this.issueMoveCommand(wx, wy);
+                    const queue = e.shiftKey || this.isShiftDown;
+                    if (this.game.interactionMode === 'Patrol') {
+                        this.issuePatrolCommand(wx, wy, queue);
+                        if (!queue) this.game.interactionMode = 'Select';
+                    } else {
+                        this.issueMoveCommand(wx, wy, queue);
+                    }
                 }
             }
             
@@ -372,12 +431,20 @@ export class InputManager {
         this.selectionHandler.selectUnitsByTypeOnScreen(x, y, this.isShiftDown);
     }
 
-    public issuePatrolCommand(x: number, y: number): void {
-        this.orderCommandHandler.issuePatrolCommand(x, y);
+    public issuePatrolCommand(x: number, y: number, queue: boolean = false): void {
+        this.orderCommandHandler.issuePatrolCommand(x, y, queue);
     }
 
-    public issueMoveCommand(x: number, y: number): void {
-        this.orderCommandHandler.issueMoveCommand(x, y);
+    public issueMoveCommand(x: number, y: number, queue: boolean = false): void {
+        this.orderCommandHandler.issueMoveCommand(x, y, queue);
+    }
+
+    public issueAttackMoveCommand(x: number, y: number, queue: boolean = false): void {
+        this.orderCommandHandler.issueAttackMoveCommand(x, y, queue);
+    }
+
+    public issueRallyCommand(x: number, y: number): void {
+        this.orderCommandHandler.issueRallyCommand(x, y);
     }
 
     public issuePossessCommand(x: number, y: number): void {

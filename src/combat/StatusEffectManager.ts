@@ -1,8 +1,8 @@
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
-    Masks, ComponentMask, Transform, Combat, Faction, UnitType,
-    MAX_ENTITIES, StatusEffects
+    ActiveEntities, Masks, ComponentMask, Transform, Combat, Faction, UnitType,
+    StatusEffects
 } from '../ecs/Components';
 
 export class StatusEffectManager {
@@ -71,7 +71,10 @@ export class StatusEffectManager {
         const by = Transform.y[baseId];
         const fac = Faction[baseId];
         let count = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const activeCount = ActiveEntities.count;
+        for (let k = 0; k < activeCount; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === fac && UnitType[i] === 1) {
                 const d2 = (Transform.x[i] - bx) ** 2 + (Transform.y[i] - by) ** 2;
                 if (d2 < 350 * 350) {
@@ -95,7 +98,10 @@ export class StatusEffectManager {
         const bx = Transform.x[baseId];
         const by = Transform.y[baseId];
         const fac = Faction[baseId];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const activeCount = ActiveEntities.count;
+        for (let k = 0; k < activeCount; k++) {
+            const i = dense[k];
             if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === fac && UnitType[i] === 82) {
                 UnitType[i] = 1; // Convert back to Worker
                 this.combatManager.initCombatTypes(i, 1);

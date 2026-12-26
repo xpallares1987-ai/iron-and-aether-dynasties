@@ -8,7 +8,7 @@ import { GameConfig } from '../config/GameConfig';
 import type { ResourceCost } from '../economy/ResourcePools';
 import {
     Masks, ComponentMask, Selected, Faction, UnitType, WorkerState,
-    WorkerTargetEntity, Transform, Render, Combat,
+    WorkerTargetEntity, Transform, Render, Combat, ActiveEntities,
 } from '../ecs/Components';
 
 /**
@@ -111,12 +111,16 @@ export class BuildingPlacementHandler {
 
     private selectedWorkerIds(): number[] {
         const ids: number[] = [];
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1
                 && Faction[i] === this.game.localPlayerIndex && UnitType[i] === 1) {
                 ids.push(i);
             }
         }
+        ids.sort((a, b) => a - b);
         return ids;
     }
 
@@ -194,7 +198,10 @@ export class BuildingPlacementHandler {
     }
 
     private cellOccupied(col: number, row: number): boolean {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Transform) !== 0 && Combat.hp[i] > 0
                 && Math.floor(Transform.x[i] / 20) === col
                 && Math.floor(Transform.y[i] / 20) === row) {

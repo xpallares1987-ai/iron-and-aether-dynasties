@@ -1,9 +1,9 @@
 import { ConstructionProgress } from '../ecs/Components';
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     SuperweaponState, AetheriumCrystalState, Masks, ComponentMask, Transform, 
-    Combat, Faction, UnitType, StatusEffects, Selected, MAX_ENTITIES 
+    Combat, Faction, UnitType, StatusEffects, Selected, snapshotActiveEntities 
 } from '../ecs/Components';
 
 export interface SuperweaponDef {
@@ -84,7 +84,7 @@ export class SuperweaponManager {
             SuperweaponState.isReady[f] = 0;
         }
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             SuperweaponState.ironCurtainTimer[i] = 0;
         }
     }
@@ -150,7 +150,7 @@ export class SuperweaponManager {
         this.game.audio.playSuperweaponSound('ion_cannon', targetX, targetY);
 
         // Apply 2,500 AoE Damage in 180px
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
             if (SuperweaponState.ironCurtainTimer[i] > 0) continue; // Immune under Iron Curtain
 
@@ -168,7 +168,7 @@ export class SuperweaponManager {
         this.game.audio.playSuperweaponSound('iron_curtain', targetX, targetY);
 
         let shielded = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
             if (Faction[i] !== faction) continue;
 
@@ -186,7 +186,7 @@ export class SuperweaponManager {
         this.game.audio.playSuperweaponSound('chronosphere', targetX, targetY);
 
         let warped = 0;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === faction && Combat.hp[i] > 0) {
                 if (warped < 12) {
                     const ox = (simulationRandom() - 0.5) * 60;
@@ -205,7 +205,7 @@ export class SuperweaponManager {
         this.game.renderManager.spawnDamageText(targetX, targetY - 50, '🌌 COSMIC VOID SINGULARITY! (1,800 DMG)', false, 0xec4899);
         this.game.audio.playSuperweaponSound('void_rift', targetX, targetY);
 
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
             if (SuperweaponState.ironCurtainTimer[i] > 0) continue;
 
@@ -251,7 +251,7 @@ export class SuperweaponManager {
         }
 
         // 2. Iron Curtain Invulnerability Buff Decay
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        for (const i of snapshotActiveEntities()) {
             if (SuperweaponState.ironCurtainTimer[i] > 0) {
                 SuperweaponState.ironCurtainTimer[i] -= dt;
             }
@@ -267,7 +267,7 @@ export class SuperweaponManager {
 
             // Radiation hazard to organic infantry
             if (patch.amount > 0) {
-                for (let i = 0; i < MAX_ENTITIES; i++) {
+                for (const i of snapshotActiveEntities()) {
                     if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
                     if (UnitType[i] === 221) continue; // Harvesters are immune
 

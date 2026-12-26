@@ -3,7 +3,7 @@ import {
     BuildingPlacementHandler, isStructureBuildType, structureBuildCost, wallDragCells,
 } from '../BuildingPlacementHandler';
 import {
-    Combat, ComponentMask, ConstructionAutoBuild, ConstructionProgress, ConstructionTime,
+    ActiveEntities, Combat, ComponentMask, ConstructionAutoBuild, ConstructionProgress, ConstructionTime,
     Faction, Masks, Selected, Transform, UnitType, WorkerState, WorkerTargetEntity,
 } from '../../ecs/Components';
 import { BUILD_TIME_SECONDS, FOUNDATION_PROGRESS } from '../../economy/ConstructionRules';
@@ -52,10 +52,12 @@ function placeWorker(id: number, faction: number) {
     UnitType[id] = 1;
     Combat.hp[id] = 100;
     Selected[id] = 1;
+    ActiveEntities.add(id);
 }
 
 afterEach(() => {
     for (const id of [WORKER, HOST_WORKER, OCCUPANT]) {
+        ActiveEntities.remove(id);
         Masks[id] = 0; Faction[id] = 0; UnitType[id] = 0; Selected[id] = 0;
         Combat.hp[id] = 0; WorkerState[id] = 0; WorkerTargetEntity[id] = -1;
     }
@@ -113,6 +115,7 @@ describe('BuildingPlacementHandler execution side', () => {
         Transform.x[OCCUPANT] = 110;
         Transform.y[OCCUPANT] = 210;
         Combat.hp[OCCUPANT] = 100;
+        ActiveEntities.add(OCCUPANT);
         expect(handler.executeBuildStructure(105, 205, 'Wall', 1)).toBe(false);
         expect(game.combatManager.spawnWall).not.toHaveBeenCalled();
         expect(game.aiWood).toBe(1000);

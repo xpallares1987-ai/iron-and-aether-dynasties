@@ -47,8 +47,9 @@ export class TacticalMoraleHUD {
     }
 
     public update(): void {
+        const me = this.game.localPlayerIndex;
         if (this.rallyHornBtn) {
-            const cd = OfficerCooldowns.rallyHornCd[0];
+            const cd = OfficerCooldowns.rallyHornCd[me];
             if (cd > 0) {
                 this.rallyHornBtn.disabled = true;
                 this.rallyHornBtn.textContent = `[V] 🎺 ${Math.ceil(cd)}s`;
@@ -61,7 +62,7 @@ export class TacticalMoraleHUD {
         }
 
         if (this.fearRoarBtn) {
-            const cd = OfficerCooldowns.fearRoarCd[0];
+            const cd = OfficerCooldowns.fearRoarCd[me];
             if (cd > 0) {
                 this.fearRoarBtn.disabled = true;
                 this.fearRoarBtn.textContent = `[B] 😱 ${Math.ceil(cd)}s`;
@@ -74,7 +75,7 @@ export class TacticalMoraleHUD {
         }
 
         if (this.holdLineBtn) {
-            const cd = OfficerCooldowns.holdLineCd[0];
+            const cd = OfficerCooldowns.holdLineCd[me];
             if (cd > 0) {
                 this.holdLineBtn.disabled = true;
                 this.holdLineBtn.textContent = `[H] 🛡️ ${Math.ceil(cd)}s`;

@@ -1,4 +1,4 @@
-import { escapeHtml } from '../network/sanitize';
+import { h } from './dom';
 
 export interface RunEntry {
     id: string;
@@ -74,27 +74,34 @@ function renderTable(filter: string) {
     }
     empty.style.display = 'none';
     table.style.display = 'table';
-    tbody.innerHTML = '';
 
-    filtered.forEach((entry, i) => {
+    const rankColors = ['#fbbf24', '#94a3b8', '#b45309'];
+    const rows = filtered.map((entry, i) => {
         const isVictory = entry.outcome === 'Victory';
-        const tr = document.createElement('tr');
-        tr.style.borderBottom = '1px solid #1f2937';
-        tr.style.background = i === 0 ? 'rgba(251, 191, 36, 0.05)' : '';
-        const rankColors = ['#fbbf24', '#94a3b8', '#b45309'];
         const rankColor = i < 3 ? rankColors[i] : '#6b7280';
         const medal = i === 0 ? 'Gold' : i === 1 ? 'Silver' : i === 2 ? 'Bronze' : `${i + 1}`;
-        tr.innerHTML =
-            `<td style="padding:10px 4px;color:${rankColor};font-weight:bold;">${medal}</td>` +
-            `<td style="padding:10px 4px;color:#f1f5f9;font-size:0.85rem;">${escapeHtml(entry.name)}<br><span style="font-size:0.75rem;color:${isVictory ? '#22c55e' : '#ef4444'}">${escapeHtml(entry.outcome)}</span></td>` +
-            `<td style="padding:10px 4px;color:#94a3b8;font-size:0.82rem;">${modeLabel(entry.mode)}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#f97316;font-weight:bold;">${escapeHtml(entry.waves)}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#60a5fa;">${Number(entry.kills || 0).toLocaleString()}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#f87171;">${escapeHtml(entry.unitsLost)}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#facc15;">${Number(entry.goldEarned || 0).toLocaleString()}</td>` +
-            `<td style="padding:10px 4px;text-align:right;color:#a3e635;font-size:0.82rem;">${formatTime(entry.timeSurvived)}</td>`;
-        tbody.appendChild(tr);
+        return h(
+            'tr',
+            {
+                style: `border-bottom: 1px solid #1f2937;${i === 0 ? ' background: rgba(251, 191, 36, 0.05);' : ''}`,
+            },
+            h('td', { style: `padding: 10px 4px; color: ${rankColor}; font-weight: bold;` }, medal),
+            h(
+                'td',
+                { style: 'padding: 10px 4px; color: #f1f5f9; font-size: 0.85rem;' },
+                entry.name,
+                h('br'),
+                h('span', { style: `font-size: 0.75rem; color: ${isVictory ? '#22c55e' : '#ef4444'};` }, entry.outcome),
+            ),
+            h('td', { style: 'padding: 10px 4px; color: #94a3b8; font-size: 0.82rem;' }, modeLabel(entry.mode)),
+            h('td', { style: 'padding: 10px 4px; text-align: right; color: #f97316; font-weight: bold; font-variant-numeric: tabular-nums;' }, entry.waves),
+            h('td', { style: 'padding: 10px 4px; text-align: right; color: #60a5fa; font-variant-numeric: tabular-nums;' }, Number(entry.kills || 0).toLocaleString()),
+            h('td', { style: 'padding: 10px 4px; text-align: right; color: #f87171; font-variant-numeric: tabular-nums;' }, entry.unitsLost),
+            h('td', { style: 'padding: 10px 4px; text-align: right; color: #facc15; font-variant-numeric: tabular-nums;' }, Number(entry.goldEarned || 0).toLocaleString()),
+            h('td', { style: 'padding: 10px 4px; text-align: right; color: #a3e635; font-size: 0.82rem; font-variant-numeric: tabular-nums;' }, formatTime(entry.timeSurvived)),
+        );
     });
+    tbody.replaceChildren(...rows);
 }
 
 export function initLeaderboardUI(): void {

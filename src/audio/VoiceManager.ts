@@ -1,5 +1,5 @@
 import { cosmeticRandom } from '../core/DeterministicRandom';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { UnitType, Faction, Transform } from '../ecs/Components';
 
 export type VoicePriority = 'NORMAL' | 'ANNOYED' | 'HERO' | 'ALERT';

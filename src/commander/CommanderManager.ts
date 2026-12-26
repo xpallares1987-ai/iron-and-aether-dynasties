@@ -1,10 +1,10 @@
 import { materialize } from '../economy/Materialize';
 import { simulationRandom } from '../core/DeterministicRandom';
 import { MAX_COMMANDER_MASTERY } from '../config/CommandAllowlists';
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     CommanderState, Masks, ComponentMask, Transform, Combat, Faction, 
-    UnitType, Render, MAX_ENTITIES 
+    UnitType, Render, ActiveEntities 
 } from '../ecs/Components';
 
 export interface CommanderProfile {
@@ -37,7 +37,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'Grand Marshal Steelheart',
         archetype: 'Bio Infantry & Orbital Drops',
         description: 'Command massive battlefield drops, orbital artillery bombardments, and tactical nuclear strikes.',
-        portrait: '/assets/fighter.webp',
+        portrait: '/assets/fighter.jpg',
         passiveName: 'Emergency Logistics',
         passiveDesc: 'Barracks train +20% faster; Infantry units gain +20 Max HP and +10% movement speed.',
         powers: [
@@ -96,7 +96,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'High Hierarch Valerius',
         archetype: 'Psionic Shields & Solar Lances',
         description: 'Wield psionic matrix shields, temporal stasis fields, and devastating orbital solar lances.',
-        portrait: '/assets/mage.webp',
+        portrait: '/assets/mage.jpg',
         passiveName: 'Psionic Matrix',
         passiveDesc: 'All friendly units gain a regenerating 150 HP energy shield while out of combat.',
         powers: [
@@ -155,7 +155,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'Broodmother Zul\'gara',
         archetype: 'Swarm Frenzy & Bio-Toxins',
         description: 'Overwhelm enemies with volatile baneling broods, corrosive acid rain, and summoned leviathans.',
-        portrait: '/assets/undead.webp',
+        portrait: '/portraits/lich.jpg',
         passiveName: 'Creep Regeneration',
         passiveDesc: 'Units on friendly territory heal +5 HP/s and gain +25% attack speed.',
         powers: [
@@ -214,7 +214,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'Chief Engineer Nixbolt',
         archetype: 'Mechanized Warfare & Turrets',
         description: 'Deploy automated heavy gatling turrets, EMP shockwaves, and colossal steam scrap golems.',
-        portrait: '/assets/orc.webp',
+        portrait: '/assets/siege_workshop.jpg',
         passiveName: 'Automated Repair Drones',
         passiveDesc: 'Mechanical units and structures automatically repair themselves continuously for 0 resource cost.',
         powers: [
@@ -548,7 +548,10 @@ export class CommanderManager {
 
     private damageEnemiesInRadius(attackerFaction: number, cx: number, cy: number, radius: number, damage: number) {
         const r2 = radius * radius;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
             if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Faction[i] !== attackerFaction && Combat.hp[i] > 0) {
                 const dx = Transform.x[i] - cx;
                 const dy = Transform.y[i] - cy;

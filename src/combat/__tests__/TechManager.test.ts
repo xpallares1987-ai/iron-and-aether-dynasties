@@ -4,7 +4,7 @@ import { createTechState, researchCost, recordResearch, techFor, NO_TECH, type T
 import { canAffordFor, spendFor, refundFor, type ResourcePoolHolder } from '../../economy/ResourcePools';
 import type { Game } from '../../Game';
 import type { CombatManager } from '../../managers/CombatManager';
-import { Masks, ComponentMask, UnitType, Faction, Combat, Transform } from '../../ecs/Components';
+import { Masks, ComponentMask, UnitType, Faction, Combat, Transform, ActiveEntities } from '../../ecs/Components';
 
 /** A fake Game with real pool rules and real per-faction tech state. */
 function fakeGame(localPlayerIndex = 0) {
@@ -30,6 +30,7 @@ function place(id: number, faction: number, type: number, hp: number, range = 0)
     Faction[id] = faction; UnitType[id] = type;
     Combat.hp[id] = hp; Combat.maxHp[id] = hp; Combat.attackRange[id] = range;
     Transform.x[id] = 10; Transform.y[id] = 20;
+    ActiveEntities.add(id);
 }
 
 describe('TechState', () => {

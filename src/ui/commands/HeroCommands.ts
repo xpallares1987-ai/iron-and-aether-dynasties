@@ -1,10 +1,9 @@
 import type { Game } from '../../Game';
 import type { CommandDef } from '../../core/Types';
-import { MAX_ENTITIES } from '../../core/Constants';
 import { refreshIcons } from '../IconHelper';
 import { ITEM_DATABASE } from '../../items/ItemDatabase';
 import {
-    Masks, UnitType, ComponentMask, Combat, Faction, Selected,
+    ActiveEntities, Masks, UnitType, ComponentMask, Combat, Faction, Selected,
     AutoCastAbility, HeroProgression, HeroRunes, PetCompanionState, StealthState
 } from '../../ecs/Components';
 import type { CommandBuilderOptions } from './CommandBuilder';
@@ -36,7 +35,10 @@ export class HeroCommands {
         options: CommandBuilderOptions
     ) {
         let selectedHeroId = -1;
-        for (let i = 0; i < MAX_ENTITIES; i++) {
+        const activeCount = ActiveEntities.count;
+        const activeDense = ActiveEntities.dense;
+        for (let k = 0; k < activeCount; k++) {
+            const i = activeDense[k];
             if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex && (UnitType[i] === primaryType)) {
                 selectedHeroId = i;
                 break;
@@ -64,7 +66,8 @@ export class HeroCommands {
         const runeNames = ['None', '🔥Fire', '❄️Frost', '⚡Storm', '🩸Void', '🛡️Earth'];
 
         let petBadge = '';
-        for (let p = 0; p < MAX_ENTITIES; p++) {
+        for (let k = 0; k < activeCount; k++) {
+            const p = activeDense[k];
             if ((Masks[p] & ComponentMask.Combat) !== 0 && PetCompanionState.bondedHeroId[p] === selectedHeroId && Combat.hp[p] > 0) {
                 const pNames = ['', '🐺Wolf', '🐻Bear', '🦅Hawk', '🐆Panther'];
                 const pType = PetCompanionState.petType[p];

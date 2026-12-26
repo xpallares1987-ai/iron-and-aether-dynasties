@@ -1,13 +1,22 @@
 import type { Game } from '../../Game';
 import type { CommandDef } from '../../core/Types';
-import { MAX_ENTITIES } from '../../core/Constants';
 import { unitTypeNames } from '../UIConstants';
 import {
-    Masks, UnitType, ComponentMask, Combat, Transform, Faction,
+    ActiveEntities, Masks, UnitType, ComponentMask, Combat, Transform, Faction,
     AerialState, FortificationTrapState, GlobalEspionageTech,
     NavalCombatState, ObeliskState, RadarState,
     TradeCaravanState, WorldBossState
 } from '../../ecs/Components';
+
+function findActiveEntity(predicate: (id: number) => boolean): number {
+    const count = ActiveEntities.count;
+    const dense = ActiveEntities.dense;
+    for (let k = 0; k < count; k++) {
+        const id = dense[k];
+        if (predicate(id)) return id;
+    }
+    return -1;
+}
 
 export function isSpecialUnitOrStructure(primaryType: number): boolean {
     return (
@@ -367,16 +376,16 @@ export class SpecialUnitCommands {
                 hotkey: 'W',
                 disabled: sCd > 0,
                 onClick: () => {
-                    let targetBld = -1;
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
+                    const targetBld = findActiveEntity(e => {
                         if (Faction[e] !== Faction[uId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const ut = UnitType[e];
                             if (ut === 5 || ut === 10 || ut === 75 || ut === 76 || ut === 77 || ut === 78 || ut === 79 || ut === 80 || ut === 81) {
                                 const dSq = (Transform.x[e] - Transform.x[uId]) ** 2 + (Transform.y[e] - Transform.y[uId]) ** 2;
-                                if (dSq <= 90 * 90) { targetBld = e; break; }
+                                return dSq <= 90 * 90;
                             }
                         }
-                    }
+                        return false;
+                    });
                     if (targetBld !== -1) game.requestUiAction('siphonGoldVault', { actor: uId, target: targetBld });
                     updateUI();
                 },
@@ -388,16 +397,16 @@ export class SpecialUnitCommands {
                 hotkey: 'E',
                 disabled: pCd > 0,
                 onClick: () => {
-                    let targetBld = -1;
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
+                    const targetBld = findActiveEntity(e => {
                         if (Faction[e] !== Faction[uId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const ut = UnitType[e];
                             if (ut === 5 || ut === 10 || ut === 30 || ut === 31 || ut === 75 || ut === 76 || ut === 77 || ut === 78 || ut === 79 || ut === 80 || ut === 81) {
                                 const dSq = (Transform.x[e] - Transform.x[uId]) ** 2 + (Transform.y[e] - Transform.y[uId]) ** 2;
-                                if (dSq <= 90 * 90) { targetBld = e; break; }
+                                return dSq <= 90 * 90;
                             }
                         }
-                    }
+                        return false;
+                    });
                     if (targetBld !== -1) game.requestUiAction('poisonWell', { actor: uId, target: targetBld });
                     updateUI();
                 },
@@ -419,17 +428,17 @@ export class SpecialUnitCommands {
                 hotkey: 'Q',
                 disabled: satCd > 0,
                 onClick: () => {
-                    let targetBld = -1;
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
+                    const targetBld = findActiveEntity(e => {
                         if (Faction[e] !== Faction[uId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const ut = UnitType[e];
                             const isB = ut === 4 || ut === 5 || ut === 7 || ut === 9 || ut === 10 || ut === 11 || ut === 22 || ut === 23 || ut === 29 || ut === 30 || ut === 31 || ut === 32 || ut === 45 || ut === 46 || ut === 129 || ut === 130 || ut === 141 || ut === 145;
                             if (isB) {
                                 const dSq = (Transform.x[e] - Transform.x[uId]) ** 2 + (Transform.y[e] - Transform.y[uId]) ** 2;
-                                if (dSq <= 85 * 85) { targetBld = e; break; }
+                                return dSq <= 85 * 85;
                             }
                         }
-                    }
+                        return false;
+                    });
                     if (targetBld !== -1) game.requestUiAction('plantSatchelCharge', { actor: uId, target: targetBld });
                     updateUI();
                 },
@@ -441,16 +450,16 @@ export class SpecialUnitCommands {
                 hotkey: 'W',
                 disabled: sabCd > 0,
                 onClick: () => {
-                    let targetBld = -1;
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
+                    const targetBld = findActiveEntity(e => {
                         if (Faction[e] !== Faction[uId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const ut = UnitType[e];
                             if (ut === 7 || ut === 9 || ut === 29 || ut === 46 || ut === 68 || ut === 69 || ut === 70 || ut === 71 || ut === 72 || ut === 73 || ut === 74) {
                                 const dSq = (Transform.x[e] - Transform.x[uId]) ** 2 + (Transform.y[e] - Transform.y[uId]) ** 2;
-                                if (dSq <= 85 * 85) { targetBld = e; break; }
+                                return dSq <= 85 * 85;
                             }
                         }
-                    }
+                        return false;
+                    });
                     if (targetBld !== -1) game.requestUiAction('sabotageProductionQueue', { actor: uId, target: targetBld });
                     updateUI();
                 },
@@ -462,18 +471,18 @@ export class SpecialUnitCommands {
                 hotkey: 'E',
                 disabled: brbCd > 0,
                 onClick: () => {
-                    let targetUnit = -1;
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
+                    const targetUnit = findActiveEntity(e => {
                         if (Faction[e] !== Faction[uId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
                             const ut = UnitType[e];
                             const isHero = ut === 15 || ut === 21 || ut === 28 || ut === 34 || ut === 36 || ut === 37 || ut === 40 || ut === 53 || ut === 54;
                             const isB = ut === 4 || ut === 5 || ut === 7 || ut === 9 || ut === 10 || ut === 11 || ut === 22 || ut === 23 || ut === 29 || ut === 30 || ut === 31 || ut === 32 || ut === 45 || ut === 129 || ut === 130 || ut === 145 || ut === 148;
                             if (!isHero && !isB && Combat.maxHp[e] <= 700) {
                                 const dSq = (Transform.x[e] - Transform.x[uId]) ** 2 + (Transform.y[e] - Transform.y[uId]) ** 2;
-                                if (dSq <= 90 * 90) { targetUnit = e; break; }
+                                return dSq <= 90 * 90;
                             }
                         }
-                    }
+                        return false;
+                    });
                     if (targetUnit !== -1) game.requestUiAction('bribeEnemyUnit', { actor: uId, target: targetUnit });
                     updateUI();
                 },
@@ -683,14 +692,13 @@ export class SpecialUnitCommands {
                 icon: 'compass',
                 hotkey: 'Q',
                 onClick: () => {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (e !== carId && (Masks[e] & ComponentMask.Transform) !== 0 && (UnitType[e] === 5 || UnitType[e] === 10 || UnitType[e] === 107 || UnitType[e] === 106)) {
-                            const dSq = (Transform.x[e] - Transform.x[carId]) ** 2 + (Transform.y[e] - Transform.y[carId]) ** 2;
-                            if (dSq >= 250 * 250) {
-                                game.requestUiAction('assignTradeRoute', { actor: carId, x: Transform.x[e], y: Transform.y[e] });
-                                break;
-                            }
-                        }
+                    const targetHub = findActiveEntity(e =>
+                        e !== carId && (Masks[e] & ComponentMask.Transform) !== 0
+                        && (UnitType[e] === 5 || UnitType[e] === 10 || UnitType[e] === 107 || UnitType[e] === 106)
+                        && (Transform.x[e] - Transform.x[carId]) ** 2 + (Transform.y[e] - Transform.y[carId]) ** 2 >= 250 * 250
+                    );
+                    if (targetHub !== -1) {
+                        game.requestUiAction('assignTradeRoute', { actor: carId, x: Transform.x[targetHub], y: Transform.y[targetHub] });
                     }
                     updateUI();
                 },
@@ -707,15 +715,11 @@ export class SpecialUnitCommands {
                 icon: 'lasso',
                 hotkey: 'Q',
                 onClick: () => {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (Faction[e] !== Faction[nagaId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                            const dSq = (Transform.x[e] - Transform.x[nagaId]) ** 2 + (Transform.y[e] - Transform.y[nagaId]) ** 2;
-                            if (dSq <= 150 * 150) {
-                                game.requestUiAction('castNagaEnsnare', { actor: nagaId, target: e });
-                                break;
-                            }
-                        }
-                    }
+                    const target = findActiveEntity(e =>
+                        Faction[e] !== Faction[nagaId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0
+                        && (Transform.x[e] - Transform.x[nagaId]) ** 2 + (Transform.y[e] - Transform.y[nagaId]) ** 2 <= 150 * 150
+                    );
+                    if (target !== -1) game.requestUiAction('castNagaEnsnare', { actor: nagaId, target });
                 },
                 tooltip: { title: 'Ensnare', desc: 'Throws heavy aquatic netting that roots an enemy in place for 4 seconds.' }
             };
@@ -728,15 +732,11 @@ export class SpecialUnitCommands {
                 icon: 'flame',
                 hotkey: 'Q',
                 onClick: () => {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (Faction[e] === Faction[ogreId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                            const dSq = (Transform.x[e] - Transform.x[ogreId]) ** 2 + (Transform.y[e] - Transform.y[ogreId]) ** 2;
-                            if (dSq <= 160 * 160) {
-                                game.requestUiAction('castOgreBloodlust', { actor: ogreId, target: e });
-                                break;
-                            }
-                        }
-                    }
+                    const target = findActiveEntity(e =>
+                        Faction[e] === Faction[ogreId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0
+                        && (Transform.x[e] - Transform.x[ogreId]) ** 2 + (Transform.y[e] - Transform.y[ogreId]) ** 2 <= 160 * 160
+                    );
+                    if (target !== -1) game.requestUiAction('castOgreBloodlust', { actor: ogreId, target });
                 },
                 tooltip: { title: 'Bloodlust', desc: 'Infuses a nearby friendly warrior with blood rage, increasing attack speed by 40% for 12 seconds.' }
             };
@@ -749,15 +749,11 @@ export class SpecialUnitCommands {
                 icon: 'shield-alert',
                 hotkey: 'Q',
                 onClick: () => {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (Faction[e] !== Faction[sapperId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                            const dSq = (Transform.x[e] - Transform.x[sapperId]) ** 2 + (Transform.y[e] - Transform.y[sapperId]) ** 2;
-                            if (dSq <= 80 * 80) {
-                                game.requestUiAction('sapperDemolish', { actor: sapperId, target: e });
-                                break;
-                            }
-                        }
-                    }
+                    const target = findActiveEntity(e =>
+                        Faction[e] !== Faction[sapperId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0
+                        && (Transform.x[e] - Transform.x[sapperId]) ** 2 + (Transform.y[e] - Transform.y[sapperId]) ** 2 <= 80 * 80
+                    );
+                    if (target !== -1) game.requestUiAction('sapperDemolish', { actor: sapperId, target });
                 },
                 tooltip: { title: 'Kaboom Demolition', desc: 'Suicide charges into the target, detonating high explosives for 600 Siege damage against structures.' }
             };
@@ -823,15 +819,11 @@ export class SpecialUnitCommands {
                 icon: 'anchor',
                 hotkey: 'E',
                 onClick: () => {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                            const dSq = (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2;
-                            if (dSq <= 90 * 90) {
-                                game.requestUiAction('grapplingBoarding', { actor: shipId, target: e });
-                                break;
-                            }
-                        }
-                    }
+                    const target = findActiveEntity(e =>
+                        Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0
+                        && (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2 <= 90 * 90
+                    );
+                    if (target !== -1) game.requestUiAction('grapplingBoarding', { actor: shipId, target });
                 },
                 tooltip: { title: 'Grapple & Board Vessel', desc: 'Tethers an adjacent enemy ship (90px) and deploys boarding crew to inflict continuous deck DPS.' }
             };
@@ -883,15 +875,11 @@ export class SpecialUnitCommands {
                 icon: 'anchor',
                 hotkey: 'E',
                 onClick: () => {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                            const dSq = (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2;
-                            if (dSq <= 90 * 90) {
-                                game.requestUiAction('grapplingBoarding', { actor: shipId, target: e });
-                                break;
-                            }
-                        }
-                    }
+                    const target = findActiveEntity(e =>
+                        Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0
+                        && (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2 <= 90 * 90
+                    );
+                    if (target !== -1) game.requestUiAction('grapplingBoarding', { actor: shipId, target });
                 },
                 tooltip: { title: 'Grapple & Boarding Action', desc: 'Locks onto enemy vessel and inflicts 35 DPS until sunk.' }
             };
@@ -932,15 +920,11 @@ export class SpecialUnitCommands {
                 hotkey: 'W',
                 disabled: chainCd > 0,
                 onClick: () => {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                            const dSq = (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2;
-                            if (dSq <= 280 * 280) {
-                                game.requestUiAction('fireChainShot', { actor: shipId, target: e });
-                                break;
-                            }
-                        }
-                    }
+                    const target = findActiveEntity(e =>
+                        Faction[e] !== Faction[shipId] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0
+                        && (Transform.x[e] - Transform.x[shipId]) ** 2 + (Transform.y[e] - Transform.y[shipId]) ** 2 <= 280 * 280
+                    );
+                    if (target !== -1) game.requestUiAction('fireChainShot', { actor: shipId, target });
                     updateUI();
                 },
                 tooltip: { title: 'Chain-Shot Barrage', desc: 'Fires chained shot damaging enemy sails and slowing speed by 60%.' }
@@ -991,13 +975,10 @@ export class SpecialUnitCommands {
                 icon: 'paw-print',
                 hotkey: 'Q',
                 onClick: () => {
-                    let tId = -1;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if (Faction[i] !== Faction[wolfId] && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
-                            const dSq = (Transform.x[i] - Transform.x[wolfId]) ** 2 + (Transform.y[i] - Transform.y[wolfId]) ** 2;
-                            if (dSq <= 140 * 140) { tId = i; break; }
-                        }
-                    }
+                    const tId = findActiveEntity(i =>
+                        Faction[i] !== Faction[wolfId] && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0
+                        && (Transform.x[i] - Transform.x[wolfId]) ** 2 + (Transform.y[i] - Transform.y[wolfId]) ** 2 <= 140 * 140
+                    );
                     if (tId !== -1) game.requestUiAction('castWolfPounce', { actor: wolfId, target: tId });
                     updateUI();
                 },
@@ -1023,13 +1004,10 @@ export class SpecialUnitCommands {
                 icon: 'target',
                 hotkey: 'Q',
                 onClick: () => {
-                    let tId = -1;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if (Faction[i] !== Faction[hawkId] && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
-                            const dSq = (Transform.x[i] - Transform.x[hawkId]) ** 2 + (Transform.y[i] - Transform.y[hawkId]) ** 2;
-                            if (dSq <= 160 * 160) { tId = i; break; }
-                        }
-                    }
+                    const tId = findActiveEntity(i =>
+                        Faction[i] !== Faction[hawkId] && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0
+                        && (Transform.x[i] - Transform.x[hawkId]) ** 2 + (Transform.y[i] - Transform.y[hawkId]) ** 2 <= 160 * 160
+                    );
                     if (tId !== -1) game.requestUiAction('castHawkDive', { actor: hawkId, target: tId });
                     updateUI();
                 },
@@ -1044,13 +1022,10 @@ export class SpecialUnitCommands {
                 icon: 'swords',
                 hotkey: 'Q',
                 onClick: () => {
-                    let tId = -1;
-                    for (let i = 0; i < MAX_ENTITIES; i++) {
-                        if (Faction[i] !== Faction[panId] && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
-                            const dSq = (Transform.x[i] - Transform.x[panId]) ** 2 + (Transform.y[i] - Transform.y[panId]) ** 2;
-                            if (dSq <= 120 * 120) { tId = i; break; }
-                        }
-                    }
+                    const tId = findActiveEntity(i =>
+                        Faction[i] !== Faction[panId] && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0
+                        && (Transform.x[i] - Transform.x[panId]) ** 2 + (Transform.y[i] - Transform.y[panId]) ** 2 <= 120 * 120
+                    );
                     if (tId !== -1) game.requestUiAction('castPantherAmbush', { actor: panId, target: tId });
                     updateUI();
                 },

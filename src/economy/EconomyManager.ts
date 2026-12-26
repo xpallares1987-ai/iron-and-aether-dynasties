@@ -1,8 +1,12 @@
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
     Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, 
-    TradeCaravanState, MAX_ENTITIES 
+    TradeCaravanState 
 } from '../ecs/Components';
+import {
+    acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto,
+    acquireQueryBuffer, releaseQueryBuffer, queryGridInto
+} from '../ecs/EntityPool';
 
 export type CommodityType = 'wood' | 'stone' | 'food' | 'mithril';
 
@@ -182,72 +186,86 @@ export class EconomyManager {
     // --- CARAVAN MOVEMENT & TRADE COMPLETION ---
 
     public updateCaravans(dt: number) {
-        for (let i = 0; i < MAX_ENTITIES; i++) {
-            if (Masks[i] === 0 || UnitType[i] !== 108 || TradeCaravanState.hasRoute[i] === 0) continue;
+        const snap = acquireEntityBuffer();
+        try {
+            const count = snapshotActiveEntitiesInto(snap);
+            for (let idx = 0; idx < count; idx++) {
+                const i = snap[idx];
+                if (Masks[i] === 0 || UnitType[i] !== 108 || TradeCaravanState.hasRoute[i] === 0) continue;
 
-            const cx = Transform.x[i];
-            const cy = Transform.y[i];
-            const isOutbound = TradeCaravanState.headingToTarget[i] === 1;
-            const destX = isOutbound ? TradeCaravanState.targetX[i] : TradeCaravanState.homeX[i];
-            const destY = isOutbound ? TradeCaravanState.targetY[i] : TradeCaravanState.homeY[i];
+                const cx = Transform.x[i];
+                const cy = Transform.y[i];
+                const isOutbound = TradeCaravanState.headingToTarget[i] === 1;
+                const destX = isOutbound ? TradeCaravanState.targetX[i] : TradeCaravanState.homeX[i];
+                const destY = isOutbound ? TradeCaravanState.targetY[i] : TradeCaravanState.homeY[i];
 
-            const dx = destX - cx;
-            const dy = destY - cy;
-            const dist = Math.hypot(dx, dy);
+                const dx = destX - cx;
+                const dy = destY - cy;
+                const dist = Math.hypot(dx, dy);
 
-            const tier = TradeCaravanState.caravanTier[i] || 1;
-            const speed = tier === 1 ? 85 : (tier === 2 ? 65 : 50);
+                const tier = TradeCaravanState.caravanTier[i] || 1;
+                const speed = tier === 1 ? 85 : (tier === 2 ? 65 : 50);
 
-            if (dist > 15) {
-                Velocity.x[i] = (dx / dist) * speed;
-                Velocity.y[i] = (dy / dist) * speed;
-                Transform.rotation[i] = Math.atan2(dy, dx);
-            } else {
-                // Arrived at destination hub!
-                if (isOutbound) {
-                    // Turn around and head home
-                    TradeCaravanState.headingToTarget[i] = 0;
-                    this.game.renderManager.spawnDamageText(cx, cy - 20, '📦 Goods Traded!', false, 0x38bdf8);
+                if (dist > 15) {
+                    Velocity.x[i] = (dx / dist) * speed;
+                    Velocity.y[i] = (dy / dist) * speed;
+                    Transform.rotation[i] = Math.atan2(dy, dx);
                 } else {
-                    // Completed full round trip: Deposit profits!
-                    TradeCaravanState.headingToTarget[i] = 1;
-                    const profit = TradeCaravanState.cargoValue[i];
-                    const fac = Faction[i];
-
-                    if (fac === 0) {
-                        this.game.resources += profit;
-                        this.game.favor += 5; // Bonus trading favor
-                        this.game.renderManager.spawnDamageText(cx, cy - 25, `+${profit} Gold (Trade Profit)`, false, 0x4ade80);
-                        this.game.audio.playSpatial('deposit', cx, cy, 0, 0);
+                    // Arrived at destination hub!
+                    if (isOutbound) {
+                        // Turn around and head home
+                        TradeCaravanState.headingToTarget[i] = 0;
+                        this.game.renderManager.spawnDamageText(cx, cy - 20, '📦 Goods Traded!', false, 0x38bdf8);
                     } else {
-                        if (this.game.aiDirector) this.game.aiDirector.gold += profit;
+                        // Completed full round trip: Deposit profits!
+                        TradeCaravanState.headingToTarget[i] = 1;
+                        const profit = TradeCaravanState.cargoValue[i];
+                        const fac = Faction[i];
+
+                        if (fac === 0) {
+                            this.game.resources += profit;
+                            this.game.favor += 5; // Bonus trading favor
+                            this.game.renderManager.spawnDamageText(cx, cy - 25, `+${profit} Gold (Trade Profit)`, false, 0x4ade80);
+                            this.game.audio.playSpatial('deposit', cx, cy, 0, 0);
+                        } else {
+                            if (this.game.aiDirector) this.game.aiDirector.gold += profit;
+                        }
                     }
                 }
-            }
 
-            // Tier 3 Caravan Mounted Auto-Defend Repeating Gun
-            if (tier === 3) {
-                if (TradeCaravanState.turretCooldown[i] > 0) {
-                    TradeCaravanState.turretCooldown[i] -= dt;
-                } else {
-                    for (let e = 0; e < MAX_ENTITIES; e++) {
-                        if (Masks[e] !== 0 && Faction[e] !== Faction[i] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
-                            const edx = Transform.x[e] - cx;
-                            const edy = Transform.y[e] - cy;
-                            if (edx * edx + edy * edy <= 130 * 130) {
-                                TradeCaravanState.turretCooldown[i] = 0.8; // 0.8s attack rate
-                                Combat.hp[e] -= 22;
-                                this.game.renderManager.spawnDamageText(Transform.x[e], Transform.y[e], '-22 Swivel Gun', false, 0xf97316);
-                                if (Combat.hp[e] <= 0) {
-                                    Combat.hp[e] = 0;
-                                    this.game.ecs.destroyEntity(e);
+                // Tier 3 Caravan Mounted Auto-Defend Repeating Gun
+                if (tier === 3) {
+                    if (TradeCaravanState.turretCooldown[i] > 0) {
+                        TradeCaravanState.turretCooldown[i] -= dt;
+                    } else {
+                        const qBuf = acquireQueryBuffer();
+                        try {
+                            const qCount = queryGridInto(this.game.grid, cx, cy, 130, qBuf);
+                            for (let q = 0; q < qCount; q++) {
+                                const e = qBuf[q];
+                                if (Masks[e] !== 0 && Faction[e] !== Faction[i] && (Masks[e] & ComponentMask.Combat) !== 0 && Combat.hp[e] > 0) {
+                                    const edx = Transform.x[e] - cx;
+                                    const edy = Transform.y[e] - cy;
+                                    if (edx * edx + edy * edy <= 130 * 130) {
+                                        TradeCaravanState.turretCooldown[i] = 0.8; // 0.8s attack rate
+                                        Combat.hp[e] -= 22;
+                                        this.game.renderManager.spawnDamageText(Transform.x[e], Transform.y[e], '-22 Swivel Gun', false, 0xf97316);
+                                        if (Combat.hp[e] <= 0) {
+                                            Combat.hp[e] = 0;
+                                            this.game.ecs.destroyEntity(e);
+                                        }
+                                        break;
+                                    }
                                 }
-                                break;
                             }
+                        } finally {
+                            releaseQueryBuffer();
                         }
                     }
                 }
             }
+        } finally {
+            releaseEntityBuffer();
         }
     }
 

@@ -3,17 +3,13 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "packageManager": "pnpm@11.5.1",
-  "engines": {
-    "node": "^22.0.0 || ^24.0.0",
-    "pnpm": "11.5.1"
-  },
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
     "test": "vitest run",
     "preview": "vite preview",
-    "audit:innerhtml": "node scripts/check-innerhtml.mjs"
+    "audit:innerhtml": "node scripts/check-innerhtml.mjs",
+    "audit:assets": "node scripts/check-assets.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

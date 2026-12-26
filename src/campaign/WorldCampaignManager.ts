@@ -1,4 +1,4 @@
-import { simulationRandom } from '../core/DeterministicRandom';
+import { cosmeticRandom } from '../core/DeterministicRandom';
 import {
     CAMPAIGN_PACING, aiAttackChance, eligibleFollowUps, isProvinceInOpenAct, nextActReached, provinceTurnIncome,
 } from './CampaignPacing';
@@ -305,6 +305,23 @@ export class WorldCampaignManager {
     public prologueSeen: boolean = false;
     /** The final Hollow Throne decision, once taken. */
     public finalChoice: FinalChoice['id'] | null = null;
+    private nextVeteranId: number = 3;
+
+    private createVeteranId(): string {
+        return `vet_${this.nextVeteranId++}`;
+    }
+
+    private syncNextVeteranId(): void {
+        let maxNum = 2;
+        for (const v of this.veterans) {
+            const m = /^vet_(\d+)$/.exec(v.id);
+            if (m) {
+                const n = parseInt(m[1], 10);
+                if (Number.isFinite(n) && n > maxNum) maxNum = n;
+            }
+        }
+        this.nextVeteranId = maxNum + 1;
+    }
 
     constructor() {
         if (this.hasSavedCampaign()) {
@@ -336,6 +353,7 @@ export class WorldCampaignManager {
             { id: 'vet_1', name: 'Royal Footman Veteran', unitType: 0, rank: 1, battlesSurvived: 1, kills: 4 },
             { id: 'vet_2', name: 'Sharpshooter Vanguard', unitType: 2, rank: 1, battlesSurvived: 1, kills: 6 }
         ];
+        this.syncNextVeteranId();
 
         this.heroState = {
             heroType,
@@ -459,7 +477,7 @@ export class WorldCampaignManager {
                 x: 530,
                 y: 380,
                 neighbors: ['p_ironcrag', 'p_shadowmire', 'p_dragonreach', 'p_grimhold'],
-                garrison: [{ unitType: 3, count: 6, rank: 2 }, { unitType: 4, count: 4, rank: 2 }],
+                garrison: [{ unitType: 0, count: 6, rank: 2 }, { unitType: 2, count: 4, rank: 2 }],
                 buildings: ['barracks'],
                 income: { gold: 110, wood: 70, stone: 80, glory: 30 },
                 landmark: { name: 'War Drums of Slaughter', description: '+15% Attack Speed to all combat units.', icon: 'swords', bonusType: 'glory', bonusValue: 15 }
@@ -500,7 +518,7 @@ export class WorldCampaignManager {
                 x: 720,
                 y: 280,
                 neighbors: ['p_stormforge', 'p_bloodgorge', 'p_blighted_citadel', 'p_grimhold'],
-                garrison: [{ unitType: 89, count: 4, rank: 3 }, { unitType: 3, count: 6, rank: 2 }],
+                garrison: [{ unitType: 89, count: 4, rank: 3 }, { unitType: 0, count: 6, rank: 2 }],
                 buildings: ['gold_mine', 'siege_foundry'],
                 income: { gold: 120, wood: 60, stone: 90, glory: 50 },
                 landmark: { name: 'Dragon Nether-Roost', description: 'Attacks deal +15 Fire Splash Damage.', icon: 'flame', bonusType: 'glory', bonusValue: 50 }
@@ -541,7 +559,7 @@ export class WorldCampaignManager {
                 x: 880,
                 y: 280,
                 neighbors: ['p_frostpeak', 'p_dragonreach', 'p_grimhold'],
-                garrison: [{ unitType: 3, count: 10, rank: 3 }, { unitType: 4, count: 6, rank: 3 }, { unitType: 90, count: 4, rank: 3 }],
+                garrison: [{ unitType: 0, count: 10, rank: 3 }, { unitType: 2, count: 6, rank: 3 }, { unitType: 90, count: 4, rank: 3 }],
                 buildings: ['fortress_walls', 'ballista_bastion', 'siege_foundry'],
                 income: { gold: 200, wood: 150, stone: 150, glory: 80 },
                 landmark: { name: 'Throne of the Damned', description: 'Enemy Citadel. Conquer to achieve total World Conquest!', icon: 'skull', bonusType: 'glory', bonusValue: 100 },
@@ -600,7 +618,8 @@ export class WorldCampaignManager {
                 this.provinces.set(p.id, p);
             }
             this.unlockedDoctrines = new Set(data.unlockedDoctrines || []);
-            this.veterans = data.veterans || [];
+            this.veterans = Array.isArray(data.veterans) ? data.veterans : [];
+            this.syncNextVeteranId();
             this.heroState = data.heroState;
             this.activeInvasionProvinceId = data.activeInvasionProvinceId;
             this.pendingCounterAttackProvinceId = data.pendingCounterAttackProvinceId;
@@ -616,6 +635,11 @@ export class WorldCampaignManager {
             return true;
         } catch (e) {
             console.error('Failed to load campaign save:', e);
+            try {
+                localStorage.setItem(`${STORAGE_KEY}_corrupt_backup`, raw);
+            } catch {
+                // Storage quota may be exceeded
+            }
             this.initDefaultWorld();
             return false;
         }
@@ -808,11 +832,18 @@ export class WorldCampaignManager {
         if (!source || !target) return { victory: false, summary: 'Invalid provinces', gloryGained: 0, goldGained: 0 };
 
         const matrix = this.calculateCombatPower(source, target, isDefending);
-        const roll = simulationRandom();
+        const roll = cosmeticRandom();
         const won = roll < matrix.winChance;
 
         let gloryGained = 0;
         let goldGained = 0;
+
+        const applyGarrisonLosses = (garrison: ProvinceGarrison[], lossRatio: number): ProvinceGarrison[] => {
+            const surviveRatio = Math.max(0.15, 1 - Math.max(0, Math.min(0.9, lossRatio)));
+            return garrison
+                .map(g => ({ ...g, count: Math.max(0, Math.round(g.count * surviveRatio)) }))
+                .filter(g => g.count > 0);
+        };
 
         if (won) {
             if (!isDefending) {
@@ -826,10 +857,16 @@ export class WorldCampaignManager {
                 target.unrestTurns = CAMPAIGN_PACING.pacifyTurns;
                 this.offerFinalChoiceIfDue();
 
-                // Reset garrison with victorious detachment
+                // Apply attacker casualties to staging garrison and leave victorious detachment
+                source.garrison = applyGarrisonLosses(source.garrison, matrix.attackerLossRatio * 0.5);
+                if (source.garrison.length === 0) {
+                    source.garrison = [{ unitType: 0, count: 2, rank: 1 }];
+                }
+                const survivingFoot = Math.max(1, Math.round(4 * (1 - matrix.attackerLossRatio * 0.6)));
+                const survivingArch = Math.max(1, Math.round(2 * (1 - matrix.attackerLossRatio * 0.6)));
                 target.garrison = [
-                    { unitType: 0, count: 4, rank: 1 },
-                    { unitType: 2, count: 2, rank: 1 }
+                    { unitType: 0, count: survivingFoot, rank: 1 },
+                    { unitType: 2, count: survivingArch, rank: 1 }
                 ];
 
                 // Hero XP Gain
@@ -854,12 +891,23 @@ export class WorldCampaignManager {
                 goldGained = 100;
                 this.warGlory += gloryGained;
                 this.treasuryGold += goldGained;
+                source.garrison = applyGarrisonLosses(source.garrison, matrix.defenderLossRatio);
+                if (source.garrison.length === 0) {
+                    source.garrison = [{ unitType: 0, count: 2, rank: 1 }];
+                }
             }
         } else {
             if (isDefending) {
                 // Player lost defensive province
                 source.owner = 1;
-                source.garrison = [{ unitType: 3, count: 6, rank: 2 }];
+                source.garrison = [{ unitType: 0, count: 6, rank: 2 }];
+            } else {
+                // Failed assault inflicts attacker casualties on staging province & chips defender
+                source.garrison = applyGarrisonLosses(source.garrison, matrix.attackerLossRatio);
+                if (source.garrison.length === 0) {
+                    source.garrison = [{ unitType: 0, count: 1, rank: 1 }];
+                }
+                target.garrison = applyGarrisonLosses(target.garrison, matrix.defenderLossRatio);
             }
         }
 
@@ -938,9 +986,9 @@ export class WorldCampaignManager {
             if (this.activeOmen.woodMultiplier) woodGained = Math.round(woodGained * this.activeOmen.woodMultiplier);
             this.activeOmen.durationTurns--;
             if (this.activeOmen.durationTurns <= 0) this.activeOmen = null;
-        } else if (simulationRandom() < 0.35) {
+        } else if (cosmeticRandom() < 0.35) {
             // A new omen of the Dimming (a fresh copy: its duration counts down in place).
-            this.activeOmen = pickOmen(simulationRandom());
+            this.activeOmen = pickOmen(cosmeticRandom());
             omenIsNew = true;
         }
 
@@ -952,10 +1000,10 @@ export class WorldCampaignManager {
 
         // AI Strategic Routine: Builds infrastructure in its own territories
         for (const prov of this.provinces.values()) {
-            if (prov.owner === 1 && (!prov.buildings || prov.buildings.length < 3) && simulationRandom() < 0.4) {
+            if (prov.owner === 1 && (!prov.buildings || prov.buildings.length < 3) && cosmeticRandom() < 0.4) {
                 if (!prov.buildings) prov.buildings = [];
                 const aiChoices: ProvinceBuildingType[] = ['fortress_walls', 'ballista_bastion', 'barracks', 'archery_range', 'gold_mine'];
-                const b = aiChoices[Math.floor(simulationRandom() * aiChoices.length)];
+                const b = aiChoices[Math.floor(cosmeticRandom() * aiChoices.length)];
                 if (!prov.buildings.includes(b)) prov.buildings.push(b);
             }
         }
@@ -977,8 +1025,8 @@ export class WorldCampaignManager {
         }
 
         const attackChance = aiAttackChance(this.turnNumber);
-        if (vulnerablePlayerProvinces.length > 0 && simulationRandom() < attackChance) {
-            aiAttackProvince = vulnerablePlayerProvinces[Math.floor(simulationRandom() * vulnerablePlayerProvinces.length)];
+        if (vulnerablePlayerProvinces.length > 0 && cosmeticRandom() < attackChance) {
+            aiAttackProvince = vulnerablePlayerProvinces[Math.floor(cosmeticRandom() * vulnerablePlayerProvinces.length)];
             this.pendingCounterAttackProvinceId = aiAttackProvince.id;
         } else {
             this.pendingCounterAttackProvinceId = null;
@@ -1055,8 +1103,8 @@ export class WorldCampaignManager {
     public generateRandomDilemma(): StrategicDilemma {
         // Earlier choices come back: an unanswered follow-up takes the turn half of the time.
         const followUps = eligibleFollowUps(this.decisions);
-        if (followUps.length > 0 && simulationRandom() < 0.5) {
-            const f = followUps[Math.floor(simulationRandom() * followUps.length)];
+        if (followUps.length > 0 && cosmeticRandom() < 0.5) {
+            const f = followUps[Math.floor(cosmeticRandom() * followUps.length)];
             return { id: f.id, title: f.title, icon: f.icon, narrative: f.narrative, choices: f.choices.map(c => ({ ...c })) };
         }
 
@@ -1104,7 +1152,7 @@ export class WorldCampaignManager {
             }
         ];
 
-        return pool[Math.floor(simulationRandom() * pool.length)];
+        return pool[Math.floor(cosmeticRandom() * pool.length)];
     }
 
     public resolveDilemma(actionId: string): string {
@@ -1175,7 +1223,7 @@ export class WorldCampaignManager {
         } else if (actionId === 'merc_hire') {
             if (this.treasuryGold >= 120) {
                 this.treasuryGold -= 120;
-                this.veterans.push({ id: `vet_${Date.now()}`, name: 'Elite Mercenary Knight', unitType: 8, rank: 2, battlesSurvived: 2, kills: 10 });
+                this.veterans.push({ id: this.createVeteranId(), name: 'Elite Mercenary Knight', unitType: 8, rank: 2, battlesSurvived: 2, kills: 10 });
                 outcome = 'Elite Mercenary Knights joined your campaign roster!';
             } else {
                 // Not hired: no debt for Tavan Greaves to call in later.
@@ -1340,7 +1388,7 @@ export class WorldCampaignManager {
 
             if (this.veterans.length < 8) {
                 this.veterans.push({
-                    id: `vet_${Date.now()}`,
+                    id: this.createVeteranId(),
                     name: `${prov.name} Vanguard Veteran`,
                     unitType: 0,
                     rank: 1,
@@ -1352,7 +1400,7 @@ export class WorldCampaignManager {
         } else {
             if (prov.owner === 0) {
                 prov.owner = 1;
-                prov.garrison = [{ unitType: 3, count: 5, rank: 2 }];
+                prov.garrison = [{ unitType: 0, count: 5, rank: 2 }];
             }
         }
 

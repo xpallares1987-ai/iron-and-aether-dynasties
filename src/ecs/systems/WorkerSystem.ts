@@ -2,8 +2,14 @@ import { simulationRandom } from '../../core/DeterministicRandom';
 import { techFor } from '../../combat/TechState';
 import type { GameContext } from '../Systems';
 import { isTownHall } from '../structureTypes';
-import { Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, ConstructionAutoBuild, ConstructionTime, Combat, GarrisonedIn, Selected, Render, MaterializeTimer } from '../Components';
+import { ActiveEntities, Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, ConstructionAutoBuild, ConstructionTime, Combat, GarrisonedIn, Selected, Render, MaterializeTimer } from '../Components';
 import { builderEffort, progressGain } from '../../economy/ConstructionRules';
+import { acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto } from '../EntityPool';
+
+// Pooled typed-array scratch buffers for WorkerSystem (zero per-tick heap allocations).
+const TOWN_HALLS_BUF = new Int32Array(MAX_ENTITIES);
+const HOUSED_BUILDERS = new Uint16Array(MAX_ENTITIES);
+const DIRTY_SITES = new Int32Array(MAX_ENTITIES);
 
 /**
  * Puts a builder housed in `site` back into the world, on a ring around the site
@@ -21,20 +27,51 @@ function releaseBuilder(id: number, site: number, k: number, n: number): void {
     WorkerTargetEntity[id] = -1;
 }
 
-/** Releases every builder housed in `site`, in id order (deterministic). */
+/** Releases every builder housed in `site`, in id order (deterministic, zero allocations). */
 function releaseAllBuilders(site: number): void {
-    const ids: number[] = [];
-    for (let j = 0; j < MAX_ENTITIES; j++) {
-        if (GarrisonedIn[j] === site && WorkerState[j] === 6 && (Masks[j] & ComponentMask.Transform) !== 0) ids.push(j);
+    const ids = acquireEntityBuffer();
+    try {
+        let len = 0;
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const j = dense[k];
+            if (GarrisonedIn[j] === site && WorkerState[j] === 6 && (Masks[j] & ComponentMask.Transform) !== 0) {
+                // Insertion sort into ids[0..len] so builders are released in deterministic ID order.
+                let pos = len;
+                while (pos > 0 && ids[pos - 1] > j) {
+                    ids[pos] = ids[pos - 1];
+                    pos--;
+                }
+                ids[pos] = j;
+                len++;
+            }
+        }
+        for (let k = 0; k < len; k++) releaseBuilder(ids[k], site, k, len);
+    } finally {
+        releaseEntityBuffer();
     }
-    for (let k = 0; k < ids.length; k++) releaseBuilder(ids[k], site, k, ids.length);
 }
 
 export function workerSystem(ctx: GameContext) {
     const activeMask = ComponentMask.Transform;
-    // Site id -> builders housed inside this tick. Filled in ascending entity order.
-    const housedBuilders = new Map<number, number>();
-    for (let i = 0; i < MAX_ENTITIES; i++) {
+    // Pooled Int32Array snapshot: possessing a tree/corpse can create/destroy entities mid-pass.
+    const activeIds = acquireEntityBuffer();
+    let dirtySiteCount = 0;
+    try {
+    const activeCount = snapshotActiveEntitiesInto(activeIds);
+
+    // Pre-collect friendly/enemy Town Halls once per tick (zero allocations).
+    let townHallCount = 0;
+    for (let k = 0; k < activeCount; k++) {
+        const j = activeIds[k];
+        if ((Masks[j] & ComponentMask.Faction) !== 0 && isTownHall(UnitType[j])) {
+            TOWN_HALLS_BUF[townHallCount++] = j;
+        }
+    }
+
+    for (let k = 0; k < activeCount; k++) {
+        const i = activeIds[k];
         if ((Masks[i] & activeMask) === activeMask) {
             if ((UnitType[i] === 1 || UnitType[i] === 102) && MaterializeTimer[i] <= 0) { // Worker or Gearling Shredder (ready)
                 const isShredder = UnitType[i] === 102;
@@ -86,14 +123,17 @@ export function workerSystem(ctx: GameContext) {
                 } else if (WorkerState[i] === 1 || WorkerState[i] === 3 || WorkerState[i] === 5) { 
                     // Find nearest friendly base (Tier 1, 2, or 3 Town Hall/Castle)
                     let nearestBaseSq = Infinity;
-                    for (let j = 0; j < MAX_ENTITIES; j++) {
-                        if ((Masks[j] & ComponentMask.Faction) !== 0 && Faction[j] === Faction[i]) {
-                            const uT = UnitType[j];
-                            if (isTownHall(uT)) {
-                                const dSq = Math.pow(Transform.x[i] - Transform.x[j], 2) + Math.pow(Transform.y[i] - Transform.y[j], 2);
-                                if (dSq < nearestBaseSq) {
-                                    nearestBaseSq = dSq;
-                                }
+                    const fac = Faction[i];
+                    const wx = Transform.x[i];
+                    const wy = Transform.y[i];
+                    for (let t = 0; t < townHallCount; t++) {
+                        const j = TOWN_HALLS_BUF[t];
+                        if (Faction[j] === fac && (Masks[j] & ComponentMask.Faction) !== 0) {
+                            const dx = wx - Transform.x[j];
+                            const dy = wy - Transform.y[j];
+                            const dSq = dx * dx + dy * dy;
+                            if (dSq < nearestBaseSq) {
+                                nearestBaseSq = dSq;
                             }
                         }
                     }
@@ -120,7 +160,10 @@ export function workerSystem(ctx: GameContext) {
                             }
                         }
                         if (GarrisonedIn[i] === target) {
-                            housedBuilders.set(target, (housedBuilders.get(target) ?? 0) + 1);
+                            if (HOUSED_BUILDERS[target] === 0) {
+                                DIRTY_SITES[dirtySiteCount++] = target;
+                            }
+                            HOUSED_BUILDERS[target]++;
                         }
                     } else {
                         if (target >= 0 && target < MAX_ENTITIES && GarrisonedIn[i] === target) releaseBuilder(i, target, 0, 1);
@@ -166,7 +209,10 @@ export function workerSystem(ctx: GameContext) {
                                     }
                                     // Spawn Treant (Moonstalker 41) or Thorn-Weaver (Archer 42)
                                     let spawnType = 41; // Basic Treant (using Moonstalker stats)
-                                    for (let j = 0; j < MAX_ENTITIES; j++) {
+                                    const curCount = ActiveEntities.count;
+                                    const curDense = ActiveEntities.dense;
+                                    for (let m = 0; m < curCount; m++) {
+                                        const j = curDense[m];
                                         if ((Masks[j] & ComponentMask.Transform) !== 0 && UnitType[j] === 5 && Faction[j] === Faction[i]) { // Barracks = Thorn Shrine
                                             if (Math.hypot(Transform.x[j] - Transform.x[target], Transform.y[j] - Transform.y[target]) < 400) {
                                                 spawnType = 42; break; // Thorn-Weaver (Archer)
@@ -184,7 +230,10 @@ export function workerSystem(ctx: GameContext) {
                                 } else if (targetType === 2) { // Corpse
                                     let closestCorpse = -1;
                                     let minDist = Infinity;
-                                    for (let j = 0; j < MAX_ENTITIES; j++) {
+                                    const curCount = ActiveEntities.count;
+                                    const curDense = ActiveEntities.dense;
+                                    for (let m = 0; m < curCount; m++) {
+                                        const j = curDense[m];
                                         if ((Masks[j] & ComponentMask.Transform) !== 0 && UnitType[j] === 38) {
                                             const d = Math.hypot(Transform.x[j] - Transform.x[target], Transform.y[j] - Transform.y[target]);
                                             if (d < minDist) { minDist = d; closestCorpse = j; }
@@ -226,17 +275,15 @@ export function workerSystem(ctx: GameContext) {
                         WorkerTargetEntity[i] = -1;
                     }
                 }
-                
-                // We encode "isMining" temporarily into MineCooldown as a negative value or just let MovementSystem figure it out via range check.
-                // Or better, let's just let MovementSystem handle distance checks, but wait, MovementSystem needs to know if worker is mining to stop it.
-                // We'll set a custom component bit if we want, or just let MovementSystem duplicate the `isMining` check since it's cheap (or just rely on WorkerState).
-                // Actually, if mining, let's just set Velocity to 0 in MovementSystem.
             }
         }
     }
 
     // Auto-build logic for Undead and Verdant Wardens, and Rooted Mine Gold Generation
-    for (let i = 0; i < MAX_ENTITIES; i++) {
+    const buildCount = ActiveEntities.count;
+    const buildDense = ActiveEntities.dense;
+    for (let k = 0; k < buildCount; k++) {
+        const i = buildDense[k];
         if ((Masks[i] & ComponentMask.Transform) !== 0) {
             
             // Rooted Gold Mine Passive Gold Generation
@@ -260,34 +307,40 @@ export function workerSystem(ctx: GameContext) {
             }
             
             if (ConstructionProgress[i] > 0) {
-            const isNightElf = (Faction[i] === 0 && ctx.playerFaction === 'NightElves') || (Faction[i] === 1 && ctx.aiFaction === 'NightElves');
-            const isUndead = (Faction[i] === 0 && ctx.playerFaction === 'Undead') || (Faction[i] === 1 && ctx.aiFaction === 'Undead');
-            const builders = housedBuilders.get(i) ?? 0;
-            const autoBuild = ConstructionAutoBuild[i] === 1 || isNightElf || isUndead;
-            const effort = builderEffort(builders) + (autoBuild ? 1 : 0);
+                const isNightElf = (Faction[i] === 0 && ctx.playerFaction === 'NightElves') || (Faction[i] === 1 && ctx.aiFaction === 'NightElves');
+                const isUndead = (Faction[i] === 0 && ctx.playerFaction === 'Undead') || (Faction[i] === 1 && ctx.aiFaction === 'Undead');
+                const builders = HOUSED_BUILDERS[i];
+                const autoBuild = ConstructionAutoBuild[i] === 1 || isNightElf || isUndead;
+                const effort = builderEffort(builders) + (autoBuild ? 1 : 0);
 
-            if (effort > 0) {
-                const before = ConstructionProgress[i];
-                const after = Math.min(100, before + progressGain(effort, ConstructionTime[i], ctx.dt));
-                ConstructionProgress[i] = after;
-                const hpGain = Combat.maxHp[i] * (after - before) / 100;
-                Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + hpGain);
+                if (effort > 0) {
+                    const before = ConstructionProgress[i];
+                    const after = Math.min(100, before + progressGain(effort, ConstructionTime[i], ctx.dt));
+                    ConstructionProgress[i] = after;
+                    const hpGain = Combat.maxHp[i] * (after - before) / 100;
+                    Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + hpGain);
 
-                if (simulationRandom() < 0.1 + 0.05 * builders) {
-                    const color = isUndead ? 0x8a2be2 : (isNightElf ? 0x00ff00 : 0xaaaaaa);
-                    ctx.spawnParticle(Transform.x[i] + (simulationRandom() - 0.5) * 30, Transform.y[i], color, 3, 0.5, (simulationRandom() - 0.5) * 50, -20);
-                }
-                if (builders > 0 && simulationRandom() < 0.02 * builders) {
-                    ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
-                }
+                    if (simulationRandom() < 0.1 + 0.05 * builders) {
+                        const color = isUndead ? 0x8a2be2 : (isNightElf ? 0x00ff00 : 0xaaaaaa);
+                        ctx.spawnParticle(Transform.x[i] + (simulationRandom() - 0.5) * 30, Transform.y[i], color, 3, 0.5, (simulationRandom() - 0.5) * 50, -20);
+                    }
+                    if (builders > 0 && simulationRandom() < 0.02 * builders) {
+                        ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                    }
 
-                if (after >= 100) {
-                    ConstructionProgress[i] = 0; // Finished!
-                    ConstructionAutoBuild[i] = 0;
-                    releaseAllBuilders(i);
+                    if (after >= 100) {
+                        ConstructionProgress[i] = 0; // Finished!
+                        ConstructionAutoBuild[i] = 0;
+                        releaseAllBuilders(i);
+                    }
                 }
             }
         }
     }
-}
+    } finally {
+        for (let d = 0; d < dirtySiteCount; d++) {
+            HOUSED_BUILDERS[DIRTY_SITES[d]] = 0;
+        }
+        releaseEntityBuffer();
+    }
 }

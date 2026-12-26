@@ -1,7 +1,7 @@
-import { Game } from '../Game';
+import type { Game } from '../Game';
 import { 
-    DynasticAgeState, SacredSiteState, Masks, ComponentMask, Transform, 
-    Combat, Faction, MAX_ENTITIES 
+    ActiveEntities, DynasticAgeState, SacredSiteState, Masks, ComponentMask, Transform, 
+    Combat, Faction 
 } from '../ecs/Components';
 
 export interface LandmarkDef {
@@ -235,16 +235,16 @@ export class DynasticManager {
 
     public canAffordAgeUp(faction: number, targetAge: number): boolean {
         const cost = this.getAgeUpCost(targetAge);
-        if (faction === 0) {
-            return this.game.food >= cost.food && this.game.resources >= cost.gold;
+        if (faction === 0 || this.game.isMultiplayer) {
+            return this.game.canAffordFor(faction, { food: cost.food, gold: cost.gold });
         }
         return true;
     }
 
     public canAffordWonder(faction: number): boolean {
         const cost = this.getWonderCost();
-        if (faction === 0) {
-            return this.game.resources >= cost.gold && this.game.wood >= cost.wood && this.game.stone >= cost.stone;
+        if (faction === 0 || this.game.isMultiplayer) {
+            return this.game.canAffordFor(faction, { gold: cost.gold, wood: cost.wood, stone: cost.stone });
         }
         return true;
     }
@@ -297,7 +297,10 @@ export class DynasticManager {
             const sy = SacredSiteState.y[s];
 
             const factionCounts = [0, 0, 0, 0];
-            for (let i = 0; i < MAX_ENTITIES; i++) {
+            const activeCount = ActiveEntities.count;
+            const activeDense = ActiveEntities.dense;
+            for (let k = 0; k < activeCount; k++) {
+                const i = activeDense[k];
                 if ((Masks[i] & ComponentMask.Transform) !== 0 && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] > 0) {
                     const dx = Transform.x[i] - sx;
                     const dy = Transform.y[i] - sy;
