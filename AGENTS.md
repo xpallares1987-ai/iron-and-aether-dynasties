@@ -15,3 +15,7 @@
 ## 3. ECS Architecture Rules
 - Core ECS arrays (`Transform`, `Combat`, `Masks`, `Selected`) belong in batch systems (`src/ecs/systems/`) or specialized managers (`src/combat/`, `src/economy/`).
 - Avoid direct raw component manipulation inside generic UI classes; route mutations through `Game.ts` or domain managers.
+
+## 4. Git Workflow & CI
+- **Pull Requests & `automerge` Label**: Work on feature branches and open Pull Requests rather than pushing directly to `main`. Applying the `automerge` label enables automatic merge once all required checks pass (secret scan with `gitleaks`, CodeQL, tests, and build).
+- **Windows Worktrees**: Remove merged worktrees cleanly and delete stale metadata under `.git/worktrees/<name>` with `Remove-Item -Recurse -Force` if `git worktree remove` hits `Permission denied`.
