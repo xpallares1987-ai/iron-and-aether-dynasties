@@ -11,7 +11,7 @@ import { combatSystem } from './ecs/systems/CombatSystem';
 import { movementSystem } from './ecs/systems/MovementSystem';
 import type { GameContext } from './ecs/Systems';
 import { GameConfig } from './config/GameConfig';
-import { ActiveEntities, ComponentMask, Transform, Combat, Faction, UnitType, Selected, Masks, MAX_ENTITIES, HeroCooldowns, UnitStance, ConstructionProgress, HeroProgression, TowerDefenseState } from './ecs/Components';
+import { ActiveEntities, ComponentMask, Transform, Combat, Faction, UnitType, Selected, Masks, MAX_ENTITIES, HeroCooldowns, UnitStance, ConstructionProgress, HeroProgression, TowerDefenseState, MoraleState } from './ecs/Components';
 import { cycleSubgroup, resolveActiveSubgroup } from './managers/SelectionHandler';
 import { SpatialHashGrid } from './ecs/SpatialHashGrid';
 import { AudioManager } from './audio/AudioManager';
@@ -43,6 +43,7 @@ import { MapManager } from './managers/MapManager';
 import type { CustomMapData } from './config/CustomScenarioTypes';
 import { CustomMapStorage } from './editor/CustomMapStorage';
 import { ReplayManager } from './replay/ReplayManager';
+import type { ReplayData, ReplayUnitSample } from './replay/ReplayTypes';
 import { IDENTITY_RIG, screenToWorld as camScreenToWorld, worldToScreen as camWorldToScreen, type CameraRig } from './core/CameraView';
 import { LockstepController, LOCKSTEP_TICKS_PER_TURN } from './network/LockstepController';
 import { InGameComms } from './network/InGameComms';
@@ -260,6 +261,9 @@ export class Game {
     public pathfindingManager: PathfindingManager;
     public mapManager: MapManager;
     public replayManager: ReplayManager;
+    public lastFinishedReplay: ReplayData | null = null;
+    private nextReplayMoveSampleSec: number = 0;
+    private nextReplayStatsSampleSec: number = 0;
     public lockstepController: LockstepController;
     public inGameComms: InGameComms;
     public replayViewer: ReplayViewer;
@@ -289,6 +293,12 @@ export class Game {
     /** World (ground) coordinates -> screen pixel, honouring the camera rig. */
     public worldToScreen(wx: number, wy: number): { x: number; y: number } {
         return camWorldToScreen(this.camera, this.activeCameraRig, wx, wy, window.innerWidth, window.innerHeight);
+    }
+
+    /** Centers the viewport on a world coordinate (used by replay event inspection & jump alerts). */
+    public panCameraToWorld(wx: number, wy: number): void {
+        this.camera.x = -wx * this.camera.scale + window.innerWidth / 2;
+        this.camera.y = -wy * this.camera.scale + window.innerHeight / 2;
     }
 
     constructor(canvas: HTMLCanvasElement) {
@@ -694,6 +704,9 @@ export class Game {
             // A real match: make sure a replay left open (e.g. one that ended
             // without pressing Exit) no longer injects its recorded turns.
             if (this.replayViewer?.isActive) this.replayViewer.stopPlayback();
+            this.lastFinishedReplay = null;
+            this.nextReplayMoveSampleSec = 0;
+            this.nextReplayStatsSampleSec = 0;
             const scenarioId = typeof scenarioIdOrConfig === 'string' && Scenarios[scenarioIdOrConfig] ? scenarioIdOrConfig : undefined;
             this.replayManager.startRecording({
                 title: scenario.name || 'Match',
@@ -710,6 +723,7 @@ export class Game {
                     { name: this.isMultiplayer ? 'Player 2' : 'AI Opponent', faction: this.aiFaction as any, heroType: 34, heroName: 'Opponent', color: '#ef4444', isHost: false }
                 ]
             });
+            this.sampleReplayTelemetry(true);
         }
 
         if (this.currentScenario?.id === 'td_arena') {
@@ -972,9 +986,12 @@ export class Game {
             this.camera.x = -Transform.x[losingEntityId] * this.camera.scale + window.innerWidth / 2;
             this.camera.y = -Transform.y[losingEntityId] * this.camera.scale + window.innerHeight / 2;
         }
+        let finishedReplay: ReplayData | null = null;
         if (this.replayManager?.isRecording) {
+            this.sampleReplayTelemetry(true);
             const winner = losingFaction === 0 ? this.aiFaction : this.playerFaction;
-            this.replayManager.stopRecording(winner, this.gameTime);
+            finishedReplay = this.replayManager.stopRecording(winner, this.gameTime);
+            this.lastFinishedReplay = finishedReplay;
         }
         if (this.isWorldConquestBattle && this.worldCampaignManager && this.worldConquestProvince) {
             const playerWon = losingFaction !== 0;
@@ -1022,6 +1039,7 @@ export class Game {
                 `${this.playerFaction} (You)`,
                 `${this.aiFaction} (${this.isMultiplayer ? 'Opponent' : this.aiDifficulty + ' AI'})`,
             ),
+            replayId: finishedReplay?.id,
         };
         // Result screen, saved progress and leaderboard belong to the UI layer.
         this.onMatchEnded?.(result);
@@ -1090,6 +1108,17 @@ export class Game {
         if (this.isGameOver) return;
         this.renderManager.spawnDamageText((-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2 - 60) / this.camera.scale, `⚔️ WAVE ${waveNum} REPELLED!`, false, 0x22c55e);
         this.audio.playSpatial('alert', -this.camera.x + window.innerWidth / 2, -this.camera.y + window.innerHeight / 2, -this.camera.x + window.innerWidth / 2, -this.camera.y + window.innerHeight / 2);
+        if (this.replayManager?.isRecording) {
+            this.replayManager.recordCombatEvent({
+                timestampMs: this.gameTime * 1000,
+                turn: Math.floor(this.simTick / LOCKSTEP_TICKS_PER_TURN),
+                kind: 'wave_cleared',
+                faction: 0,
+                x: this.mapManager.playerBase.x,
+                y: this.mapManager.playerBase.y,
+                summary: `Wave ${waveNum} repelled`,
+            });
+        }
         this.boonManager.openDraft();
     };
 
@@ -1208,6 +1237,29 @@ export class Game {
         this.waypoints.onEntityDestroyed(id);
         const uType = UnitType[id];
         const isHero = this.heroManager.isHero(id);
+        if (this.replayManager?.isRecording && (Masks[id] & ComponentMask.Transform) !== 0) {
+            const isCombatOrWorker = uType !== 3 && uType !== 14 && uType !== 38;
+            const fac = Faction[id];
+            if (isCombatOrWorker && (fac === 0 || fac === 1 || isHero)) {
+                const sideLabel = fac === 0 ? 'Player 1' : fac === 1 ? 'AI/P2' : 'Neutral';
+                const kind = isHero ? 'hero_slain' : (isBuildingType(uType) ? 'building_destroyed' : 'kill');
+                const summary = isHero
+                    ? `${sideLabel} Hero fallen`
+                    : isBuildingType(uType)
+                        ? `${sideLabel} structure destroyed`
+                        : `${sideLabel} unit defeated`;
+                this.replayManager.recordCombatEvent({
+                    timestampMs: this.gameTime * 1000,
+                    turn: Math.floor(this.simTick / LOCKSTEP_TICKS_PER_TURN),
+                    kind,
+                    faction: fac,
+                    x: Transform.x[id],
+                    y: Transform.y[id],
+                    unitType: uType,
+                    summary,
+                });
+            }
+        }
         if (isHero) {
             this.voice.onAlert('heroDown', Faction[id]);
             this.heroManager.onHeroDied(id);
@@ -1882,6 +1934,61 @@ export class Game {
             }
             if (anyMandatoryFailed) this.onGameOver(0);
             else if (allMandatoryDone) this.onGameOver(1);
+        }
+        this.sampleReplayTelemetry(false);
+    }
+
+    /** Periodically records unit movement keyframes (every 2s) and stats (every 5s) into the active battle replay. */
+    private sampleReplayTelemetry(force: boolean): void {
+        if (!this.replayManager?.isRecording) return;
+        const needMoves = force || this.gameTime >= this.nextReplayMoveSampleSec;
+        const needStats = force || this.gameTime >= this.nextReplayStatsSampleSec;
+        if (!needMoves && !needStats) return;
+
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        const units: ReplayUnitSample[] = [];
+        let p1ArmyVal = 0;
+        let p2ArmyVal = 0;
+
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Faction) === 0) continue;
+            if (Combat.hp[i] <= 0) continue;
+            const fac = Faction[i];
+            if (fac !== 0 && fac !== 1) continue;
+            const ut = UnitType[i];
+            if (ut === 3 || ut === 14 || ut === 38) continue;
+
+            const isStruct = isBuildingType(ut);
+            if (needStats) {
+                const weight = isStruct ? 45 : (this.heroManager.isHero(i) ? 180 : (ut === 1 ? 20 : 50));
+                if (fac === 0) p1ArmyVal += weight;
+                else p2ArmyVal += weight;
+            }
+            if (needMoves && !isStruct) {
+                const maxHp = Combat.maxHp[i] > 0 ? Combat.maxHp[i] : 1;
+                units.push({
+                    id: i,
+                    f: fac,
+                    t: ut,
+                    x: Transform.x[i],
+                    y: Transform.y[i],
+                    a: MoraleState.facingAngle[i] || 0,
+                    hp: (Combat.hp[i] / maxHp) * 100,
+                    fm: MoraleState.formationType[i] || 0,
+                });
+            }
+        }
+
+        const tsMs = this.gameTime * 1000;
+        if (needMoves) {
+            this.replayManager.recordMovementSnapshot(tsMs, Math.floor(this.simTick / LOCKSTEP_TICKS_PER_TURN), units);
+            this.nextReplayMoveSampleSec = this.gameTime + 2.0;
+        }
+        if (needStats) {
+            this.replayManager.recordStatsSample(tsMs, p1ArmyVal, p2ArmyVal, this.resources, this.aiResources);
+            this.nextReplayStatsSampleSec = this.gameTime + 5.0;
         }
     }
 

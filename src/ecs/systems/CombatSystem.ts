@@ -2,10 +2,11 @@ import { simulationRandom } from '../../core/DeterministicRandom';
 import { techFor } from '../../combat/TechState';
 import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, MaterializeTimer, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, MaterializeTimer, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, MoraleState } from '../Components';
 
 import { getTargetPriorityScore } from '../../combat/TargetingSystem';
 import { calculateDamage as calcDamageModular, isBiologicalUnit, type DamageContext } from '../../combat/DamageCalculator';
+import { getPhalanxAntiCavalryMultiplier } from '../../morale/Formations';
 import { isStaticStructure, isBuildingType, isFlyingType, isHeroTargetType, isCasterOrHealerType, isRangedOrTowerType, isSiegeStructTargetType } from '../structureTypes';
 import { acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto, acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../EntityPool';
 
@@ -41,7 +42,8 @@ export function combatSystem(ctx: GameContext) {
 
     const activeMask = ComponentMask.Transform;
     
-    const calculateDamage = (dmg: number, dType: number, aType: number, targetId?: number, attackerId?: number) => {
+    const calculateDamage = (dmg: number, dType: number, aType: number, targetId?: number, attackerId?: number, isAoE: boolean = false) => {
+        pooledDamageCtx.isAoE = isAoE;
         return calcDamageModular(dmg, dType, aType, targetId, attackerId, pooledDamageCtx);
     };
 
@@ -1488,7 +1490,7 @@ export function combatSystem(ctx: GameContext) {
                                         const isExplosive = UnitType[i] === 14;
                                         
                                         const damageUnit = (idToDamage: number, damageAmount: number) => {
-                                            damageAmount = calculateDamage(damageAmount, Combat.damageType[i], Combat.armorType[idToDamage]);
+                                            damageAmount = calculateDamage(damageAmount, Combat.damageType[i], Combat.armorType[idToDamage], idToDamage, i, isExplosive);
                                             if (BuffType[idToDamage] === 1 && BuffTimer[idToDamage] > 0) damageAmount *= 0.5;
                                             if (BuffType[idToDamage] === 2 && BuffTimer[idToDamage] > 0) damageAmount *= 1.2;
                                             const targetIsOrc = (Faction[idToDamage] === 0 && ctx.playerFaction === 'Orcs') || (Faction[idToDamage] === 1 && ctx.playerFaction === 'Humans');
@@ -1671,7 +1673,7 @@ export function combatSystem(ctx: GameContext) {
                                     const ddx = Transform.x[i] - Transform.x[j];
                                     const ddy = Transform.y[i] - Transform.y[j];
                                     if (ddx * ddx + ddy * ddy < 10000) { 
-                                        let damageAmount = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[j]);
+                                        let damageAmount = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[j], j, i, true);
                                         Combat.hp[j] -= damageAmount;
                                         ctx.spawnDamageText(Transform.x[j], Transform.y[j], damageAmount, Faction[j] === 0);
                                         // Full death path: game over, corpses, XP and bounty.
@@ -1945,7 +1947,7 @@ export function combatSystem(ctx: GameContext) {
                             if (BuffType[targetEnemy] === 1 && BuffTimer[targetEnemy] > 0) dmg *= 0.5; // Shield Wall reduction
                             if (BuffType[targetEnemy] === 2 && BuffTimer[targetEnemy] > 0) dmg *= 1.2; // Frenzy penalty
                             
-                            dmg = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[targetEnemy]);
+                            dmg = calculateDamage(dmg, Combat.damageType[i], Combat.armorType[targetEnemy], targetEnemy, i, false);
                             const targetIsOrc2 = (Faction[targetEnemy] === 0 && ctx.playerFaction === 'Orcs') || (Faction[targetEnemy] === 1 && ctx.playerFaction === 'Humans');
                             if (!targetIsOrc2 && UnitType[targetEnemy] === 0 && techFor(ctx.tech, Faction[targetEnemy]).HumanDefend && Combat.damageType[i] === 1) dmg *= 0.5;
                             // Night defensive reduction for Undead targets (up to 20% less damage)
@@ -2095,6 +2097,23 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             Combat.hp[targetEnemy] -= dmg;
+                            if (ctx.moraleManager && dmg > 0) {
+                                ctx.moraleManager.applyCombatHitMoraleShock(i, targetEnemy, dmg);
+                            }
+                            if (!isStaticStructure(UnitType[targetEnemy])) {
+                                const atkForm = MoraleState.formationType[i];
+                                let kb = atkForm === 1 ? 7 : 0;
+                                if (atkForm === 3) {
+                                    kb += getPhalanxAntiCavalryMultiplier(atkForm, UnitType[targetEnemy], PetCompanionState.isMounted[targetEnemy] === 1).knockbackBonus;
+                                }
+                                if (kb > 0) {
+                                    const kdx = Transform.x[targetEnemy] - Transform.x[i];
+                                    const kdy = Transform.y[targetEnemy] - Transform.y[i];
+                                    const kDist = Math.hypot(kdx, kdy) || 1;
+                                    Transform.x[targetEnemy] += (kdx / kDist) * kb;
+                                    Transform.y[targetEnemy] += (kdy / kDist) * kb;
+                                }
+                            }
                             if (Faction[targetEnemy] === 0) {
                                 ctx.onAttackAlert?.(Transform.x[targetEnemy], Transform.y[targetEnemy]);
                             }

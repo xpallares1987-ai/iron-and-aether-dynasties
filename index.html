@@ -185,6 +185,8 @@
         <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 14px;">
           <button id="next-chapter-btn" class="primary-btn" style="background: #10b981; display: none; min-width: 170px;">Next Chapter</button>
           <button id="return-conquest-btn" class="primary-btn" style="background: #d97706; display: none; min-width: 210px;">Return to World Conquest</button>
+          <button id="watch-replay-btn" class="secondary-btn" style="display: none; min-width: 155px; white-space: nowrap;">Watch Replay</button>
+          <button id="download-replay-btn" class="secondary-btn" style="display: none; min-width: 170px; white-space: nowrap;">Download Replay</button>
           <button id="restart-game-btn" class="primary-btn" style="min-width: 170px;">Restart Mission</button>
           <button id="return-menu-btn" class="secondary-btn" style="min-width: 170px;">Campaign Menu</button>
         </div>
@@ -197,6 +199,7 @@
         <h1 class="game-title">PAUSED</h1>
         <div style="display: flex; flex-direction: column; gap: 15px; margin-top: 20px;">
           <button id="resume-btn" class="primary-btn">Resume</button>
+          <button id="pause-download-replay-btn" class="primary-btn">Download Battle Replay</button>
           <button id="pause-settings-btn" class="primary-btn">Settings</button>
           <button id="restart-level-btn" class="primary-btn">Restart Level</button>
           <button id="quit-menu-btn" class="primary-btn">Quit to Menu</button>
@@ -723,20 +726,21 @@
               <span>TACTICAL FORMATIONS</span>
               <span id="active-formation-name" style="color: #38bdf8;">Standard</span>
             </div>
-            <!-- 5 Formations -->
+            <!-- 6 Tactical Formations -->
             <div id="formation-buttons-row" style="display: flex; gap: 4px;">
-              <button class="formation-btn active" data-form="0" title="Standard Line (Default balance)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #38bdf8; border-radius: 4px; color: #f8fafc; cursor: pointer;">Line</button>
-              <button class="formation-btn" data-form="1" title="Wedge Formation (+35% Charge Speed & +40% Impact)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Wedge</button>
-              <button class="formation-btn" data-form="2" title="Shield Wall (+50% Missile Def & +30% Armor)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Shield</button>
-              <button class="formation-btn" data-form="3" title="Phalanx (+100% Anti-Cavalry Pikes)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Phalanx</button>
-              <button class="formation-btn" data-form="4" title="Loose Skirmish (+60% AoE Spell/Catapult Reduction)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Skirmish</button>
-              <button class="formation-btn" data-form="5" title="Square Box (360° Flank Immunity)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer;">Square</button>
+              <button class="formation-btn active" data-form="0" title="Standard Line (+10% Frontal Defense, Balanced Speed)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #38bdf8; border-radius: 4px; color: #f8fafc; cursor: pointer; white-space: nowrap;">Line</button>
+              <button class="formation-btn" data-form="1" title="Wedge Formation (+35% Charge Speed & +40% Impact Dmg, -15% Flank Armor)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer; white-space: nowrap;">Wedge</button>
+              <button class="formation-btn" data-form="2" title="Shield Wall (+50% Missile Def & +30% Front Armor, -30% Speed)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer; white-space: nowrap;">Shield</button>
+              <button class="formation-btn" data-form="3" title="Phalanx (+100% Anti-Cavalry Pikes & Knockback, -30% Rear Defense)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer; white-space: nowrap;">Phalanx</button>
+              <button class="formation-btn" data-form="4" title="Loose Skirmish (-60% AoE/Siege Dmg & +15% Speed, Weak vs Cavalry)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer; white-space: nowrap;">Skirmish</button>
+              <button class="formation-btn" data-form="5" title="Square Box (360° Flank Immunity & +20% All-Around Armor, Braced March)" style="padding: 3px 6px; font-size: 0.7rem; background: #1e293b; border: 1px solid #475569; border-radius: 4px; color: #cbd5e1; cursor: pointer; white-space: nowrap;">Square</button>
             </div>
+            <div id="active-formation-buff" style="font-size: 0.67rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">+10% Frontal Defense · Balanced Speed</div>
             <!-- 3 Officer Morale Abilities -->
             <div style="display: flex; gap: 4px; margin-top: 2px;">
-              <button id="rally-horn-btn" class="morale-act-btn" title="Rallying War Horn (V): Restores +35 Morale & stops routing (30s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #065f46; border: 1px solid #10b981; border-radius: 4px; color: #fff; cursor: pointer;">[V] 🎺 Rally</button>
-              <button id="fear-roar-btn" class="morale-act-btn" title="Terrifying War Roar (B): Deals -30 Morale Shock to enemies (45s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #831843; border: 1px solid #f43f5e; border-radius: 4px; color: #fff; cursor: pointer;">[B] 😱 Roar</button>
-              <button id="hold-line-btn" class="morale-act-btn" title="Hold the Line! (H): Unbreakable Morale for 8s (40s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #78350f; border: 1px solid #f59e0b; border-radius: 4px; color: #fff; cursor: pointer;">[H] 🛡️ Hold</button>
+              <button id="rally-horn-btn" class="morale-act-btn" title="Rallying War Horn (V): Restores +35 Morale & stops routing (30s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #065f46; border: 1px solid #10b981; border-radius: 4px; color: #fff; cursor: pointer; white-space: nowrap;">[V] Rally</button>
+              <button id="fear-roar-btn" class="morale-act-btn" title="Terrifying War Roar (B): Deals -30 Morale Shock to enemies (45s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #831843; border: 1px solid #f43f5e; border-radius: 4px; color: #fff; cursor: pointer; white-space: nowrap;">[B] Roar</button>
+              <button id="hold-line-btn" class="morale-act-btn" title="Hold the Line! (H): Unbreakable Morale for 8s (40s CD)" style="flex: 1; padding: 2px 6px; font-size: 0.65rem; background: #78350f; border: 1px solid #f59e0b; border-radius: 4px; color: #fff; cursor: pointer; white-space: nowrap;">[H] Hold</button>
             </div>
           </div>
 

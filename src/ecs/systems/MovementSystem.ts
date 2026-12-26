@@ -1,8 +1,9 @@
 import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities, MaterializeTimer } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities, MaterializeTimer, MoraleState } from '../Components';
 import { isStaticStructure, isFlyingType } from '../structureTypes';
 import { acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../EntityPool';
+import { getFormationSpeedMultiplier } from '../../morale/Formations';
 
 // Reusable per-tick squad aggregation buffers (zero allocations per tick).
 const SQUAD_COM_X = new Float32Array(20);
@@ -95,6 +96,14 @@ const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number,
     // Roguelike Boon: Swift March (precomputed once per tick)
     if (factionId === 0 && playerSwiftMarchBonus > 0) {
         baseSpeed += playerSwiftMarchBonus;
+    }
+
+    // Tactical Formation movement speed modifier (ground combat units only)
+    if (t !== 1 && !isFlyingType(t) && t !== 47 && t !== 48 && t !== 49 && t !== 108) {
+        const form = MoraleState.formationType[i];
+        if (form !== 0) {
+            baseSpeed *= getFormationSpeedMultiplier(form);
+        }
     }
 
     return baseSpeed;

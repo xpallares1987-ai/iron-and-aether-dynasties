@@ -1,9 +1,15 @@
 import { simulationRandom } from '../core/DeterministicRandom';
 import {
     UnitType, Faction, Transform, GarrisonedIn, FortificationState,
-    Flying, NavalCombatState, StatusEffects, GlobalCelestialState
+    Flying, NavalCombatState, StatusEffects, GlobalCelestialState,
+    MoraleState, PetCompanionState
 } from '../ecs/Components';
-import { UNIT_TYPE_FLAGS, UNIT_TYPE_TABLE_SIZE, UNIT_FLAG_BIOLOGICAL } from '../ecs/structureTypes';
+import { UNIT_TYPE_FLAGS, UNIT_TYPE_TABLE_SIZE, UNIT_FLAG_BIOLOGICAL, isBuildingType } from '../ecs/structureTypes';
+import {
+    computeAttackAngleDiff,
+    getFormationCombatModifiers,
+    getPhalanxAntiCavalryMultiplier,
+} from '../morale/Formations';
 
 // Damage types: 0=Normal, 1=Piercing, 2=Magic, 3=Siege, 4=Hero/Chaos
 // Armor types:  0=Light,  1=Heavy,    2=Fortified
@@ -27,6 +33,7 @@ const ARMOR_DAMAGE_FLAT = new Float32Array([
 export interface DamageContext {
     playerFaction?: string;
     aiFaction?: string;
+    isAoE?: boolean;
     onHeatedShot?: (targetId: number, x: number, y: number) => void;
 }
 
@@ -111,6 +118,39 @@ export function calculateDamage(
         const tFacName = tFac === 0 ? ctx.playerFaction : ctx.aiFaction;
         if (tFacName === 'Humans') {
             mult *= 0.85;
+        }
+    }
+
+    // Tactical Formation Combat Modifiers (Wedge, Line, Shield Wall, Phalanx, Skirmish, Square)
+    if (targetId !== undefined && attackerId !== undefined && !isBuildingType(UnitType[targetId])) {
+        const atkType = UnitType[attackerId];
+        const isProj = atkType === 3 || atkType === 14 || atkType === 55;
+        const atkForm = isProj ? 0 : MoraleState.formationType[attackerId];
+        const defForm = MoraleState.formationType[targetId];
+        const angleDiff = computeAttackAngleDiff(
+            Transform.x[targetId],
+            Transform.y[targetId],
+            MoraleState.facingAngle[targetId],
+            Transform.x[attackerId],
+            Transform.y[attackerId],
+        );
+        const mod = getFormationCombatModifiers({
+            attackerFormation: atkForm,
+            defenderFormation: defForm,
+            attackerUnitType: atkType,
+            damageType: clampedD,
+            attackAngleDiff: angleDiff,
+            isAoE: Boolean(ctx?.isAoE || atkType === 14),
+            attackerIsMounted: PetCompanionState.isMounted[attackerId] === 1,
+        });
+        mult *= mod.damageMultiplier;
+        if (!isProj) {
+            const phalanx = getPhalanxAntiCavalryMultiplier(
+                atkForm,
+                UnitType[targetId],
+                PetCompanionState.isMounted[targetId] === 1,
+            );
+            mult *= phalanx.damageMultiplier;
         }
     }
 

@@ -3,7 +3,8 @@ import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, 
 import type { GameContext } from '../Systems';
 import { constructionStage, STAGE_HEIGHT } from '../../economy/ConstructionRules';
 import { materializeFraction } from '../../economy/Materialize';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, Patrol, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, Patrol, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns, FormationOffsetX, FormationOffsetY, Squad, SquadTargetX, SquadTargetY } from '../Components';
+import { isStaticStructure } from '../structureTypes';
 import * as PIXI from 'pixi.js';
 
 // Base (texture-normalising) scale captured right after a sprite is sized via width/height.
@@ -2911,6 +2912,7 @@ export function renderSystem(gameCtx: GameContext) {
     if (gameCtx.waypoints) {
         drawTacticalWaypointsAndRallies(selectionGraphics, gameCtx, activeCount, dense);
     }
+    drawSelectedFormationGuides(selectionGraphics, gameCtx, activeCount, dense);
 
     // UI
     uiText.text = `Resources: ${Math.floor((gameCtx as any).resources || 0)}`;
@@ -3055,6 +3057,163 @@ function drawTacticalWaypointsAndRallies(
                 drawWaypointNode(gfx, node.x, node.y, nColor, 5);
                 prevX = node.x;
                 prevY = node.y;
+            }
+        }
+    }
+}
+
+function drawSelectedFormationGuides(
+    gfx: PIXI.Graphics,
+    gameCtx: GameContext,
+    activeCount: number,
+    dense: Int32Array,
+): void {
+    const viewLayer = gameCtx.currentViewLayer || 0;
+    const selectedMobile: number[] = [];
+    const formCounts = [0, 0, 0, 0, 0, 0];
+    let cx = 0;
+    let cy = 0;
+    let cosSum = 0;
+    let sinSum = 0;
+
+    for (let k = 0; k < activeCount; k++) {
+        const i = dense[k];
+        if ((Masks[i] & ComponentMask.Transform) === 0 || Combat.hp[i] <= 0) continue;
+        if (Selected[i] !== 1) continue;
+        if (GarrisonedIn[i] !== -1 || UnitLayer[i] !== viewLayer) continue;
+        const ut = UnitType[i];
+        if (isStaticStructure(ut) || ut === 4 || ut === 5 || ut === 7 || ut === 9 || ut === 10 || ut === 11) continue;
+        selectedMobile.push(i);
+        cx += Transform.x[i];
+        cy += Transform.y[i];
+        const ang = MoraleState.facingAngle[i] || 0;
+        cosSum += Math.cos(ang);
+        sinSum += Math.sin(ang);
+        const f = MoraleState.formationType[i] || 0;
+        if (f >= 0 && f < formCounts.length) formCounts[f]++;
+    }
+
+    const n = selectedMobile.length;
+    if (n === 0) return;
+
+    let dominant = 0;
+    let bestCount = formCounts[0];
+    for (let f = 1; f < formCounts.length; f++) {
+        if (formCounts[f] > bestCount) {
+            bestCount = formCounts[f];
+            dominant = f;
+        }
+    }
+    if (dominant === 0 && n < 3) return;
+
+    cx /= n;
+    cy /= n;
+    const facing = (cosSum * cosSum + sinSum * sinSum > 0.001) ? Math.atan2(sinSum, cosSum) : 0;
+    const fx = Math.cos(facing);
+    const fy = Math.sin(facing);
+    const rx = -fy;
+    const ry = fx;
+
+    let maxDist = 28;
+    for (let k = 0; k < n; k++) {
+        const id = selectedMobile[k];
+        const d = Math.hypot(Transform.x[id] - cx, Transform.y[id] - cy);
+        if (d > maxDist) maxDist = d;
+    }
+    const span = Math.min(125, Math.max(30, maxDist + 12));
+    const toWorld = (fwd: number, right: number): [number, number] => [
+        cx + fx * fwd + rx * right,
+        cy + fy * fwd + ry * right,
+    ];
+
+    if (dominant === 1) {
+        // Wedge: spearhead chevron pointing along march facing
+        const [tipX, tipY] = toWorld(span * 0.95, 0);
+        const [leftX, leftY] = toWorld(-span * 0.6, -span * 0.78);
+        const [rightX, rightY] = toWorld(-span * 0.6, span * 0.78);
+        gfx.moveTo(leftX, leftY).lineTo(tipX, tipY).lineTo(rightX, rightY)
+            .stroke({ width: 2.4, color: 0xf59e0b, alpha: 0.72 });
+        const [iTipX, iTipY] = toWorld(span * 0.55, 0);
+        const [iLeftX, iLeftY] = toWorld(-span * 0.3, -span * 0.44);
+        const [iRightX, iRightY] = toWorld(-span * 0.3, span * 0.44);
+        gfx.moveTo(iLeftX, iLeftY).lineTo(iTipX, iTipY).lineTo(iRightX, iRightY)
+            .stroke({ width: 1.5, color: 0xfef08a, alpha: 0.42 });
+    } else if (dominant === 2) {
+        // Shield Wall: reinforced frontal shield arc
+        const steps = 10;
+        const arcSpan = Math.PI * 0.68;
+        for (let s = 0; s <= steps; s++) {
+            const a = facing - arcSpan / 2 + (arcSpan * s) / steps;
+            const px = cx + Math.cos(a) * span * 0.85;
+            const py = cy + Math.sin(a) * span * 0.85;
+            if (s === 0) gfx.moveTo(px, py);
+            else gfx.lineTo(px, py);
+        }
+        gfx.stroke({ width: 3.2, color: 0x38bdf8, alpha: 0.78 });
+    } else if (dominant === 3) {
+        // Phalanx: wide frontal wall with projecting pike ticks
+        const [lX, lY] = toWorld(span * 0.45, -span * 0.9);
+        const [rX, rY] = toWorld(span * 0.45, span * 0.9);
+        gfx.moveTo(lX, lY).lineTo(rX, rY).stroke({ width: 2.5, color: 0x22d3ee, alpha: 0.78 });
+        const pikes = 5;
+        for (let p = 0; p < pikes; p++) {
+            const lateral = -span * 0.75 + (span * 1.5 * p) / (pikes - 1);
+            const [bX, bY] = toWorld(span * 0.45, lateral);
+            const [tX, tY] = toWorld(span * 0.92, lateral);
+            gfx.moveTo(bX, bY).lineTo(tX, tY).stroke({ width: 1.8, color: 0xa5f3fc, alpha: 0.72 });
+        }
+    } else if (dominant === 4) {
+        // Loose Skirmish: dashed wide scatter diamond
+        const [nX, nY] = toWorld(span * 0.95, 0);
+        const [eX, eY] = toWorld(0, span * 0.95);
+        const [sX, sY] = toWorld(-span * 0.95, 0);
+        const [wX, wY] = toWorld(0, -span * 0.95);
+        drawDashedSegment(gfx, nX, nY, eX, eY, 7, 6, 0x34d399, 1.8, 0.65);
+        drawDashedSegment(gfx, eX, eY, sX, sY, 7, 6, 0x34d399, 1.8, 0.65);
+        drawDashedSegment(gfx, sX, sY, wX, wY, 7, 6, 0x34d399, 1.8, 0.65);
+        drawDashedSegment(gfx, wX, wY, nX, nY, 7, 6, 0x34d399, 1.8, 0.65);
+    } else if (dominant === 5) {
+        // Square Box: hollow 4-wall defensive perimeter + inner sheltered core
+        const h = span * 0.82;
+        const [flX, flY] = toWorld(h, -h);
+        const [frX, frY] = toWorld(h, h);
+        const [brX, brY] = toWorld(-h, h);
+        const [blX, blY] = toWorld(-h, -h);
+        gfx.poly([flX, flY, frX, frY, brX, brY, blX, blY])
+            .stroke({ width: 2.4, color: 0xfbbf24, alpha: 0.76 });
+        const inner = h * 0.48;
+        const [iflX, iflY] = toWorld(inner, -inner);
+        const [ifrX, ifrY] = toWorld(inner, inner);
+        const [ibrX, ibrY] = toWorld(-inner, inner);
+        const [iblX, iblY] = toWorld(-inner, -inner);
+        gfx.poly([iflX, iflY, ifrX, ifrY, ibrX, ibrY, iblX, iblY])
+            .stroke({ width: 1.4, color: 0x60a5fa, alpha: 0.42 });
+    } else {
+        // Standard Line: subtle frontage bracket + facing tick
+        const [lX, lY] = toWorld(span * 0.42, -span * 0.8);
+        const [rX, rY] = toWorld(span * 0.42, span * 0.8);
+        const [midX, midY] = toWorld(span * 0.42, 0);
+        const [tipX, tipY] = toWorld(span * 0.72, 0);
+        gfx.moveTo(lX, lY).lineTo(rX, rY).stroke({ width: 1.8, color: 0x38bdf8, alpha: 0.5 });
+        gfx.moveTo(midX, midY).lineTo(tipX, tipY).stroke({ width: 1.8, color: 0x38bdf8, alpha: 0.55 });
+    }
+
+    // Draw destination formation slot markers when marching to a distinct squad target
+    const squadId = Squad[selectedMobile[0]];
+    if (squadId >= 0 && squadId < 10) {
+        const tx = SquadTargetX[squadId];
+        const ty = SquadTargetY[squadId];
+        if (Math.hypot(tx - cx, ty - cy) > 36) {
+            const slotColor = dominant === 1 ? 0xf59e0b
+                : dominant === 5 ? 0xfbbf24
+                : dominant === 4 ? 0x34d399
+                : 0x38bdf8;
+            for (let k = 0; k < n; k++) {
+                const id = selectedMobile[k];
+                if (Squad[id] !== squadId) continue;
+                const sx = tx + FormationOffsetX[id];
+                const sy = ty + FormationOffsetY[id];
+                gfx.circle(sx, sy, 3.2).stroke({ width: 1.3, color: slotColor, alpha: 0.55 });
             }
         }
     }

@@ -1,64 +1,20 @@
 import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
-import { 
-    MoraleState, OfficerCooldowns, Masks, ComponentMask, Transform, Velocity, 
-    Combat, Faction, FormationOffsetX, FormationOffsetY, ActiveEntities 
+import {
+    MoraleState, OfficerCooldowns, Masks, ComponentMask, Transform, Velocity,
+    Combat, Faction, FormationOffsetX, FormationOffsetY, ActiveEntities,
+    Squad, SquadTargetX, SquadTargetY, UnitType,
 } from '../ecs/Components';
+import { isStaticStructure } from '../ecs/structureTypes';
+import {
+    FORMATION_DEFS,
+    computeFormationOffsets,
+    getFormationInfo,
+    type FormationInfo,
+    type FormationType,
+} from './Formations';
 
-export type FormationType = 0 | 1 | 2 | 3 | 4 | 5;
-
-export interface FormationInfo {
-    id: FormationType;
-    name: string;
-    description: string;
-    icon: string;
-    buffSummary: string;
-}
-
-export const FORMATION_DEFS: FormationInfo[] = [
-    {
-        id: 0,
-        name: 'Standard Line',
-        description: 'Standard balanced military line formation.',
-        icon: 'menu',
-        buffSummary: 'Balanced combat attributes'
-    },
-    {
-        id: 1,
-        name: 'Wedge Formation',
-        description: 'Arrowhead triangle formation designed to pierce enemy lines.',
-        icon: 'move',
-        buffSummary: '+35% Charge Speed & +40% Charge Impact Dmg (-15% Flank Armor)'
-    },
-    {
-        id: 2,
-        name: 'Shield Wall',
-        description: 'Dense interlocking shield front granting high missile deflection.',
-        icon: 'shield',
-        buffSummary: '+50% Missile Resistance & +30% Armor (-30% Move Speed)'
-    },
-    {
-        id: 3,
-        name: 'Phalanx (Spear Wall)',
-        description: 'Bristling pike wall devastating against frontal cavalry charges.',
-        icon: 'sword',
-        buffSummary: '+100% Anti-Cavalry Damage & Knockback (-30% Rear Defense)'
-    },
-    {
-        id: 4,
-        name: 'Loose Skirmish Line',
-        description: 'Dispersed open formation designed to dodge artillery and spells.',
-        icon: 'target',
-        buffSummary: '+60% AoE Spell/Catapult Reduction & +15% Speed (-40% vs Cavalry)'
-    },
-    {
-        id: 5,
-        name: 'Square Box',
-        description: 'Impenetrable 360-degree defensive box protecting vulnerable cores.',
-        icon: 'lock',
-        buffSummary: '100% Flank/Rear Attack Immunity & +20% Armor (Immobilized)'
-    }
-];
+export { FORMATION_DEFS, type FormationInfo, type FormationType };
 
 export class MoraleManager {
     public game: Game;
@@ -88,61 +44,104 @@ export class MoraleManager {
     public setSquadFormation(entityIds: number[], formation: FormationType) {
         if (entityIds.length === 0) return;
 
-        const count = entityIds.length;
-        for (let i = 0; i < count; i++) {
+        // Filter to living mobile units so buildings never receive formation offsets
+        const mobileIds: number[] = [];
+        for (let i = 0; i < entityIds.length; i++) {
             const id = entityIds[i];
-            MoraleState.formationType[id] = formation;
-
-            // Compute geometric formation offsets
-            let ox = 0;
-            let oy = 0;
-
-            if (formation === 1) { // Wedge (Arrowhead Triangle)
-                const row = Math.floor(Math.sqrt(i));
-                const posInRow = i - row * row;
-                ox = (posInRow - row / 2) * 24;
-                oy = row * 22;
-            } else if (formation === 2) { // Shield Wall (Dense 2-Rank Line)
-                const cols = Math.ceil(count / 2);
-                const col = i % cols;
-                const row = Math.floor(i / cols);
-                ox = (col - cols / 2) * 16;
-                oy = row * 14;
-            } else if (formation === 3) { // Phalanx (Wide Frontal Line)
-                const cols = Math.max(4, Math.ceil(count / 2));
-                const col = i % cols;
-                const row = Math.floor(i / cols);
-                ox = (col - cols / 2) * 20;
-                oy = row * 18;
-            } else if (formation === 4) { // Loose Skirmish (Dispersed Grid)
-                const cols = Math.ceil(Math.sqrt(count));
-                const col = i % cols;
-                const row = Math.floor(i / cols);
-                ox = (col - cols / 2) * 36;
-                oy = row * 32;
-            } else if (formation === 5) { // Square Box (Hollow 360 Perimeter)
-                const perim = Math.max(1, count);
-                const ang = (i / perim) * Math.PI * 2;
-                ox = Math.cos(ang) * 30;
-                oy = Math.sin(ang) * 30;
-            } else { // Standard Line
-                const cols = Math.ceil(Math.sqrt(count));
-                const col = i % cols;
-                const row = Math.floor(i / cols);
-                ox = (col - cols / 2) * 22;
-                oy = row * 22;
+            const u = UnitType[id];
+            if (Combat.hp[id] <= 0 || isStaticStructure(u) || u === 4 || u === 5 || u === 7 || u === 9 || u === 10 || u === 11) {
+                continue;
             }
+            mobileIds.push(id);
+        }
+        if (mobileIds.length === 0) return;
 
-            FormationOffsetX[id] = ox;
-            FormationOffsetY[id] = oy;
+        // Compute centroid and facing heading (prefer active squad target direction)
+        let cx = 0;
+        let cy = 0;
+        let cosSum = 0;
+        let sinSum = 0;
+        let existingSquad = -1;
+        for (let i = 0; i < mobileIds.length; i++) {
+            const id = mobileIds[i];
+            cx += Transform.x[id];
+            cy += Transform.y[id];
+            const ang = MoraleState.facingAngle[id] || 0;
+            cosSum += Math.cos(ang);
+            sinSum += Math.sin(ang);
+            if (existingSquad === -1 && Squad[id] >= 0 && Squad[id] < 10) {
+                existingSquad = Squad[id];
+            }
+        }
+        cx /= mobileIds.length;
+        cy /= mobileIds.length;
+
+        let facing = (cosSum * cosSum + sinSum * sinSum > 0.001) ? Math.atan2(sinSum, cosSum) : 0;
+        if (existingSquad !== -1) {
+            const dx = SquadTargetX[existingSquad] - cx;
+            const dy = SquadTargetY[existingSquad] - cy;
+            if (dx * dx + dy * dy > 400) {
+                facing = Math.atan2(dy, dx);
+            }
         }
 
-        const fName = FORMATION_DEFS[formation].name;
+        const offsets = computeFormationOffsets(mobileIds, formation, facing, (id) => UnitType[id]);
+        for (let i = 0; i < offsets.length; i++) {
+            const { entityId, offsetX, offsetY } = offsets[i];
+            MoraleState.formationType[entityId] = formation;
+            MoraleState.facingAngle[entityId] = facing;
+            FormationOffsetX[entityId] = offsetX;
+            FormationOffsetY[entityId] = offsetY;
+        }
+
+        // If units are currently idle without an active move/squad target, assign
+        // a stationary squad at their centroid so they immediately maneuver into shape.
+        if (existingSquad === -1 && this.game.inputManager?.orderCommandHandler) {
+            const handler = this.game.inputManager.orderCommandHandler;
+            const squadId = handler.nextSquadId;
+            handler.nextSquadId = (handler.nextSquadId + 1) % 10;
+            SquadTargetX[squadId] = cx;
+            SquadTargetY[squadId] = cy;
+            const fac = Faction[mobileIds[0]];
+            for (let i = 0; i < mobileIds.length; i++) {
+                const id = mobileIds[i];
+                Squad[id] = squadId;
+                this.game.waypoints?.setActiveOrder(id, 'move', cx, cy);
+            }
+            if (fac === 0 && this.game.pathfindingManager) {
+                const col = Math.floor(cx / 20);
+                const row = Math.floor(cy / 20);
+                if (col >= 0 && col < this.game.cols && row >= 0 && row < this.game.rows) {
+                    this.game.pathfindingManager.generateFlowFieldWorker(
+                        this.game.pathfindingManager.playerSquadFlowFields[squadId],
+                        [{ col, row }]
+                    );
+                }
+            }
+        }
+
+        const info = getFormationInfo(formation);
         this.game.renderManager.spawnDamageText(
-            Transform.x[entityIds[0]], Transform.y[entityIds[0]] - 25, 
-            `🛡️ ${fName.toUpperCase()}`, false, 0x38bdf8
+            cx, cy - 28,
+            info.name.toUpperCase(), false, 0x38bdf8
         );
-        this.game.audio.playUIClick();
+        const squadFaction = Faction[mobileIds[0]];
+        if (this.game.replayManager?.isRecording) {
+            this.game.replayManager.recordCombatEvent({
+                timestampMs: this.game.gameTime * 1000,
+                turn: Math.floor(this.game.simTick / 3),
+                kind: 'formation',
+                faction: squadFaction,
+                x: cx,
+                y: cy,
+                formation,
+                summary: `${squadFaction === 0 ? 'Player 1' : 'AI/P2'} formed ${info.name} (${mobileIds.length} units)`,
+                detail: info.buffSummary,
+            });
+        }
+        if (squadFaction === this.game.localPlayerIndex) {
+            this.game.audio.playUIClick();
+        }
     }
 
     public applyCombatHitMoraleShock(attackerId: number, targetId: number, damage: number) {
@@ -198,6 +197,18 @@ export class MoraleManager {
             }
         }
 
+        if (this.game.replayManager?.isRecording) {
+            this.game.replayManager.recordCombatEvent({
+                timestampMs: this.game.gameTime * 1000,
+                turn: Math.floor(this.game.simTick / 3),
+                kind: 'ability',
+                faction,
+                x: px,
+                y: py,
+                summary: `${faction === 0 ? 'Player 1' : 'AI/P2'} sounded Rally Horn (+35 morale)`,
+            });
+        }
+
         this.game.audio.playMoraleSound('rally_horn', px, py);
         return true;
     }
@@ -221,6 +232,18 @@ export class MoraleManager {
             }
         }
 
+        if (this.game.replayManager?.isRecording) {
+            this.game.replayManager.recordCombatEvent({
+                timestampMs: this.game.gameTime * 1000,
+                turn: Math.floor(this.game.simTick / 3),
+                kind: 'ability',
+                faction,
+                x: px,
+                y: py,
+                summary: `${faction === 0 ? 'Player 1' : 'AI/P2'} unleashed Fear Roar (-30 enemy morale)`,
+            });
+        }
+
         this.game.audio.playMoraleSound('war_roar', px, py);
         return true;
     }
@@ -242,6 +265,18 @@ export class MoraleManager {
                 MoraleState.isRouting[i] = 0;
                 this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 25, '🛡️ HOLD THE LINE! UNBREAKABLE (8s)', false, 0xfbbf24);
             }
+        }
+
+        if (this.game.replayManager?.isRecording) {
+            this.game.replayManager.recordCombatEvent({
+                timestampMs: this.game.gameTime * 1000,
+                turn: Math.floor(this.game.simTick / 3),
+                kind: 'ability',
+                faction,
+                x: px,
+                y: py,
+                summary: `${faction === 0 ? 'Player 1' : 'AI/P2'} ordered Hold the Line (8s Unbreakable)`,
+            });
         }
 
         this.game.audio.playMoraleSound('shield_wall', px, py);
@@ -301,6 +336,19 @@ export class MoraleManager {
                 MoraleState.isRouting[i] = 1;
                 MoraleState.routTimer[i] = 8.0;
                 this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 30, '🏳️ BROKEN & ROUTING!', false, 0xffffff);
+                if (this.game.replayManager?.isRecording) {
+                    const fac = Faction[i];
+                    this.game.replayManager.recordCombatEvent({
+                        timestampMs: this.game.gameTime * 1000,
+                        turn: Math.floor(this.game.simTick / 3),
+                        kind: 'morale_rout',
+                        faction: fac,
+                        x: Transform.x[i],
+                        y: Transform.y[i],
+                        unitType: UnitType[i],
+                        summary: `${fac === 0 ? 'Player 1' : 'AI/P2'} unit broke morale and routed`,
+                    });
+                }
             }
 
             // Routing Behavior: Flees toward Base

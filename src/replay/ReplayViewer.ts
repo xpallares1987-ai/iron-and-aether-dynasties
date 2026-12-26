@@ -1,12 +1,22 @@
-import type { ReplayData } from './ReplayTypes';
+import type {
+    ReplayCombatEvent,
+    ReplayData,
+    ReplayMovementSnapshot,
+    ReplayTimeSeriesSample,
+} from './ReplayTypes';
 import { ReplayManager } from './ReplayManager';
-import { escapeHtml } from '../network/sanitize';
+import { getFormationInfo, type FormationType } from '../morale/Formations';
+import { h, svgNode } from '../ui/dom';
 import type { Game } from '../Game';
 import type { ScenarioConfig } from '../config/Scenarios';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
+import type { NetworkCommand } from '../network/NetworkTypes';
 
 /** Wall-clock budget per frame for seek re-simulation, so the page stays responsive. */
 const SEEK_FRAME_BUDGET_MS = 12;
+
+type InspectorTab = 'events' | 'commands' | 'movements' | 'charts';
+type EventFilter = 'all' | 'combat' | 'formations' | 'morale';
 
 export interface ReplayViewerCallbacks {
     onExitReplay: () => void;
@@ -16,6 +26,8 @@ export class ReplayViewer {
     private game: Game;
     private container: HTMLElement;
     private playbackBarElem!: HTMLElement;
+    private inspectorDrawerElem!: HTMLElement;
+    private inspectorBodyElem!: HTMLElement;
     private libraryModalElem!: HTMLElement;
     private callbacks: ReplayViewerCallbacks;
 
@@ -31,6 +43,16 @@ export class ReplayViewer {
     private seekTargetSecs: number | null = null;
     /** Whether playback should resume once the current seek finishes. */
     private resumeAfterSeek: boolean = false;
+    /** Pending world camera target to focus once a seek completes. */
+    private pendingPanTarget: { x: number; y: number } | null = null;
+
+    private inspectorOpen: boolean = false;
+    private activeTab: InspectorTab = 'events';
+    private eventFilter: EventFilter = 'all';
+    private lastInspectorRefreshMs: number = -9999;
+    private libraryStatusText: string | null = null;
+    private libraryStatusIsError: boolean = false;
+    private pendingDeleteId: string | null = null;
 
     /** Playback is running (not paused, not finished). Kept for older callers. */
     public get isPlaying(): boolean {
@@ -41,181 +63,662 @@ export class ReplayViewer {
         this.game = game;
         this.callbacks = callbacks;
 
-        this.container = document.createElement('div');
-        this.container.id = 'replay-viewer-overlay';
-        this.container.className = 'replay-viewer-container hidden';
+        this.container = h('div', {
+            id: 'replay-viewer-overlay',
+            className: 'replay-viewer-container hidden',
+        });
         document.body.appendChild(this.container);
 
         this.initDOM();
     }
 
     private initDOM() {
-        // 1. Playback Control Bar
-        this.playbackBarElem = document.createElement('div');
-        this.playbackBarElem.className = 'replay-playback-bar';
-        this.playbackBarElem.innerHTML = `
-            <div class="replay-playback-left">
-                <button id="btn-rep-playpause" class="editor-btn primary-glow">⏸️ Pause</button>
-                <div class="replay-speed-group">
-                    <button class="size-btn" data-speed="0.5">0.5x</button>
-                    <button class="size-btn active" data-speed="1.0">1x</button>
-                    <button class="size-btn" data-speed="2.0">2x</button>
-                    <button class="size-btn" data-speed="4.0">4x</button>
-                    <button class="size-btn" data-speed="8.0">8x</button>
-                </div>
-            </div>
+        // 1. Playback Control Bar (safe DOM construction — zero innerHTML)
+        const playPauseBtn = h('button', {
+            id: 'btn-rep-playpause',
+            className: 'editor-btn primary-glow',
+            style: 'white-space: nowrap;',
+            onClick: () => this.togglePlayPause(),
+        }, 'Pause');
 
-            <div class="replay-playback-center">
-                <span id="rep-time-current">00:00</span>
-                <input type="range" id="rep-scrubber" min="0" max="100" value="0" class="editor-slider" style="flex: 1;" />
-                <span id="rep-time-total">00:00</span>
-            </div>
+        const speedValues: Array<{ val: number; label: string }> = [
+            { val: 0.5, label: '0.5x' },
+            { val: 1.0, label: '1x' },
+            { val: 2.0, label: '2x' },
+            { val: 4.0, label: '4x' },
+            { val: 8.0, label: '8x' },
+        ];
+        const speedButtons = speedValues.map(({ val, label }) =>
+            h('button', {
+                className: val === 1.0 ? 'size-btn active' : 'size-btn',
+                style: 'white-space: nowrap;',
+                attrs: { 'data-speed': String(val) },
+                onClick: (ev) => {
+                    const target = ev.currentTarget as HTMLElement;
+                    const spd = parseFloat(target.dataset.speed || '1.0');
+                    this.playbackSpeed = spd;
+                    this.game.gameSpeed = spd;
+                    this.playbackBarElem.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
+                    target.classList.add('active');
+                },
+            }, label)
+        );
+        const speedGroup = h('div', { className: 'replay-speed-group' }, ...speedButtons);
+        const leftGroup = h('div', { className: 'replay-playback-left' }, playPauseBtn, speedGroup);
 
-            <div class="replay-playback-right">
-                <select id="rep-vision-select" class="editor-select" style="width: 140px;">
-                    <option value="god">👁️ God Vision</option>
-                    <option value="p1">🔵 Player 1 Vision</option>
-                    <option value="p2">🔴 Player 2 Vision</option>
-                </select>
-                <button id="btn-rep-stats-toggle" class="editor-btn" title="Toggle APM / Value Charts">📊 Stats</button>
-                <button id="btn-rep-exit" class="editor-btn danger">❌ Exit</button>
-            </div>
-        `;
-        this.container.appendChild(this.playbackBarElem);
-
-        // 2. Library Modal
-        this.libraryModalElem = document.createElement('div');
-        this.libraryModalElem.className = 'editor-modal-overlay hidden';
-        this.container.appendChild(this.libraryModalElem);
-
-        this.wirePlaybackEvents();
-    }
-
-    private wirePlaybackEvents() {
-        // Play / Pause
-        this.playbackBarElem.querySelector('#btn-rep-playpause')?.addEventListener('click', () => {
-            this.togglePlayPause();
+        const curTimeEl = h('span', {
+            id: 'rep-time-current',
+            style: 'font-variant-numeric: tabular-nums;',
+        }, '00:00');
+        const scrubber = h('input', {
+            id: 'rep-scrubber',
+            type: 'range',
+            min: '0',
+            max: '100',
+            value: '0',
+            className: 'editor-slider',
+            style: 'flex: 1;',
+            attrs: { 'aria-label': 'Replay timeline scrubber' },
         });
-
-        // Speeds
-        this.playbackBarElem.querySelectorAll('.size-btn[data-speed]').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const spd = parseFloat((e.currentTarget as HTMLElement).dataset.speed || '1.0');
-                this.playbackSpeed = spd;
-                this.game.gameSpeed = spd;
-                this.playbackBarElem.querySelectorAll('.size-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-            });
-        });
-
-        // Vision Select
-        const visSelect = this.playbackBarElem.querySelector('#rep-vision-select') as HTMLSelectElement;
-        visSelect?.addEventListener('change', () => {
-            this.visionMode = visSelect.value as any;
-            this.applyVisionMode();
-        });
-
-        // Scrubber
-        const scrubber = this.playbackBarElem.querySelector('#rep-scrubber') as HTMLInputElement;
-        scrubber?.addEventListener('input', () => {
+        scrubber.addEventListener('input', () => {
             const pct = parseFloat(scrubber.value) / 100;
             this.seekToTimestamp(pct * this.totalReplayTimeMs);
         });
+        const totalTimeEl = h('span', {
+            id: 'rep-time-total',
+            style: 'font-variant-numeric: tabular-nums;',
+        }, '00:00');
+        const centerGroup = h('div', { className: 'replay-playback-center' }, curTimeEl, scrubber, totalTimeEl);
 
-        // Exit
-        this.playbackBarElem.querySelector('#btn-rep-exit')?.addEventListener('click', () => {
-            this.stopPlayback();
-            this.callbacks.onExitReplay();
+        const visSelect = h('select', {
+            id: 'rep-vision-select',
+            className: 'editor-select',
+            style: 'width: 132px;',
+            attrs: { 'aria-label': 'Fog of war perspective' },
+        },
+            h('option', { value: 'god' }, 'God Vision'),
+            h('option', { value: 'p1' }, 'Player 1 Vision'),
+            h('option', { value: 'p2' }, 'Player 2 Vision'),
+        );
+        visSelect.addEventListener('change', () => {
+            this.visionMode = visSelect.value as 'god' | 'p1' | 'p2';
+            this.applyVisionMode();
         });
+
+        const logToggleBtn = h('button', {
+            id: 'btn-rep-stats-toggle',
+            className: 'editor-btn',
+            style: 'white-space: nowrap;',
+            title: 'Toggle Battle Log, Movements & Charts',
+            onClick: () => this.toggleInspectorDrawer(),
+        }, 'Battle Log');
+
+        const exportBtn = h('button', {
+            id: 'btn-rep-export',
+            className: 'editor-btn',
+            style: 'white-space: nowrap;',
+            title: 'Download this battle replay as a .rtsreplay.json file',
+            onClick: () => {
+                if (this.activeReplay) ReplayManager.downloadReplayFile(this.activeReplay);
+            },
+        }, 'Export');
+
+        const exitBtn = h('button', {
+            id: 'btn-rep-exit',
+            className: 'editor-btn danger',
+            style: 'white-space: nowrap;',
+            onClick: () => {
+                this.stopPlayback();
+                this.callbacks.onExitReplay();
+            },
+        }, 'Exit');
+
+        const rightGroup = h('div', { className: 'replay-playback-right' }, visSelect, logToggleBtn, exportBtn, exitBtn);
+
+        this.playbackBarElem = h('div', { className: 'replay-playback-bar' }, leftGroup, centerGroup, rightGroup);
+        this.container.appendChild(this.playbackBarElem);
+
+        // 2. Tactical Battle Log & Analytics Drawer (collapsed until toggled)
+        this.inspectorBodyElem = h('div', { className: 'replay-inspector-body' });
+        this.inspectorDrawerElem = h('aside', {
+            id: 'replay-inspector-drawer',
+            className: 'replay-inspector-drawer hidden',
+            role: 'region',
+            attrs: { 'aria-label': 'Battle Replay Inspector' },
+        });
+        this.container.appendChild(this.inspectorDrawerElem);
+
+        // 3. Library Modal
+        this.libraryModalElem = h('div', {
+            className: 'editor-modal-overlay hidden',
+            role: 'dialog',
+            attrs: { 'aria-modal': 'true', 'aria-label': 'Match Replays Theater' },
+        });
+        this.container.appendChild(this.libraryModalElem);
+    }
+
+    public toggleInspectorDrawer(force?: boolean): void {
+        this.inspectorOpen = force !== undefined ? force : !this.inspectorOpen;
+        this.inspectorDrawerElem.classList.toggle('hidden', !this.inspectorOpen);
+        const btn = this.playbackBarElem.querySelector('#btn-rep-stats-toggle');
+        btn?.classList.toggle('primary-glow', this.inspectorOpen);
+        if (this.inspectorOpen) {
+            this.renderInspectorDrawer();
+        }
+    }
+
+    private renderInspectorDrawer(): void {
+        const replay = this.activeReplay;
+        if (!replay) return;
+
+        const tabs: Array<{ id: InspectorTab; label: string }> = [
+            { id: 'events', label: `Events (${replay.combatEvents?.length || 0})` },
+            { id: 'commands', label: `Orders (${this.countCommands(replay)})` },
+            { id: 'movements', label: `Moves (${replay.movementSnapshots?.length || 0})` },
+            { id: 'charts', label: 'Charts' },
+        ];
+
+        const header = h('div', { className: 'replay-inspector-header' },
+            h('div', { style: 'min-width: 0;' },
+                h('div', { className: 'replay-inspector-title' }, replay.title || 'Recorded Battle'),
+                h('div', { className: 'replay-inspector-sub' },
+                    `${replay.mapName} · ${this.formatDuration(replay.durationSecs)}${replay.winnerFaction ? ` · ${replay.winnerFaction} Win` : ''}`
+                ),
+            ),
+            h('button', {
+                className: 'modal-close-btn',
+                title: 'Close Battle Log',
+                attrs: { 'aria-label': 'Close Battle Log' },
+                onClick: () => this.toggleInspectorDrawer(false),
+            }, '×'),
+        );
+
+        const tabRow = h('div', { className: 'replay-inspector-tabs' },
+            ...tabs.map(t =>
+                h('button', {
+                    className: t.id === this.activeTab ? 'replay-tab-btn active' : 'replay-tab-btn',
+                    onClick: () => {
+                        this.activeTab = t.id;
+                        this.renderInspectorDrawer();
+                    },
+                }, t.label)
+            )
+        );
+
+        this.inspectorBodyElem.replaceChildren();
+        if (this.activeTab === 'events') {
+            this.renderEventsTab(replay);
+        } else if (this.activeTab === 'commands') {
+            this.renderCommandsTab(replay);
+        } else if (this.activeTab === 'movements') {
+            this.renderMovementsTab(replay);
+        } else {
+            this.renderChartsTab(replay);
+        }
+
+        this.inspectorDrawerElem.replaceChildren(header, tabRow, this.inspectorBodyElem);
+        this.lastInspectorRefreshMs = this.currentReplayTimeMs;
+    }
+
+    private renderEventsTab(replay: ReplayData): void {
+        const allEvents = replay.combatEvents ?? [];
+        const filters: Array<{ id: EventFilter; label: string }> = [
+            { id: 'all', label: 'All' },
+            { id: 'combat', label: 'Combat' },
+            { id: 'formations', label: 'Formations' },
+            { id: 'morale', label: 'Morale' },
+        ];
+
+        const filterRow = h('div', { className: 'replay-filter-row' },
+            ...filters.map(f =>
+                h('button', {
+                    className: f.id === this.eventFilter ? 'replay-filter-btn active' : 'replay-filter-btn',
+                    onClick: () => {
+                        this.eventFilter = f.id;
+                        this.renderInspectorDrawer();
+                    },
+                }, f.label)
+            )
+        );
+        this.inspectorBodyElem.appendChild(filterRow);
+
+        const filtered = allEvents.filter(ev => {
+            if (this.eventFilter === 'all') return true;
+            if (this.eventFilter === 'combat') {
+                return ev.kind === 'kill' || ev.kind === 'building_destroyed' || ev.kind === 'hero_slain' || ev.kind === 'wave_cleared';
+            }
+            if (this.eventFilter === 'formations') return ev.kind === 'formation';
+            return ev.kind === 'morale_rout' || ev.kind === 'ability';
+        });
+
+        if (filtered.length === 0) {
+            this.inspectorBodyElem.appendChild(
+                h('div', { className: 'replay-empty-note' }, 'No recorded events match this filter.')
+            );
+            return;
+        }
+
+        const list = h('div', { className: 'replay-event-list' });
+        for (const ev of filtered) {
+            const isPast = ev.timestampMs <= this.currentReplayTimeMs + 500;
+            const dotColor = this.eventKindColor(ev);
+            const row = h('button', {
+                className: isPast ? 'replay-event-row reached' : 'replay-event-row',
+                title: 'Click to jump playback and center camera on this event',
+                onClick: () => this.jumpToEvent(ev),
+            },
+                h('span', { className: 'replay-event-time' }, this.formatDuration(Math.floor(ev.timestampMs / 1000))),
+                h('span', { className: 'replay-event-dot', style: `background: ${dotColor};` }),
+                h('span', { className: 'replay-event-text' }, ev.summary),
+            );
+            list.appendChild(row);
+        }
+        this.inspectorBodyElem.appendChild(list);
+    }
+
+    private renderCommandsTab(replay: ReplayData): void {
+        const rows: Array<{ timestampMs: number; turn: number; cmd: NetworkCommand }> = [];
+        for (const entry of replay.turns) {
+            for (const cmd of entry.commands) {
+                rows.push({ timestampMs: entry.timestampMs, turn: entry.turn, cmd });
+            }
+        }
+        if (rows.length === 0) {
+            this.inspectorBodyElem.appendChild(
+                h('div', { className: 'replay-empty-note' }, 'No player commands were recorded in this match.')
+            );
+            return;
+        }
+
+        const list = h('div', { className: 'replay-event-list' });
+        for (const { timestampMs, cmd } of rows) {
+            const isPast = timestampMs <= this.currentReplayTimeMs + 500;
+            const sideColor = cmd.playerIndex === 0 ? '#60a5fa' : '#f87171';
+            const label = this.describeCommand(cmd);
+            const row = h('button', {
+                className: isPast ? 'replay-event-row reached' : 'replay-event-row',
+                title: 'Click to seek replay to this order',
+                onClick: () => {
+                    if (typeof cmd.targetX === 'number' && typeof cmd.targetY === 'number') {
+                        this.pendingPanTarget = { x: cmd.targetX, y: cmd.targetY };
+                    }
+                    this.seekToTimestamp(timestampMs);
+                },
+            },
+                h('span', { className: 'replay-event-time' }, this.formatDuration(Math.floor(timestampMs / 1000))),
+                h('span', { className: 'replay-event-dot', style: `background: ${sideColor};` }),
+                h('span', { className: 'replay-event-text' }, label),
+            );
+            list.appendChild(row);
+        }
+        this.inspectorBodyElem.appendChild(list);
+    }
+
+    private renderMovementsTab(replay: ReplayData): void {
+        const snaps = replay.movementSnapshots ?? [];
+        if (snaps.length === 0) {
+            this.inspectorBodyElem.appendChild(
+                h('div', { className: 'replay-empty-note' }, 'This replay predates movement keyframe logging (v3+).')
+            );
+            return;
+        }
+
+        const nearest = this.findNearestSnapshot(snaps, this.currentReplayTimeMs);
+        const p1Units = nearest.units.filter(u => u.f === 0);
+        const p2Units = nearest.units.filter(u => u.f === 1);
+
+        const formSummary = new Map<number, number>();
+        for (const u of p1Units) {
+            formSummary.set(u.fm, (formSummary.get(u.fm) || 0) + 1);
+        }
+        const formText = Array.from(formSummary.entries())
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3)
+            .map(([fm, count]) => `${getFormationInfo(fm as FormationType).shortName}: ${count}`)
+            .join(' · ') || 'No active squads';
+
+        const summaryBox = h('div', { className: 'replay-move-summary' },
+            h('div', { className: 'replay-move-headline' },
+                `Keyframe ${this.formatDuration(Math.floor(nearest.timestampMs / 1000))} · Turn ${nearest.turn}`
+            ),
+            h('div', { className: 'replay-move-metrics' },
+                h('span', { style: 'color: #60a5fa;' }, `P1 Active: ${p1Units.length}`),
+                h('span', { style: 'color: #64748b;' }, '·'),
+                h('span', { style: 'color: #f87171;' }, `P2 Active: ${p2Units.length}`),
+                h('span', { style: 'color: #64748b;' }, '·'),
+                h('span', { style: 'color: #cbd5e1;' }, `${snaps.length} Frames`),
+            ),
+            h('div', { className: 'replay-move-forms' }, `P1 Formations: ${formText}`),
+        );
+        this.inspectorBodyElem.appendChild(summaryBox);
+
+        const list = h('div', { className: 'replay-event-list' });
+        // Show up to 80 evenly spaced movement keyframes so scrubbing stays snappy
+        const stride = Math.max(1, Math.ceil(snaps.length / 80));
+        for (let idx = 0; idx < snaps.length; idx += stride) {
+            const snap = snaps[idx];
+            let c1 = 0;
+            let c2 = 0;
+            for (const u of snap.units) {
+                if (u.f === 0) c1++;
+                else if (u.f === 1) c2++;
+            }
+            const isCurrent = snap === nearest;
+            const row = h('button', {
+                className: isCurrent ? 'replay-event-row active' : 'replay-event-row',
+                onClick: () => this.seekToTimestamp(snap.timestampMs),
+            },
+                h('span', { className: 'replay-event-time' }, this.formatDuration(Math.floor(snap.timestampMs / 1000))),
+                h('span', { className: 'replay-event-text' }, `P1 ${c1} units · P2 ${c2} units`),
+            );
+            list.appendChild(row);
+        }
+        this.inspectorBodyElem.appendChild(list);
+    }
+
+    private renderChartsTab(replay: ReplayData): void {
+        const stats = replay.stats ?? [];
+        if (stats.length < 2) {
+            this.inspectorBodyElem.appendChild(
+                h('div', { className: 'replay-empty-note' }, 'Not enough timeline samples recorded for charts.')
+            );
+            return;
+        }
+
+        const latest = stats[stats.length - 1];
+        const summary = h('div', { className: 'replay-move-summary' },
+            h('div', { className: 'replay-move-metrics' },
+                h('span', { style: 'color: #60a5fa;' }, `P1 APM ${latest.p1APM}`),
+                h('span', { style: 'color: #64748b;' }, '·'),
+                h('span', { style: 'color: #f87171;' }, `P2 APM ${latest.p2APM}`),
+            ),
+            h('div', { className: 'replay-move-forms' },
+                `Final Army Value: P1 ${latest.p1ArmyValue} vs P2 ${latest.p2ArmyValue}`
+            ),
+        );
+
+        const armyChart = this.buildDualLineSvg(
+            'Army Value Over Time',
+            stats,
+            s => s.p1ArmyValue,
+            s => s.p2ArmyValue,
+        );
+        const goldChart = this.buildDualLineSvg(
+            'Gold Reserve Over Time',
+            stats,
+            s => s.p1GoldHarvested,
+            s => s.p2GoldHarvested,
+        );
+
+        this.inspectorBodyElem.appendChild(summary);
+        this.inspectorBodyElem.appendChild(armyChart);
+        this.inspectorBodyElem.appendChild(goldChart);
+    }
+
+    private buildDualLineSvg(
+        title: string,
+        stats: ReplayTimeSeriesSample[],
+        getP1: (s: ReplayTimeSeriesSample) => number,
+        getP2: (s: ReplayTimeSeriesSample) => number,
+    ): HTMLElement {
+        const W = 290;
+        const H = 96;
+        const pad = 10;
+        const maxT = Math.max(1, stats[stats.length - 1].timestampMs);
+        let maxV = 10;
+        for (const s of stats) {
+            maxV = Math.max(maxV, getP1(s), getP2(s));
+        }
+
+        const toPoints = (getter: (s: ReplayTimeSeriesSample) => number): string =>
+            stats.map(s => {
+                const x = pad + (s.timestampMs / maxT) * (W - pad * 2);
+                const y = H - pad - (getter(s) / maxV) * (H - pad * 2);
+                return `${x.toFixed(1)},${y.toFixed(1)}`;
+            }).join(' ');
+
+        const curX = pad + Math.min(1, this.currentReplayTimeMs / maxT) * (W - pad * 2);
+
+        const svg = svgNode('svg', {
+            viewBox: `0 0 ${W} ${H}`,
+            width: W,
+            height: H,
+            class: 'replay-chart-svg',
+        });
+        svg.appendChild(svgNode('rect', { x: 0, y: 0, width: W, height: H, rx: 4, fill: '#0f172a' }));
+        svg.appendChild(svgNode('line', { x1: pad, y1: H - pad, x2: W - pad, y2: H - pad, stroke: '#334155', 'stroke-width': 1 }));
+        svg.appendChild(svgNode('polyline', { fill: 'none', stroke: '#60a5fa', 'stroke-width': 2, points: toPoints(getP1) }));
+        svg.appendChild(svgNode('polyline', { fill: 'none', stroke: '#f87171', 'stroke-width': 2, points: toPoints(getP2) }));
+        svg.appendChild(svgNode('line', {
+            x1: curX.toFixed(1),
+            y1: pad,
+            x2: curX.toFixed(1),
+            y2: H - pad,
+            stroke: '#fbbf24',
+            'stroke-width': 1.2,
+            'stroke-dasharray': '3,3',
+        }));
+
+        return h('div', { className: 'replay-chart-card' },
+            h('div', { className: 'replay-chart-title' }, title),
+            svg,
+        );
+    }
+
+    private findNearestSnapshot(snaps: ReplayMovementSnapshot[], targetMs: number): ReplayMovementSnapshot {
+        let best = snaps[0];
+        let bestDist = Math.abs(best.timestampMs - targetMs);
+        for (let i = 1; i < snaps.length; i++) {
+            const d = Math.abs(snaps[i].timestampMs - targetMs);
+            if (d < bestDist) {
+                bestDist = d;
+                best = snaps[i];
+            }
+        }
+        return best;
+    }
+
+    private jumpToEvent(ev: ReplayCombatEvent): void {
+        this.pendingPanTarget = { x: ev.x, y: ev.y };
+        this.seekToTimestamp(ev.timestampMs);
+        this.game.panCameraToWorld(ev.x, ev.y);
+    }
+
+    private eventKindColor(ev: ReplayCombatEvent): string {
+        switch (ev.kind) {
+            case 'formation': return '#38bdf8';
+            case 'hero_slain': return '#f59e0b';
+            case 'building_destroyed': return '#fb7185';
+            case 'morale_rout': return '#a855f7';
+            case 'ability': return '#34d399';
+            case 'wave_cleared': return '#22c55e';
+            default: return ev.faction === 0 ? '#60a5fa' : '#f87171';
+        }
+    }
+
+    private describeCommand(cmd: NetworkCommand): string {
+        const side = cmd.playerIndex === 0 ? 'P1' : 'P2';
+        const n = cmd.entityIds?.length ?? 0;
+        switch (cmd.type) {
+            case 'MOVE': return `${side} Move ${n} unit${n === 1 ? '' : 's'} to (${Math.round(cmd.targetX ?? 0)}, ${Math.round(cmd.targetY ?? 0)})`;
+            case 'ATTACK_MOVE': return `${side} Attack-Move ${n} unit${n === 1 ? '' : 's'}`;
+            case 'PATROL': return `${side} Patrol ${n} unit${n === 1 ? '' : 's'}`;
+            case 'ATTACK_TARGET': return `${side} Focus target (${n} unit${n === 1 ? '' : 's'})`;
+            case 'TRAIN_UNIT': return `${side} Train ${cmd.unitName || 'unit'}`;
+            case 'BUILD_STRUCTURE': return `${side} Build ${cmd.buildingType || 'structure'}`;
+            case 'MORALE_ABILITY': {
+                if (cmd.abilityName === 'set_formation') {
+                    const info = getFormationInfo((cmd.value ?? 0) as FormationType);
+                    return `${side} Form ${info.name} (${n} unit${n === 1 ? '' : 's'})`;
+                }
+                return `${side} Morale: ${cmd.abilityName || 'ability'}`;
+            }
+            case 'CAST_SPELL': return `${side} Cast ${cmd.spellName || 'spell'}`;
+            case 'COMMANDER_ABILITY': return `${side} Commander: ${cmd.abilityName || 'ability'}`;
+            case 'RESEARCH': return `${side} Research ${cmd.techName || 'tech'}`;
+            case 'SET_RALLY': return `${side} Set rally point`;
+            case 'HOLD_POSITION': return `${side} Hold position (${n} unit${n === 1 ? '' : 's'})`;
+            case 'SET_STANCE': return `${side} Change stance (${n} unit${n === 1 ? '' : 's'})`;
+            case 'STOP': return `${side} Stop (${n} unit${n === 1 ? '' : 's'})`;
+            default: return `${side} ${cmd.type}`;
+        }
+    }
+
+    private countCommands(replay: ReplayData): number {
+        let total = 0;
+        for (const t of replay.turns) total += t.commands.length;
+        return total;
     }
 
     public openLibraryModal() {
         this.container.classList.remove('hidden');
         this.playbackBarElem.classList.add('hidden');
+        this.inspectorDrawerElem.classList.add('hidden');
         this.libraryModalElem.classList.remove('hidden');
+        this.renderLibraryModal();
+    }
 
+    private renderLibraryModal() {
         const replays = ReplayManager.getAllReplays();
 
-        this.libraryModalElem.innerHTML = `
-            <div class="editor-modal-box wide" style="width: 760px; max-height: 85vh;">
-                <div class="editor-modal-header">
-                    <h3>🎬 Match Replays Theater</h3>
-                    <div style="display: flex; gap: 8px;">
-                        <button id="btn-import-replay" class="editor-btn">📥 Import Replay</button>
-                        <button class="modal-close-btn" id="btn-close-replay-lib">&times;</button>
-                    </div>
-                </div>
-                <div class="editor-modal-body modal-scroll" style="padding: 16px;">
-                    ${replays.length === 0 ? `
-                        <div class="empty-inspector" style="padding: 40px 10px;">
-                            <p style="font-size: 1.1rem; color: #fef08a;">No recorded matches found.</p>
-                            <p style="font-size: 0.85rem; color: #94a3b8;">Finished matches are saved here with their map and seed. Player orders are not recorded yet, so a replay re-runs the opening and the AI rather than the full battle.</p>
-                        </div>
-                    ` : `
-                        <div class="custom-maps-catalog-grid">
-                            ${replays.map(r => `
-                                <div class="custom-map-card" data-id="${escapeHtml(r.id)}">
-                                    <div class="cm-header">
-                                        <h4 class="cm-title">${escapeHtml(r.title || 'Recorded Match')}</h4>
-                                        <span class="cm-badge">${escapeHtml(this.formatDuration(r.durationSecs))}</span>
-                                    </div>
-                                    <div class="cm-desc" style="font-size: 0.78rem;">
-                                        Map: <strong>${escapeHtml(r.mapName)}</strong><br/>
-                                        Players: <strong style="color:#60a5fa;">${escapeHtml(r.players?.[0]?.name || 'P1')} (${escapeHtml(r.players?.[0]?.faction || 'Humans')})</strong> vs <strong style="color:#f87171;">${escapeHtml(r.players?.[1]?.name || 'AI/P2')} (${escapeHtml(r.players?.[1]?.faction || 'Orcs')})</strong>
-                                    </div>
-                                    <div class="cm-meta">
-                                        <span>${escapeHtml(new Date(r.dateRecorded).toLocaleDateString())} ${escapeHtml(new Date(r.dateRecorded).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span>
-                                        ${r.winnerFaction ? `<span style="color:#fbbf24; font-weight:bold;">🏆 ${escapeHtml(r.winnerFaction)} Win</span>` : ''}
-                                    </div>
-                                    <div class="cm-actions">
-                                        <button class="editor-btn primary-glow btn-play-rep" data-id="${escapeHtml(r.id)}" style="flex:1;">▶️ Watch</button>
-                                        <button class="editor-btn btn-export-rep" data-id="${escapeHtml(r.id)}">📤</button>
-                                        <button class="editor-btn danger btn-del-rep" data-id="${escapeHtml(r.id)}">🗑️</button>
-                                    </div>
-                                </div>
-                            `).join('')}
-                        </div>
-                    `}
-                </div>
-            </div>
-        `;
+        const header = h('div', { className: 'editor-modal-header' },
+            h('h3', null, 'Battle Replays Theater'),
+            h('div', { style: 'display: flex; gap: 8px; align-items: center;' },
+                h('button', {
+                    id: 'btn-import-replay',
+                    className: 'editor-btn',
+                    style: 'white-space: nowrap;',
+                    onClick: () => this.triggerImportReplay(),
+                }, 'Import .json'),
+                h('button', {
+                    id: 'btn-close-replay-lib',
+                    className: 'modal-close-btn',
+                    attrs: { 'aria-label': 'Close Replay Theater' },
+                    onClick: () => {
+                        this.libraryStatusText = null;
+                        this.pendingDeleteId = null;
+                        this.container.classList.add('hidden');
+                        this.callbacks.onExitReplay();
+                    },
+                }, '×'),
+            ),
+        );
 
-        this.libraryModalElem.querySelector('#btn-close-replay-lib')?.addEventListener('click', () => {
-            this.container.classList.add('hidden');
-            this.callbacks.onExitReplay();
-        });
+        const bodyChildren: Array<HTMLElement> = [];
+        if (this.libraryStatusText) {
+            bodyChildren.push(
+                h('div', {
+                    className: 'replay-status-banner',
+                    style: this.libraryStatusIsError
+                        ? 'background: rgba(127, 29, 29, 0.55); border-color: #f87171; color: #fecaca;'
+                        : 'background: rgba(6, 78, 59, 0.55); border-color: #34d399; color: #a7f3d0;',
+                }, this.libraryStatusText)
+            );
+        }
 
-        this.libraryModalElem.querySelector('#btn-import-replay')?.addEventListener('click', () => {
-            this.triggerImportReplay();
-        });
+        if (replays.length === 0) {
+            bodyChildren.push(
+                h('div', { className: 'empty-inspector', style: 'padding: 36px 14px;' },
+                    h('p', { style: 'font-size: 1.05rem; color: #fef08a; margin-bottom: 6px;' }, 'No recorded battles yet.'),
+                    h('p', { style: 'font-size: 0.85rem; color: #94a3b8; max-width: 520px; margin: 0 auto;' },
+                        'Completed matches are automatically recorded with player orders, unit movement keyframes, formation changes, and combat logs. You can also export an in-progress battle from the Pause menu or import a .rtsreplay.json file.'
+                    ),
+                )
+            );
+        } else {
+            const grid = h('div', { className: 'custom-maps-catalog-grid' },
+                ...replays.map(r => this.buildReplayCard(r))
+            );
+            bodyChildren.push(grid);
+        }
 
-        this.libraryModalElem.querySelectorAll('.btn-play-rep').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const id = (e.currentTarget as HTMLElement).dataset.id!;
-                const target = ReplayManager.getReplay(id);
-                if (target) {
-                    this.startPlayback(target);
-                }
-            });
-        });
+        const body = h('div', { className: 'editor-modal-body modal-scroll', style: 'padding: 16px;' }, ...bodyChildren);
+        const box = h('div', { className: 'editor-modal-box wide', style: 'width: 780px; max-height: 85vh;' }, header, body);
+        this.libraryModalElem.replaceChildren(box);
+    }
 
-        this.libraryModalElem.querySelectorAll('.btn-export-rep').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const id = (e.currentTarget as HTMLElement).dataset.id!;
-                const target = ReplayManager.getReplay(id);
-                if (target) ReplayManager.downloadReplayFile(target);
-            });
-        });
+    private buildReplayCard(r: ReplayData): HTMLElement {
+        const cmdCount = this.countCommands(r);
+        const eventCount = r.combatEvents?.length ?? 0;
+        const moveCount = r.movementSnapshots?.length ?? 0;
+        const dateStr = `${new Date(r.dateRecorded).toLocaleDateString()} ${new Date(r.dateRecorded).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        const isConfirmingDel = this.pendingDeleteId === r.id;
 
-        this.libraryModalElem.querySelectorAll('.btn-del-rep').forEach(btn => {
-            btn.addEventListener('click', (e) => {
-                const id = (e.currentTarget as HTMLElement).dataset.id!;
-                if (confirm('Delete this match recording?')) {
-                    ReplayManager.deleteReplay(id);
-                    this.openLibraryModal();
-                }
-            });
-        });
+        const p1 = `${r.players?.[0]?.name || 'P1'} (${r.players?.[0]?.faction || 'Humans'})`;
+        const p2 = `${r.players?.[1]?.name || 'AI/P2'} (${r.players?.[1]?.faction || 'Orcs'})`;
+
+        return h('div', { className: 'custom-map-card', attrs: { 'data-id': r.id } },
+            h('div', { className: 'cm-header' },
+                h('h4', { className: 'cm-title' }, r.title || 'Recorded Battle'),
+                h('span', { style: 'font-variant-numeric: tabular-nums; font-size: 0.82rem; font-weight: 700; color: #fbbf24;' },
+                    this.formatDuration(r.durationSecs)
+                ),
+            ),
+            h('div', { className: 'cm-desc', style: 'font-size: 0.78rem; line-height: 1.45;' },
+                h('div', null, 'Map: ', h('strong', null, r.mapName)),
+                h('div', null,
+                    h('strong', { style: 'color: #60a5fa;' }, p1),
+                    ' vs ',
+                    h('strong', { style: 'color: #f87171;' }, p2),
+                ),
+                h('div', { style: 'color: #94a3b8; margin-top: 3px; font-variant-numeric: tabular-nums;' },
+                    `${cmdCount} orders · ${eventCount} events · ${moveCount} keyframes`
+                ),
+            ),
+            h('div', { className: 'cm-meta' },
+                h('span', null, dateStr),
+                r.winnerFaction
+                    ? h('span', { style: 'color: #fbbf24; font-weight: 700;' }, `${r.winnerFaction} Win`)
+                    : null,
+            ),
+            h('div', { className: 'cm-actions' },
+                h('button', {
+                    className: 'editor-btn primary-glow btn-play-rep',
+                    style: 'flex: 1; white-space: nowrap;',
+                    attrs: { 'data-id': r.id },
+                    onClick: () => {
+                        const target = ReplayManager.getReplay(r.id);
+                        if (target) this.startPlayback(target);
+                    },
+                }, 'Watch'),
+                h('button', {
+                    className: 'editor-btn btn-export-rep',
+                    style: 'white-space: nowrap;',
+                    title: 'Download .rtsreplay.json file',
+                    attrs: { 'data-id': r.id },
+                    onClick: () => {
+                        const target = ReplayManager.getReplay(r.id);
+                        if (target) {
+                            ReplayManager.downloadReplayFile(target);
+                            this.setLibraryStatus(`Exported "${target.title}".`, false);
+                        }
+                    },
+                }, 'Download'),
+                h('button', {
+                    className: 'editor-btn danger btn-del-rep',
+                    style: 'white-space: nowrap;',
+                    title: isConfirmingDel ? 'Click again to permanently delete' : 'Delete replay',
+                    attrs: { 'data-id': r.id },
+                    onClick: () => {
+                        if (this.pendingDeleteId === r.id) {
+                            ReplayManager.deleteReplay(r.id);
+                            this.pendingDeleteId = null;
+                            this.setLibraryStatus(`Deleted "${r.title || 'Recorded Battle'}".`, false);
+                            this.renderLibraryModal();
+                        } else {
+                            this.pendingDeleteId = r.id;
+                            this.renderLibraryModal();
+                        }
+                    },
+                }, isConfirmingDel ? 'Confirm?' : 'Delete'),
+            ),
+        );
+    }
+
+    private setLibraryStatus(msg: string, isError: boolean): void {
+        this.libraryStatusText = msg;
+        this.libraryStatusIsError = isError;
+        this.renderLibraryModal();
     }
 
     public startPlayback(replay: ReplayData) {
@@ -223,11 +726,19 @@ export class ReplayViewer {
         this.libraryModalElem.classList.add('hidden');
         this.playbackBarElem.classList.remove('hidden');
         this.container.classList.remove('hidden');
+        this.inspectorOpen = false;
+        this.inspectorDrawerElem.classList.add('hidden');
+        this.playbackBarElem.querySelector('#btn-rep-stats-toggle')?.classList.remove('primary-glow');
 
         this.totalReplayTimeMs = replay.durationSecs * 1000;
         this.playbackSpeed = 1.0;
+        this.game.gameSpeed = 1.0;
+        this.playbackBarElem.querySelectorAll('.size-btn').forEach(b => {
+            b.classList.toggle('active', (b as HTMLElement).dataset.speed === '1');
+        });
         this.isActive = true;
         this.seekTargetSecs = null;
+        this.pendingPanTarget = null;
         this.restartSimulation();
         this.game.isPaused = false;
         this.setPlayPauseLabel();
@@ -264,7 +775,10 @@ export class ReplayViewer {
     public stopPlayback() {
         this.isActive = false;
         this.seekTargetSecs = null;
+        this.pendingPanTarget = null;
         this.activeReplay = null;
+        this.inspectorOpen = false;
+        this.inspectorDrawerElem.classList.add('hidden');
         this.game.gameSpeed = 1;
         this.game.isPaused = false;
         this.container.classList.add('hidden');
@@ -288,7 +802,7 @@ export class ReplayViewer {
         const btn = this.playbackBarElem.querySelector('#btn-rep-playpause');
         if (!btn) return;
         const running = this.seekTargetSecs !== null ? this.resumeAfterSeek : !this.game.isPaused;
-        btn.textContent = finished ? '🔄 Replay Finished' : (running ? '⏸️ Pause' : '▶️ Resume');
+        btn.textContent = finished ? 'Replay Again' : (running ? 'Pause' : 'Resume');
     }
 
     /**
@@ -318,6 +832,10 @@ export class ReplayViewer {
         const curElem = this.playbackBarElem.querySelector('#rep-time-current');
         if (scrubber && this.seekTargetSecs === null) scrubber.value = pct.toString();
         if (curElem) curElem.textContent = this.formatDuration(Math.floor(this.currentReplayTimeMs / 1000));
+
+        if (this.inspectorOpen && Math.abs(this.currentReplayTimeMs - this.lastInspectorRefreshMs) >= 1500) {
+            this.renderInspectorDrawer();
+        }
 
         if (this.seekTargetSecs === null && !this.game.isPaused
             && (this.game.isGameOver || this.currentReplayTimeMs >= this.totalReplayTimeMs)) {
@@ -353,6 +871,13 @@ export class ReplayViewer {
         this.seekTargetSecs = null;
         this.game.isPaused = !this.resumeAfterSeek;
         this.setPlayPauseLabel();
+        if (this.pendingPanTarget) {
+            this.game.panCameraToWorld(this.pendingPanTarget.x, this.pendingPanTarget.y);
+            this.pendingPanTarget = null;
+        }
+        if (this.inspectorOpen) {
+            this.renderInspectorDrawer();
+        }
     }
 
     /**
@@ -382,10 +907,10 @@ export class ReplayViewer {
                 try {
                     const str = evt.target?.result as string;
                     const rep = ReplayManager.importReplayFromJSON(str);
-                    alert(`Imported replay "${rep.title}"!`);
-                    this.openLibraryModal();
-                } catch (err: any) {
-                    alert(`Failed to import replay: ${err.message}`);
+                    this.setLibraryStatus(`Imported battle replay "${rep.title}".`, false);
+                } catch (err: unknown) {
+                    const msg = err instanceof Error ? err.message : 'Unknown error';
+                    this.setLibraryStatus(`Failed to import replay: ${msg}`, true);
                 }
             };
             reader.readAsText(file);
@@ -394,8 +919,9 @@ export class ReplayViewer {
     }
 
     private formatDuration(secs: number): string {
-        const m = Math.floor(secs / 60);
-        const s = Math.floor(secs % 60);
+        const clamped = Math.max(0, Math.floor(secs));
+        const m = Math.floor(clamped / 60);
+        const s = clamped % 60;
         return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
     }
 }

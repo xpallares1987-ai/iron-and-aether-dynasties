@@ -5,7 +5,6 @@
   "src/main.ts": 32,
   "src/network/InGameComms.ts": 5,
   "src/network/LobbyUI.ts": 5,
-  "src/replay/ReplayViewer.ts": 2,
   "src/ui/commands/BuildingCommands.ts": 11,
   "src/ui/commands/HeroCommands.ts": 19,
   "src/ui/commands/NeutralCommands.ts": 18,

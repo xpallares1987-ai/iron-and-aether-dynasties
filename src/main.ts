@@ -27,6 +27,7 @@ import { routeGamePacket } from './network/GameNetRouter';
 import { WorldCampaignUI } from './campaign/WorldCampaignUI';
 import { initLeaderboardUI, saveEntry } from './ui/LeaderboardManager';
 import { recordScenarioVictory, type MatchEndResult } from './core/matchResult';
+import { ReplayManager } from './replay/ReplayManager';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
 import { UNIT_PORTRAITS, UNIT_NAME_PORTRAITS } from './ui/UIConstants';
 import { installImageFallback } from './ui/imageFallback';
@@ -1278,6 +1279,12 @@ function showMatchResult(result: MatchEndResult) {
             scoreboardSlot.replaceChildren();
         }
     }
+    const watchReplayBtn = document.getElementById('watch-replay-btn');
+    const downloadReplayBtn = document.getElementById('download-replay-btn');
+    const hasReplay = Boolean(result.replayId || game.lastFinishedReplay);
+    if (watchReplayBtn) watchReplayBtn.style.display = hasReplay ? 'inline-flex' : 'none';
+    if (downloadReplayBtn) downloadReplayBtn.style.display = hasReplay ? 'inline-flex' : 'none';
+
     document.getElementById('game-over-screen')?.classList.remove('hidden');
 
     try {
@@ -1346,8 +1353,34 @@ if (returnMenuBtn) {
     });
 }
 
+const watchReplayBtn = document.getElementById('watch-replay-btn');
+if (watchReplayBtn) {
+    watchReplayBtn.addEventListener('click', () => {
+        game.audio.playUIClick();
+        const rep = game.lastFinishedReplay;
+        if (rep) {
+            hideMatchOverlays();
+            game.replayViewer.startPlayback(rep);
+        }
+    });
+}
+
+const downloadReplayBtn = document.getElementById('download-replay-btn');
+if (downloadReplayBtn) {
+    downloadReplayBtn.addEventListener('click', () => {
+        game.audio.playUIClick();
+        const rep = game.lastFinishedReplay;
+        if (rep) {
+            ReplayManager.downloadReplayFile(rep);
+            downloadReplayBtn.textContent = 'Replay Downloaded';
+            setTimeout(() => { downloadReplayBtn.textContent = 'Download Replay'; }, 2000);
+        }
+    });
+}
+
 const pauseMenu = document.getElementById('pause-menu') as HTMLDivElement;
 const resumeBtn = document.getElementById('resume-btn');
+const pauseDownloadReplayBtn = document.getElementById('pause-download-replay-btn');
 const restartLevelBtn = document.getElementById('restart-level-btn');
 const quitMenuBtn = document.getElementById('quit-menu-btn');
 if (resumeBtn) {
@@ -1357,6 +1390,18 @@ if (resumeBtn) {
         pauseMenu.classList.add('hidden');
     });
     resumeBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
+}
+if (pauseDownloadReplayBtn) {
+    pauseDownloadReplayBtn.addEventListener('click', () => {
+        game.audio.playUIClick();
+        const snap = game.replayManager.createLiveSnapshot(game.gameTime);
+        if (snap) {
+            ReplayManager.downloadReplayFile(snap);
+            pauseDownloadReplayBtn.textContent = 'Replay Downloaded';
+            setTimeout(() => { pauseDownloadReplayBtn.textContent = 'Download Battle Replay'; }, 2000);
+        }
+    });
+    pauseDownloadReplayBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
 }
 if (restartLevelBtn) {
     restartLevelBtn.addEventListener('click', () => {

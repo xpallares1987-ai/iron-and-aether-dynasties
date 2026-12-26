@@ -5,8 +5,9 @@ import { PRODUCTION_BUILDING_TYPES } from '../config/TrainableUnits';
 import {
     ActiveEntities, Masks, ComponentMask, Selected, Faction, Transform, UnitType,
     WorkerState, Squad, Patrol, SquadTargetX, SquadTargetY, UnitStance,
-    FormationOffsetX, FormationOffsetY, Combat, WorkerTargetEntity, CarryType, ConstructionProgress
+    FormationOffsetX, FormationOffsetY, Combat, WorkerTargetEntity, CarryType, ConstructionProgress, MoraleState
 } from '../ecs/Components';
+import { computeFormationOffsets, type FormationType } from '../morale/Formations';
 
 export class OrderCommandHandler {
     private game: Game;
@@ -307,22 +308,43 @@ export class OrderCommandHandler {
 
         const count = selectedEntities.length;
         if (count > 0) {
-            const spacing = 45;
-            const cols = Math.ceil(Math.sqrt(count));
+            // Determine dominant formation & march heading so squads preserve and
+            // rotate their Wedge, Line, Square, Shield Wall, Phalanx, or Skirmish shape.
+            const formCounts = [0, 0, 0, 0, 0, 0];
+            let sumX = 0;
+            let sumY = 0;
+            for (let idx = 0; idx < count; idx++) {
+                const id = selectedEntities[idx];
+                sumX += Transform.x[id];
+                sumY += Transform.y[id];
+                const f = MoraleState.formationType[id];
+                if (f >= 0 && f < 6) formCounts[f]++;
+            }
+            let dominantForm: FormationType = 0;
+            let bestCount = -1;
+            for (let f = 0; f < 6; f++) {
+                if (formCounts[f] > bestCount) {
+                    bestCount = formCounts[f];
+                    dominantForm = f as FormationType;
+                }
+            }
+            const cx = sumX / count;
+            const cy = sumY / count;
+            const marchAngle = Math.hypot(x - cx, y - cy) > 4
+                ? Math.atan2(y - cy, x - cx)
+                : (MoraleState.facingAngle[selectedEntities[0]] || 0);
+
+            const offsets = computeFormationOffsets(selectedEntities, dominantForm, marchAngle, (id) => UnitType[id]);
+
             SquadTargetX[squadId] = x;
             SquadTargetY[squadId] = y;
-            
-            for (let idx = 0; idx < count; idx++) {
-                const i = selectedEntities[idx];
-                const r = Math.floor(idx / cols);
-                const c = idx % cols;
-                
-                const offsetX = (c - (cols - 1) / 2) * spacing;
-                const offsetY = (r - (Math.ceil(count / cols) - 1) / 2) * spacing;
 
+            for (let idx = 0; idx < offsets.length; idx++) {
+                const { entityId: i, offsetX, offsetY } = offsets[idx];
                 Squad[i] = squadId;
                 FormationOffsetX[i] = offsetX;
                 FormationOffsetY[i] = offsetY;
+                MoraleState.facingAngle[i] = marchAngle;
                 Patrol.active[i] = 0;
                 if (kind === 'attackMove') {
                     UnitStance[i] = 0; // Aggressive engagement along route

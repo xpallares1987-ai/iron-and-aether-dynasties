@@ -34,6 +34,51 @@ export interface ReplayTimeSeriesSample {
     p2GoldHarvested: number;
 }
 
+/** Compact sampled state of a single active unit at a movement keyframe. */
+export interface ReplayUnitSample {
+    id: number;
+    /** Faction index (0 = P1, 1 = P2/AI, 2+ = neutral/other). */
+    f: number;
+    /** UnitType enum value. */
+    t: number;
+    x: number;
+    y: number;
+    /** Facing angle rounded to tenths of a radian. */
+    a: number;
+    /** Remaining HP percentage (0..100). */
+    hp: number;
+    /** Active FormationType (0..5). */
+    fm: number;
+}
+
+export interface ReplayMovementSnapshot {
+    timestampMs: number;
+    turn: number;
+    units: ReplayUnitSample[];
+}
+
+export type ReplayCombatEventKind =
+    | 'kill'
+    | 'building_destroyed'
+    | 'hero_slain'
+    | 'formation'
+    | 'ability'
+    | 'morale_rout'
+    | 'wave_cleared';
+
+export interface ReplayCombatEvent {
+    timestampMs: number;
+    turn: number;
+    kind: ReplayCombatEventKind;
+    faction: number;
+    x: number;
+    y: number;
+    summary: string;
+    unitType?: number;
+    formation?: number;
+    detail?: string;
+}
+
 export interface ReplayData {
     id: string;
     version: number;
@@ -57,4 +102,8 @@ export interface ReplayData {
     turns: ReplayTurnEntry[];
     chatLog: ReplayChatEntry[];
     stats: ReplayTimeSeriesSample[];
+    /** Periodic snapshots of unit positions, headings, HP, and formations (v3+). */
+    movementSnapshots?: ReplayMovementSnapshot[];
+    /** Timestamped tactical combat, formation, ability, and morale events (v3+). */
+    combatEvents?: ReplayCombatEvent[];
 }

@@ -19,6 +19,7 @@ export interface MatchEndResult {
     gold: number;
     isWorldConquestBattle: boolean;
     analytics?: MatchAnalyticsSummary;
+    replayId?: string;
 }
 
 export interface StarInputs {
