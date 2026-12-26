@@ -3,7 +3,22 @@ import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, 
 import type { GameContext } from '../Systems';
 import { constructionStage, STAGE_HEIGHT } from '../../economy/ConstructionRules';
 import { materializeFraction } from '../../economy/Materialize';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, HitFlashTimer, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, Patrol, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns, FormationOffsetX, FormationOffsetY, Squad, SquadTargetX, SquadTargetY } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, HitFlashTimer, VeterancyState, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, Patrol, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, SacredSiteState, MoraleState, SuperweaponState, AetheriumCrystalState, TacticalCoverState, ActiveCraters, ActiveSmokeScreens, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, ActiveObserverWards, ActiveFlareReveals, FlareCooldowns, FormationOffsetX, FormationOffsetY, Squad, SquadTargetX, SquadTargetY } from '../Components';
+import { getVeterancyProfile } from '../../combat/Veterancy';
+import { computeHitFlashVisual, computeRangePreview, getChevronOffsets } from '../../render/CombatVisuals';
+import {
+    classifyRallyTarget,
+    computePathChevrons,
+    getOrderPingPalette,
+    getRallyVisualStyle,
+    type RallyTargetKind,
+} from '../../render/GroundOrderPings';
+import {
+    computeDayNightLighting,
+    computeEntityShadowSpec,
+    computeNightLightSpec,
+    type DayNightLightingState,
+} from '../../render/DayNightLighting';
 import { isStaticStructure } from '../structureTypes';
 import * as PIXI from 'pixi.js';
 
@@ -246,6 +261,8 @@ export function renderSystem(gameCtx: GameContext) {
             const curConst = ConstructionProgress[i];
             // Materialization in 5 % steps (0 = formed), so a forming unit redraws 20 times, not every frame.
             const curMat = MaterializeTimer[i] > 0 ? 1 + Math.floor(materializeFraction(i) * 20) : 0;
+            const curVetRank = VeterancyState.rank[i];
+            const isFlashing = HitFlashTimer[i] > 0;
 
             const isFighter = UnitType[i] === 0;
             const isWorker = UnitType[i] === 1;
@@ -359,10 +376,13 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastRegen !== isRegen ||
                 g.lastConst !== curConst ||
                 g.lastMat !== curMat ||
+                g.lastVetRank !== curVetRank ||
+                isFlashing ||
                 Math.abs(g.displayedHp - curHp) > 0) {
                 g.ui.clear();
                 g.sprite.tint = 0xffffff; // Reset tint
                 g.sprite.alpha = 1.0; // Reset alpha
+                g.sprite.blendMode = 'normal';
                 
                 if (isFighter) {
                     g.sprite.texture = gameCtx.textures.fighter;
@@ -1326,6 +1346,24 @@ export function renderSystem(gameCtx: GameContext) {
                     g.ui.circle(0, -28, 3.5).fill({ color: badgeColor }).stroke({ color: 0xffffff, width: 1 });
                 }
 
+                // Visible Unit Veterancy Chevrons (Rank 1=Bronze, 2=Silver, 3=Gold + subtle Legend aura)
+                if (curVetRank > 0 && !isProjectile) {
+                    const vetProfile = getVeterancyProfile(curVetRank);
+                    if (curVetRank >= 3) {
+                        g.ui.ellipse(0, 8, 16, 8.5).stroke({ width: 1.4, color: vetProfile.color, alpha: 0.65 });
+                    }
+                    const chevronY = (curHp < Combat.maxHp[i] || curSel === 1) ? -27 : -22;
+                    const offsets = getChevronOffsets(curVetRank, chevronY);
+                    for (let c = 0; c < offsets.length; c++) {
+                        const cx = offsets[c].x;
+                        const cy = offsets[c].y;
+                        g.ui.moveTo(cx - 2.6, cy + 1.5).lineTo(cx, cy - 2.2).lineTo(cx + 2.6, cy + 1.5)
+                            .stroke({ width: 2.6, color: 0x0f172a, alpha: 0.9 });
+                        g.ui.moveTo(cx - 2.4, cy + 1.3).lineTo(cx, cy - 2.0).lineTo(cx + 2.4, cy + 1.3)
+                            .stroke({ width: 1.4, color: vetProfile.color, alpha: 1.0 });
+                    }
+                }
+
                 if (isMountainTitan || isDragonBroodmother || isSeaLeviathan) {
                     const bossAuraColor = isMountainTitan ? 0xd97706 : (isDragonBroodmother ? 0xb91c1c : 0x0f766e);
                     g.ui.ellipse(0, 14, 40, 20).stroke({ width: 2.5, color: bossAuraColor, alpha: 0.8 });
@@ -1422,13 +1460,20 @@ export function renderSystem(gameCtx: GameContext) {
                 if (curMat > 0) drawMaterializeBar(g, i);
 
                 if (HitFlashTimer[i] > 0) {
+                    const flashVis = computeHitFlashVisual(HitFlashTimer[i]);
                     HitFlashTimer[i] -= gameCtx.dt;
                     if (HitFlashTimer[i] <= 0) {
-                        g.isDrawn = false; // Force redraw to restore normal tint
-                    } else {
-                        g.sprite.tint = 0xffffff;
+                        HitFlashTimer[i] = 0;
                         g.sprite.blendMode = 'normal';
+                        g.isDrawn = false; // Force next-frame redraw to restore faction tint
+                    } else {
+                        g.sprite.tint = 0xfffbeb;
+                        g.sprite.blendMode = flashVis.useAdditive ? 'add' : 'normal';
                         g.sprite.alpha = 1.0;
+                        if (!isProjectile) {
+                            const hitRad = Math.max(10, Render.radius[i] || 12) * (1 + (1 - flashVis.intensity) * 0.35);
+                            g.ui.circle(0, 0, hitRad).stroke({ width: 2, color: 0xffffff, alpha: flashVis.intensity * 0.72 });
+                        }
                     }
                 } else {
                     if (curConst > 0) {
@@ -1446,7 +1491,7 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.tint = 0xb8d8ff;
                 }
                 
-                g.isDrawn = true;
+                g.isDrawn = HitFlashTimer[i] <= 0;
                 g.lastHp = curHp;
                 g.lastState = curState;
                 g.lastSel = curSel;
@@ -1457,9 +1502,11 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastAType = curAType;
                 g.lastConst = curConst;
                 g.lastMat = curMat;
+                g.lastVetRank = curVetRank;
             }
 
             const bs = baseSpriteScale(g.sprite);
+            const flashPunch = HitFlashTimer[i] > 0 ? computeHitFlashVisual(HitFlashTimer[i]).scalePulse : 1.0;
             if ((Masks[i] & ComponentMask.Velocity) !== 0) {
                 const vx = Velocity.x[i];
                 const vy = Velocity.y[i];
@@ -1469,30 +1516,34 @@ export function renderSystem(gameCtx: GameContext) {
                 if (isFighter || isArcher || isWorker || isHealer || isPikeman || isCatapult || isCavalry || isZombie || isSkeleton || isSkeletonArcher || isGiantZombie || isNecromancer || isKing || isStormwing || isBoneDragon || isRam || isCarrionCart) {
                     
                     if (Math.abs(vx) > 0.1) {
-                        g.sprite.scale.x = vx < 0 ? -bs.x : bs.x;
+                        g.sprite.scale.x = (vx < 0 ? -bs.x : bs.x) * flashPunch;
                     } else if (g.sprite.scale.x === 0) {
-                        g.sprite.scale.x = bs.x;
+                        g.sprite.scale.x = bs.x * flashPunch;
+                    } else {
+                        g.sprite.scale.x = Math.sign(g.sprite.scale.x) * bs.x * flashPunch;
                     }
                     
                     if (speedSq > 5) {
                         const bobRate = 15;
                         const bobAmt = 0.15;
-                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * bobRate + i) * bobAmt);
+                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * bobRate + i) * bobAmt) * flashPunch;
                         g.sprite.position.y = -Math.abs(Math.sin(time * bobRate + i)) * 4; 
                     } else {
                         const breathRate = 2;
                         const breathAmt = 0.05;
-                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * breathRate + i) * breathAmt);
+                        g.sprite.scale.y = bs.y * (1.0 + Math.sin(time * breathRate + i) * breathAmt) * flashPunch;
                         g.sprite.position.y = 0;
                     }
                     g.sprite.rotation = 0;
                 } else {
                     g.sprite.rotation = Math.atan2(vy, vx) + Math.PI / 2;
-                    g.sprite.scale.y = bs.y;
+                    g.sprite.scale.x = bs.x * flashPunch;
+                    g.sprite.scale.y = bs.y * flashPunch;
                     g.sprite.position.y = 0;
                 }
             } else {
-                g.sprite.scale.y = bs.y;
+                g.sprite.scale.x = bs.x * flashPunch;
+                g.sprite.scale.y = bs.y * flashPunch;
             }
 
             // ── WC3 Enhanced Vision Radii ─────────────────────────────────────────
@@ -2907,15 +2958,114 @@ export function renderSystem(gameCtx: GameContext) {
     }
 
     // ==========================================
-    // 🚩 TACTICAL WAYPOINTS, PATROL ROUTES & RALLY LINES
+    // 🌅 DYNAMIC DAY-NIGHT SHADOWS & NIGHT LIGHT POOLS
+    // ==========================================
+    const activeLighting = gameCtx.lightingState ?? computeDayNightLighting(
+        GlobalCelestialState.timeOfDay,
+        GlobalCelestialState.currentEvent,
+        gameCtx.currentWeather ?? 'Clear',
+    );
+    if (gameCtx.shadowGraphics) {
+        drawDynamicShadows(
+            gameCtx.shadowGraphics,
+            gameCtx,
+            activeLighting,
+            activeCount,
+            dense,
+            viewLeft,
+            viewRight,
+            viewTop,
+            viewBottom,
+            padding,
+        );
+    }
+    if (gameCtx.nightLightGraphics) {
+        drawNightLightPools(
+            gameCtx.nightLightGraphics,
+            gameCtx,
+            activeLighting,
+            activeCount,
+            dense,
+            viewLeft,
+            viewRight,
+            viewTop,
+            viewBottom,
+            padding,
+        );
+    }
+
+    // ==========================================
+    // 🚩 TACTICAL WAYPOINTS, PATROL ROUTES, RALLY LINES & ORDER PINGS
     // ==========================================
     if (gameCtx.waypoints) {
         drawTacticalWaypointsAndRallies(selectionGraphics, gameCtx, activeCount, dense);
     }
+    if (gameCtx.groundOrderPings) {
+        drawGroundOrderPings(selectionGraphics, gameCtx);
+    }
     drawSelectedFormationGuides(selectionGraphics, gameCtx, activeCount, dense);
+    drawSelectedRangePreviews(selectionGraphics, gameCtx, activeCount, dense);
 
     // UI
     uiText.text = `Resources: ${Math.floor((gameCtx as any).resources || 0)}`;
+}
+
+function drawDashedCircle(
+    gfx: PIXI.Graphics,
+    cx: number,
+    cy: number,
+    radius: number,
+    color: number,
+    width: number,
+    alpha: number,
+    segments: number = 36,
+): void {
+    if (radius < 10) return;
+    const step = (Math.PI * 2) / segments;
+    const dashFrac = 0.56;
+    for (let s = 0; s < segments; s++) {
+        const a0 = s * step;
+        const a1 = a0 + step * dashFrac;
+        gfx.moveTo(cx + Math.cos(a0) * radius, cy + Math.sin(a0) * radius);
+        gfx.lineTo(cx + Math.cos(a1) * radius, cy + Math.sin(a1) * radius);
+    }
+    gfx.stroke({ width, color, alpha });
+}
+
+function drawSelectedRangePreviews(
+    gfx: PIXI.Graphics,
+    gameCtx: GameContext,
+    activeCount: number,
+    dense: Int32Array,
+): void {
+    const viewLayer = gameCtx.currentViewLayer || 0;
+    const mode = gameCtx.interactionMode;
+    let drawn = 0;
+    const MAX_RINGS = 12;
+
+    for (let k = 0; k < activeCount && drawn < MAX_RINGS; k++) {
+        const i = dense[k];
+        if ((Masks[i] & ComponentMask.Transform) === 0 || Combat.hp[i] <= 0) continue;
+        if (Selected[i] !== 1) continue;
+        if (GarrisonedIn[i] !== -1) continue;
+        if (UnitLayer[i] !== viewLayer) continue;
+
+        const isHero = (Masks[i] & ComponentMask.Hero) !== 0;
+        const spec = computeRangePreview(UnitType[i], Combat.attackRange[i], isHero, mode);
+        if (!spec) continue;
+
+        const ux = Transform.x[i];
+        const uy = Transform.y[i];
+        if (spec.fillAlpha > 0) {
+            gfx.circle(ux, uy, spec.radius).fill({ color: spec.color, alpha: spec.fillAlpha });
+        }
+        drawDashedCircle(gfx, ux, uy, spec.radius, spec.color, 1.5, spec.alpha, spec.radius >= 180 ? 44 : 32);
+
+        if (spec.secondaryRadius && spec.secondaryColor) {
+            drawDashedCircle(gfx, ux, uy, spec.secondaryRadius, spec.secondaryColor, 1.2, 0.34, 48);
+        }
+        drawn++;
+    }
 }
 
 function drawDashedSegment(
@@ -2945,24 +3095,107 @@ function drawDashedSegment(
     gfx.stroke({ width, color, alpha });
 }
 
-function drawWaypointNode(gfx: PIXI.Graphics, x: number, y: number, color: number, radius: number = 5): void {
+function drawDirectionalChevrons(
+    gfx: PIXI.Graphics,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: number,
+    alpha: number,
+    phase: number,
+): void {
+    const chevrons = computePathChevrons(x1, y1, x2, y2, 62, phase);
+    if (chevrons.length === 0) return;
+    const arm = 5.5;
+    for (let i = 0; i < chevrons.length; i++) {
+        const c = chevrons[i];
+        const leftAng = c.angle + Math.PI * 0.78;
+        const rightAng = c.angle - Math.PI * 0.78;
+        gfx.moveTo(c.x + Math.cos(leftAng) * arm, c.y + Math.sin(leftAng) * arm);
+        gfx.lineTo(c.x, c.y);
+        gfx.lineTo(c.x + Math.cos(rightAng) * arm, c.y + Math.sin(rightAng) * arm);
+    }
+    gfx.stroke({ width: 1.8, color, alpha });
+}
+
+function drawWaypointNode(gfx: PIXI.Graphics, x: number, y: number, color: number, radius: number = 5, outerHalo: boolean = false): void {
+    if (outerHalo) {
+        gfx.circle(x, y, radius + 4).stroke({ width: 1.3, color, alpha: 0.45 });
+    }
     gfx.poly([
         x, y - radius,
         x + radius, y,
         x, y + radius,
         x - radius, y,
-    ]).fill({ color, alpha: 0.9 }).stroke({ width: 1.4, color: 0x0f172a, alpha: 0.95 });
+    ]).fill({ color, alpha: 0.92 }).stroke({ width: 1.4, color: 0x0f172a, alpha: 0.95 });
 }
 
-function drawRallyFlag(gfx: PIXI.Graphics, x: number, y: number): void {
-    // Ground ring
-    gfx.circle(x, y, 7).stroke({ width: 1.8, color: 0xf59e0b, alpha: 0.9 });
-    // Flag pole
-    gfx.moveTo(x, y).lineTo(x, y - 22).stroke({ width: 2, color: 0xfef3c7, alpha: 0.95 });
-    // Amber pennant
-    gfx.poly([x, y - 22, x + 15, y - 16, x, y - 10])
-        .fill({ color: 0xf59e0b, alpha: 0.95 })
-        .stroke({ width: 1.2, color: 0x78350f, alpha: 0.9 });
+function drawRallyFlag(gfx: PIXI.Graphics, x: number, y: number, targetKind: RallyTargetKind, timeSec: number): void {
+    const style = getRallyVisualStyle(targetKind);
+    const pulse = 0.5 + 0.5 * Math.sin(timeSec * 5.2);
+    const flutter = Math.sin(timeSec * 8.5 + x * 0.05) * 2.4;
+
+    // Grounded shadow & animated pulse ring
+    gfx.ellipse(x + 2, y + 2, 9, 4.5).fill({ color: 0x020617, alpha: 0.42 });
+    gfx.circle(x, y, 7.5 + pulse * 3.5).stroke({ width: 1.5, color: style.lineColor, alpha: 0.45 + (1 - pulse) * 0.35 });
+    gfx.circle(x, y, 4.5).fill({ color: style.flagColor, alpha: 0.35 }).stroke({ width: 1.6, color: style.lineColor, alpha: 0.92 });
+
+    // Flag pole with metallic finial
+    gfx.moveTo(x, y).lineTo(x, y - 26).stroke({ width: 2.2, color: 0xfef3c7, alpha: 0.96 });
+    gfx.circle(x, y - 27, 2.2).fill({ color: 0xfde047, alpha: 0.98 });
+
+    // Animated fluttering pennant
+    gfx.poly([
+        x, y - 25,
+        x + 17, y - 19 + flutter,
+        x + 13, y - 15 + flutter * 0.6,
+        x, y - 11,
+    ])
+        .fill({ color: style.flagColor, alpha: 0.96 })
+        .stroke({ width: 1.3, color: style.strokeColor, alpha: 0.95 });
+}
+
+function drawGroundOrderPings(gfx: PIXI.Graphics, gameCtx: GameContext): void {
+    const pings = gameCtx.groundOrderPings?.getActive();
+    if (!pings || pings.length === 0) return;
+
+    for (let i = 0; i < pings.length; i++) {
+        const ping = pings[i];
+        const t = Math.max(0, Math.min(1, ping.age / ping.duration));
+        const easeOut = 1 - (1 - t) * (1 - t);
+        const fade = Math.max(0, 1 - t);
+        const pal = getOrderPingPalette(ping.kind);
+
+        // Outer expanding shockwave ring
+        const outerR = 4 + easeOut * pal.maxRadius;
+        gfx.circle(ping.x, ping.y, outerR).stroke({ width: 2.2 * fade + 0.6, color: pal.primary, alpha: fade * 0.9 });
+
+        // Crisp inner counter-pulse ring
+        const innerR = ping.kind === 'move' || ping.kind === 'gather'
+            ? Math.max(2, pal.maxRadius * 0.58 * (1 - easeOut))
+            : 3 + easeOut * (pal.maxRadius * 0.52);
+        gfx.circle(ping.x, ping.y, innerR).stroke({ width: 1.5, color: pal.accent, alpha: fade * 0.85 });
+
+        if (ping.kind === 'attackMove') {
+            // Tactical crosshair ticks converging on target
+            const tickOut = 6 + (1 - easeOut) * 10;
+            const tickIn = Math.max(2, tickOut - 5);
+            gfx.moveTo(ping.x - tickOut, ping.y).lineTo(ping.x - tickIn, ping.y);
+            gfx.moveTo(ping.x + tickIn, ping.y).lineTo(ping.x + tickOut, ping.y);
+            gfx.moveTo(ping.x, ping.y - tickOut).lineTo(ping.x, ping.y - tickIn);
+            gfx.moveTo(ping.x, ping.y + tickIn).lineTo(ping.x, ping.y + tickOut);
+            gfx.stroke({ width: 2, color: pal.accent, alpha: fade * 0.95 });
+        } else if (ping.kind === 'patrol') {
+            // Crisp cyan diamond marker
+            const d = 5 + easeOut * 8;
+            gfx.poly([ping.x, ping.y - d, ping.x + d, ping.y, ping.x, ping.y + d, ping.x - d, ping.y])
+                .stroke({ width: 1.6, color: pal.accent, alpha: fade * 0.85 });
+        } else if (ping.kind === 'rally' || ping.kind === 'gather') {
+            // Ground center spark dot
+            gfx.circle(ping.x, ping.y, 3.2 * fade + 1).fill({ color: pal.accent, alpha: fade * 0.9 });
+        }
+    }
 }
 
 function drawTacticalWaypointsAndRallies(
@@ -2972,6 +3205,8 @@ function drawTacticalWaypointsAndRallies(
     dense: Int32Array,
 ): void {
     const wpMgr = gameCtx.waypoints!;
+    const timeSec = gameCtx.gameTime ?? 0;
+    const marchPhase = (timeSec * 42) % 62;
     const drawnChains = new Set<string>();
     const drawnRallies = new Set<string>();
 
@@ -2985,14 +3220,23 @@ function drawTacticalWaypointsAndRallies(
         const ux = Transform.x[i];
         const uy = Transform.y[i];
 
-        // 1. Selected production building rally point
+        // 1. Selected production building rally point (resource-aware tint + marching chevrons + fluttering pennant)
         const rally = wpMgr.getRallyPoint(i);
         if (rally) {
-            drawDashedSegment(gfx, ux, uy, rally.x, rally.y, 10, 7, 0xf59e0b, 2, 0.85);
+            const targetKind = classifyRallyTarget(
+                rally.x,
+                rally.y,
+                gameCtx.resourceNodes,
+                gameCtx.treeNodes,
+                gameCtx.stoneNodes,
+            );
+            const rStyle = getRallyVisualStyle(targetKind);
+            drawDashedSegment(gfx, ux, uy, rally.x, rally.y, 10, 7, rStyle.lineColor, 2.1, 0.85);
+            drawDirectionalChevrons(gfx, ux, uy, rally.x, rally.y, rStyle.lineColor, 0.9, marchPhase);
             const rKey = `${Math.round(rally.x / 4)},${Math.round(rally.y / 4)}`;
             if (!drawnRallies.has(rKey)) {
                 drawnRallies.add(rKey);
-                drawRallyFlag(gfx, rally.x, rally.y);
+                drawRallyFlag(gfx, rally.x, rally.y, targetKind, timeSec);
             }
             continue;
         }
@@ -3011,9 +3255,10 @@ function drawTacticalWaypointsAndRallies(
             const chainKey = `P:${Math.round(sx / 8)},${Math.round(sy / 8)}->${Math.round(tx / 8)},${Math.round(ty / 8)}:${queue.length}`;
             if (!drawnChains.has(chainKey)) {
                 drawnChains.add(chainKey);
-                drawDashedSegment(gfx, sx, sy, tx, ty, 9, 6, 0x22d3ee, 2, 0.82);
-                drawWaypointNode(gfx, sx, sy, 0x22d3ee, 4.5);
-                drawWaypointNode(gfx, tx, ty, 0x22d3ee, 5.5);
+                drawDashedSegment(gfx, sx, sy, tx, ty, 9, 6, 0x22d3ee, 2, 0.84);
+                drawDirectionalChevrons(gfx, sx, sy, tx, ty, 0x22d3ee, 0.82, marchPhase);
+                drawWaypointNode(gfx, sx, sy, 0x22d3ee, 4.5, false);
+                drawWaypointNode(gfx, tx, ty, 0x22d3ee, 5.5, true);
 
                 let prevX = tx;
                 let prevY = ty;
@@ -3022,7 +3267,8 @@ function drawTacticalWaypointsAndRallies(
                     const node = queue[qIdx];
                     const nColor = node.kind === 'attackMove' ? 0xf43f5e : (node.kind === 'patrol' ? 0x22d3ee : 0x22c55e);
                     drawDashedSegment(gfx, prevX, prevY, node.x, node.y, 8, 6, nColor, 2, 0.85);
-                    drawWaypointNode(gfx, node.x, node.y, nColor, 5);
+                    drawDirectionalChevrons(gfx, prevX, prevY, node.x, node.y, nColor, 0.8, marchPhase);
+                    drawWaypointNode(gfx, node.x, node.y, nColor, 5, qIdx === queue.length - 1);
                     if (node.kind === 'patrol') hasQueuedPatrol = true;
                     prevX = node.x;
                     prevY = node.y;
@@ -3041,12 +3287,13 @@ function drawTacticalWaypointsAndRallies(
 
         const first = active ?? queue[0];
         const firstColor = first.kind === 'attackMove' ? 0xf43f5e : (first.kind === 'patrol' ? 0x22d3ee : 0x22c55e);
-        drawDashedSegment(gfx, ux, uy, first.x, first.y, 8, 6, firstColor, 1.5, 0.42);
+        drawDashedSegment(gfx, ux, uy, first.x, first.y, 8, 6, firstColor, 1.5, 0.45);
 
         const chainSig = `${first.kind}:${Math.round(first.x / 8)},${Math.round(first.y / 8)}:${queue.length}`;
         if (!drawnChains.has(chainSig)) {
             drawnChains.add(chainSig);
-            drawWaypointNode(gfx, first.x, first.y, firstColor, 5);
+            drawDirectionalChevrons(gfx, ux, uy, first.x, first.y, firstColor, 0.72, marchPhase);
+            drawWaypointNode(gfx, first.x, first.y, firstColor, 5, queue.length === 0);
             let prevX = first.x;
             let prevY = first.y;
             const startIdx = active ? 0 : 1;
@@ -3054,7 +3301,8 @@ function drawTacticalWaypointsAndRallies(
                 const node = queue[qIdx];
                 const nColor = node.kind === 'attackMove' ? 0xf43f5e : (node.kind === 'patrol' ? 0x22d3ee : 0x22c55e);
                 drawDashedSegment(gfx, prevX, prevY, node.x, node.y, 9, 6, nColor, 2, 0.85);
-                drawWaypointNode(gfx, node.x, node.y, nColor, 5);
+                drawDirectionalChevrons(gfx, prevX, prevY, node.x, node.y, nColor, 0.85, marchPhase);
+                drawWaypointNode(gfx, node.x, node.y, nColor, 5, qIdx === queue.length - 1);
                 prevX = node.x;
                 prevY = node.y;
             }
@@ -3279,3 +3527,203 @@ function drawMaterializeBar(g: { ui: PIXI.Graphics }, i: number): void {
     g.ui.rect(-12, -34, 24, 3).fill({ color: 0x000000, alpha: 0.7 });
     g.ui.rect(-12, -34, 24 * f, 3).fill({ color: 0xc084fc });
 }
+
+// Precomputed 10-point unit circle for zero-allocation rotated cast shadows.
+const SHADOW_RING_STEPS = 10;
+const SHADOW_UNIT_COS = new Float32Array(SHADOW_RING_STEPS);
+const SHADOW_UNIT_SIN = new Float32Array(SHADOW_RING_STEPS);
+for (let s = 0; s < SHADOW_RING_STEPS; s++) {
+    const a = (s / SHADOW_RING_STEPS) * Math.PI * 2;
+    SHADOW_UNIT_COS[s] = Math.cos(a);
+    SHADOW_UNIT_SIN[s] = Math.sin(a);
+}
+const SHADOW_POLY_BUF: number[] = new Array(SHADOW_RING_STEPS * 2);
+
+function drawRotatedShadowEllipse(
+    gfx: PIXI.Graphics,
+    cx: number,
+    cy: number,
+    rx: number,
+    ry: number,
+    cosA: number,
+    sinA: number,
+    color: number,
+    alpha: number,
+): void {
+    for (let s = 0; s < SHADOW_RING_STEPS; s++) {
+        const lx = SHADOW_UNIT_COS[s] * rx;
+        const ly = SHADOW_UNIT_SIN[s] * ry;
+        SHADOW_POLY_BUF[s * 2] = cx + lx * cosA - ly * sinA;
+        SHADOW_POLY_BUF[s * 2 + 1] = cy + lx * sinA + ly * cosA;
+    }
+    gfx.poly(SHADOW_POLY_BUF, true).fill({ color, alpha });
+}
+
+/**
+ * Draws real-time directional cast shadows for visible trees, structures, units, heroes,
+ * and altitude-offset flying units on the 2D battlefield canvas.
+ */
+function drawDynamicShadows(
+    gfx: PIXI.Graphics,
+    gameCtx: GameContext,
+    lighting: DayNightLightingState,
+    activeCount: number,
+    dense: Int32Array,
+    viewLeft: number,
+    viewRight: number,
+    viewTop: number,
+    viewBottom: number,
+    padding: number,
+): void {
+    gfx.clear();
+    if (!gfx.visible || lighting.shadowAlpha <= 0.01) return;
+
+    const cosA = lighting.shadowDirX;
+    const sinA = lighting.shadowDirY;
+    const cullPad = padding + 90;
+    const minX = viewLeft - cullPad;
+    const maxX = viewRight + cullPad;
+    const minY = viewTop - cullPad;
+    const maxY = viewBottom + cullPad;
+
+    // 1. Dynamic tree canopy shadows on the surface layer
+    const viewLayer = gameCtx.currentViewLayer || 0;
+    if (viewLayer === 0 && gameCtx.treeNodes.length > 0) {
+        const treeCastDist = 11 * lighting.shadowLength;
+        const treeRx = 13 * (0.9 + lighting.shadowLength * 0.36);
+        const treeRy = 8.5;
+        const treeAlpha = lighting.shadowAlpha * 0.72;
+        const offX = cosA * treeCastDist;
+        const offY = sinA * treeCastDist + 5;
+        for (let t = 0; t < gameCtx.treeNodes.length; t++) {
+            const node = gameCtx.treeNodes[t];
+            if (node.x < minX || node.x > maxX || node.y < minY || node.y > maxY) continue;
+            drawRotatedShadowEllipse(
+                gfx,
+                node.x + offX,
+                node.y + offY,
+                treeRx,
+                treeRy,
+                cosA,
+                sinA,
+                lighting.shadowColor,
+                treeAlpha,
+            );
+        }
+    }
+
+    // 2. Entity ground-contact and directional cast shadows
+    const alphaInterp = gameCtx.alpha;
+    const entityGraphics = gameCtx.entityGraphics;
+    const needMask = ComponentMask.Transform | ComponentMask.Render;
+
+    for (let k = 0; k < activeCount; k++) {
+        const i = dense[k];
+        if ((Masks[i] & needMask) !== needMask) continue;
+        if (GarrisonedIn[i] !== -1) continue;
+        if (UnitLayer[i] !== viewLayer) continue;
+
+        const ut = UnitType[i];
+        if (ut === 3 || ut === 55) continue; // Projectiles don't cast heavy ground shadows
+        if ((Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] <= 0) continue;
+
+        const g = entityGraphics[i] as PIXI.Container | undefined;
+        if (g && !g.visible) continue;
+
+        const x = Transform.prevX[i] + (Transform.x[i] - Transform.prevX[i]) * alphaInterp;
+        const y = Transform.prevY[i] + (Transform.y[i] - Transform.prevY[i]) * alphaInterp;
+        if (x < minX || x > maxX || y < minY || y > maxY) continue;
+
+        const z = Transform.z[i] || 0;
+        const isFlying = Flying[i] === 1 || z > 2;
+        const isStructure = isStaticStructure(ut);
+        const isHero = (Masks[i] & ComponentMask.Hero) !== 0 || ut === 15;
+        const baseRadius = Math.max(8, Render.radius[i] || (isStructure ? 22 : 11));
+
+        const spec = computeEntityShadowSpec(baseRadius, isStructure, isHero, isFlying, z, lighting);
+
+        if (!isFlying) {
+            // Soft ambient-occlusion ground contact shadow directly beneath feet / foundation
+            gfx.ellipse(x, y + baseRadius * 0.26, spec.contactRx, spec.contactRy)
+                .fill({ color: spec.color, alpha: spec.alpha * 0.68 });
+        }
+
+        // Directional cast shadow elongated along the sun/moon ray
+        drawRotatedShadowEllipse(
+            gfx,
+            x + spec.castOffsetX,
+            y + spec.castOffsetY,
+            spec.castRx,
+            spec.castRy,
+            cosA,
+            sinA,
+            spec.color,
+            spec.alpha * (isFlying ? 0.80 : 0.66),
+        );
+    }
+}
+
+/**
+ * Draws warm flickering additive torch, hearth, tower beacon, hero aura, and ember light pools
+ * during dusk, night, solar eclipses, and dark campaign scenarios.
+ */
+function drawNightLightPools(
+    gfx: PIXI.Graphics,
+    gameCtx: GameContext,
+    lighting: DayNightLightingState,
+    activeCount: number,
+    dense: Int32Array,
+    viewLeft: number,
+    viewRight: number,
+    viewTop: number,
+    viewBottom: number,
+    padding: number,
+): void {
+    gfx.clear();
+    if (lighting.nightGlowFactor <= 0.03) return;
+
+    const cullPad = padding + 140;
+    const minX = viewLeft - cullPad;
+    const maxX = viewRight + cullPad;
+    const minY = viewTop - cullPad;
+    const maxY = viewBottom + cullPad;
+
+    const viewLayer = gameCtx.currentViewLayer || 0;
+    const alphaInterp = gameCtx.alpha;
+    const timeSec = gameCtx.gameTime ?? 0;
+    const entityGraphics = gameCtx.entityGraphics;
+    const needMask = ComponentMask.Transform | ComponentMask.Render;
+
+    let drawn = 0;
+    const MAX_NIGHT_LIGHTS = 120;
+
+    for (let k = 0; k < activeCount && drawn < MAX_NIGHT_LIGHTS; k++) {
+        const i = dense[k];
+        if ((Masks[i] & needMask) !== needMask) continue;
+        if (GarrisonedIn[i] !== -1) continue;
+        if (UnitLayer[i] !== viewLayer) continue;
+
+        const ut = UnitType[i];
+        const isProjectile = ut === 3 || ut === 55;
+        if (!isProjectile && (Masks[i] & ComponentMask.Combat) !== 0 && Combat.hp[i] <= 0) continue;
+
+        const g = entityGraphics[i] as PIXI.Container | undefined;
+        if (g && !g.visible) continue;
+
+        const isStructure = !isProjectile && isStaticStructure(ut);
+        const isHero = !isProjectile && ((Masks[i] & ComponentMask.Hero) !== 0 || ut === 15);
+        const spec = computeNightLightSpec(ut, isStructure, isHero, isProjectile, lighting, timeSec, i);
+        if (!spec) continue;
+
+        const x = Transform.prevX[i] + (Transform.x[i] - Transform.prevX[i]) * alphaInterp;
+        const y = Transform.prevY[i] + (Transform.y[i] - Transform.prevY[i]) * alphaInterp - (Transform.z[i] || 0);
+        if (x < minX || x > maxX || y < minY || y > maxY) continue;
+
+        // Three soft concentric additive rings approximate a smooth warm radial light pool
+        gfx.circle(x, y, spec.radius).fill({ color: spec.color, alpha: spec.alpha * 0.24 });
+        gfx.circle(x, y, spec.radius * 0.62).fill({ color: spec.color, alpha: spec.alpha * 0.36 });
+        gfx.circle(x, y, spec.innerRadius).fill({ color: spec.coreColor, alpha: spec.alpha * 0.42 });
+        drawn++;
+    }
+}
+

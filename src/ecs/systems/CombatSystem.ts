@@ -2,10 +2,11 @@ import { simulationRandom } from '../../core/DeterministicRandom';
 import { techFor } from '../../combat/TechState';
 import { updateDiplomacyAndAurasPass } from './passes/DiplomacyAurasPass';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, MaterializeTimer, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, MoraleState } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, HitFlashTimer, ProjectileOwner, BuffTimer, BuffType, AbilityCooldown, HeroCooldowns, HealAuraCooldown, UnitStance, MAX_ENTITIES, StatusEffects, ConstructionProgress, MaterializeTimer, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, HeroRunes, PetCompanionState, StealthState, HeroProgression, ObeliskState, RelicVaultState, GroundItems, UnitLayer, UnderdarkPortalState, AvatarState, WorkerState, SiegeTowerState, DestructibleTerrainState, AerialState, ActiveFlakClouds, Flying, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, GlobalEspionageTech, MajorDiplomacy, WorldBossState, ActiveHazardAuras, TacticalMicroState, MoraleState } from '../Components';
 
 import { getTargetPriorityScore } from '../../combat/TargetingSystem';
 import { calculateDamage as calcDamageModular, isBiologicalUnit, type DamageContext } from '../../combat/DamageCalculator';
+import { getVeterancyCooldownScale, getVeterancyDamageTakenScale, recordUnitKill } from '../../combat/Veterancy';
 import { getPhalanxAntiCavalryMultiplier } from '../../morale/Formations';
 import { isStaticStructure, isBuildingType, isFlyingType, isHeroTargetType, isCasterOrHealerType, isRangedOrTowerType, isSiegeStructTargetType } from '../structureTypes';
 import { acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto, acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../EntityPool';
@@ -40,11 +41,48 @@ export function combatSystem(ctx: GameContext) {
         }
     };
 
+    const spawnImpactSparks = (
+        hitX: number,
+        hitY: number,
+        dirX: number,
+        dirY: number,
+        damageType: number,
+        isExplosive: boolean = false
+    ) => {
+        const baseAngle = Math.atan2(dirY, dirX);
+        const count = isExplosive ? 10 : 5;
+        const primaryColor = isExplosive || damageType === 3
+            ? 0xf97316
+            : damageType === 2
+                ? 0x38bdf8
+                : damageType === 1
+                    ? 0xfde68a
+                    : 0xfef08a;
+        const secondaryColor = isExplosive || damageType === 3
+            ? 0xfacc15
+            : damageType === 2
+                ? 0xc084fc
+                : 0xf8fafc;
+        for (let p = 0; p < count; p++) {
+            const spread = isExplosive ? (simulationRandom() - 0.5) * Math.PI * 2 : (simulationRandom() - 0.5) * 1.35;
+            const angle = baseAngle + spread;
+            const speed = (isExplosive ? 110 : 85) + simulationRandom() * (isExplosive ? 130 : 95);
+            const size = isExplosive ? 2.8 + simulationRandom() * 2.5 : 1.8 + simulationRandom() * 1.8;
+            const life = isExplosive ? 0.28 + simulationRandom() * 0.22 : 0.16 + simulationRandom() * 0.14;
+            const col = (p & 1) === 0 ? primaryColor : secondaryColor;
+            ctx.spawnParticle(hitX, hitY - 4, col, size, life, Math.cos(angle) * speed, Math.sin(angle) * speed - 18);
+        }
+    };
+
     const activeMask = ComponentMask.Transform;
     
     const calculateDamage = (dmg: number, dType: number, aType: number, targetId?: number, attackerId?: number, isAoE: boolean = false) => {
         pooledDamageCtx.isAoE = isAoE;
-        return calcDamageModular(dmg, dType, aType, targetId, attackerId, pooledDamageCtx);
+        let out = calcDamageModular(dmg, dType, aType, targetId, attackerId, pooledDamageCtx);
+        if (targetId !== undefined) {
+            out *= getVeterancyDamageTakenScale(targetId);
+        }
+        return out;
     };
 
     const tryResurrect = (deadId: number) => {
@@ -54,11 +92,42 @@ export function combatSystem(ctx: GameContext) {
     };
 
 
-    const handleEntityDeath = (deadId: number, killerFaction: number = -1) => {
+    const handleEntityDeath = (deadId: number, killerFaction: number = -1, killerEntityId: number = -1) => {
         const uType = UnitType[deadId];
         const fac = Faction[deadId];
         const dx = Transform.x[deadId];
         const dy = Transform.y[deadId];
+
+        ctx.onVeteranFallen?.(deadId);
+
+        // Award unit veterancy kill & celebrate rank promotions
+        if (killerEntityId >= 0 && killerEntityId !== deadId && Faction[killerEntityId] !== fac) {
+            const promo = recordUnitKill(killerEntityId);
+            if (promo) {
+                ctx.onVeteranKill?.(
+                    killerEntityId,
+                    UnitType[killerEntityId],
+                    Faction[killerEntityId],
+                    promo.kills,
+                    promo.newRank,
+                    promo.promoted,
+                );
+            }
+            if (promo && promo.promoted) {
+                const kx = Transform.x[killerEntityId];
+                const ky = Transform.y[killerEntityId];
+                ctx.spawnDamageText(kx, ky - 26, `${promo.shortTag} ${promo.title.toUpperCase()}!`, false, promo.color);
+                for (let p = 0; p < 12; p++) {
+                    const ang = (p / 12) * Math.PI * 2;
+                    ctx.spawnParticle(kx, ky - 6, promo.color, 3.2, 0.55, Math.cos(ang) * 75, Math.sin(ang) * 75 - 24);
+                }
+                if (Faction[killerEntityId] === 0 && ctx.audio) {
+                    const camX = (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale;
+                    const camY = (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale;
+                    ctx.audio.playSpatial(promo.newRank >= 3 ? 'morale_rally_horn' : 'deposit', kx, ky, camX, camY);
+                }
+            }
+        }
 
         // Wall & Gate breach resolution
         if (uType === 11 || uType === 32) {
@@ -1540,17 +1609,20 @@ export function combatSystem(ctx: GameContext) {
                                                 StatusEffects.stunTimer[idToDamage] *= 1.35; // Sub-zero chill extends freezes
                                             }
                                             
-                                            HitFlashTimer[idToDamage] = 0.1;
+                                            HitFlashTimer[idToDamage] = isExplosive ? 0.18 : 0.13;
                                             if (ctx.moraleManager) {
                                                 ctx.moraleManager.applyCombatHitMoraleShock(i, idToDamage, damageAmount);
                                             }
                                             
-                                            const tDx = Transform.x[i] - Transform.x[idToDamage];
-                                            const tDy = Transform.y[i] - Transform.y[idToDamage];
+                                            const tDx = Transform.x[idToDamage] - Transform.x[i];
+                                            const tDy = Transform.y[idToDamage] - Transform.y[i];
                                             const tDist = Math.sqrt(tDx * tDx + tDy * tDy);
+                                            const impactDirX = tDist > 0.1 ? tDx / tDist : (Velocity.x[i] || 1);
+                                            const impactDirY = tDist > 0.1 ? tDy / tDist : (Velocity.y[i] || 0);
+                                            spawnImpactSparks(Transform.x[idToDamage], Transform.y[idToDamage], impactDirX, impactDirY, Combat.damageType[i], isExplosive);
                                             if (tDist > 0.1 && !isStaticStructure(UnitType[idToDamage])) {
-                                                Transform.x[idToDamage] -= (tDx / tDist) * 5;
-                                                Transform.y[idToDamage] -= (tDy / tDist) * 5;
+                                                Transform.x[idToDamage] += (tDx / tDist) * 5;
+                                                Transform.y[idToDamage] += (tDy / tDist) * 5;
                                             }
 
                                             ctx.spawnDamageText(Transform.x[idToDamage], Transform.y[idToDamage], damageAmount, Faction[idToDamage] === 0);
@@ -1559,7 +1631,7 @@ export function combatSystem(ctx: GameContext) {
                                             }
                                             
                                             if (Combat.hp[idToDamage] <= 0) {
-                                                handleEntityDeath(idToDamage, Faction[i]);
+                                                handleEntityDeath(idToDamage, Faction[i], ProjectileOwner[i]);
                                             }
                                         };
                                         
@@ -2271,19 +2343,22 @@ export function combatSystem(ctx: GameContext) {
                                 ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], 'Ensnared!', false, 0xaaaaaa);
                             }
                             
-                            HitFlashTimer[targetEnemy] = 0.1;
+                            HitFlashTimer[targetEnemy] = 0.14;
                             // Pikeman Reflect
                             if (UnitType[targetEnemy] === 12 && Combat.hp[targetEnemy] > 0) {
                                 const reflectDmg = dmg * 0.3;
                                 Combat.hp[i] -= reflectDmg;
-                                HitFlashTimer[i] = 0.1;
+                                HitFlashTimer[i] = 0.12;
                                 ctx.spawnDamageText(Transform.x[i], Transform.y[i], reflectDmg, Faction[i] === 0);
                                 if (Combat.hp[i] <= 0) {
-                                    handleEntityDeath(i, Faction[targetEnemy]);
+                                    handleEntityDeath(i, Faction[targetEnemy], targetEnemy);
                                 }
                             }
                             
                             const dist = Math.sqrt(distSq);
+                            const sparkDirX = dist > 0.1 ? -dx / dist : 1;
+                            const sparkDirY = dist > 0.1 ? -dy / dist : 0;
+                            spawnImpactSparks(Transform.x[targetEnemy], Transform.y[targetEnemy], sparkDirX, sparkDirY, Combat.damageType[i], false);
                             if (dist > 0.1 && !isStaticStructure(UnitType[targetEnemy])) {
                                 if (UnitType[i] === 24 || UnitType[i] === 25 || UnitType[i] === 63) { // Flyer Knockback
                                     Transform.x[targetEnemy] += (dx / dist) * 40;
@@ -2302,9 +2377,15 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             ctx.spawnDamageText(Transform.x[targetEnemy], Transform.y[targetEnemy], dmg, Faction[targetEnemy] === 0);
-                            ctx.audio.playSpatial('hit', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                            const camX = (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale;
+                            const camY = (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale;
+                            if (ctx.audio.playUnitAttack) {
+                                ctx.audio.playUnitAttack(UnitType[i], true, false, Transform.x[i], Transform.y[i], camX, camY);
+                            } else {
+                                ctx.audio.playSpatial('hit', Transform.x[i], Transform.y[i], camX, camY);
+                            }
                             if (Combat.hp[targetEnemy] <= 0) {
-                                handleEntityDeath(targetEnemy, Faction[i]);
+                                handleEntityDeath(targetEnemy, Faction[i], i);
                             }
                         } else {
                             // Ranged & Artillery attacks
@@ -2435,27 +2516,31 @@ export function combatSystem(ctx: GameContext) {
                             }
 
                             const isExplosive = UnitType[i] === 13 || UnitType[i] === 22 || UnitType[i] === 47 || UnitType[i] === 56 || UnitType[i] === 58 || UnitType[i] === 63 || UnitType[i] === 67 || (UnitType[i] === 28 && AbilityCooldown[i] <= 0);
-                            ctx.spawnProjectile(Transform.x[i], Transform.y[i], vx, vy, rangedDmg, Faction[i], isExplosive, Combat.damageType[i], dist);
+                            ctx.spawnProjectile(Transform.x[i], Transform.y[i], vx, vy, rangedDmg, Faction[i], isExplosive, Combat.damageType[i], dist, i);
                             
                             // Garrison / Guard Tower double arrow volley
                             if ((UnitType[i] === 45 || (Garrison.has(i) && Garrison.get(i)!.length > 1)) && simulationRandom() < 0.7) {
                                 const spreadAngle = (simulationRandom() - 0.5) * 0.15;
                                 const svx = vx * Math.cos(spreadAngle) - vy * Math.sin(spreadAngle);
                                 const svy = vx * Math.sin(spreadAngle) + vy * Math.cos(spreadAngle);
-                                ctx.spawnProjectile(Transform.x[i], Transform.y[i], svx, svy, rangedDmg * 0.8, Faction[i], false, Combat.damageType[i], dist);
+                                ctx.spawnProjectile(Transform.x[i], Transform.y[i], svx, svy, rangedDmg * 0.8, Faction[i], false, Combat.damageType[i], dist, i);
                             }
 
                             if (UnitType[i] === 28 && AbilityCooldown[i] <= 0) {
                                 AbilityCooldown[i] = 5.0; // Fireball cooldown
                             }
 
+                            const rangedCamX = (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale;
+                            const rangedCamY = (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale;
                             if (UnitType[i] >= 200 && UnitType[i] <= 210) {
-                                ctx.audio.playSpireSound(UnitType[i], Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
-                            } else if (isExplosive) {
-                                ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
-                                if ((UnitType[i] === 47 || UnitType[i] === 58) && ctx.cameraShake) ctx.cameraShake(4);
+                                ctx.audio.playSpireSound(UnitType[i], Transform.x[i], Transform.y[i], rangedCamX, rangedCamY);
                             } else {
-                                ctx.audio.playSpatial('shoot', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                                if (ctx.audio.playUnitAttack) {
+                                    ctx.audio.playUnitAttack(UnitType[i], false, isExplosive, Transform.x[i], Transform.y[i], rangedCamX, rangedCamY);
+                                } else {
+                                    ctx.audio.playSpatial(isExplosive ? 'build' : 'shoot', Transform.x[i], Transform.y[i], rangedCamX, rangedCamY);
+                                }
+                                if (isExplosive && (UnitType[i] === 47 || UnitType[i] === 58) && ctx.cameraShake) ctx.cameraShake(4);
                             }
                         }
                         
@@ -2467,7 +2552,7 @@ export function combatSystem(ctx: GameContext) {
                         if (isDefStructure && ctx.powerManager && ctx.powerManager.getGridStatus(Faction[i]) === 'Brownout') {
                             baseCooldown *= 1.6; // Brownout slows defensive spires firing rate
                         }
-                        Combat.attackCooldown[i] = baseCooldown; 
+                        Combat.attackCooldown[i] = baseCooldown * getVeterancyCooldownScale(i); 
                         if (BuffType[i] === 3 && BuffTimer[i] > 0) Combat.attackCooldown[i] *= 0.5; // Bloodlust double attack speed
                     }
                 }

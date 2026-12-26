@@ -2,6 +2,14 @@ import { zzfx, zzfxX } from './zzfx';
 import { DynamicMusicEngine, type MusicIntensityLevel } from './DynamicMusicEngine';
 import type { Game } from '../Game';
 import { VoiceLimiter, pitchJitter, spatialGain, zzfxDuration } from './VoiceLimiter';
+import {
+    ProceduralAudioSynth,
+    SYNTH_DURATIONS,
+    classifyUnitAttackSound,
+    computeStereoPan,
+    type ConstructionSoundStyle,
+    type ProceduralSoundEffect,
+} from './ProceduralAudioSynth';
 
 export type SoundType = 
     | 'hit' | 'shoot' | 'die' | 'build' | 'mine' | 'deposit' | 'alert' | 'heal' 
@@ -20,6 +28,7 @@ export class AudioManager {
 
     private readonly voices = new VoiceLimiter(12, 3, 0.08);
     private readonly listener = { x: 0, y: 0, scale: 1, viewW: 1920, viewH: 1080, set: false };
+    public readonly synth = new ProceduralAudioSynth(() => zzfxX);
     
     // zzfx params for different sounds
     private readonly sounds: Record<SoundType, number[]> = {
@@ -86,29 +95,90 @@ export class AudioManager {
         this.listener.viewW = viewW; this.listener.viewH = viewH; this.listener.set = true;
     }
 
+    private computeSpatialMix(x: number, y: number, cameraX: number, cameraY: number): { gain: number; pan: number } {
+        const L = this.listener;
+        if (x === 0 && y === 0 && cameraX === 0 && cameraY === 0) {
+            return { gain: this.masterVolume * this.sfxVolume, pan: 0 };
+        }
+        const dx = L.set ? x - L.x : x - cameraX;
+        const dy = L.set ? y - L.y : y - cameraY;
+        const scale = L.set ? L.scale : 1;
+        const viewW = L.set ? L.viewW : 1920;
+        const viewH = L.set ? L.viewH : 1080;
+        const gain = spatialGain(dx, dy, scale, viewW, viewH) * this.masterVolume * this.sfxVolume;
+        const pan = computeStereoPan(dx, scale, viewW);
+        return { gain, pan };
+    }
+
+    public playProcedural(
+        effect: ProceduralSoundEffect,
+        x: number = 0,
+        y: number = 0,
+        cameraX: number = 0,
+        cameraY: number = 0,
+        pitchSpread: number = 0.08,
+    ): boolean {
+        const { gain: baseGain, pan } = this.computeSpatialMix(x, y, cameraX, cameraY);
+        if (baseGain < 0.01) return false;
+
+        const now = performance.now() / 1000;
+        const duration = SYNTH_DURATIONS[effect] ?? 0.15;
+        if (!this.voices.tryAcquire(effect, now, duration)) return false;
+
+        const gain = baseGain * Math.max(0.5, 1 - this.voices.active(now) * 0.04);
+        const pitch = pitchSpread > 0 ? pitchJitter(pitchSpread) : 1;
+        return this.synth.play(effect, { gain, pan, pitch });
+    }
+
+    public playUnitAttack(
+        unitType: number,
+        isMelee: boolean,
+        isExplosive: boolean,
+        x: number,
+        y: number,
+        cameraX: number = 0,
+        cameraY: number = 0,
+    ): void {
+        const style = classifyUnitAttackSound(unitType, isMelee, isExplosive);
+        this.playProcedural(style, x, y, cameraX, cameraY, 0.09);
+    }
+
+    public playConstructionClick(
+        kind: ConstructionSoundStyle,
+        x: number = 0,
+        y: number = 0,
+        cameraX: number = 0,
+        cameraY: number = 0,
+    ): void {
+        const spread = kind === 'build_complete' ? 0.02 : (kind === 'build_click_invalid' ? 0.03 : 0.07);
+        this.playProcedural(kind, x, y, cameraX, cameraY, spread);
+    }
+
     public playSpatial(type: SoundType, x: number, y: number, cameraX: number, cameraY: number) {
+        if (type === 'hit') {
+            this.playProcedural('melee_blade', x, y, cameraX, cameraY, 0.09);
+            return;
+        }
+        if (type === 'shoot') {
+            this.playProcedural('ranged_bow', x, y, cameraX, cameraY, 0.09);
+            return;
+        }
+        if (type === 'build') {
+            this.playProcedural('build_click_place', x, y, cameraX, cameraY, 0.07);
+            return;
+        }
+
         const soundDef = this.sounds[type];
         if (!soundDef) return;
 
-        // Many callers pass (0, 0) as the camera; use the live listener instead.
-        // Everything at the origin means "not positional" (global alerts).
-        const L = this.listener;
-        let gain: number;
-        if (x === 0 && y === 0 && cameraX === 0 && cameraY === 0) {
-            gain = 1;
-        } else if (L.set) {
-            gain = spatialGain(x - L.x, y - L.y, L.scale, L.viewW, L.viewH);
-        } else {
-            gain = spatialGain(x - cameraX, y - cameraY, 1, 1920, 1080);
-        }
-        gain *= this.masterVolume * this.sfxVolume;
-        if (gain < 0.01) return; // Too far to hear
+        const { gain: baseGain } = this.computeSpatialMix(x, y, cameraX, cameraY);
+        if (baseGain < 0.01) return; // Too far to hear
 
         const now = performance.now() / 1000;
         if (!this.voices.tryAcquire(type, now, zzfxDuration(soundDef))) return;
 
         // Soften the mix as more voices overlap to prevent clipping.
-        gain *= Math.max(0.5, 1 - this.voices.active(now) * 0.04);
+        const gain = baseGain * Math.max(0.5, 1 - this.voices.active(now) * 0.04);
 
         const params = [...soundDef];
         params[0] *= gain;

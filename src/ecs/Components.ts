@@ -423,6 +423,11 @@ export const Patrol = {
 };
 export const HealAuraCooldown = new Float32Array(MAX_ENTITIES);
 export const HitFlashTimer = new Float32Array(MAX_ENTITIES);
+export const ProjectileOwner = new Int32Array(MAX_ENTITIES).fill(-1);
+export const VeterancyState = {
+    kills: new Uint16Array(MAX_ENTITIES),
+    rank: new Uint8Array(MAX_ENTITIES),
+};
 export const BuffTimer = new Float32Array(MAX_ENTITIES);
 export const BuffType = new Uint8Array(MAX_ENTITIES); // 0=None, 1=ShieldWall, 2=Frenzy, 3=Bloodlust, 4=Stunned
 export const AbilityCooldown = new Float32Array(MAX_ENTITIES);

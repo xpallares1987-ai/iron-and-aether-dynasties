@@ -7,6 +7,7 @@ import { AnimationState, seedFor, type AnimSample, type AttackListener, type Dea
 import { Effects3D, isProjectileType } from './Effects3D';
 import { TileType } from '../map/MapGenerator';
 import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, Combat, Faction, MAX_ENTITIES } from '../ecs/Components';
+import type { DayNightLightingState } from '../render/DayNightLighting';
 
 /** What the 3D view needs from the shared 2D camera each frame. */
 export interface View3D {
@@ -247,7 +248,9 @@ export class Renderer3D {
     private renderer: THREE.WebGLRenderer;
     private scene = new THREE.Scene();
     private camera = new ObliqueCamera(0.8);
+    private hemi: THREE.HemisphereLight;
     private sun: THREE.DirectionalLight;
+    private lastClearColor = 0x1b2330;
     private staticGroup = new THREE.Group();
     private batches: Record<ArchetypeId, ArchetypeBatch>;
     private warmedUp = false;
@@ -323,9 +326,9 @@ export class Renderer3D {
             this.deathListener?.(g);
         };
 
-        // Lighting: warm sun from the north-west, cool sky fill.
-        const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a3b28, 1.25);
-        this.scene.add(hemi);
+        // Lighting: dynamic sun/moon arc + sky/ground hemisphere fill synchronized with DayNightLighting.
+        this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a3b28, 1.25);
+        this.scene.add(this.hemi);
         this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
         this.sun.castShadow = true;
         this.sun.shadow.mapSize.set(1024, 1024);
@@ -572,7 +575,7 @@ export class Renderer3D {
      * Sync per-entity instances from the ECS and the Pixi entity views, then render.
      * Must run after renderSystem() so visibility (FOW, culling, stealth, layers) is current.
      */
-    public render(dt: number, alpha: number, entityGraphics: ArrayLike<unknown>, view: View3D) {
+    public render(dt: number, alpha: number, entityGraphics: ArrayLike<unknown>, view: View3D, lighting?: DayNightLightingState) {
         if (!this.warmedUp) this.warmUpPrograms();
         if (!this._enabled || this.contextLost) return;
         this.time += dt;
@@ -583,7 +586,7 @@ export class Renderer3D {
         const vw = window.innerWidth, vh = window.innerHeight;
         const scale = view.scale;
         this.camera.syncFromAffine(view.matrix, scale, view.yaw, view.tilt, vw, vh);
-        this.updateSun(view.centerX, view.centerY, scale, view.tilt, vw, vh);
+        this.updateSun(view.centerX, view.centerY, scale, view.tilt, vw, vh, lighting);
 
         for (const id in this.batches) this.batches[id as ArchetypeId].begin();
         this.effects.begin(dt, vw, vh, scale);
@@ -726,7 +729,7 @@ export class Renderer3D {
         if (found) this.yaw[i] = Math.atan2(bx, by);
     }
 
-    private updateSun(cx: number, cy: number, scale: number, tilt: number, vw: number, vh: number) {
+    private updateSun(cx: number, cy: number, scale: number, tilt: number, vw: number, vh: number, lighting?: DayNightLightingState) {
         // A flatter view (lower tilt) shows more ground towards the horizon.
         const halfW = vw / 2 / scale, halfH = vh / 2 / scale / Math.max(0.3, tilt);
         const radius = Math.min(2600, Math.hypot(halfW, halfH) + 120);
@@ -734,7 +737,26 @@ export class Renderer3D {
         cam.left = -radius; cam.right = radius; cam.top = radius; cam.bottom = -radius;
         cam.updateProjectionMatrix();
         this.sun.target.position.set(cx, 0, cy);
-        this.sun.position.set(cx - 700, 1300, cy - 520);
+        if (lighting) {
+            const dist = 1600;
+            const sy = Math.max(300, lighting.sunDir3D.y * dist);
+            this.sun.position.set(
+                cx + lighting.sunDir3D.x * dist,
+                sy,
+                cy + lighting.sunDir3D.z * dist,
+            );
+            this.sun.color.setHex(lighting.sunColor3D);
+            this.sun.intensity = lighting.sunIntensity3D;
+            this.hemi.color.setHex(lighting.hemiSkyColor3D);
+            this.hemi.groundColor.setHex(lighting.hemiGroundColor3D);
+            this.hemi.intensity = lighting.hemiIntensity3D;
+            if (lighting.clearColor3D !== this.lastClearColor) {
+                this.lastClearColor = lighting.clearColor3D;
+                this.renderer.setClearColor(lighting.clearColor3D, 1);
+            }
+        } else {
+            this.sun.position.set(cx - 700, 1300, cy - 520);
+        }
         this.sun.target.updateMatrixWorld();
     }
 

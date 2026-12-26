@@ -6,6 +6,8 @@ import { SpatialHashGrid } from './SpatialHashGrid';
 import { AudioManager } from '../audio/AudioManager';
 import { EffectManager } from '../effects/EffectManager';
 import type { WaypointManager } from '../core/WaypointQueue';
+import type { GroundOrderPingStore } from '../render/GroundOrderPings';
+import type { DayNightLightingState } from '../render/DayNightLighting';
 
 
 export interface GameContext {
@@ -43,7 +45,7 @@ export interface GameContext {
     playerDoctrine?: string | null;
     aiDoctrine?: string | null;
     selectionBox: {active: boolean, startX: number, startY: number, endX: number, endY: number};
-    spawnProjectile: (x: number, y: number, vx: number, vy: number, damage: number, faction: number, isExplosive?: boolean, damageType?: number, targetDist?: number) => void;
+    spawnProjectile: (x: number, y: number, vx: number, vy: number, damage: number, faction: number, isExplosive?: boolean, damageType?: number, targetDist?: number, ownerId?: number) => void;
     spawnParticle: (x: number, y: number, color: number, size: number, life: number, vx: number, vy: number) => void;
     spawnDamageText: (x: number, y: number, amount: number | string, isPlayerTakingDamage?: boolean, forceColor?: number) => void;
     toggleObstacle: (x: number, y: number, isObstacle: boolean) => void;
@@ -54,6 +56,7 @@ export interface GameContext {
     spawnSylvanUnit: (type: number, faction: number, x: number, y: number) => void;
     hasBuilding: (typeId: number, faction: number) => boolean;
     onAttackAlert?: (x: number, y: number) => void;
+    onBuildingComplete?: (entityId: number) => void;
     cameraShake?: (val: number) => void;
     /** Researched technologies per faction (index 0 and 1); read with techFor(ctx.tech, faction). */
     tech: readonly TechState[];
@@ -115,6 +118,9 @@ export interface GameContext {
     minimapGraphics: PIXI.Graphics;
     minimapPings?: { x: number, y: number, life: number, maxLife: number }[];
     particleGraphics: PIXI.Graphics;
+    shadowGraphics?: PIXI.Graphics;
+    nightLightGraphics?: PIXI.Graphics;
+    lightingState?: DayNightLightingState;
     minimapNeedsUpdate: boolean;
     uiText: PIXI.Text;
     mapNeedsRedraw: boolean;
@@ -134,5 +140,10 @@ export interface GameContext {
     powerManager?: any;
     boonManager?: any;
     waypoints?: WaypointManager;
+    groundOrderPings?: GroundOrderPingStore;
+    gameTime?: number;
+    interactionMode?: string;
+    onVeteranKill?: (entityId: number, unitType: number, faction: number, kills: number, rank: number, promoted: boolean) => void;
+    onVeteranFallen?: (entityId: number) => void;
 }
 

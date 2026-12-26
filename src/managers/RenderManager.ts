@@ -45,6 +45,10 @@ export class RenderManager {
     public mapContainer: PIXI.Container;
     public mapSpriteContainer: PIXI.Container;
     public particleGraphics: PIXI.Graphics;
+    /** Dynamic directional cast shadows rendered under entities in 2D mode. */
+    public shadowGraphics: PIXI.Graphics = new PIXI.Graphics();
+    /** Additive warm torch, hearth, tower, and hero light pools rendered above the night tint. */
+    public nightLightGraphics: PIXI.Graphics = new PIXI.Graphics();
     public uiText: PIXI.Text;
     
     public nightIcon!: PIXI.Sprite;
@@ -183,13 +187,24 @@ export class RenderManager {
         ];
 
         const assets: Record<string, PIXI.Texture> = {};
-        for (const url of textureList) {
-            try {
-                assets[url] = await PIXI.Assets.load(url);
-            } catch (err) {
-                console.warn(`Failed to load texture ${url}, using fallback`, err);
-                assets[url] = PIXI.Texture.WHITE;
+        const loadTextureWithRetry = async (url: string): Promise<PIXI.Texture> => {
+            let lastErr: unknown;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    return await PIXI.Assets.load(url);
+                } catch (err) {
+                    lastErr = err;
+                    try { await PIXI.Assets.unload(url); } catch { /* cache may not have entry */ }
+                    if (attempt < 2) {
+                        await new Promise(resolve => setTimeout(resolve, 180 * (attempt + 1)));
+                    }
+                }
             }
+            console.warn(`Failed to load texture ${url}, using fallback`, lastErr);
+            return PIXI.Texture.WHITE;
+        };
+        for (const url of textureList) {
+            assets[url] = await loadTextureWithRetry(url);
         }
         
         this.loadedTextures = {
@@ -214,8 +229,14 @@ export class RenderManager {
         this.worldContainer.addChild(this.blightGraphics);
         this.worldContainer.addChild(this.mapContainer);
         this.worldContainer.addChild(this.maelstromGraphics);
+        this.worldContainer.addChild(this.shadowGraphics);
         this.worldContainer.addChild(this.entityLayer);
         this.worldContainer.addChild(this.particleGraphics);
+        if (this.game.dayNightGraphics) {
+            this.worldContainer.addChild(this.game.dayNightGraphics);
+        }
+        this.nightLightGraphics.blendMode = 'add';
+        this.worldContainer.addChild(this.nightLightGraphics);
         this.worldContainer.addChild(this.ghostMemoryGraphics); // WC3 ghost memory layer (under FOW)
         this.worldFowSprite = new PIXI.Sprite(this.fowRenderTexture);
         this.worldFowSprite.width = this.game.cols * 20;
@@ -482,7 +503,7 @@ export class RenderManager {
 
         if (this.game.dayNightGraphics) {
             this.game.dayNightGraphics.clear();
-            this.game.dayNightGraphics.rect(0, 0, mapW, mapH).fill({ color: 0x000033, alpha: 1.0 });
+            this.game.dayNightGraphics.rect(0, 0, mapW, mapH).fill({ color: 0xffffff, alpha: 1.0 });
         }
 
         this.resizeMinimap();
@@ -709,6 +730,7 @@ export class RenderManager {
         const fx = this.game.effectManager;
         if (fx) fx.sink3D = show2D ? null : this.particleSink3D;
         this.mapContainer.visible = show2D;
+        this.shadowGraphics.visible = show2D;
         const terrain = this.game.mapManager?.terrainSpriteRef;
         if (terrain) terrain.visible = show2D;
     }
@@ -745,7 +767,7 @@ export class RenderManager {
             tilt: rig.tilt,
             centerX: center.x,
             centerY: center.y,
-        });
+        }, this.game.lightingState);
     }
 
     /**
@@ -810,6 +832,7 @@ export class RenderManager {
             }
         }
 
+        this.game.groundOrderPings.update(dt);
         this.fowUpdateTimer += dt;
         let updateFow = false;
         if (this.fowUpdateTimer >= 0.08) {
@@ -886,8 +909,13 @@ export class RenderManager {
             selectionGraphics: this.selectionGraphics,
             minimapGraphics: this.minimapGraphics,
             particleGraphics: this.particleGraphics,
+            shadowGraphics: this.shadowGraphics,
+            nightLightGraphics: this.nightLightGraphics,
+            lightingState: this.game.lightingState,
             minimapNeedsUpdate: updateMinimap,
             waypoints: this.game.waypoints,
+            groundOrderPings: this.game.groundOrderPings,
+            gameTime: this.game.gameTime,
             uiText: this.uiText,
             mapNeedsRedraw: this.mapNeedsRedraw,
             textures: this.loadedTextures,
@@ -900,7 +928,8 @@ export class RenderManager {
             tacticalCoverManager: this.game.tacticalCoverManager,
             radarManager: this.game.radarManager,
             castleManager: this.game.castleManager,
-            powerManager: this.game.powerManager
+            powerManager: this.game.powerManager,
+            interactionMode: this.game.interactionMode
         };
 
         this.uiText.text = `Gold: ${this.game.resources} | Wood: ${this.game.wood} | Stone: ${this.game.stone} | Wave: ${this.game.aiDirector.currentWave} | Next in: ${Math.ceil(this.game.aiDirector.waveTimer)}s`;
@@ -915,6 +944,12 @@ export class RenderManager {
         }
         this.applyWorldTransform(shakeX, shakeY);
         if (this.mapNeedsRedraw) this.render3dStaticDirty = true;
+        if (this.game.dayNightGraphics && this.game.lightingState) {
+            this.game.dayNightGraphics.tint = this.game.lightingState.ambientOverlayColor;
+            this.game.dayNightGraphics.alpha = this.is3DEnabled
+                ? this.game.lightingState.ambientOverlayAlpha * 0.30
+                : this.game.lightingState.ambientOverlayAlpha;
+        }
         renderSystem(gameCtx);
         this.mapNeedsRedraw = gameCtx.mapNeedsRedraw;
         this.render3DFrame(dt, alpha);

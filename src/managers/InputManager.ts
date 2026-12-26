@@ -3,7 +3,7 @@ import { isTypingTarget } from '../core/keyboard';
 import { BuildInteractionModeHandler } from './BuildInteractionModeHandler';
 import { CameraInputHandler } from './CameraInputHandler';
 import { pannedCamera } from '../core/CameraView';
-import { ControlGroupHandler } from './ControlGroupHandler';
+import { ControlGroupHandler, type WorkerRole, type WorkerRoleBuckets } from './ControlGroupHandler';
 import { BuildingPlacementHandler, type StructureBuildType } from './BuildingPlacementHandler';
 import { OrderCommandHandler } from './OrderCommandHandler';
 import { SelectionHandler } from './SelectionHandler';
@@ -137,6 +137,14 @@ export class InputManager {
 
     public cycleIdleWorker(addToSelection: boolean = false): number {
         return this.controlGroupHandler.cycleIdleWorker(addToSelection);
+    }
+
+    public getWorkerRoleBuckets(): WorkerRoleBuckets {
+        return this.controlGroupHandler.getWorkerRoleBuckets();
+    }
+
+    public cycleWorkerRole(role: WorkerRole, addToSelection: boolean = false): number {
+        return this.controlGroupHandler.cycleWorkerRole(role, addToSelection);
     }
 
     public selectIdleArmy(addToSelection: boolean = false): number {

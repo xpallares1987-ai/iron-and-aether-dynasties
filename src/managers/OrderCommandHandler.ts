@@ -8,6 +8,7 @@ import {
     FormationOffsetX, FormationOffsetY, Combat, WorkerTargetEntity, CarryType, ConstructionProgress, MoraleState
 } from '../ecs/Components';
 import { computeFormationOffsets, type FormationType } from '../morale/Formations';
+import { classifyRallyTarget } from '../render/GroundOrderPings';
 
 export class OrderCommandHandler {
     private game: Game;
@@ -32,6 +33,7 @@ export class OrderCommandHandler {
         const entityIds = this.game.getLocalSelectedIds();
         if (entityIds.length === 0) return;
         this.game.issueOrder({ type: 'PATROL', entityIds, targetX: x, targetY: y, ...(queue ? { queue: true } : {}) });
+        this.game.groundOrderPings?.spawn(x, y, 'patrol');
         for (let p = 0; p < 10; p++) {
             const angle = (p / 10) * Math.PI * 2;
             this.game.combatManager.spawnParticle(x, y, 0x00ffff, 2, 0.4, Math.cos(angle) * 50, Math.sin(angle) * 50);
@@ -74,6 +76,7 @@ export class OrderCommandHandler {
         );
         if (buildingIds.length === 0) return;
         this.game.issueOrder({ type: 'SET_RALLY', entityIds: buildingIds, targetX: x, targetY: y });
+        this.game.groundOrderPings?.spawn(x, y, 'rally');
         for (let p = 0; p < 8; p++) {
             const angle = (p / 8) * Math.PI * 2;
             this.game.combatManager.spawnParticle(x, y, 0xf59e0b, 2.5, 0.45, Math.cos(angle) * 42, Math.sin(angle) * 42);
@@ -105,6 +108,7 @@ export class OrderCommandHandler {
         const entityIds = this.game.getLocalSelectedIds();
         if (entityIds.length === 0) return;
         this.game.issueOrder({ type: 'ATTACK_MOVE', entityIds, targetX: x, targetY: y, ...(queue ? { queue: true } : {}) });
+        this.game.groundOrderPings?.spawn(x, y, 'attackMove');
         for (let p = 0; p < 8; p++) {
             const angle = (p / 8) * Math.PI * 2;
             this.game.combatManager.spawnParticle(x, y, 0xf43f5e, 2, 0.4, Math.cos(angle) * 50, Math.sin(angle) * 50);
@@ -145,6 +149,17 @@ export class OrderCommandHandler {
             this.issueRallyCommand(x, y);
             return;
         }
+
+        const hasWorker = selectedIds.some(id => UnitType[id] === 1);
+        const rallyTarget = hasWorker
+            ? classifyRallyTarget(
+                x, y,
+                this.game.mapManager.resourceNodes,
+                this.game.mapManager.treeNodes,
+                this.game.mapManager.stoneNodes,
+            )
+            : 'ground';
+        this.game.groundOrderPings?.spawn(x, y, rallyTarget !== 'ground' ? 'gather' : 'move');
 
         this.game.issueOrder({
             type: 'MOVE',

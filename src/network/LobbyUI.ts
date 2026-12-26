@@ -2,7 +2,7 @@ import { PeerConnection } from './PeerConnection';
 import type { PlayerSlot, LobbyStatePayload, ChatMessagePayload, NetworkPacket } from './NetworkTypes';
 import { CustomMapStorage } from '../editor/CustomMapStorage';
 import { PRESET_MAPS } from '../editor/PresetMaps';
-import { escapeHtml, safeColor } from './sanitize';
+import { safeColor } from './sanitize';
 
 /** Crypto-backed random int in [0, maxExclusive) for ids and match seeds. */
 function cryptoRandomInt(maxExclusive: number): number {
@@ -10,6 +10,13 @@ function cryptoRandomInt(maxExclusive: number): number {
     crypto.getRandomValues(bytes);
     return bytes[0] % maxExclusive;
 }
+
+const FACTION_OPTIONS: readonly { value: string; label: string }[] = [
+    { value: 'Humans', label: 'Iron Concord (Humans)' },
+    { value: 'Orcs', label: 'Ashen Clans (Orcs)' },
+    { value: 'Undead', label: 'Pale Dominion (Undead)' },
+    { value: 'NightElves', label: 'Verdant Wardens' },
+];
 
 export interface LobbyCallbacks {
     onStartGame: (lobbyState: LobbyStatePayload, seed: number, isHost: boolean) => void;
@@ -116,53 +123,180 @@ export class LobbyUI {
         this.peerConn.disconnect();
     }
 
+    private createChatMessageRow(payload: ChatMessagePayload): HTMLElement {
+        const row = document.createElement('div');
+        row.className = 'chat-message-row';
+
+        const sender = document.createElement('strong');
+        sender.style.color = safeColor(payload.senderColor);
+        sender.textContent = `${payload.senderName}:`;
+
+        const text = document.createElement('span');
+        text.textContent = payload.message;
+
+        row.append(sender, document.createTextNode(' '), text);
+        return row;
+    }
+
+    private createPlayerSlotCard(opts: {
+        cardClass: string;
+        badgeClass: string;
+        badgeLabel: string;
+        isReady: boolean;
+        readyLabel: string;
+        playerName: string;
+        faction: string;
+        heroName: string;
+    }): HTMLElement {
+        const card = document.createElement('div');
+        card.className = `lobby-slot-card ${opts.cardClass}`;
+
+        const header = document.createElement('div');
+        header.className = 'slot-header';
+
+        const badge = document.createElement('span');
+        badge.className = `slot-badge ${opts.badgeClass}`;
+        badge.textContent = opts.badgeLabel;
+
+        const readyTag = document.createElement('span');
+        readyTag.className = `slot-ready-tag${opts.isReady ? ' ready' : ''}`;
+        readyTag.textContent = opts.readyLabel;
+
+        header.append(badge, readyTag);
+
+        const body = document.createElement('div');
+        body.className = 'slot-body';
+
+        const nameStrong = document.createElement('strong');
+        nameStrong.textContent = opts.playerName;
+
+        const factionInfo = document.createElement('div');
+        factionInfo.className = 'slot-faction-info';
+
+        const facSpan = document.createElement('span');
+        const facVal = document.createElement('strong');
+        facVal.textContent = opts.faction;
+        facSpan.append(document.createTextNode('Faction: '), facVal);
+
+        const heroSpan = document.createElement('span');
+        const heroVal = document.createElement('strong');
+        heroVal.textContent = opts.heroName;
+        heroSpan.append(document.createTextNode('Hero: '), heroVal);
+
+        factionInfo.append(facSpan, heroSpan);
+        body.append(nameStrong, factionInfo);
+        card.append(header, body);
+        return card;
+    }
+
     private renderLobbySelect() {
-        this.container.innerHTML = `
-            <div class="editor-modal-box" style="width: 500px;">
-                <div class="editor-modal-header">
-                    <h3>⚔️ Iron & Aether Multiplayer Lobby</h3>
-                    <button class="modal-close-btn" id="btn-close-lobby">&times;</button>
-                </div>
-                <div class="editor-modal-body" style="gap: 18px; padding: 25px;">
-                    <div class="form-group">
-                        <label>Commander Name</label>
-                        <input type="text" id="net-player-name" class="editor-input" value="${escapeHtml(this.localSlot.name)}" maxlength="20" />
-                    </div>
+        const box = document.createElement('div');
+        box.className = 'editor-modal-box';
+        box.style.width = '500px';
 
-                    <div style="display: flex; gap: 12px; margin-top: 10px;">
-                        <button id="btn-action-host" class="editor-btn primary-glow" style="flex: 1; padding: 14px; font-size: 1rem; justify-content: center;">
-                            🏰 Create Room
-                        </button>
-                        <button id="btn-action-join-view" class="editor-btn" style="flex: 1; padding: 14px; font-size: 1rem; justify-content: center;">
-                            🚪 Join Room
-                        </button>
-                    </div>
+        const header = document.createElement('div');
+        header.className = 'editor-modal-header';
 
-                    <div id="join-room-section" class="hidden" style="border-top: 1px solid rgba(255,255,255,0.1); padding-top: 15px; margin-top: 5px;">
-                        <div class="form-group">
-                            <label>Enter Room Code</label>
-                            <input type="text" id="net-join-code" class="editor-input" placeholder="e.g. A7X9K2MP" style="text-transform: uppercase; font-size: 1.2rem; text-align: center; letter-spacing: 4px;" maxlength="12" />
-                        </div>
-                        <button id="btn-confirm-join" class="editor-btn primary-glow" style="width: 100%; margin-top: 10px; padding: 10px; justify-content: center;">
-                            Connect to Room
-                        </button>
-                    </div>
-                </div>
-            </div>
-        `;
+        const heading = document.createElement('h3');
+        heading.textContent = '⚔️ Iron & Aether Multiplayer Lobby';
 
-        this.container.querySelector('#btn-close-lobby')?.addEventListener('click', () => {
+        const closeBtn = document.createElement('button');
+        closeBtn.className = 'modal-close-btn';
+        closeBtn.id = 'btn-close-lobby';
+        closeBtn.textContent = '×';
+
+        header.append(heading, closeBtn);
+
+        const body = document.createElement('div');
+        body.className = 'editor-modal-body';
+        body.style.gap = '18px';
+        body.style.padding = '25px';
+
+        const nameGroup = document.createElement('div');
+        nameGroup.className = 'form-group';
+        const nameLabel = document.createElement('label');
+        nameLabel.textContent = 'Commander Name';
+        const nameInput = document.createElement('input');
+        nameInput.type = 'text';
+        nameInput.id = 'net-player-name';
+        nameInput.className = 'editor-input';
+        nameInput.value = this.localSlot.name;
+        nameInput.maxLength = 20;
+        nameGroup.append(nameLabel, nameInput);
+
+        const actionsRow = document.createElement('div');
+        actionsRow.style.display = 'flex';
+        actionsRow.style.gap = '12px';
+        actionsRow.style.marginTop = '10px';
+
+        const hostBtn = document.createElement('button');
+        hostBtn.id = 'btn-action-host';
+        hostBtn.className = 'editor-btn primary-glow';
+        hostBtn.style.flex = '1';
+        hostBtn.style.padding = '14px';
+        hostBtn.style.fontSize = '1rem';
+        hostBtn.style.justifyContent = 'center';
+        hostBtn.textContent = '🏰 Create Room';
+
+        const joinViewBtn = document.createElement('button');
+        joinViewBtn.id = 'btn-action-join-view';
+        joinViewBtn.className = 'editor-btn';
+        joinViewBtn.style.flex = '1';
+        joinViewBtn.style.padding = '14px';
+        joinViewBtn.style.fontSize = '1rem';
+        joinViewBtn.style.justifyContent = 'center';
+        joinViewBtn.textContent = '🚪 Join Room';
+
+        actionsRow.append(hostBtn, joinViewBtn);
+
+        const joinSection = document.createElement('div');
+        joinSection.id = 'join-room-section';
+        joinSection.className = 'hidden';
+        joinSection.style.borderTop = '1px solid rgba(255,255,255,0.1)';
+        joinSection.style.paddingTop = '15px';
+        joinSection.style.marginTop = '5px';
+
+        const codeGroup = document.createElement('div');
+        codeGroup.className = 'form-group';
+        const codeLabel = document.createElement('label');
+        codeLabel.textContent = 'Enter Room Code';
+        const codeInput = document.createElement('input');
+        codeInput.type = 'text';
+        codeInput.id = 'net-join-code';
+        codeInput.className = 'editor-input';
+        codeInput.placeholder = 'e.g. A7X9K2MP';
+        codeInput.style.textTransform = 'uppercase';
+        codeInput.style.fontSize = '1.2rem';
+        codeInput.style.textAlign = 'center';
+        codeInput.style.letterSpacing = '4px';
+        codeInput.maxLength = 12;
+        codeGroup.append(codeLabel, codeInput);
+
+        const confirmJoinBtn = document.createElement('button');
+        confirmJoinBtn.id = 'btn-confirm-join';
+        confirmJoinBtn.className = 'editor-btn primary-glow';
+        confirmJoinBtn.style.width = '100%';
+        confirmJoinBtn.style.marginTop = '10px';
+        confirmJoinBtn.style.padding = '10px';
+        confirmJoinBtn.style.justifyContent = 'center';
+        confirmJoinBtn.textContent = 'Connect to Room';
+
+        joinSection.append(codeGroup, confirmJoinBtn);
+        body.append(nameGroup, actionsRow, joinSection);
+        box.append(header, body);
+        this.container.replaceChildren(box);
+
+        closeBtn.addEventListener('click', () => {
             this.close();
             this.callbacks.onExitToMenu();
         });
 
-        const nameInput = this.container.querySelector('#net-player-name') as HTMLInputElement;
-        nameInput?.addEventListener('input', () => {
+        nameInput.addEventListener('input', () => {
             this.localSlot.name = nameInput.value || 'Player';
             localStorage.setItem('rts_player_name', this.localSlot.name);
         });
 
-        this.container.querySelector('#btn-action-host')?.addEventListener('click', async () => {
+        hostBtn.addEventListener('click', async () => {
             this.isHost = true;
             this.localSlot.isHost = true;
             this.localSlot.color = '#3b82f6';
@@ -180,12 +314,12 @@ export class LobbyUI {
             }
         });
 
-        this.container.querySelector('#btn-action-join-view')?.addEventListener('click', () => {
-            this.container.querySelector('#join-room-section')?.classList.remove('hidden');
+        joinViewBtn.addEventListener('click', () => {
+            joinSection.classList.remove('hidden');
         });
 
-        this.container.querySelector('#btn-confirm-join')?.addEventListener('click', async () => {
-            const code = (this.container.querySelector('#net-join-code') as HTMLInputElement).value.trim();
+        confirmJoinBtn.addEventListener('click', async () => {
+            const code = codeInput.value.trim();
             if (!code) {
                 alert('Please enter a room code.');
                 return;
@@ -227,156 +361,313 @@ export class LobbyUI {
     }
 
     private renderConnecting(statusText: string) {
-        this.container.innerHTML = `
-            <div class="editor-modal-box" style="width: 400px; text-align: center; padding: 30px;">
-                <div style="font-size: 2.5rem; animation: pulse 1s infinite alternate; display: inline-block;">📡</div>
-                <h3 style="color: #fbbf24; margin: 15px 0 6px 0;">${escapeHtml(statusText)}</h3>
-                <p style="color: #94a3b8; font-size: 0.85rem;">Establishing WebRTC P2P DataChannel...</p>
-                <button id="btn-cancel-conn" class="editor-btn danger" style="margin: 20px auto 0 auto;">Cancel</button>
-            </div>
-        `;
-        this.container.querySelector('#btn-cancel-conn')?.addEventListener('click', () => {
+        const box = document.createElement('div');
+        box.className = 'editor-modal-box';
+        box.style.width = '400px';
+        box.style.textAlign = 'center';
+        box.style.padding = '30px';
+
+        const icon = document.createElement('div');
+        icon.textContent = '📡';
+        icon.style.fontSize = '2.5rem';
+        icon.style.animation = 'pulse 1s infinite alternate';
+        icon.style.display = 'inline-block';
+
+        const heading = document.createElement('h3');
+        heading.textContent = statusText;
+        heading.style.color = '#fbbf24';
+        heading.style.margin = '15px 0 6px 0';
+
+        const sub = document.createElement('p');
+        sub.textContent = 'Establishing WebRTC P2P DataChannel...';
+        sub.style.color = '#94a3b8';
+        sub.style.fontSize = '0.85rem';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.id = 'btn-cancel-conn';
+        cancelBtn.className = 'editor-btn danger';
+        cancelBtn.style.margin = '20px auto 0 auto';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.addEventListener('click', () => {
             this.peerConn.disconnect();
             this.renderLobbySelect();
         });
+
+        box.append(icon, heading, sub, cancelBtn);
+        this.container.replaceChildren(box);
     }
 
     private renderLobbyRoom() {
         const storedMaps = CustomMapStorage.getAllMaps();
-        const state = this.currentLobbyState || this.initDefaultLobbyState();
+        if (!this.currentLobbyState) this.initDefaultLobbyState();
+        const state = this.currentLobbyState;
         // A host map received over the wire is not in guest storage (by
         // design); list it for display so the selector shows the real map.
         const maps = state.customMapData && !storedMaps.some(m => m.id === state.customMapData!.id)
             ? [state.customMapData, ...storedMaps]
             : storedMaps;
 
-        this.container.innerHTML = `
-            <div class="editor-modal-box wide" style="width: 820px; max-height: 90vh;">
-                <div class="editor-modal-header">
-                    <div style="display: flex; align-items: center; gap: 10px;">
-                        <h3>⚔️ Match Lobby</h3>
-                        <span class="editor-badge" style="font-size: 0.9rem; letter-spacing: 2px;">ROOM CODE: <strong id="lobby-room-code-val" style="color: #fff; cursor: pointer; text-decoration: underline;" title="Click to copy">${escapeHtml(this.roomCode)}</strong></span>
-                    </div>
-                    <button class="modal-close-btn" id="btn-leave-lobby">&times;</button>
-                </div>
-                <div class="editor-modal-body modal-scroll" style="padding: 16px;">
-                    <div class="form-row" style="gap: 16px;">
-                        <!-- Left: Players & Map Settings -->
-                        <div style="flex: 1.2; display: flex; flex-direction: column; gap: 14px;">
-                            <!-- Player Slots -->
-                            <h4 class="settings-subheading">Players (1v1)</h4>
-                            <div class="lobby-slots-container">
-                                <!-- Slot 1 (Host - Blue) -->
-                                <div class="lobby-slot-card host-slot">
-                                    <div class="slot-header">
-                                        <span class="slot-badge blue">Player 1 (Host)</span>
-                                        <span class="slot-ready-tag ${this.isHost ? (this.localSlot.isReady ? 'ready' : '') : (this.remoteSlot?.isReady ? 'ready' : '')}">
-                                            ${this.isHost ? (this.localSlot.isReady ? '✅ READY' : '⏳ NOT READY') : (this.remoteSlot?.isReady ? '✅ READY' : '⏳ NOT READY')}
-                                        </span>
-                                    </div>
-                                    <div class="slot-body">
-                                        <strong>${escapeHtml(this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Connecting...'))}</strong>
-                                        <div class="slot-faction-info">
-                                            <span>Faction: <strong>${escapeHtml(this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Humans'))}</strong></span>
-                                            <span>Hero: <strong>${escapeHtml(this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Paladin'))}</strong></span>
-                                        </div>
-                                    </div>
-                                </div>
+        const box = document.createElement('div');
+        box.className = 'editor-modal-box wide';
+        box.style.width = '820px';
+        box.style.maxHeight = '90vh';
 
-                                <!-- Slot 2 (Guest - Red) -->
-                                <div class="lobby-slot-card guest-slot">
-                                    <div class="slot-header">
-                                        <span class="slot-badge red">Player 2 (Challenger)</span>
-                                        <span class="slot-ready-tag ${!this.isHost ? (this.localSlot.isReady ? 'ready' : '') : (this.remoteSlot?.isReady ? 'ready' : '')}">
-                                            ${!this.isHost ? (this.localSlot.isReady ? '✅ READY' : '⏳ NOT READY') : (this.remoteSlot ? (this.remoteSlot.isReady ? '✅ READY' : '⏳ NOT READY') : 'WAITING FOR PLAYER...')}
-                                        </span>
-                                    </div>
-                                    <div class="slot-body">
-                                        <strong>${escapeHtml(!this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Empty Slot'))}</strong>
-                                        <div class="slot-faction-info">
-                                            <span>Faction: <strong>${escapeHtml(!this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Orcs'))}</strong></span>
-                                            <span>Hero: <strong>${escapeHtml(!this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Stormseer'))}</strong></span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
+        // Header
+        const header = document.createElement('div');
+        header.className = 'editor-modal-header';
 
-                            <!-- Local Player Setup Controls -->
-                            <h4 class="settings-subheading">Your Loadout</h4>
-                            <div class="form-row">
-                                <div class="form-group half">
-                                    <label>Your Faction</label>
-                                    <select id="lobby-sel-faction" class="editor-select">
-                                        <option value="Humans" ${this.localSlot.faction === 'Humans' ? 'selected' : ''}>Iron Concord (Humans)</option>
-                                        <option value="Orcs" ${this.localSlot.faction === 'Orcs' ? 'selected' : ''}>Ashen Clans (Orcs)</option>
-                                        <option value="Undead" ${this.localSlot.faction === 'Undead' ? 'selected' : ''}>Pale Dominion (Undead)</option>
-                                        <option value="NightElves" ${this.localSlot.faction === 'NightElves' ? 'selected' : ''}>Verdant Wardens</option>
-                                    </select>
-                                </div>
-                                <div class="form-group half">
-                                    <label>Starting Hero</label>
-                                    <select id="lobby-sel-hero" class="editor-select">
-                                        <!-- Populated dynamically -->
-                                    </select>
-                                </div>
-                            </div>
+        const headerLeft = document.createElement('div');
+        headerLeft.style.display = 'flex';
+        headerLeft.style.alignItems = 'center';
+        headerLeft.style.gap = '10px';
 
-                            <!-- Map & Match Rules (Host Only) -->
-                            <h4 class="settings-subheading">Battlefield Map</h4>
-                            <div class="form-row">
-                                <div class="form-group half">
-                                    <label>Selected Map</label>
-                                    <select id="lobby-sel-map" class="editor-select" ${!this.isHost ? 'disabled' : ''}>
-                                        ${maps.map(m => `
-                                            <option value="${escapeHtml(m.id)}" ${state.mapId === m.id ? 'selected' : ''}>${escapeHtml(m.name)} (${m.cols}x${m.rows})</option>
-                                        `).join('')}
-                                    </select>
-                                </div>
-                                <div class="form-group half">
-                                    <label>Fog of War</label>
-                                    <select id="lobby-sel-fow" class="editor-select" ${!this.isHost ? 'disabled' : ''}>
-                                        <option value="true" ${state.fowEnabled ? 'selected' : ''}>Enabled (Standard Exploration)</option>
-                                        <option value="false" ${!state.fowEnabled ? 'selected' : ''}>Disabled (Full Vision)</option>
-                                    </select>
-                                </div>
-                            </div>
-                        </div>
+        const title = document.createElement('h3');
+        title.textContent = '⚔️ Match Lobby';
 
-                        <!-- Right: Lobby Chat & Ping -->
-                        <div style="flex: 0.9; display: flex; flex-direction: column; background: #1c110d; border: 1.5px solid #5d4037; border-radius: 6px; padding: 10px;">
-                            <h4 style="margin: 0 0 6px 0; color: #fbbf24; font-size: 0.85rem;">Lobby Comms</h4>
-                            <div id="lobby-chat-log" class="lobby-chat-box">
-                                ${this.chatMessages.map(m => `
-                                    <div class="chat-message-row">
-                                        <strong style="color:${safeColor(m.senderColor)};">${escapeHtml(m.senderName)}:</strong>
-                                        <span>${escapeHtml(m.message)}</span>
-                                    </div>
-                                `).join('')}
-                            </div>
-                            <div class="form-row" style="margin-top: 8px;">
-                                <input type="text" id="lobby-chat-input" class="editor-input" style="flex: 1;" placeholder="Type chat message..." maxlength="100" />
-                                <button id="btn-lobby-send-chat" class="editor-btn">Send</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                <div class="editor-modal-footer" style="justify-content: space-between;">
-                    <div style="display: flex; align-items: center; gap: 10px; font-size: 0.85rem; color: #94a3b8;">
-                        <span>📶 Ping: <strong id="lobby-local-ping" style="color: #22c55e;">${this.localSlot.pingMs}ms</strong></span>
-                    </div>
-                    <div style="display: flex; gap: 10px;">
-                        <button id="btn-lobby-ready" class="editor-btn ${this.localSlot.isReady ? 'danger' : 'primary-glow'}">
-                            ${this.localSlot.isReady ? '❌ Cancel Ready' : '✅ Ready Up'}
-                        </button>
-                        ${this.isHost ? `
-                            <button id="btn-lobby-start-game" class="editor-btn primary-glow" ${!this.remoteSlot || !this.remoteSlot.isReady || !this.localSlot.isReady ? 'disabled' : ''}>
-                                🚀 Launch Match
-                            </button>
-                        ` : ''}
-                    </div>
-                </div>
-            </div>
-        `;
+        const codeBadge = document.createElement('span');
+        codeBadge.className = 'editor-badge';
+        codeBadge.style.fontSize = '0.9rem';
+        codeBadge.style.letterSpacing = '2px';
+
+        const codeVal = document.createElement('strong');
+        codeVal.id = 'lobby-room-code-val';
+        codeVal.style.color = '#fff';
+        codeVal.style.cursor = 'pointer';
+        codeVal.style.textDecoration = 'underline';
+        codeVal.title = 'Click to copy';
+        codeVal.textContent = this.roomCode;
+        codeBadge.append(document.createTextNode('ROOM CODE: '), codeVal);
+        headerLeft.append(title, codeBadge);
+
+        const leaveBtn = document.createElement('button');
+        leaveBtn.className = 'modal-close-btn';
+        leaveBtn.id = 'btn-leave-lobby';
+        leaveBtn.textContent = '×';
+
+        header.append(headerLeft, leaveBtn);
+
+        // Body
+        const body = document.createElement('div');
+        body.className = 'editor-modal-body modal-scroll';
+        body.style.padding = '16px';
+
+        const mainRow = document.createElement('div');
+        mainRow.className = 'form-row';
+        mainRow.style.gap = '16px';
+
+        // Left column: Players & Map Settings
+        const leftCol = document.createElement('div');
+        leftCol.style.flex = '1.2';
+        leftCol.style.display = 'flex';
+        leftCol.style.flexDirection = 'column';
+        leftCol.style.gap = '14px';
+
+        const playersHeading = document.createElement('h4');
+        playersHeading.className = 'settings-subheading';
+        playersHeading.textContent = 'Players (1v1)';
+
+        const slotsContainer = document.createElement('div');
+        slotsContainer.className = 'lobby-slots-container';
+
+        const hostReady = this.isHost ? this.localSlot.isReady : Boolean(this.remoteSlot?.isReady);
+        const hostCard = this.createPlayerSlotCard({
+            cardClass: 'host-slot',
+            badgeClass: 'blue',
+            badgeLabel: 'Player 1 (Host)',
+            isReady: hostReady,
+            readyLabel: hostReady ? '✅ READY' : '⏳ NOT READY',
+            playerName: this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Connecting...'),
+            faction: this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Humans'),
+            heroName: this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Paladin'),
+        });
+
+        const guestReady = !this.isHost ? this.localSlot.isReady : Boolean(this.remoteSlot?.isReady);
+        const guestReadyLabel = !this.isHost
+            ? (this.localSlot.isReady ? '✅ READY' : '⏳ NOT READY')
+            : (this.remoteSlot ? (this.remoteSlot.isReady ? '✅ READY' : '⏳ NOT READY') : 'WAITING FOR PLAYER...');
+        const guestCard = this.createPlayerSlotCard({
+            cardClass: 'guest-slot',
+            badgeClass: 'red',
+            badgeLabel: 'Player 2 (Challenger)',
+            isReady: guestReady,
+            readyLabel: guestReadyLabel,
+            playerName: !this.isHost ? this.localSlot.name : (this.remoteSlot?.name || 'Empty Slot'),
+            faction: !this.isHost ? this.localSlot.faction : (this.remoteSlot?.faction || 'Orcs'),
+            heroName: !this.isHost ? this.localSlot.heroName : (this.remoteSlot?.heroName || 'Stormseer'),
+        });
+
+        slotsContainer.append(hostCard, guestCard);
+
+        // Local Player Loadout
+        const loadoutHeading = document.createElement('h4');
+        loadoutHeading.className = 'settings-subheading';
+        loadoutHeading.textContent = 'Your Loadout';
+
+        const loadoutRow = document.createElement('div');
+        loadoutRow.className = 'form-row';
+
+        const facGroup = document.createElement('div');
+        facGroup.className = 'form-group half';
+        const facLabel = document.createElement('label');
+        facLabel.textContent = 'Your Faction';
+        const facSelect = document.createElement('select');
+        facSelect.id = 'lobby-sel-faction';
+        facSelect.className = 'editor-select';
+        for (const opt of FACTION_OPTIONS) {
+            const el = document.createElement('option');
+            el.value = opt.value;
+            el.textContent = opt.label;
+            el.selected = this.localSlot.faction === opt.value;
+            facSelect.appendChild(el);
+        }
+        facGroup.append(facLabel, facSelect);
+
+        const heroGroup = document.createElement('div');
+        heroGroup.className = 'form-group half';
+        const heroLabel = document.createElement('label');
+        heroLabel.textContent = 'Starting Hero';
+        const heroSelect = document.createElement('select');
+        heroSelect.id = 'lobby-sel-hero';
+        heroSelect.className = 'editor-select';
+        heroGroup.append(heroLabel, heroSelect);
+
+        loadoutRow.append(facGroup, heroGroup);
+
+        // Battlefield Map
+        const mapHeading = document.createElement('h4');
+        mapHeading.className = 'settings-subheading';
+        mapHeading.textContent = 'Battlefield Map';
+
+        const mapRow = document.createElement('div');
+        mapRow.className = 'form-row';
+
+        const mapGroup = document.createElement('div');
+        mapGroup.className = 'form-group half';
+        const mapLabel = document.createElement('label');
+        mapLabel.textContent = 'Selected Map';
+        const mapSelect = document.createElement('select');
+        mapSelect.id = 'lobby-sel-map';
+        mapSelect.className = 'editor-select';
+        mapSelect.disabled = !this.isHost;
+        for (const m of maps) {
+            const el = document.createElement('option');
+            el.value = m.id;
+            el.textContent = `${m.name} (${m.cols}x${m.rows})`;
+            el.selected = state.mapId === m.id;
+            mapSelect.appendChild(el);
+        }
+        mapGroup.append(mapLabel, mapSelect);
+
+        const fowGroup = document.createElement('div');
+        fowGroup.className = 'form-group half';
+        const fowLabel = document.createElement('label');
+        fowLabel.textContent = 'Fog of War';
+        const fowSelect = document.createElement('select');
+        fowSelect.id = 'lobby-sel-fow';
+        fowSelect.className = 'editor-select';
+        fowSelect.disabled = !this.isHost;
+        const fowOn = document.createElement('option');
+        fowOn.value = 'true';
+        fowOn.textContent = 'Enabled (Standard Exploration)';
+        fowOn.selected = state.fowEnabled;
+        const fowOff = document.createElement('option');
+        fowOff.value = 'false';
+        fowOff.textContent = 'Disabled (Full Vision)';
+        fowOff.selected = !state.fowEnabled;
+        fowSelect.append(fowOn, fowOff);
+        fowGroup.append(fowLabel, fowSelect);
+
+        mapRow.append(mapGroup, fowGroup);
+        leftCol.append(playersHeading, slotsContainer, loadoutHeading, loadoutRow, mapHeading, mapRow);
+
+        // Right column: Lobby Chat
+        const rightCol = document.createElement('div');
+        rightCol.style.flex = '0.9';
+        rightCol.style.display = 'flex';
+        rightCol.style.flexDirection = 'column';
+        rightCol.style.background = '#1c110d';
+        rightCol.style.border = '1.5px solid #5d4037';
+        rightCol.style.borderRadius = '6px';
+        rightCol.style.padding = '10px';
+
+        const chatHeading = document.createElement('h4');
+        chatHeading.style.margin = '0 0 6px 0';
+        chatHeading.style.color = '#fbbf24';
+        chatHeading.style.fontSize = '0.85rem';
+        chatHeading.textContent = 'Lobby Comms';
+
+        const chatLog = document.createElement('div');
+        chatLog.id = 'lobby-chat-log';
+        chatLog.className = 'lobby-chat-box';
+        for (const m of this.chatMessages) {
+            chatLog.appendChild(this.createChatMessageRow(m));
+        }
+
+        const chatInputRow = document.createElement('div');
+        chatInputRow.className = 'form-row';
+        chatInputRow.style.marginTop = '8px';
+
+        const chatInput = document.createElement('input');
+        chatInput.type = 'text';
+        chatInput.id = 'lobby-chat-input';
+        chatInput.className = 'editor-input';
+        chatInput.style.flex = '1';
+        chatInput.placeholder = 'Type chat message...';
+        chatInput.maxLength = 100;
+
+        const sendChatBtn = document.createElement('button');
+        sendChatBtn.id = 'btn-lobby-send-chat';
+        sendChatBtn.className = 'editor-btn';
+        sendChatBtn.textContent = 'Send';
+
+        chatInputRow.append(chatInput, sendChatBtn);
+        rightCol.append(chatHeading, chatLog, chatInputRow);
+
+        mainRow.append(leftCol, rightCol);
+        body.appendChild(mainRow);
+
+        // Footer
+        const footer = document.createElement('div');
+        footer.className = 'editor-modal-footer';
+        footer.style.justifyContent = 'space-between';
+
+        const pingWrap = document.createElement('div');
+        pingWrap.style.display = 'flex';
+        pingWrap.style.alignItems = 'center';
+        pingWrap.style.gap = '10px';
+        pingWrap.style.fontSize = '0.85rem';
+        pingWrap.style.color = '#94a3b8';
+
+        const pingSpan = document.createElement('span');
+        const pingVal = document.createElement('strong');
+        pingVal.id = 'lobby-local-ping';
+        pingVal.style.color = '#22c55e';
+        pingVal.textContent = `${this.localSlot.pingMs}ms`;
+        pingSpan.append(document.createTextNode('📶 Ping: '), pingVal);
+        pingWrap.appendChild(pingSpan);
+
+        const footerActions = document.createElement('div');
+        footerActions.style.display = 'flex';
+        footerActions.style.gap = '10px';
+
+        const readyBtn = document.createElement('button');
+        readyBtn.id = 'btn-lobby-ready';
+        readyBtn.className = `editor-btn ${this.localSlot.isReady ? 'danger' : 'primary-glow'}`;
+        readyBtn.textContent = this.localSlot.isReady ? '❌ Cancel Ready' : '✅ Ready Up';
+        footerActions.appendChild(readyBtn);
+
+        if (this.isHost) {
+            const startBtn = document.createElement('button');
+            startBtn.id = 'btn-lobby-start-game';
+            startBtn.className = 'editor-btn primary-glow';
+            startBtn.disabled = !this.remoteSlot || !this.remoteSlot.isReady || !this.localSlot.isReady;
+            startBtn.textContent = '🚀 Launch Match';
+            footerActions.appendChild(startBtn);
+        }
+
+        footer.append(pingWrap, footerActions);
+        box.append(header, body, footer);
+        this.container.replaceChildren(box);
 
         this.updateHeroOptions();
         this.wireLobbyEvents();
@@ -398,11 +689,16 @@ export class LobbyUI {
             heroes = [{ id: 40, name: 'Forest Avatar' }, { id: 54, name: 'Shadow Ranger' }];
         }
 
-        selHero.innerHTML = heroes.map(h => `
-            <option value="${h.id}" ${this.localSlot.heroType === h.id ? 'selected' : ''}>${h.name}</option>
-        `).join('');
+        const optionEls = heroes.map(h => {
+            const opt = document.createElement('option');
+            opt.value = String(h.id);
+            opt.textContent = h.name;
+            opt.selected = this.localSlot.heroType === h.id;
+            return opt;
+        });
+        selHero.replaceChildren(...optionEls);
 
-        if (!heroes.some(h => h.id === this.localSlot.heroType)) {
+        if (heroes.length > 0 && !heroes.some(h => h.id === this.localSlot.heroType)) {
             this.localSlot.heroType = heroes[0].id;
             this.localSlot.heroName = heroes[0].name;
         }
@@ -455,6 +751,13 @@ export class LobbyUI {
                 payload: targetMap
             });
             this.renderLobbyRoom();
+        });
+
+        // FoW selector (Host only)
+        const fowSelect = this.container.querySelector('#lobby-sel-fow') as HTMLSelectElement;
+        fowSelect?.addEventListener('change', () => {
+            this.currentLobbyState.fowEnabled = fowSelect.value === 'true';
+            this.broadcastLobbyState();
         });
 
         // Ready Button
@@ -569,13 +872,7 @@ export class LobbyUI {
     private appendChatMessage(payload: ChatMessagePayload) {
         const log = this.container.querySelector('#lobby-chat-log');
         if (!log) return;
-        const row = document.createElement('div');
-        row.className = 'chat-message-row';
-        row.innerHTML = `
-            <strong style="color: ${safeColor(payload.senderColor)};">${escapeHtml(payload.senderName)}:</strong>
-            <span>${escapeHtml(payload.message)}</span>
-        `;
-        log.appendChild(row);
+        log.appendChild(this.createChatMessageRow(payload));
         log.scrollTop = log.scrollHeight;
     }
 }

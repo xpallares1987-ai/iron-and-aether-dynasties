@@ -95,6 +95,6 @@ export class MapEditor {
             this.canvasEngine.destroy();
             this.canvasEngine = null;
         }
-        this.overlayContainer.innerHTML = '';
+        this.overlayContainer.replaceChildren();
     }
 }

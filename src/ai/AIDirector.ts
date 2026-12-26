@@ -7,6 +7,7 @@ import { beginConstruction } from '../economy/Construction';
 import { materialize } from '../economy/Materialize';
 import { buildTimeSeconds } from '../economy/ConstructionRules';
 import { getAIDifficultyProfile, type AIDifficultyProfile } from './AIDifficulty';
+import { getAIPersonalityProfile, type AIPersonalityProfile } from './AIPersonality';
 import { findSafeBuildSpot, type BuildSpotPoint } from './AIBuildPlacement';
 import { analyzeEnemyComposition, chooseAICounterFormation } from './AITacticalFormations';
 import { computeFormationOffsets, getFormationInfo, type FormationType } from '../morale/Formations';
@@ -77,6 +78,21 @@ export class AIDirector {
         return getAIDifficultyProfile(this.game.aiDifficulty || this.game.currentScenario?.aiDifficulty);
     }
 
+    public getPersonalityProfile(): AIPersonalityProfile {
+        return getAIPersonalityProfile(this.game.aiPersonality);
+    }
+
+    public getEffectiveTargets(): { maxWorkers: number; targetTowers: number; waveTargetSize: number; initialWaveTimer: number } {
+        const profile = this.getDifficultyProfile();
+        const personality = this.getPersonalityProfile();
+        return {
+            maxWorkers: Math.max(4, Math.round(profile.maxWorkers * personality.maxWorkersScale)),
+            targetTowers: Math.max(0, this.currentWave + 1 + personality.towerTargetBonus),
+            waveTargetSize: Math.max(4, Math.round((10 + this.currentWave * 5) * profile.waveSizeScale * personality.waveSizeScale)),
+            initialWaveTimer: Math.max(12, Math.round(profile.initialWaveTimer * personality.waveTimerScale)),
+        };
+    }
+
     constructor(game: Game, isPlayerSide: boolean = false) {
         this.game = game;
         this.isPlayerSide = isPlayerSide;
@@ -84,8 +100,9 @@ export class AIDirector {
     
     public resetForScenario() {
         const profile = this.getDifficultyProfile();
+        const personality = this.getPersonalityProfile();
         this.currentWave = profile.startingWave;
-        this.waveTimer = profile.initialWaveTimer;
+        this.waveTimer = Math.max(12, Math.round(profile.initialWaveTimer * personality.waveTimerScale));
         this.aiUpgradeArmor = profile.startingUpgrades.armor;
         this.aiUpgradeMelee = profile.startingUpgrades.melee;
         this.aiUpgradeRanged = profile.startingUpgrades.ranged;
@@ -491,8 +508,9 @@ export class AIDirector {
                 }
             }
 
-            // Target worker count scales with waves and difficulty profile
-            const targetWorkers = Math.min(profile.maxWorkers, 5 + this.currentWave * 2);
+            // Target worker count scales with waves, difficulty profile, and AI personality
+            const maxWorkers = Math.max(4, Math.round(profile.maxWorkers * this.getPersonalityProfile().maxWorkersScale));
+            const targetWorkers = Math.min(maxWorkers, 5 + this.currentWave * 2);
 
             if (myWorkerCount < targetWorkers && this.gold >= 50) {
                 this.gold -= 50;
@@ -682,7 +700,7 @@ export class AIDirector {
         }
 
         const targetBarracks = Math.floor(this.currentWave / 2) + 1;
-        const targetTowers = this.currentWave + 1;
+        const targetTowers = Math.max(0, this.currentWave + 1 + this.getPersonalityProfile().towerTargetBonus);
         
         const towerCostWood = 50;
         const towerCostStone = 50;
@@ -997,7 +1015,8 @@ export class AIDirector {
             // In Siege of the Dread Citadel, garrisoned bastions guard their defensive posts
             return;
         }
-        const waveTargetSize = Math.max(6, Math.round((10 + this.currentWave * 5) * profile.waveSizeScale));
+        const personality = this.getPersonalityProfile();
+        const waveTargetSize = Math.max(4, Math.round((10 + this.currentWave * 5) * profile.waveSizeScale * personality.waveSizeScale));
         let px = 0, py = 0, count = 0;
         let wx = 0, wy = 0, wCount = 0;
         let necroId = -1;
@@ -1339,7 +1358,8 @@ export class AIDirector {
         }
 
         // AI Economic Balancing & Marketplace Trading
-        if (simulationRandom() < profile.tradeAggression) {
+        const effectiveTradeAggression = Math.min(0.85, profile.tradeAggression * personality.tradeAggressionScale);
+        if (simulationRandom() < effectiveTradeAggression) {
             if (this.myWood >= 350 && this.gold < 150) {
                 this.game.economyManager.sellCommodity(this.myFactionId, 'wood', 100);
             } else if (this.myStone >= 250 && this.gold < 150) {
@@ -1351,7 +1371,8 @@ export class AIDirector {
 
         let isRetreating = false;
         // Tactical Retreat Logic: If AI is heavily outmatched and opponent has a solid army (> 500 HP)
-        if (enemyTotalHP > 500 && myTotalHP < enemyTotalHP * profile.retreatHpRatio) {
+        const effectiveRetreatRatio = Math.min(0.85, profile.retreatHpRatio * personality.retreatHpRatioScale);
+        if (enemyTotalHP > 500 && myTotalHP < enemyTotalHP * effectiveRetreatRatio) {
             isRetreating = true;
         }
 
@@ -1536,6 +1557,7 @@ export class AIDirector {
             squadSize: defenders.length,
             enemy: enemyComp,
             underHeavyPressure,
+            personality: this.game.aiPersonality,
         });
         this.lastMainFormation = this.applyFormationGeometry(
             defenders, cx, cy, this.theirBase.x, this.theirBase.y, defForm, this.lastMainFormation
@@ -1585,12 +1607,14 @@ export class AIDirector {
                 role: 'assault_main',
                 squadSize: mainUnits.length,
                 enemy: enemyComp,
+                personality: this.game.aiPersonality,
             });
             flankForm = chooseAICounterFormation({
                 difficulty: profile.level,
                 role: 'assault_flank',
                 squadSize: flankUnits.length,
                 enemy: enemyComp,
+                personality: this.game.aiPersonality,
             });
         }
 

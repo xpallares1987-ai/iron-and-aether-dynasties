@@ -103,6 +103,7 @@ export function workerSystem(ctx: GameContext) {
                                     const gatherAmount = (buffed ? 2 : 1) + techBonus;
                                     if (isPlayer) {
                                         ctx.addResource(gatherAmount, 1);
+                                        ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 14, `+${gatherAmount} Wood`, false, 0x4ade80);
                                     } else {
                                         ctx.addResourceAI(gatherAmount, 1);
                                     }
@@ -140,8 +141,15 @@ export function workerSystem(ctx: GameContext) {
 
                     if (nearestBaseSq < 2500) { 
                         if (isPlayer) {
-                            ctx.addResource(CarryAmount[i], CarryType[i]);
+                            const amount = CarryAmount[i];
+                            const carryType = CarryType[i];
+                            ctx.addResource(amount, carryType);
                             ctx.audio.playSpatial('deposit', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                            if (amount > 0) {
+                                const label = carryType === 0 ? `+${amount} Gold` : carryType === 1 ? `+${amount} Wood` : `+${amount} Stone`;
+                                const color = carryType === 0 ? 0xfbbf24 : carryType === 1 ? 0x4ade80 : 0xcbd5e1;
+                                ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 18, label, false, color);
+                            }
                         } else {
                             ctx.addResourceAI(CarryAmount[i], CarryType[i]);
                         }
@@ -261,7 +269,13 @@ export function workerSystem(ctx: GameContext) {
                                 
                                 if (simulationRandom() < 0.25) {
                                     ctx.spawnParticle(Transform.x[target] + (simulationRandom() - 0.5) * 20, Transform.y[target] + (simulationRandom() - 0.5) * 20, 0xffd700, 2, 0.4, (simulationRandom() - 0.5) * 40, -30);
-                                    ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                                    const camX = (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale;
+                                    const camY = (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale;
+                                    if (ctx.audio.playConstructionClick) {
+                                        ctx.audio.playConstructionClick('build_hammer', Transform.x[i], Transform.y[i], camX, camY);
+                                    } else {
+                                        ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], camX, camY);
+                                    }
                                 }
                             } else {
                                 // Fully repaired!
@@ -296,6 +310,7 @@ export function workerSystem(ctx: GameContext) {
                         const isPlayer = Faction[i] === 0;
                         if (isPlayer) {
                             ctx.addResource(loadedWisps, 0); // 1 gold per wisp per second
+                            ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 24, `+${loadedWisps} Gold`, false, 0xfbbf24);
                         } else {
                             ctx.addResourceAI(loadedWisps, 0);
                         }
@@ -325,13 +340,20 @@ export function workerSystem(ctx: GameContext) {
                         ctx.spawnParticle(Transform.x[i] + (simulationRandom() - 0.5) * 30, Transform.y[i], color, 3, 0.5, (simulationRandom() - 0.5) * 50, -20);
                     }
                     if (builders > 0 && simulationRandom() < 0.02 * builders) {
-                        ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
+                        const camX = (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale;
+                        const camY = (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale;
+                        if (ctx.audio.playConstructionClick) {
+                            ctx.audio.playConstructionClick('build_hammer', Transform.x[i], Transform.y[i], camX, camY);
+                        } else {
+                            ctx.audio.playSpatial('build', Transform.x[i], Transform.y[i], camX, camY);
+                        }
                     }
 
                     if (after >= 100) {
                         ConstructionProgress[i] = 0; // Finished!
                         ConstructionAutoBuild[i] = 0;
                         releaseAllBuilders(i);
+                        ctx.onBuildingComplete?.(i);
                     }
                 }
             }

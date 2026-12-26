@@ -162,14 +162,26 @@ export class BuildingPlacementHandler {
             }
             if (hasWater && hasLand) canBuildHere = true;
         }
-        if (!canBuildHere) return false;
-        if (this.game.mapManager.blightMap[idx] === 1 && race !== 'Undead') return false;
+        if (!canBuildHere) {
+            if (faction === this.game.localPlayerIndex) this.game.audio.playConstructionClick?.('build_click_invalid', x, y);
+            return false;
+        }
+        if (this.game.mapManager.blightMap[idx] === 1 && race !== 'Undead') {
+            if (faction === this.game.localPlayerIndex) this.game.audio.playConstructionClick?.('build_click_invalid', x, y);
+            return false;
+        }
         // A wall segment never stacks on a living entity in its cell (the old
         // drag builder skipped occupied cells; single placement now matches).
-        if (type === 'Wall' && this.cellOccupied(col, row)) return false;
+        if (type === 'Wall' && this.cellOccupied(col, row)) {
+            if (faction === this.game.localPlayerIndex) this.game.audio.playConstructionClick?.('build_click_invalid', x, y);
+            return false;
+        }
 
         const cost = structureBuildCost(type, race);
-        if (!this.game.spendFor(faction, cost)) return false;
+        if (!this.game.spendFor(faction, cost)) {
+            if (faction === this.game.localPlayerIndex) this.game.audio.playConstructionClick?.('build_click_invalid', x, y);
+            return false;
+        }
 
         const snapX = col * 20 + 10;
         const snapY = row * 20 + 10;
@@ -188,9 +200,13 @@ export class BuildingPlacementHandler {
         if (type === 'RadarJammer') materialize(id, 'eliteUnit');
 
         if (faction === this.game.localPlayerIndex) {
-            this.game.audio.playSpatial('build', snapX, snapY,
-                (-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale,
-                (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale);
+            const camX = (-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale;
+            const camY = (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale;
+            if (this.game.audio.playConstructionClick) {
+                this.game.audio.playConstructionClick('build_click_place', snapX, snapY, camX, camY);
+            } else {
+                this.game.audio.playSpatial('build', snapX, snapY, camX, camY);
+            }
         }
         if (!autoBuild) this.assignWorkers(id, faction, race, workerIds);
         this.game.pathfindingManager.toggleObstacle(col, row, true);

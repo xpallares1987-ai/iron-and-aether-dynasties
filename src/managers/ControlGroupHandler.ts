@@ -1,6 +1,7 @@
 import type { Game } from '../Game';
 import {
     ActiveEntities,
+    CarryAmount,
     Combat,
     ComponentMask,
     Faction,
@@ -17,6 +18,17 @@ import {
 import { isBuildingType, isPopulationUnit } from '../ecs/structureTypes';
 
 const DOUBLE_TAP_WINDOW_MS = 350;
+const GOLD_NODE_WORK_RADIUS_SQ = 32 * 32;
+
+export type WorkerRole = 'gold' | 'wood' | 'stone' | 'build' | 'idle';
+
+export interface WorkerRoleBuckets {
+    gold: number[];
+    wood: number[];
+    stone: number[];
+    build: number[];
+    idle: number[];
+}
 
 export class ControlGroupHandler {
     private game: Game;
@@ -24,6 +36,13 @@ export class ControlGroupHandler {
     private lastSelectGroup: number = -1;
     private lastSelectTimeMs: number = 0;
     private lastIdleWorkerIndex: number = -1;
+    private lastRoleIndices: Record<WorkerRole, number> = {
+        gold: -1,
+        wood: -1,
+        stone: -1,
+        build: -1,
+        idle: -1,
+    };
 
     constructor(game: Game) {
         this.game = game;
@@ -125,6 +144,86 @@ export class ControlGroupHandler {
         Selected[workerId] = 1;
         this.game.panCameraToWorld(Transform.x[workerId], Transform.y[workerId]);
         return workerId;
+    }
+
+    /** Classifies all alive local workers by their current economy/construction role. */
+    public getWorkerRoleBuckets(): WorkerRoleBuckets {
+        const buckets: WorkerRoleBuckets = {
+            gold: [],
+            wood: [],
+            stone: [],
+            build: [],
+            idle: [],
+        };
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        const localFac = this.game.localPlayerIndex;
+        const goldNodes = this.game.mapManager?.resourceNodes ?? [];
+
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Faction) === 0) continue;
+            if (Faction[i] !== localFac || UnitType[i] !== 1 || Combat.hp[i] <= 0) continue;
+
+            const ws = WorkerState[i];
+            if (ws === 6 || ws === 9) {
+                buckets.build.push(i);
+                continue;
+            }
+            if (GarrisonedIn[i] !== -1) continue;
+
+            if (ws === 2 || ws === 3) {
+                buckets.wood.push(i);
+            } else if (ws === 4 || ws === 5) {
+                buckets.stone.push(i);
+            } else if (ws === 1) {
+                buckets.gold.push(i);
+            } else if (ws === 0) {
+                const speedSq = Velocity.x[i] * Velocity.x[i] + Velocity.y[i] * Velocity.y[i];
+                let activelyMiningGold = CarryAmount[i] > 0 || speedSq > 4 || Squad[i] >= 0 || Patrol.active[i] === 1;
+                if (!activelyMiningGold && goldNodes.length > 0) {
+                    const wx = Transform.x[i];
+                    const wy = Transform.y[i];
+                    for (let r = 0; r < goldNodes.length; r++) {
+                        const dx = wx - goldNodes[r].x;
+                        const dy = wy - goldNodes[r].y;
+                        if (dx * dx + dy * dy <= GOLD_NODE_WORK_RADIUS_SQ) {
+                            activelyMiningGold = true;
+                            break;
+                        }
+                    }
+                }
+                if (activelyMiningGold) {
+                    buckets.gold.push(i);
+                } else {
+                    buckets.idle.push(i);
+                }
+            } else {
+                // Entangling / possessing / praying workers count under build/task
+                buckets.build.push(i);
+            }
+        }
+        return buckets;
+    }
+
+    /** Cycles through workers in the requested role, selects them (or their active build site), and pans the camera. */
+    public cycleWorkerRole(role: WorkerRole, addToSelection: boolean = false): number {
+        if (role === 'idle') {
+            return this.cycleIdleWorker(addToSelection);
+        }
+        const list = this.getWorkerRoleBuckets()[role];
+        if (list.length === 0) {
+            this.lastRoleIndices[role] = -1;
+            return -1;
+        }
+        this.lastRoleIndices[role] = (this.lastRoleIndices[role] + 1) % list.length;
+        const workerId = list[this.lastRoleIndices[role]];
+        const siteId = GarrisonedIn[workerId];
+        const focusId = (siteId >= 0 && Masks[siteId] !== 0) ? siteId : workerId;
+        if (!addToSelection) this.clearSelection();
+        Selected[focusId] = 1;
+        this.game.panCameraToWorld(Transform.x[focusId], Transform.y[focusId]);
+        return focusId;
     }
 
     /** Returns alive local combat units (non-worker, non-building) currently idle without active movement or patrol. */

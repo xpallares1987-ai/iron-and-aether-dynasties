@@ -1,7 +1,7 @@
 import type { PeerConnection } from './PeerConnection';
 import type { ChatMessagePayload, TacticalPingPayload, TacticalPingType } from './NetworkTypes';
 import type { Game } from '../Game';
-import { escapeHtml, safeColor } from './sanitize';
+import { safeColor } from './sanitize';
 
 export class InGameComms {
     private game: Game;
@@ -30,7 +30,7 @@ export class InGameComms {
         this.isHost = isHost;
         this.localPlayerName = playerName;
         this.localPlayerColor = playerColor;
-        this.chatLogElem.innerHTML = '';
+        this.chatLogElem.replaceChildren();
         this.pingBadgeElem.classList.toggle('hidden', !peerConn);
     }
 
@@ -39,37 +39,80 @@ export class InGameComms {
         this.chatOverlayElem = document.createElement('div');
         this.chatOverlayElem.id = 'ingame-chat-container';
         this.chatOverlayElem.className = 'ingame-chat-box hidden';
-        this.chatOverlayElem.innerHTML = `
-            <div id="chat-messages-log" class="chat-log"></div>
-            <div class="chat-input-row">
-                <span class="chat-prompt">[All]:</span>
-                <input type="text" id="chat-input-field" class="chat-input" placeholder="Press Enter to send message..." maxlength="140" />
-            </div>
-        `;
-        document.body.appendChild(this.chatOverlayElem);
 
-        this.chatLogElem = this.chatOverlayElem.querySelector('#chat-messages-log') as HTMLElement;
-        this.chatInputElem = this.chatOverlayElem.querySelector('#chat-input-field') as HTMLInputElement;
+        this.chatLogElem = document.createElement('div');
+        this.chatLogElem.id = 'chat-messages-log';
+        this.chatLogElem.className = 'chat-log';
+
+        const inputRow = document.createElement('div');
+        inputRow.className = 'chat-input-row';
+
+        const promptSpan = document.createElement('span');
+        promptSpan.className = 'chat-prompt';
+        promptSpan.textContent = '[All]:';
+
+        this.chatInputElem = document.createElement('input');
+        this.chatInputElem.type = 'text';
+        this.chatInputElem.id = 'chat-input-field';
+        this.chatInputElem.className = 'chat-input';
+        this.chatInputElem.placeholder = 'Press Enter to send message...';
+        this.chatInputElem.maxLength = 140;
+
+        inputRow.append(promptSpan, this.chatInputElem);
+        this.chatOverlayElem.append(this.chatLogElem, inputRow);
+        document.body.appendChild(this.chatOverlayElem);
 
         // 2. Ping HUD Badge
         this.pingBadgeElem = document.createElement('div');
         this.pingBadgeElem.id = 'net-ping-badge';
         this.pingBadgeElem.className = 'net-ping-badge hidden';
-        this.pingBadgeElem.innerHTML = `<span>📶</span> <span id="net-ping-val">35ms</span>`;
+
+        const pingIcon = document.createElement('span');
+        pingIcon.textContent = '📶';
+        const pingVal = document.createElement('span');
+        pingVal.id = 'net-ping-val';
+        pingVal.textContent = '35ms';
+        this.pingBadgeElem.append(pingIcon, document.createTextNode(' '), pingVal);
         document.body.appendChild(this.pingBadgeElem);
 
         // 3. Lag Waiting Modal
         this.lagModalElem = document.createElement('div');
         this.lagModalElem.id = 'net-lag-modal';
         this.lagModalElem.className = 'editor-modal-overlay hidden';
-        this.lagModalElem.innerHTML = `
-            <div class="editor-modal-box" style="width: 380px; text-align: center; padding: 25px;">
-                <div style="font-size: 2.5rem; animation: spin 2s linear infinite; display: inline-block;">⏳</div>
-                <h3 style="color: #fbbf24; margin: 12px 0 6px 0;">Waiting for other player...</h3>
-                <p style="color: #cbd5e1; font-size: 0.85rem; margin-bottom: 15px;">Network synchronization in progress. Match will resume automatically.</p>
-                <div style="font-size: 0.75rem; color: #9ca3af;">Timeout in <span id="lag-timeout-counter">25</span>s</div>
-            </div>
-        `;
+
+        const lagBox = document.createElement('div');
+        lagBox.className = 'editor-modal-box';
+        lagBox.style.width = '380px';
+        lagBox.style.textAlign = 'center';
+        lagBox.style.padding = '25px';
+
+        const spinner = document.createElement('div');
+        spinner.textContent = '⏳';
+        spinner.style.fontSize = '2.5rem';
+        spinner.style.animation = 'spin 2s linear infinite';
+        spinner.style.display = 'inline-block';
+
+        const title = document.createElement('h3');
+        title.textContent = 'Waiting for other player...';
+        title.style.color = '#fbbf24';
+        title.style.margin = '12px 0 6px 0';
+
+        const desc = document.createElement('p');
+        desc.textContent = 'Network synchronization in progress. Match will resume automatically.';
+        desc.style.color = '#cbd5e1';
+        desc.style.fontSize = '0.85rem';
+        desc.style.marginBottom = '15px';
+
+        const timeoutRow = document.createElement('div');
+        timeoutRow.style.fontSize = '0.75rem';
+        timeoutRow.style.color = '#9ca3af';
+        const timeoutCounter = document.createElement('span');
+        timeoutCounter.id = 'lag-timeout-counter';
+        timeoutCounter.textContent = '25';
+        timeoutRow.append(document.createTextNode('Timeout in '), timeoutCounter, document.createTextNode('s'));
+
+        lagBox.append(spinner, title, desc, timeoutRow);
+        this.lagModalElem.appendChild(lagBox);
         document.body.appendChild(this.lagModalElem);
     }
 
@@ -157,10 +200,15 @@ export class InGameComms {
         this.chatOverlayElem.classList.remove('hidden');
         const item = document.createElement('div');
         item.className = 'chat-message-row';
-        item.innerHTML = `
-            <strong style="color: ${safeColor(payload.senderColor)};">${escapeHtml(payload.senderName)}:</strong>
-            <span>${escapeHtml(payload.message)}</span>
-        `;
+
+        const senderEl = document.createElement('strong');
+        senderEl.style.color = safeColor(payload.senderColor);
+        senderEl.textContent = `${payload.senderName}:`;
+
+        const msgEl = document.createElement('span');
+        msgEl.textContent = payload.message;
+
+        item.append(senderEl, document.createTextNode(' '), msgEl);
         this.chatLogElem.appendChild(item);
         this.chatLogElem.scrollTop = this.chatLogElem.scrollHeight;
 
@@ -193,9 +241,9 @@ export class InGameComms {
     }
 
     public displayTacticalPing(payload: TacticalPingPayload) {
-        const pingColor = payload.pingType === 'attack' ? '#ef4444' 
-            : payload.pingType === 'defend' ? '#3b82f6' 
-            : payload.pingType === 'retreat' ? '#eab308' 
+        const pingColor = payload.pingType === 'attack' ? '#ef4444'
+            : payload.pingType === 'defend' ? '#3b82f6'
+            : payload.pingType === 'retreat' ? '#eab308'
             : '#f97316';
 
         this.activePings.push({
@@ -211,9 +259,9 @@ export class InGameComms {
         this.game.audio.playSpatial('alert', payload.x, payload.y, this.game.camera.x, this.game.camera.y);
 
         // Mini-map notification toast
-        const label = payload.pingType === 'attack' ? '⚔️ Attack Here!' 
-            : payload.pingType === 'defend' ? '🛡️ Defend Here!' 
-            : payload.pingType === 'retreat' ? '🏃 Retreat!' 
+        const label = payload.pingType === 'attack' ? '⚔️ Attack Here!'
+            : payload.pingType === 'defend' ? '🛡️ Defend Here!'
+            : payload.pingType === 'retreat' ? '🏃 Retreat!'
             : '⚠️ Warning!';
 
         this.displayChatMessage({

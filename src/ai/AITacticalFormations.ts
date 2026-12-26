@@ -1,4 +1,5 @@
 import type { AIDifficultyLevel } from './AIDifficulty';
+import { getAIPersonalityProfile, type AIPersonalityId } from './AIPersonality';
 import { isCavalryUnit, type FormationType } from '../morale/Formations';
 
 export interface EnemyCompositionSnapshot {
@@ -16,6 +17,8 @@ export interface AICounterFormationInput {
     enemy: EnemyCompositionSnapshot;
     /** True when the defending force is heavily outnumbered or enemies are near the base. */
     underHeavyPressure?: boolean;
+    /** Optional AI personality bias used when no hard enemy counter takes precedence. */
+    personality?: AIPersonalityId;
 }
 
 const SIEGE_AND_CASTER_TYPES = new Set<number>([13, 19, 26, 27, 28, 37, 42, 54, 153]);
@@ -49,18 +52,22 @@ export function analyzeEnemyComposition(unitTypes: readonly number[]): EnemyComp
  * Selects the optimal AI counter-formation for assaults and base defense.
  * Scales cleanly with difficulty:
  *  - Easy: Standard Line (0) only.
- *  - Medium: Wedge (1) on assault, Square (5) on defense.
- *  - Hard / Brutal / Endless: Full rock-paper-scissors counter-formations.
+ *  - Medium: Personality-flavored assault/defense formations.
+ *  - Hard / Brutal / Endless: Full rock-paper-scissors counter-formations with personality fallback.
  */
 export function chooseAICounterFormation(input: AICounterFormationInput): FormationType {
-    const { difficulty, role, squadSize, enemy, underHeavyPressure = false } = input;
+    const { difficulty, role, squadSize, enemy, underHeavyPressure = false, personality } = input;
     if (squadSize < 3 || difficulty === 'Easy') {
         return 0; // Standard Line
     }
 
+    const pProfile = getAIPersonalityProfile(personality);
+
     if (difficulty === 'Medium') {
-        if (role === 'defense') return underHeavyPressure ? 5 : 2;
-        return role === 'assault_flank' || role === 'assault_main' ? 1 : 0;
+        if (role === 'defense') return underHeavyPressure ? 5 : (personality ? pProfile.preferredDefenseFormation : 2);
+        return role === 'assault_flank' || role === 'assault_main'
+            ? (personality ? pProfile.preferredAssaultFormation : 1)
+            : 0;
     }
 
     // Hard / Brutal / Endless: true tactical counter-formations
@@ -81,12 +88,12 @@ export function chooseAICounterFormation(input: AICounterFormationInput): Format
         if (underHeavyPressure) return 5; // Square Box 360° flank immunity
         if (enemy.siegeOrCaster >= 2 && siegeRatio >= 0.25) return 4; // Loose Skirmish vs siege
         if (enemy.ranged >= 3 && rangedRatio >= 0.35) return 2; // Shield Wall vs archers
-        return 5; // Square Box default defensive hold
+        return pProfile.preferredDefenseFormation;
     }
 
-    // Main assault force: counter dominant threat, else Wedge breakthrough
+    // Main assault force: counter dominant threat, else personality preferred assault formation
     if (enemy.cavalry >= 2 && cavRatio >= 0.3) return 3;          // Phalanx vs cavalry
     if (enemy.siegeOrCaster >= 2 && siegeRatio >= 0.25) return 4; // Loose Skirmish vs siege/casters
     if (enemy.ranged >= 3 && rangedRatio >= 0.38) return 2;       // Shield Wall vs heavy archers
-    return 1;                                                      // Wedge assault charge
+    return pProfile.preferredAssaultFormation;
 }

@@ -97,6 +97,15 @@
             <span class="fow-label"><i data-lucide="eye"></i> Fog of War:</span>
             <button id="fow-toggle-btn" class="fow-badge-btn active">Enabled</button>
           </div>
+          <div class="ai-personality-picker">
+            <label for="ai-personality-select" class="fow-label"><i data-lucide="microchip"></i> AI Style:</label>
+            <select id="ai-personality-select" class="ai-personality-select" title="Choose AI strategic personality for Skirmish & Campaign">
+              <option value="balanced">Balanced</option>
+              <option value="rusher">Rusher (Early Raids)</option>
+              <option value="boomer">Boomer (Macro Waves)</option>
+              <option value="turtle">Turtle (Fortified)</option>
+            </select>
+          </div>
           <div class="campaign-progress-indicator" id="campaign-progress-summary">
             <i data-lucide="trophy"></i>
             <span>Campaign Progress: 0 / 20 Completed</span>
@@ -147,11 +156,25 @@
         </div>
 
         <!-- Map Intel & Starting Logistics -->
-        <div style="display: flex; gap: 15px; margin-bottom: 22px; background: rgba(0,0,0,0.3); padding: 10px 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); font-size: 0.85rem; color: #9ca3af;">
+        <div style="display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; background: rgba(0,0,0,0.3); padding: 10px 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08); font-size: 0.85rem; color: #9ca3af;">
           <div><strong>Faction:</strong> <span id="briefing-player-faction" style="color:#fff;">Humans</span></div>
           <div><strong>Opponent:</strong> <span id="briefing-enemy-faction" style="color:#fff;">Undead</span></div>
           <div><strong>Starting Gold:</strong> <span id="briefing-start-gold" style="color:#fbbf24;">200</span></div>
           <div><strong>Starting Wood:</strong> <span id="briefing-start-wood" style="color:#34d399;">200</span></div>
+        </div>
+
+        <!-- Briefing AI Personality Selector -->
+        <div class="briefing-personality-row">
+          <div class="briefing-personality-header">
+            <label for="briefing-ai-personality" style="font-size: 0.82rem; font-weight: 700; color: #cbd5e1; text-transform: uppercase; letter-spacing: 0.04em;">AI Personality</label>
+            <select id="briefing-ai-personality" class="ai-personality-select">
+              <option value="balanced">Balanced</option>
+              <option value="rusher">Rusher</option>
+              <option value="boomer">Boomer</option>
+              <option value="turtle">Turtle</option>
+            </select>
+          </div>
+          <div id="briefing-ai-personality-desc" class="briefing-personality-desc">Adaptive mix of economy, defense, and timed assaults.</div>
         </div>
 
         <!-- Actions -->
@@ -638,6 +661,15 @@
       <div id="combat-alert-banner" class="hidden">
         <i data-lucide="swords" style="width: 20px; height: 20px; color: #ef4444;"></i>
         <span id="combat-alert-text">Under Attack! (Click to jump)</span>
+      </div>
+
+      <!-- Clickable Battlefield Alert Feed -->
+      <div id="battlefield-alert-feed" aria-live="polite" style="display: none;"></div>
+
+      <!-- Macro HUD Strip (Worker Resource Split + Global Production Bar) -->
+      <div id="macro-hud-strip">
+        <div id="worker-split-strip" class="macro-strip-group" style="display: none;"></div>
+        <div id="global-production-strip" class="macro-strip-group" style="display: none;"></div>
       </div>
 
       <!-- Control Groups & Quick-Cycle Bar -->

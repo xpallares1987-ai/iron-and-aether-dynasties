@@ -6,8 +6,8 @@ import {
     Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX,
     Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen,
     Eye, Trophy, RotateCw, TrendingUp, CloudSun,
-    Activity, Bone, Bug, Cloud, CloudFog, Cross, Dog, DoorClosed, Download, Droplet,
-    EyeOff, Factory, Feather, FlaskRound, Gem, Ghost, GitBranch, Hourglass, Link,
+    Activity, Bone, Bug, Cloud, CloudFog, Cpu, Cross, Dog, DoorClosed, Download, Droplet,
+    EyeOff, Factory, Feather, FlaskRound, Gem, Ghost, GitBranch, Hourglass, Link, Microchip,
     PawPrint, Radio, RotateCcw, Route, Satellite, Sliders, Sprout, Square, Star,
     TreePine, Truck, User, Wrench
 } from 'lucide';
@@ -25,8 +25,8 @@ export const ALL_ICONS = {
     Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX,
     Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen,
     Eye, Trophy, RotateCw, TrendingUp, CloudSun,
-    Activity, Bone, Bug, Cloud, CloudFog, Cross, Dog, DoorClosed, Download, Droplet,
-    EyeOff, Factory, Feather, FlaskRound, Gem, Ghost, GitBranch, Hourglass, Link,
+    Activity, Bone, Bug, Cloud, CloudFog, Cpu, Cross, Dog, DoorClosed, Download, Droplet,
+    EyeOff, Factory, Feather, FlaskRound, Gem, Ghost, GitBranch, Hourglass, Link, Microchip,
     PawPrint, Radio, RotateCcw, Route, Satellite, Sliders, Sprout, Square, Star,
     TreePine, Truck, User, Wrench
 };

@@ -1,6 +1,6 @@
 import type { ECS } from '../ecs/ECS';
 import {
-    ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, StatusEffects
+    ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, StatusEffects, ProjectileOwner
 } from '../ecs/Components';
 
 export interface ProjectileSpawnOptions {
@@ -18,6 +18,7 @@ export interface ProjectileSpawnOptions {
     gravity?: number;
     radius?: number;
     color?: number;
+    ownerId?: number;
 }
 
 export class ProjectileManager {
@@ -78,6 +79,7 @@ export class ProjectileManager {
         Combat.maxHp[id] = 1;
         Combat.damage[id] = opts.damage;
         Combat.attackRange[id] = 0;
+        ProjectileOwner[id] = opts.ownerId ?? -1;
 
         return id;
     }

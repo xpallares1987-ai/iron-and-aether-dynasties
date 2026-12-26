@@ -38,6 +38,15 @@ export interface FactionTotals {
     commandsIssued: number;
 }
 
+export interface MvpVeteranRecord {
+    entityId: number;
+    unitType: number;
+    faction: 0 | 1;
+    kills: number;
+    rank: number;
+    survived: boolean;
+}
+
 export interface MatchAnalyticsSummary {
     durationSec: number;
     playerLabel: string;
@@ -47,6 +56,9 @@ export interface MatchAnalyticsSummary {
     economyScore: [number, number];
     militaryScore: [number, number];
     overallScore: [number, number];
+    mvpByFaction?: [MvpVeteranRecord | null, MvpVeteranRecord | null];
+    overallMvp?: MvpVeteranRecord | null;
+    veteransPromoted?: [number, number];
 }
 
 export const ANALYTICS_SAMPLE_INTERVAL_SEC = 10;
@@ -67,17 +79,65 @@ function createEmptyTotals(): FactionTotals {
     };
 }
 
+function compareVeteranCandidate(a: MvpVeteranRecord, b: MvpVeteranRecord): number {
+    if (a.kills !== b.kills) return a.kills - b.kills;
+    if (a.rank !== b.rank) return a.rank - b.rank;
+    if (a.survived !== b.survived) return a.survived ? 1 : -1;
+    return b.entityId - a.entityId;
+}
+
 export class MatchAnalytics {
     private samples: AnalyticsSample[] = [];
     private totals: [FactionTotals, FactionTotals] = [createEmptyTotals(), createEmptyTotals()];
     private nextSampleTimeSec: number = 0;
     private lastRecordedTimeSec: number = 0;
+    private veteranRecords = new Map<number, MvpVeteranRecord>();
+    private veteransPromoted: [number, number] = [0, 0];
 
     public reset(): void {
         this.samples = [];
         this.totals = [createEmptyTotals(), createEmptyTotals()];
         this.nextSampleTimeSec = 0;
         this.lastRecordedTimeSec = 0;
+        this.veteranRecords.clear();
+        this.veteransPromoted = [0, 0];
+    }
+
+    public recordVeteranKill(
+        entityId: number,
+        unitType: number,
+        faction: number,
+        kills: number,
+        rank: number,
+        promoted: boolean,
+    ): void {
+        if ((faction !== 0 && faction !== 1) || kills <= 0) return;
+        const existing = this.veteranRecords.get(entityId);
+        if (existing) {
+            existing.unitType = unitType;
+            existing.kills = Math.max(existing.kills, kills);
+            existing.rank = Math.max(existing.rank, rank);
+            existing.survived = true;
+        } else {
+            this.veteranRecords.set(entityId, {
+                entityId,
+                unitType,
+                faction,
+                kills,
+                rank,
+                survived: true,
+            });
+        }
+        if (promoted) {
+            this.veteransPromoted[faction]++;
+        }
+    }
+
+    public markVeteranFallen(entityId: number): void {
+        const rec = this.veteranRecords.get(entityId);
+        if (rec) {
+            rec.survived = false;
+        }
     }
 
     public recordResource(faction: number, resourceType: number, amount: number): void {
@@ -193,6 +253,20 @@ export class MatchAnalytics {
             overallScore[f] = econ + mil;
         }
 
+        const mvpByFaction: [MvpVeteranRecord | null, MvpVeteranRecord | null] = [null, null];
+        let overallMvp: MvpVeteranRecord | null = null;
+        for (const rec of this.veteranRecords.values()) {
+            if (rec.kills <= 0) continue;
+            const copy: MvpVeteranRecord = { ...rec };
+            const curFac = mvpByFaction[rec.faction];
+            if (!curFac || compareVeteranCandidate(copy, curFac) > 0) {
+                mvpByFaction[rec.faction] = copy;
+            }
+            if (!overallMvp || compareVeteranCandidate(copy, overallMvp) > 0) {
+                overallMvp = copy;
+            }
+        }
+
         return {
             durationSec: Math.max(0, durationSec),
             playerLabel,
@@ -202,6 +276,9 @@ export class MatchAnalytics {
             economyScore,
             militaryScore,
             overallScore,
+            mvpByFaction,
+            overallMvp,
+            veteransPromoted: [this.veteransPromoted[0], this.veteransPromoted[1]],
         };
     }
 }

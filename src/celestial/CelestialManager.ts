@@ -2,6 +2,7 @@ import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import { Masks, ComponentMask, Transform, Combat, UnitType, StatusEffects, ActiveEntities, GlobalCelestialState, Faction, StealthState } from '../ecs/Components';
 import type { SeasonType, CelestialEventType } from '../ecs/Components';
+import { computeDayNightLighting } from '../render/DayNightLighting';
 
 export class CelestialManager {
     public game: Game;
@@ -19,8 +20,9 @@ export class CelestialManager {
         GlobalCelestialState.currentEvent = 'None';
         GlobalCelestialState.eventTimer = 0;
         GlobalCelestialState.isRiverFrozen = false;
-        GlobalCelestialState.ambientColor = 0xffffff;
-        GlobalCelestialState.ambientAlpha = 0.0;
+        const initial = computeDayNightLighting(GlobalCelestialState.timeOfDay, 'None', 'Clear');
+        GlobalCelestialState.ambientColor = initial.ambientOverlayColor;
+        GlobalCelestialState.ambientAlpha = initial.ambientOverlayAlpha;
     }
 
     public update(dt: number): void {
@@ -62,46 +64,14 @@ export class CelestialManager {
     }
 
     private updateAmbientLighting(): void {
-        const t = GlobalCelestialState.timeOfDay;
-
-        if (GlobalCelestialState.currentEvent === 'BloodMoon') {
-            GlobalCelestialState.ambientColor = 0x7f1d1d; // Crimson Blood Moon
-            GlobalCelestialState.ambientAlpha = 0.52;
-            return;
-        } else if (GlobalCelestialState.currentEvent === 'SolarEclipse') {
-            GlobalCelestialState.ambientColor = 0x020617; // Abyssal Darkness
-            GlobalCelestialState.ambientAlpha = 0.65;
-            return;
-        } else if (GlobalCelestialState.currentEvent === 'LunarConjunction') {
-            GlobalCelestialState.ambientColor = 0x38bdf8; // Glacial Moonbeam Cyan
-            GlobalCelestialState.ambientAlpha = 0.32;
-            return;
-        }
-
-        if (t < 30) {
-            // Dawn (0..30s): Golden morning glow
-            const pct = t / 30;
-            GlobalCelestialState.ambientColor = 0xfde047;
-            GlobalCelestialState.ambientAlpha = (1 - pct) * 0.35 + 0.05;
-        } else if (t < 90) {
-            // Midday (30..90s): Bright sunlight
-            GlobalCelestialState.ambientColor = 0xffffff;
-            GlobalCelestialState.ambientAlpha = 0.0;
-        } else if (t < 120) {
-            // Dusk / Sunset (90..120s): Amber orange sunset
-            const pct = (t - 90) / 30;
-            GlobalCelestialState.ambientColor = 0xf97316;
-            GlobalCelestialState.ambientAlpha = pct * 0.35;
-        } else if (t < 210) {
-            // Deep Starry Night (120..210s): Indigo / deep midnight blue
-            GlobalCelestialState.ambientColor = 0x0f172a;
-            GlobalCelestialState.ambientAlpha = 0.48;
-        } else {
-            // Pre-Dawn Twilight (210..240s): Fading violet darkness
-            const pct = (t - 210) / 30;
-            GlobalCelestialState.ambientColor = 0x1e1b4b;
-            GlobalCelestialState.ambientAlpha = 0.48 - pct * 0.15;
-        }
+        const weather = this.game.weatherManager?.currentWeather ?? 'Clear';
+        const state = computeDayNightLighting(
+            GlobalCelestialState.timeOfDay,
+            GlobalCelestialState.currentEvent,
+            weather,
+        );
+        GlobalCelestialState.ambientColor = state.ambientOverlayColor;
+        GlobalCelestialState.ambientAlpha = state.ambientOverlayAlpha;
     }
 
     private updateCelestialEvents(dt: number): void {

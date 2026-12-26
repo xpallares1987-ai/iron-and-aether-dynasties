@@ -1,4 +1,5 @@
 import { canAffordFor, spendFor, refundFor, type ResourceCost } from './economy/ResourcePools';
+import type { ResourceDeltaEvent, ResourceKind } from './ui/hud/ResourceTickerHUD';
 import { createTechState, techFor, researchCost, type TechState } from './combat/TechState';
 import { simulationRandom, seedSimulationRandom, createSimulationSeed } from './core/DeterministicRandom';
 import { aiDirectorRuns, raceOfFaction } from './core/FactionSeats';
@@ -30,6 +31,14 @@ import { PowerManager } from './power/PowerManager';
 import * as PIXI from 'pixi.js';
 import { AIDirector } from './ai/AIDirector';
 import { getAIDifficultyProfile, type AIDifficultyLevel } from './ai/AIDifficulty';
+import {
+    getAIPersonalityProfile,
+    loadSavedAIPersonality,
+    saveAIPersonality,
+    type AIPersonalityId,
+} from './ai/AIPersonality';
+import { BattlefieldAlertFeed } from './core/BattlefieldAlerts';
+import { unitTypeNames } from './ui/UIConstants';
 import type { InteractionMode } from './core/Types';
 import { EffectManager } from './effects/EffectManager';
 
@@ -54,6 +63,7 @@ import { WeatherManager } from './weather/WeatherManager';
 import { EconomyManager } from './economy/EconomyManager';
 import { CelestialManager } from './celestial/CelestialManager';
 import { GlobalCelestialState } from './ecs/Components';
+import { computeDayNightLighting, type DayNightLightingState } from './render/DayNightLighting';
 import { resetMatchGlobals } from './ecs/matchGlobals';
 import { ProductionQueueStore, type ProductionQueueItem } from './economy/productionQueues';
 import { restoreFreshState } from './core/freshState';
@@ -62,6 +72,7 @@ import { UnitTypeId } from './core/Constants';
 import { computeVictoryStars, type MatchEndResult } from './core/matchResult';
 import { WaypointManager } from './core/WaypointQueue';
 import { MatchAnalytics, type FactionLiveState } from './core/MatchAnalytics';
+import { GroundOrderPingStore } from './render/GroundOrderPings';
 import { NavalManager } from './managers/NavalManager';
 import { BoonManager } from './relics/BoonManager';
 import type { UiActionArgs, UiActionName } from './network/UiActionRegistry';
@@ -125,6 +136,7 @@ export class Game {
     public lastAttackAlertTime: number = -10;
     public activeAlertLocation: { x: number, y: number } | null = null;
     public alertTimer: number = 0;
+    public alerts: BattlefieldAlertFeed = new BattlefieldAlertFeed();
     public minimapPings: { x: number, y: number, life: number, maxLife: number }[] = [];
     
     private lastTime: number = 0;
@@ -137,6 +149,7 @@ export class Game {
     public activeMiracleObeliskId: number = -1;
     public currentViewLayer: 0 | 1 = 0;
     public aiDifficulty: AIDifficultyLevel = 'Medium';
+    public aiPersonality: AIPersonalityId = loadSavedAIPersonality();
     /**
      * Race of faction 0 and of faction 1. Simulation code reads them as
      * "faction === 0 ? playerFaction : aiFaction", so they name the same
@@ -180,6 +193,7 @@ export class Game {
     public readonly maxFavor: number = 500;
     public keybinds: KeybindManager = new KeybindManager();
     public waypoints: WaypointManager = new WaypointManager();
+    public groundOrderPings: GroundOrderPingStore = new GroundOrderPingStore();
     public matchAnalytics: MatchAnalytics = new MatchAnalytics();
     public aiResources: number = 200;
     public aiWood: number = 200;
@@ -188,6 +202,8 @@ export class Game {
     public aiFavor: number = 50;
     public wood: number = 100;
     public stone: number = 50;
+    /** Discrete resource gain/spend events queued for the local player's HUD ticker. */
+    private pendingResourceDeltas: ResourceDeltaEvent[] = [];
     /** Researched technologies per faction (0 = host/player, 1 = guest or AI). */
     public tech: [TechState, TechState] = [createTechState(), createTechState()];
     /** The tech of a faction; factions other than 0 and 1 have none. */
@@ -253,6 +269,7 @@ export class Game {
     public currentScenario: ScenarioConfig | null = null;
     public gameTime: number = 0;
     public darkness: number = 0;
+    public lightingState: DayNightLightingState = computeDayNightLighting(30, 'None', 'Clear');
     public renderManager: RenderManager;
     public hotkeyRouter: HotkeyRouter = new HotkeyRouter();
     public inputManager: InputManager;
@@ -336,7 +353,7 @@ export class Game {
         const mapW = this.cols * 20;
         const mapH = this.rows * 20;
         this.dayNightGraphics = new PIXI.Graphics();
-        this.dayNightGraphics.rect(0, 0, mapW, mapH).fill({ color: 0x000033, alpha: 1.0 });
+        this.dayNightGraphics.rect(0, 0, mapW, mapH).fill({ color: 0xffffff, alpha: 1.0 });
         this.dayNightGraphics.alpha = 0;
         this.worldContainer.addChild(this.dayNightGraphics);
     }
@@ -636,6 +653,7 @@ export class Game {
         this.nextQueueItemId = 1;
         this.activeSubgroupType = null;
         this.waypoints.reset();
+        this.groundOrderPings.reset();
         this.matchAnalytics.reset();
         this.resetMatchGlobals();
         this.ecs.reset();
@@ -775,6 +793,7 @@ export class Game {
         this.lastAttackAlertTime = -10;
         this.activeAlertLocation = null;
         this.alertTimer = 0;
+        this.alerts.clear();
         this.minimapPings = [];
         this.timeSinceAiUpdate = 0;
         this.timeSinceBlightUpdate = 0;
@@ -800,6 +819,7 @@ export class Game {
         this.waveTimer = 20;
         this.cameraShake = 0;
         this.darkness = 0;
+        this.pendingResourceDeltas.length = 0;
         if (!this.lockstepController.isMultiplayerActive) this.isPaused = false;
     }
 
@@ -1037,7 +1057,7 @@ export class Game {
             analytics: this.matchAnalytics.getSummary(
                 this.gameTime,
                 `${this.playerFaction} (You)`,
-                `${this.aiFaction} (${this.isMultiplayer ? 'Opponent' : this.aiDifficulty + ' AI'})`,
+                `${this.aiFaction} (${this.isMultiplayer ? 'Opponent' : `${this.aiDifficulty} ${getAIPersonalityProfile(this.aiPersonality).label} AI`})`,
             ),
             replayId: finishedReplay?.id,
         };
@@ -1138,10 +1158,16 @@ export class Game {
             const speed = this.lockstepController?.isMultiplayerActive ? 1 : this.gameSpeed;
             this.accumulator += dt * speed;
             this.runPendingTicks();
-            this.darkness = GlobalCelestialState.ambientAlpha;
-            if (this.currentScenario?.startDarkness) this.darkness = Math.max(0.6, this.darkness);
-            this.dayNightGraphics.tint = GlobalCelestialState.ambientColor;
-            this.dayNightGraphics.alpha = this.darkness;
+            const lighting = computeDayNightLighting(
+                GlobalCelestialState.timeOfDay,
+                GlobalCelestialState.currentEvent,
+                this.weatherManager.currentWeather,
+                this.currentScenario?.startDarkness ? 0.6 : 0,
+            );
+            this.lightingState = lighting;
+            this.darkness = lighting.ambientOverlayAlpha;
+            this.dayNightGraphics.tint = lighting.ambientOverlayColor;
+            this.dayNightGraphics.alpha = lighting.ambientOverlayAlpha;
         }
         const alpha = this.accumulator / this.fixedDelta;
         this.inputManager.cameraInputHandler.updateCameraRig(dt);
@@ -1363,11 +1389,66 @@ export class Game {
         this.audio.playSpatial('alert', 0, 0, 0, 0);
     }
 
-    public addFavor(amount: number): void { this.favor = Math.max(0, Math.min(500, this.favor + amount)); }
-    public addFavorAI(amount: number): void { this.aiFavor = Math.max(0, Math.min(500, this.aiFavor + amount)); }
+    public addFavor(amount: number): void {
+        const prev = this.favor;
+        this.favor = Math.max(0, Math.min(500, this.favor + amount));
+        const actual = this.favor - prev;
+        if (actual !== 0) this.emitResourceDelta(0, 'favor', actual);
+    }
+    public addFavorAI(amount: number): void {
+        const prev = this.aiFavor;
+        this.aiFavor = Math.max(0, Math.min(500, this.aiFavor + amount));
+        const actual = this.aiFavor - prev;
+        if (actual !== 0) this.emitResourceDelta(1, 'favor', actual);
+    }
+
+    public emitResourceDelta(faction: number, kind: ResourceKind, delta: number): void {
+        if (!this.isPlaying || this.isAIVsAI || faction !== this.localPlayerIndex) return;
+        if (!Number.isFinite(delta) || Math.abs(delta) < 0.5) return;
+        if (this.pendingResourceDeltas.length >= 64) this.pendingResourceDeltas.shift();
+        this.pendingResourceDeltas.push({ kind, delta });
+    }
+
+    public drainResourceDeltas(): ResourceDeltaEvent[] {
+        if (this.pendingResourceDeltas.length === 0) return [];
+        const drained = this.pendingResourceDeltas.slice();
+        this.pendingResourceDeltas.length = 0;
+        return drained;
+    }
+
+    public setAIPersonality(id: AIPersonalityId): void {
+        this.aiPersonality = id;
+        saveAIPersonality(id);
+    }
+
+    public focusAlertLocation(x: number, y: number): void {
+        this.panCameraToWorld(x, y);
+        this.minimapPings.push({ x, y, life: 2.0, maxLife: 2.0 });
+    }
+
+    public jumpToLatestAlert(): boolean {
+        const alert = this.alerts.cycleAlert(this.gameTime);
+        if (alert) {
+            this.focusAlertLocation(alert.x, alert.y);
+            return true;
+        }
+        if (this.activeAlertLocation) {
+            this.focusAlertLocation(this.activeAlertLocation.x, this.activeAlertLocation.y);
+            return true;
+        }
+        return false;
+    }
 
     public triggerAttackAlert(x: number, y: number) {
         if (this.isAIVsAI || !this.isPlaying || this.isGameOver) return;
+        this.alerts.push({
+            category: 'attack',
+            title: 'Forces Under Attack',
+            detail: 'Click or press Backspace to jump',
+            x,
+            y,
+            gameTimeSec: this.gameTime,
+        });
         if (this.gameTime - this.lastAttackAlertTime < 5) return;
         this.lastAttackAlertTime = this.gameTime;
         this.activeAlertLocation = { x, y };
@@ -1485,7 +1566,16 @@ export class Game {
     public canAffordFor(faction: number, cost: ResourceCost): boolean { return canAffordFor(this, faction, cost); }
 
     /** Charges the faction's pool if it can pay the whole cost; otherwise charges nothing. */
-    public spendFor(faction: number, cost: ResourceCost): boolean { return spendFor(this, faction, cost); }
+    public spendFor(faction: number, cost: ResourceCost): boolean {
+        const ok = spendFor(this, faction, cost);
+        if (ok) {
+            if (cost.gold) this.emitResourceDelta(faction, 'gold', -cost.gold);
+            if (cost.wood) this.emitResourceDelta(faction, 'wood', -cost.wood);
+            if (cost.stone) this.emitResourceDelta(faction, 'stone', -cost.stone);
+            if (cost.food) this.emitResourceDelta(faction, 'food', -cost.food);
+        }
+        return ok;
+    }
 
     /** Gold held by a faction (faction 0: resources, otherwise aiResources). */
     public goldOf(faction: number): number { return faction === 0 ? this.resources : this.aiResources; }
@@ -1503,7 +1593,13 @@ export class Game {
     public favorOf(faction: number): number { return faction === 0 ? this.favor : this.aiFavor; }
 
     /** Credits the faction's pool. */
-    public refundFor(faction: number, cost: ResourceCost): void { refundFor(this, faction, cost); }
+    public refundFor(faction: number, cost: ResourceCost): void {
+        refundFor(this, faction, cost);
+        if (cost.gold) this.emitResourceDelta(faction, 'gold', cost.gold);
+        if (cost.wood) this.emitResourceDelta(faction, 'wood', cost.wood);
+        if (cost.stone) this.emitResourceDelta(faction, 'stone', cost.stone);
+        if (cost.food) this.emitResourceDelta(faction, 'food', cost.food);
+    }
 
     public queueUnit(buildingId: number, unitName: string, faction: number): boolean {
         const queue = this.getBuildingQueue(buildingId);
@@ -1532,6 +1628,7 @@ export class Game {
             this.alertTimer -= dt;
             if (this.alertTimer <= 0) this.activeAlertLocation = null;
         }
+        this.alerts.prune(this.gameTime);
         for (let i = this.minimapPings.length - 1; i >= 0; i--) {
             const ping = this.minimapPings[i];
             ping.life -= dt;
@@ -1548,12 +1645,36 @@ export class Game {
             if (current.progress >= current.trainTime) {
                 const bx = Transform.x[buildingId];
                 const by = Transform.y[buildingId] + 40;
+                const isLocalEvent = !this.isAIVsAI && current.faction === this.localPlayerIndex;
                 if (current.unitName === 'TownHallTier2' || current.unitName === 'TownHallTier3') {
                     this.combatManager.upgradeTownHall(buildingId);
+                    if (isLocalEvent) {
+                        this.alerts.push({
+                            category: 'upgrade',
+                            title: current.unitName === 'TownHallTier3' ? 'Citadel Tier 3 Ready' : 'Keep Tier 2 Ready',
+                            detail: 'Town Hall upgrade complete',
+                            x: bx,
+                            y: Transform.y[buildingId],
+                            gameTimeSec: this.gameTime,
+                        });
+                    }
                 } else {
                     const preCount = ActiveEntities.count;
                     this.combatManager.spawnUnitByName(current.unitName, current.faction, bx + (simulationRandom() - 0.5) * 30, by);
                     this.matchAnalytics.recordUnitTrained(current.faction);
+                    if (isLocalEvent) {
+                        const cleanName = current.unitName.replace(/([a-z])([A-Z])/g, '$1 $2');
+                        const isHeroUnit = /^(Paladin|Stormseer|GraveKnight|Rimecaller|ForestAvatar|Caskwarden|DarkRanger|Mage)$/i.test(current.unitName);
+                        this.alerts.push({
+                            category: isHeroUnit ? 'hero' : 'unit',
+                            title: `${cleanName} Ready`,
+                            detail: isHeroUnit ? 'Hero summoned to the field' : 'Training complete',
+                            x: bx,
+                            y: by,
+                            gameTimeSec: this.gameTime,
+                            unitKey: current.unitName,
+                        });
+                    }
                     const rally = this.waypoints.getRallyPoint(buildingId);
                     if (rally && ActiveEntities.count > preCount) {
                         const spawnedIds: number[] = [];
@@ -1701,18 +1822,18 @@ export class Game {
                 treeNodes: this.mapManager.treeNodes,
                 stoneNodes: this.mapManager.stoneNodes,
                 addResource: (amount: number, type: number) => {
-                    if (type === 0) this.resources += amount;
-                    else if (type === 1) this.wood += amount;
-                    else if (type === 2) this.stone += amount;
-                    else if (type === 3) this.food += amount;
+                    if (type === 0) { this.resources += amount; this.emitResourceDelta(0, 'gold', amount); }
+                    else if (type === 1) { this.wood += amount; this.emitResourceDelta(0, 'wood', amount); }
+                    else if (type === 2) { this.stone += amount; this.emitResourceDelta(0, 'stone', amount); }
+                    else if (type === 3) { this.food += amount; this.emitResourceDelta(0, 'food', amount); }
                     if (amount > 0) this.matchAnalytics.recordResource(0, type, amount);
                 },
                 addResourceAI: (amount: number, type: number) => {
                     const scaled = this.isMultiplayer ? amount : amount * getAIDifficultyProfile(this.aiDifficulty).incomeMultiplier;
-                    if (type === 0) this.aiResources += scaled;
-                    else if (type === 1) this.aiWood += scaled;
-                    else if (type === 2) this.aiStone += scaled;
-                    else if (type === 3) this.aiFood += scaled;
+                    if (type === 0) { this.aiResources += scaled; this.emitResourceDelta(1, 'gold', scaled); }
+                    else if (type === 1) { this.aiWood += scaled; this.emitResourceDelta(1, 'wood', scaled); }
+                    else if (type === 2) { this.aiStone += scaled; this.emitResourceDelta(1, 'stone', scaled); }
+                    else if (type === 3) { this.aiFood += scaled; this.emitResourceDelta(1, 'food', scaled); }
                     if (scaled > 0) this.matchAnalytics.recordResource(1, type, scaled);
                 },
                 selectionBox: this.selectionBox,
@@ -1732,6 +1853,22 @@ export class Game {
                 },
                 hasBuilding: (typeId: number, faction: number) => this.hasBuilding(typeId, faction),
                 onAttackAlert: (x: number, y: number) => this.triggerAttackAlert(x, y),
+                onBuildingComplete: (entityId: number) => {
+                    if (this.isAIVsAI || !this.isPlaying || this.isGameOver) return;
+                    if (Faction[entityId] !== this.localPlayerIndex) return;
+                    const label = unitTypeNames[UnitType[entityId]] || 'Structure';
+                    const bx = Transform.x[entityId];
+                    const by = Transform.y[entityId];
+                    this.audio.playConstructionClick('build_complete', bx, by);
+                    this.alerts.push({
+                        category: 'building',
+                        title: `${label} Complete`,
+                        detail: 'Construction finished',
+                        x: bx,
+                        y: by,
+                        gameTimeSec: this.gameTime,
+                    });
+                },
                 tech: this.tech,
                 upgradeMelee: this.upgradeMelee,
                 upgradeRanged: this.upgradeRanged,
@@ -1781,6 +1918,14 @@ export class Game {
                 lightningFlashAlpha: this.weatherManager.lightningFlashAlpha,
                 boonManager: this.boonManager,
                 waypoints: this.waypoints,
+                groundOrderPings: this.groundOrderPings,
+                gameTime: this.gameTime,
+                onVeteranKill: (entityId, unitType, faction, kills, rank, promoted) => {
+                    this.matchAnalytics.recordVeteranKill(entityId, unitType, faction, kills, rank, promoted);
+                },
+                onVeteranFallen: (entityId) => {
+                    this.matchAnalytics.markVeteranFallen(entityId);
+                },
             };
         }
         const gameCtx = this.simCtx;

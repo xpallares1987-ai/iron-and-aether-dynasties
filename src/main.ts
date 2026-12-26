@@ -2,6 +2,7 @@ import './style.css';
 import { closeTopOpenModal, computeCommandCardSignature, type ModalClosable } from './core/HotkeyRouter';
 import { readStoredJson, isStringArray, isNumberRecord, isPlainObject } from './core/storage';
 import { TacticalMoraleHUD } from './ui/hud/TacticalMoraleHUD';
+import { ResourceTickerHUD, type ResourceSnapshot } from './ui/hud/ResourceTickerHUD';
 import { CastleLifeModal } from './ui/modals/CastleLifeModal';
 import { DynasticAgeModal } from './ui/modals/DynasticAgeModal';
 import { CommanderHUD } from './ui/hud/CommanderHUD';
@@ -9,7 +10,8 @@ import { WeatherForecastModal } from './ui/modals/WeatherForecastModal';
 import { HeroSheetModal } from './ui/modals/HeroSheetModal';
 import { StockMarketModal } from './ui/modals/StockMarketModal';
 import { renderPostMatchScoreboard } from './ui/modals/PostMatchScoreboard';
-import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Combat, Faction, Transform, GlobalCelestialState, CityStates, MajorDiplomacy, TowerDefenseState, SuperweaponState } from './ecs/Components';
+import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Combat, Faction, Transform, VeterancyState, GlobalCelestialState, CityStates, MajorDiplomacy, TowerDefenseState, SuperweaponState } from './ecs/Components';
+import { formatVeterancySummary } from './combat/Veterancy';
 import { ITEM_DATABASE, RECIPES } from './items/ItemDatabase';
 import { WEATHER_INFO } from './weather/WeatherManager';
 
@@ -19,7 +21,7 @@ import { refreshIcons } from './ui/IconHelper';
 export { refreshIcons };
 import { MapEditor } from './editor/MapEditor';
 import { CustomMapStorage } from './editor/CustomMapStorage';
-import { escapeHtml } from './network/sanitize';
+import { h, lucideIcon } from './ui/dom';
 import { Scenarios } from './config/Scenarios';
 import { LobbyUI } from './network/LobbyUI';
 import { PeerConnection } from './network/PeerConnection';
@@ -30,6 +32,8 @@ import { recordScenarioVictory, type MatchEndResult } from './core/matchResult';
 import { ReplayManager } from './replay/ReplayManager';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
 import { UNIT_PORTRAITS, UNIT_NAME_PORTRAITS } from './ui/UIConstants';
+import { MacroHUD } from './ui/MacroHUD';
+import { getAIPersonalityProfile, isAIPersonalityId } from './ai/AIPersonality';
 import { installImageFallback } from './ui/imageFallback';
 import { ModalFocusTrap, attachModalFocusObservers, applyIconButtonAriaLabels, mountKeybindsPanel } from './ui/Accessibility';
 
@@ -71,6 +75,24 @@ const stoneCount = document.getElementById('stone-count') as HTMLElement;
 const foodCount = document.getElementById('food-count') as HTMLElement;
 const populationCount = document.getElementById('population-count') as HTMLElement;
 const favorCount = document.getElementById('favor-count') as HTMLElement;
+const resourceTickerHUD = new ResourceTickerHUD({
+    gold: resourceCount,
+    wood: woodCount,
+    stone: stoneCount,
+    food: foodCount,
+    favor: favorCount,
+});
+function getLocalResourceSnapshot(): ResourceSnapshot {
+    const me = game.localPlayerIndex;
+    return {
+        gold: game.goldOf(me),
+        wood: game.woodOf(me),
+        stone: game.stoneOf(me),
+        food: game.foodOf(me),
+        favor: game.favorOf(me),
+        maxFavor: game.maxFavor,
+    };
+}
 const objectiveDisplay = document.getElementById('objective-display')!;
 if (objectiveDisplay) {
     objectiveDisplay.style.cursor = 'pointer';
@@ -484,21 +506,23 @@ function openMissionBriefing(scenarioId: string) {
     if (briefingStory) briefingStory.textContent = scenario.storyBriefing;
 
     if (briefingObjectivesList) {
-        briefingObjectivesList.innerHTML = '';
-        for (const obj of scenario.objectives) {
-            const row = document.createElement('div');
-            row.className = `briefing-obj-item ${obj.isOptional ? 'optional' : ''}`;
+        const rows = scenario.objectives.map((obj) => {
             const icon = obj.isOptional ? 'sparkles' : 'target';
             const label = (obj.isOptional ? '[Optional] ' : '[Primary] ') + (obj.description || (obj.type === 'DestroyEnemy' ? 'Destroy the Enemy Base' : obj.type === 'Survive' ? `Hold out for ${obj.targetTime! / 60} minutes` : obj.type === 'Gather' ? `Harvest ${obj.targetAmount} ${obj.targetResource}` : 'Escort the King to Safety'));
-            row.innerHTML = `<i data-lucide="${icon}" style="width:14px; height:14px; flex-shrink:0;"></i> <span>${label}</span>`;
-            briefingObjectivesList.appendChild(row);
-        }
+            return h('div', { className: `briefing-obj-item ${obj.isOptional ? 'optional' : ''}` },
+                lucideIcon(icon, 'width:14px; height:14px; flex-shrink:0;'),
+                ' ',
+                h('span', null, label),
+            );
+        });
+        briefingObjectivesList.replaceChildren(...rows);
     }
 
     if (briefingPlayerFaction) briefingPlayerFaction.textContent = scenario.playerFaction;
     if (briefingEnemyFaction) briefingEnemyFaction.textContent = scenario.aiFaction;
     if (briefingStartGold) briefingStartGold.textContent = (scenario.playerStart?.gold ?? 200).toString();
     if (briefingStartWood) briefingStartWood.textContent = (scenario.playerStart?.wood ?? 200).toString();
+    syncAIPersonalityUI();
 
     missionBriefingModal.classList.remove('hidden');
     refreshIcons(missionBriefingModal);
@@ -511,16 +535,17 @@ function openObjectivesModal() {
     if (objmodalSubtitle) objmodalSubtitle.textContent = `${s.subtitle} (Chapter ${s.chapterNumber})`;
 
     if (objmodalList) {
-        objmodalList.innerHTML = '';
-        for (const obj of s.objectives) {
-            const row = document.createElement('div');
+        const rows = s.objectives.map((obj) => {
             const isCompleted = (obj as any).isCompleted;
-            row.className = `obj-item ${isCompleted ? 'completed' : ''} ${obj.isOptional ? 'optional' : ''}`;
             const icon = isCompleted ? 'sparkles' : 'target';
             const label = (obj.isOptional ? '[Optional] ' : '[Primary] ') + (obj.description || (obj.type === 'DestroyEnemy' ? 'Destroy the Enemy Base' : obj.type === 'Survive' ? `Hold out for ${obj.targetTime! / 60} minutes` : obj.type === 'Gather' ? `Harvest ${obj.targetAmount} ${obj.targetResource}` : 'Escort the King to Safety'));
-            row.innerHTML = `<i data-lucide="${icon}"></i> <span>${escapeHtml(label)}</span>`;
-            objmodalList.appendChild(row);
-        }
+            return h('div', { className: `obj-item ${isCompleted ? 'completed' : ''} ${obj.isOptional ? 'optional' : ''}` },
+                lucideIcon(icon),
+                ' ',
+                h('span', null, label),
+            );
+        });
+        objmodalList.replaceChildren(...rows);
     }
 
     objectivesModal.classList.remove('hidden');
@@ -646,51 +671,44 @@ function openDoctrineModal() {
     const fac = game.localFaction;
     const pair = FACTION_DOCTRINES[fac] || FACTION_DOCTRINES['Humans'];
 
-    container.innerHTML = '';
-    for (const doc of pair) {
+    const docCards = pair.map((doc) => {
         const isSelected = game.playerDoctrine === doc.id;
-        const card = document.createElement('div');
-        card.style.cssText = `background: rgba(15, 23, 42, 0.85); border: 2px solid ${isSelected ? doc.color : 'rgba(255,255,255,0.15)'}; border-radius: 10px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; box-shadow: 0 0 15px ${isSelected ? doc.color + '66' : 'rgba(0,0,0,0.5)'};`;
-        card.innerHTML = `
-            <div>
-                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-                    <div style="width: 42px; height: 42px; border-radius: 8px; background: rgba(0,0,0,0.6); border: 2px solid ${doc.color}; display: flex; align-items: center; justify-content: center;">
-                        <i data-lucide="${doc.icon}" style="color: ${doc.color}; width: 24px; height: 24px;"></i>
-                    </div>
-                    <div>
-                        <h3 style="margin: 0; color: ${doc.color}; font-size: 1.15rem;">${doc.title}</h3>
-                        <span style="font-size: 0.75rem; color: #94a3b8;">${doc.passiveTitle}</span>
-                    </div>
-                </div>
-                <p style="margin: 0 0 12px 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.4;">${doc.lore}</p>
-                
-                <div style="background: rgba(0,0,0,0.4); border-left: 3px solid ${doc.color}; padding: 8px 12px; border-radius: 0 6px 6px 0; margin-bottom: 10px;">
-                    <div style="font-weight: bold; font-size: 0.8rem; color: ${doc.color}; margin-bottom: 2px;">⚡ Passive Perk: ${doc.passiveTitle}</div>
-                    <div style="font-size: 0.8rem; color: #e2e8f0;">${doc.passiveDesc}</div>
-                </div>
-
-                <div style="background: rgba(0,0,0,0.4); border-left: 3px solid #fbbf24; padding: 8px 12px; border-radius: 0 6px 6px 0;">
-                    <div style="font-weight: bold; font-size: 0.8rem; color: #fbbf24; margin-bottom: 2px;">👑 Elite Unit: ${doc.unitTitle}</div>
-                    <div style="font-size: 0.8rem; color: #e2e8f0;">${doc.unitDesc}</div>
-                </div>
-            </div>
-
-            <button class="primary-btn btn-consecrate-doc" style="background: ${isSelected ? '#15803d' : doc.color}; width: 100%; padding: 10px; font-weight: bold; font-size: 0.95rem; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; border-radius: 6px; color: #fff;">
-                ${isSelected ? '✓ ACTIVE CONSECRATION' : `Consecrate ${doc.title}`}
-            </button>
-        `;
-
-        const btn = card.querySelector('.btn-consecrate-doc') as HTMLElement;
-        if (btn && !isSelected) {
-            btn.onclick = () => {
-                game.audio.playUIClick();
-                game.consecrateDoctrine(0, doc.id);
-                modal.classList.add('hidden');
-                updateUI();
-            };
-        }
-        container.appendChild(card);
-    }
+        return h('div', {
+            style: `background: rgba(15, 23, 42, 0.85); border: 2px solid ${isSelected ? doc.color : 'rgba(255,255,255,0.15)'}; border-radius: 10px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; box-shadow: 0 0 15px ${isSelected ? doc.color + '66' : 'rgba(0,0,0,0.5)'};`,
+        },
+            h('div', null,
+                h('div', { style: 'display: flex; align-items: center; gap: 10px; margin-bottom: 8px;' },
+                    h('div', { style: `width: 42px; height: 42px; border-radius: 8px; background: rgba(0,0,0,0.6); border: 2px solid ${doc.color}; display: flex; align-items: center; justify-content: center;` },
+                        lucideIcon(doc.icon, `color: ${doc.color}; width: 24px; height: 24px;`),
+                    ),
+                    h('div', null,
+                        h('h3', { style: `margin: 0; color: ${doc.color}; font-size: 1.15rem;` }, doc.title),
+                        h('span', { style: 'font-size: 0.75rem; color: #94a3b8;' }, doc.passiveTitle),
+                    ),
+                ),
+                h('p', { style: 'margin: 0 0 12px 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.4;' }, doc.lore),
+                h('div', { style: `background: rgba(0,0,0,0.4); border-left: 3px solid ${doc.color}; padding: 8px 12px; border-radius: 0 6px 6px 0; margin-bottom: 10px;` },
+                    h('div', { style: `font-weight: bold; font-size: 0.8rem; color: ${doc.color}; margin-bottom: 2px;` }, `⚡ Passive Perk: ${doc.passiveTitle}`),
+                    h('div', { style: 'font-size: 0.8rem; color: #e2e8f0;' }, doc.passiveDesc),
+                ),
+                h('div', { style: 'background: rgba(0,0,0,0.4); border-left: 3px solid #fbbf24; padding: 8px 12px; border-radius: 0 6px 6px 0;' },
+                    h('div', { style: 'font-weight: bold; font-size: 0.8rem; color: #fbbf24; margin-bottom: 2px;' }, `👑 Elite Unit: ${doc.unitTitle}`),
+                    h('div', { style: 'font-size: 0.8rem; color: #e2e8f0;' }, doc.unitDesc),
+                ),
+            ),
+            h('button', {
+                className: 'primary-btn btn-consecrate-doc',
+                style: `background: ${isSelected ? '#15803d' : doc.color}; width: 100%; padding: 10px; font-weight: bold; font-size: 0.95rem; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; border-radius: 6px; color: #fff;`,
+                onClick: isSelected ? undefined : () => {
+                    game.audio.playUIClick();
+                    game.consecrateDoctrine(0, doc.id);
+                    modal.classList.add('hidden');
+                    updateUI();
+                },
+            }, isSelected ? '✓ ACTIVE CONSECRATION' : `Consecrate ${doc.title}`),
+        );
+    });
+    container.replaceChildren(...docCards);
 
     modal.classList.remove('hidden');
     refreshIcons(modal);
@@ -698,68 +716,65 @@ function openDoctrineModal() {
 
 function renderCampaignScenarios() {
     if (!scenariosContainer) return;
-    scenariosContainer.innerHTML = '';
+    scenariosContainer.replaceChildren();
 
     if (currentCampaignTab === 'Custom') {
         const customMaps = CustomMapStorage.getAllMaps();
 
         // 1. Create New Map Card
-        const newCard = document.createElement('div');
-        newCard.className = 'scenario-card';
-        newCard.style.border = '2px dashed #fbbf24';
-        newCard.style.display = 'flex';
-        newCard.style.flexDirection = 'column';
-        newCard.style.alignItems = 'center';
-        newCard.style.justifyContent = 'center';
-        newCard.style.cursor = 'pointer';
-        newCard.style.minHeight = '160px';
-        newCard.innerHTML = `
-            <div style="font-size: 2.2rem; margin-bottom: 6px;">🛠️</div>
-            <h3 style="color: #fbbf24; margin: 0 0 4px 0; font-size: 1.15rem;">+ New Custom Map</h3>
-            <p style="color: #9ca3af; font-size: 0.8rem; text-align: center; margin: 0;">Open Map Editor & Craft Scenario</p>
-        `;
-        newCard.onclick = () => {
-            game.audio.playUIClick();
-            if (mainMenu) mainMenu.classList.add('hidden');
-            mapEditor.open();
-        };
+        const newCard = h('div', {
+            className: 'scenario-card',
+            style: 'border: 2px dashed #fbbf24; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; min-height: 160px;',
+            onClick: () => {
+                game.audio.playUIClick();
+                if (mainMenu) mainMenu.classList.add('hidden');
+                mapEditor.open();
+            },
+        },
+            h('div', { style: 'font-size: 2.2rem; margin-bottom: 6px;' }, '🛠️'),
+            h('h3', { style: 'color: #fbbf24; margin: 0 0 4px 0; font-size: 1.15rem;' }, '+ New Custom Map'),
+            h('p', { style: 'color: #9ca3af; font-size: 0.8rem; text-align: center; margin: 0;' }, 'Open Map Editor & Craft Scenario'),
+        );
         scenariosContainer.appendChild(newCard);
 
         // 2. Render all custom maps
         for (const map of customMaps) {
-            const card = document.createElement('div');
-            card.className = 'scenario-card';
-
             const diffClass = map.aiDifficulty === 'Easy' ? 'diff-easy'
                 : map.aiDifficulty === 'Medium' ? 'diff-medium'
                 : (map.aiDifficulty === 'Hard' || map.aiDifficulty === 'Brutal') ? 'diff-hard'
                 : 'diff-endless';
 
-            card.innerHTML = `
-                <div class="scenario-card-header">
-                    <span class="scenario-card-chapter">${escapeHtml(map.cols)}x${escapeHtml(map.rows)}</span>
-                    <span class="diff-badge ${diffClass}">${escapeHtml(map.aiDifficulty)}</span>
-                </div>
-                <h3 class="scenario-card-title">${escapeHtml(map.name)}</h3>
-                <div class="scenario-card-subtitle">${escapeHtml(map.subtitle || 'Custom Map')}</div>
-                <div class="scenario-card-desc">${escapeHtml(map.description || 'User-created scenario')}</div>
-                <div class="scenario-card-footer" style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="color:#94a3b8; font-size:0.75rem;"><i data-lucide="shield" style="width:12px; height:12px; display:inline-block; vertical-align:middle;"></i> ${escapeHtml(map.playerFaction)} vs ${escapeHtml(map.aiFaction)}</span>
-                    <button class="secondary-btn btn-edit-map-card" style="padding: 2px 8px; font-size: 0.75rem; background: #2563eb; color: #fff; border-color: #60a5fa;">✏️ Edit</button>
-                </div>
-            `;
-
-            card.onclick = (e) => {
-                if ((e.target as HTMLElement).classList.contains('btn-edit-map-card')) {
-                    e.stopPropagation();
+            const card = h('div', {
+                className: 'scenario-card',
+                onClick: () => {
                     game.audio.playUIClick();
-                    if (mainMenu) mainMenu.classList.add('hidden');
-                    mapEditor.open(map);
-                    return;
-                }
-                game.audio.playUIClick();
-                openMissionBriefing(map.id);
-            };
+                    openMissionBriefing(map.id);
+                },
+            },
+                h('div', { className: 'scenario-card-header' },
+                    h('span', { className: 'scenario-card-chapter' }, `${map.cols}x${map.rows}`),
+                    h('span', { className: `diff-badge ${diffClass}` }, map.aiDifficulty),
+                ),
+                h('h3', { className: 'scenario-card-title' }, map.name),
+                h('div', { className: 'scenario-card-subtitle' }, map.subtitle || 'Custom Map'),
+                h('div', { className: 'scenario-card-desc' }, map.description || 'User-created scenario'),
+                h('div', { className: 'scenario-card-footer', style: 'display:flex; justify-content:space-between; align-items:center;' },
+                    h('span', { style: 'color:#94a3b8; font-size:0.75rem;' },
+                        lucideIcon('shield', 'width:12px; height:12px; display:inline-block; vertical-align:middle;'),
+                        ` ${map.playerFaction} vs ${map.aiFaction}`,
+                    ),
+                    h('button', {
+                        className: 'secondary-btn btn-edit-map-card',
+                        style: 'padding: 2px 8px; font-size: 0.75rem; background: #2563eb; color: #fff; border-color: #60a5fa;',
+                        onClick: (e) => {
+                            e.stopPropagation();
+                            game.audio.playUIClick();
+                            if (mainMenu) mainMenu.classList.add('hidden');
+                            mapEditor.open(map);
+                        },
+                    }, '✏️ Edit'),
+                ),
+            );
 
             scenariosContainer.appendChild(card);
         }
@@ -800,29 +815,38 @@ function renderCampaignScenarios() {
         const isUnlocked = unlocked.has(key);
         const stars = starRecord[key] || 0;
 
-        const card = document.createElement('div');
-        card.className = `scenario-card ${isUnlocked ? '' : 'locked'}`;
-
         const diffClass = scenario.aiDifficulty === 'Easy' ? 'diff-easy'
             : scenario.aiDifficulty === 'Medium' ? 'diff-medium'
             : (scenario.aiDifficulty === 'Hard' || scenario.aiDifficulty === 'Brutal') ? 'diff-hard'
             : 'diff-endless';
 
-        const starsHtml = stars > 0 ? `<div class="scenario-stars">${'⭐'.repeat(stars)}</div>` : (isUnlocked ? '<span style="color:#9ca3af; font-size:0.75rem;">Not Played</span>' : '<span style="color:#ef4444; font-size:0.75rem;"><i data-lucide="lock" style="width:12px; height:12px; display:inline-block; vertical-align:middle;"></i> Locked</span>');
+        const statusNode = stars > 0
+            ? h('div', { className: 'scenario-stars' }, '⭐'.repeat(stars))
+            : isUnlocked
+                ? h('span', { style: 'color:#9ca3af; font-size:0.75rem;' }, 'Not Played')
+                : h('span', { style: 'color:#ef4444; font-size:0.75rem;' },
+                    lucideIcon('lock', 'width:12px; height:12px; display:inline-block; vertical-align:middle;'),
+                    ' Locked',
+                );
 
-        card.innerHTML = `
-            <div class="scenario-card-header">
-                <span class="scenario-card-chapter">Chapter ${scenario.chapterNumber}</span>
-                <span class="diff-badge ${diffClass}">${scenario.aiDifficulty}</span>
-            </div>
-            <h3 class="scenario-card-title">${scenario.name}</h3>
-            <div class="scenario-card-subtitle">${scenario.subtitle}</div>
-            <div class="scenario-card-desc">${scenario.description}</div>
-            <div class="scenario-card-footer">
-                <span style="color:#94a3b8; font-size:0.75rem;"><i data-lucide="crown" style="width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:3px;"></i> ${scenario.heroName}</span>
-                ${starsHtml}
-            </div>
-        `;
+        const card = h('div', {
+            className: `scenario-card ${isUnlocked ? '' : 'locked'}`,
+        },
+            h('div', { className: 'scenario-card-header' },
+                h('span', { className: 'scenario-card-chapter' }, `Chapter ${scenario.chapterNumber}`),
+                h('span', { className: `diff-badge ${diffClass}` }, scenario.aiDifficulty),
+            ),
+            h('h3', { className: 'scenario-card-title' }, scenario.name),
+            h('div', { className: 'scenario-card-subtitle' }, scenario.subtitle),
+            h('div', { className: 'scenario-card-desc' }, scenario.description),
+            h('div', { className: 'scenario-card-footer' },
+                h('span', { style: 'color:#94a3b8; font-size:0.75rem;' },
+                    lucideIcon('crown', 'width:12px; height:12px; display:inline-block; vertical-align:middle; margin-right:3px;'),
+                    ` ${scenario.heroName}`,
+                ),
+                statusNode,
+            ),
+        );
 
         if (isUnlocked) {
             card.onclick = () => {
@@ -853,6 +877,41 @@ if (campaignTabsContainer) {
 }
 
 renderCampaignScenarios();
+
+// AI Personality selectors (main menu utility bar + mission briefing modal)
+const aiPersonalitySelect = document.getElementById('ai-personality-select') as HTMLSelectElement | null;
+const briefingAiPersonalitySelect = document.getElementById('briefing-ai-personality') as HTMLSelectElement | null;
+const briefingAiPersonalityDesc = document.getElementById('briefing-ai-personality-desc') as HTMLElement | null;
+
+function syncAIPersonalityUI() {
+    const profile = getAIPersonalityProfile(game.aiPersonality);
+    if (aiPersonalitySelect && aiPersonalitySelect.value !== profile.id) {
+        aiPersonalitySelect.value = profile.id;
+    }
+    if (briefingAiPersonalitySelect && briefingAiPersonalitySelect.value !== profile.id) {
+        briefingAiPersonalitySelect.value = profile.id;
+    }
+    if (briefingAiPersonalityDesc) {
+        briefingAiPersonalityDesc.textContent = profile.shortDesc;
+    }
+}
+
+function handleAIPersonalityChange(rawValue: string) {
+    if (!isAIPersonalityId(rawValue)) return;
+    game.audio.playUIClick();
+    game.setAIPersonality(rawValue);
+    syncAIPersonalityUI();
+}
+
+aiPersonalitySelect?.addEventListener('change', () => {
+    handleAIPersonalityChange(aiPersonalitySelect.value);
+});
+briefingAiPersonalitySelect?.addEventListener('change', () => {
+    handleAIPersonalityChange(briefingAiPersonalitySelect.value);
+});
+syncAIPersonalityUI();
+
+const macroHUD = new MacroHUD(game);
 
 if (briefingStartBtn) {
     briefingStartBtn.addEventListener('click', () => {
@@ -893,138 +952,135 @@ function renderDiplomacyUI() {
     const demanded = MajorDiplomacy.tributeDemanded;
     const demandSecs = Math.ceil(MajorDiplomacy.tributeDemandTimer);
 
-    let html = `
-        <!-- Major Faction Diplomacy -->
-        <div style="background: rgba(15, 23, 42, 0.7); border: 1px solid #334155; border-radius: 8px; padding: 16px; margin-bottom: 18px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                <div>
-                    <h3 style="margin: 0; font-size: 1.15rem; color: #f8fafc;">Enemy Faction: <span style="color: #ef4444;">${game.aiFaction}</span></h3>
-                    <div style="font-size: 0.85rem; color: ${relColor}; font-weight: bold; margin-top: 2px;">
-                        Diplomatic State: ${relStatus} (${rel > 0 ? '+' : ''}${rel}/100)
-                    </div>
-                </div>
-                <div style="text-align: right;">
-                    ${napSecs > 0 ? `
-                        <span style="background: #10b981; color: #fff; font-size: 0.8rem; font-weight: bold; padding: 4px 10px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px;">
-                            <i data-lucide="shield"></i> Non-Aggression Pact (${napSecs}s)
-                        </span>
-                    ` : `
-                        <span style="background: #ef4444; color: #fff; font-size: 0.8rem; font-weight: bold; padding: 4px 10px; border-radius: 4px;">
-                            ⚔️ State of Hostilities
-                        </span>
-                    `}
-                </div>
-            </div>
-
-            ${demanded > 0 ? `
-                <div style="background: rgba(220, 38, 38, 0.25); border: 1px solid #ef4444; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;">
-                    <div>
-                        <strong style="color: #fca5a5;">⚠️ ENEMY TRIBUTE DEMAND!</strong>
-                        <div style="font-size: 0.85rem; color: #fecaca;">Enemy demands ${demanded} Gold or launches an all-out offensive in ${demandSecs}s!</div>
-                    </div>
-                    <div style="display: flex; gap: 8px;">
-                        <button class="primary-btn dip-pay-extortion" style="background: #f59e0b; padding: 6px 12px; font-size: 0.8rem; font-weight: bold;">
-                            Pay ${demanded}g (60s Truce)
-                        </button>
-                        <button class="secondary-btn dip-reject-extortion" style="background: #991b1b; padding: 6px 12px; font-size: 0.8rem; font-weight: bold;">
-                            Reject (War!)
-                        </button>
-                    </div>
-                </div>
-            ` : ''}
-
-            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                ${napSecs <= 0 ? `
-                    <button class="primary-btn dip-propose-nap" style="background: #0284c7; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;">
-                        <i data-lucide="shield"></i> Propose Non-Aggression Pact [100g] (120s)
-                    </button>
-                ` : `
-                    <button class="secondary-btn dip-break-nap" style="background: #b91c1c; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;">
-                        <i data-lucide="shield-alert"></i> Break Treaty & Attack
-                    </button>
-                `}
-                <button class="secondary-btn dip-send-gift" style="background: #15803d; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;">
-                    <i data-lucide="coins"></i> Send 100g Diplomatic Gift (+20 Favor)
-                </button>
-            </div>
-        </div>
-
-        <!-- Minor City-States & Fealty -->
-        <h3 style="margin: 0 0 10px 0; font-size: 1.15rem; color: #fbbf24; display: flex; align-items: center; gap: 6px;">
-            <i data-lucide="crown"></i> Minor Neutral City-States & Fealty
-        </h3>
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;">
-    `;
-
-    for (const cs of CityStates) {
-        if (cs.isRazed) continue;
-        const me = game.localPlayerIndex;
-        const isSuzerain = cs.suzerain === me;
-        const suzTitle = isSuzerain ? '👑 YOU (Suzerain)' : (cs.suzerain === 1 - me ? '⚠️ ENEMY' : '🕊️ Autonomous');
-        const perkMap: Record<string, { title: string, desc: string }> = {
-            'centaur': { title: 'Plains Strider', desc: '+15% Army Movement Speed' },
-            'goblin': { title: 'Trade Monopoly', desc: '+25g/min trickle & 20% market/mercenary discount' },
-            'troll': { title: 'Glacial Ward', desc: '+20% Frost resistance & slowing frost aura defense' }
-        };
-        const perk = perkMap[cs.type] || { title: 'Autonomous', desc: 'Resource trade shipments' };
-
-        html += `
-            <div style="background: rgba(30, 41, 59, 0.7); border: 1px solid ${isSuzerain ? '#3b82f6' : '#475569'}; border-radius: 8px; padding: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;">
-                    <h4 style="margin: 0; font-size: 0.95rem; color: #f8fafc;">${cs.name}</h4>
-                    <span style="font-size: 0.75rem; font-weight: bold; color: ${isSuzerain ? '#60a5fa' : '#94a3b8'};">${suzTitle}</span>
-                </div>
-
-                <div style="margin-bottom: 8px; font-size: 0.8rem; color: #94a3b8;">
-                    <strong>Perk:</strong> <span style="color: #fbbf24;">${perk.title}</span> (${perk.desc})
-                </div>
-
-                <!-- Influence Bars -->
-                <div style="margin-bottom: 10px;">
-                    <div style="display: flex; justify-content: space-between; font-size: 0.75rem; color: #cbd5e1; margin-bottom: 3px;">
-                        <span>Player Influence: <strong style="color: #60a5fa;">${cs.playerInfluence}/100</strong></span>
-                        <span>AI: <strong style="color: #f87171;">${cs.aiInfluence}/100</strong></span>
-                    </div>
-                    <div style="height: 6px; background: #334155; border-radius: 3px; overflow: hidden; display: flex;">
-                        <div style="width: ${cs.playerInfluence}%; background: #3b82f6;"></div>
-                        <div style="width: ${cs.aiInfluence}%; background: #ef4444;"></div>
-                    </div>
-                </div>
-
-                <div style="display: flex; gap: 6px;">
-                    <button class="primary-btn dip-tribute-gold" data-cs="${cs.id}" style="padding: 5px 8px; font-size: 0.75rem; font-weight: bold; flex: 1;">
-                        💰 Gift 100g (+25)
-                    </button>
-                    <button class="secondary-btn dip-tribute-mat" data-cs="${cs.id}" style="padding: 5px 8px; font-size: 0.75rem; font-weight: bold; flex: 1;">
-                        🪵 Gift Mats (+25)
-                    </button>
-                </div>
-            </div>
-        `;
-    }
-
-    html += `</div>`;
-    diplomacyContentBody.innerHTML = html;
-
-    // Attach Action Listeners. Each click is a lockstep action that runs a few
-    // ticks later on every peer, so the panel redraws once it has gone through.
     const dipAction = (name: Parameters<typeof game.requestUiAction>[0], args: Parameters<typeof game.requestUiAction>[1] = {}) => {
         game.audio.playUIClick();
         game.requestUiAction(name, args);
         setTimeout(() => { renderDiplomacyUI(); updateUI(); }, 300);
     };
-    diplomacyContentBody.querySelector('.dip-propose-nap')?.addEventListener('click', () => dipAction('proposeNonAggressionPact'));
-    diplomacyContentBody.querySelector('.dip-break-nap')?.addEventListener('click', () => dipAction('breakNonAggressionPact'));
-    diplomacyContentBody.querySelector('.dip-send-gift')?.addEventListener('click', () => dipAction('sendDiplomaticGift'));
-    diplomacyContentBody.querySelector('.dip-pay-extortion')?.addEventListener('click', () => dipAction('payExtortionTribute'));
-    diplomacyContentBody.querySelector('.dip-reject-extortion')?.addEventListener('click', () => dipAction('rejectExtortionTribute'));
 
-    diplomacyContentBody.querySelectorAll('.dip-tribute-gold').forEach(btn => {
-        btn.addEventListener('click', () => dipAction('cityStateGoldTribute', { actor: parseInt(btn.getAttribute('data-cs')!) }));
-    });
-    diplomacyContentBody.querySelectorAll('.dip-tribute-mat').forEach(btn => {
-        btn.addEventListener('click', () => dipAction('cityStateMaterialTribute', { actor: parseInt(btn.getAttribute('data-cs')!) }));
-    });
+    const majorCard = h('div', {
+        style: 'background: rgba(15, 23, 42, 0.7); border: 1px solid #334155; border-radius: 8px; padding: 16px; margin-bottom: 18px;',
+    },
+        h('div', { style: 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;' },
+            h('div', null,
+                h('h3', { style: 'margin: 0; font-size: 1.15rem; color: #f8fafc;' },
+                    'Enemy Faction: ',
+                    h('span', { style: 'color: #ef4444;' }, game.aiFaction),
+                ),
+                h('div', { style: `font-size: 0.85rem; color: ${relColor}; font-weight: bold; margin-top: 2px;` },
+                    `Diplomatic State: ${relStatus} (${rel > 0 ? '+' : ''}${rel}/100)`,
+                ),
+            ),
+            h('div', { style: 'text-align: right;' },
+                napSecs > 0
+                    ? h('span', { style: 'background: #10b981; color: #fff; font-size: 0.8rem; font-weight: bold; padding: 4px 10px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px;' },
+                        lucideIcon('shield'),
+                        ` Non-Aggression Pact (${napSecs}s)`,
+                    )
+                    : h('span', { style: 'background: #ef4444; color: #fff; font-size: 0.8rem; font-weight: bold; padding: 4px 10px; border-radius: 4px;' },
+                        '⚔️ State of Hostilities',
+                    ),
+            ),
+        ),
+        demanded > 0
+            ? h('div', { style: 'background: rgba(220, 38, 38, 0.25); border: 1px solid #ef4444; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;' },
+                h('div', null,
+                    h('strong', { style: 'color: #fca5a5;' }, '⚠️ ENEMY TRIBUTE DEMAND!'),
+                    h('div', { style: 'font-size: 0.85rem; color: #fecaca;' }, `Enemy demands ${demanded} Gold or launches an all-out offensive in ${demandSecs}s!`),
+                ),
+                h('div', { style: 'display: flex; gap: 8px;' },
+                    h('button', {
+                        className: 'primary-btn dip-pay-extortion',
+                        style: 'background: #f59e0b; padding: 6px 12px; font-size: 0.8rem; font-weight: bold;',
+                        onClick: () => dipAction('payExtortionTribute'),
+                    }, `Pay ${demanded}g (60s Truce)`),
+                    h('button', {
+                        className: 'secondary-btn dip-reject-extortion',
+                        style: 'background: #991b1b; padding: 6px 12px; font-size: 0.8rem; font-weight: bold;',
+                        onClick: () => dipAction('rejectExtortionTribute'),
+                    }, 'Reject (War!)'),
+                ),
+            )
+            : null,
+        h('div', { style: 'display: flex; gap: 10px; flex-wrap: wrap;' },
+            napSecs <= 0
+                ? h('button', {
+                    className: 'primary-btn dip-propose-nap',
+                    style: 'background: #0284c7; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;',
+                    onClick: () => dipAction('proposeNonAggressionPact'),
+                }, lucideIcon('shield'), ' Propose Non-Aggression Pact [100g] (120s)')
+                : h('button', {
+                    className: 'secondary-btn dip-break-nap',
+                    style: 'background: #b91c1c; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;',
+                    onClick: () => dipAction('breakNonAggressionPact'),
+                }, lucideIcon('shield-alert'), ' Break Treaty & Attack'),
+            h('button', {
+                className: 'secondary-btn dip-send-gift',
+                style: 'background: #15803d; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;',
+                onClick: () => dipAction('sendDiplomaticGift'),
+            }, lucideIcon('coins'), ' Send 100g Diplomatic Gift (+20 Favor)'),
+        ),
+    );
+
+    const perkMap: Record<string, { title: string; desc: string }> = {
+        centaur: { title: 'Plains Strider', desc: '+15% Army Movement Speed' },
+        goblin: { title: 'Trade Monopoly', desc: '+25g/min trickle & 20% market/mercenary discount' },
+        troll: { title: 'Glacial Ward', desc: '+20% Frost resistance & slowing frost aura defense' },
+    };
+
+    const csCards: HTMLElement[] = [];
+    for (const cs of CityStates) {
+        if (cs.isRazed) continue;
+        const me = game.localPlayerIndex;
+        const isSuzerain = cs.suzerain === me;
+        const suzTitle = isSuzerain ? '👑 YOU (Suzerain)' : (cs.suzerain === 1 - me ? '⚠️ ENEMY' : '🕊️ Autonomous');
+        const perk = perkMap[cs.type] || { title: 'Autonomous', desc: 'Resource trade shipments' };
+
+        csCards.push(
+            h('div', { style: `background: rgba(30, 41, 59, 0.7); border: 1px solid ${isSuzerain ? '#3b82f6' : '#475569'}; border-radius: 8px; padding: 14px;` },
+                h('div', { style: 'display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;' },
+                    h('h4', { style: 'margin: 0; font-size: 0.95rem; color: #f8fafc;' }, cs.name),
+                    h('span', { style: `font-size: 0.75rem; font-weight: bold; color: ${isSuzerain ? '#60a5fa' : '#94a3b8'};` }, suzTitle),
+                ),
+                h('div', { style: 'margin-bottom: 8px; font-size: 0.8rem; color: #94a3b8;' },
+                    h('strong', null, 'Perk: '),
+                    h('span', { style: 'color: #fbbf24;' }, perk.title),
+                    ` (${perk.desc})`,
+                ),
+                h('div', { style: 'margin-bottom: 10px;' },
+                    h('div', { style: 'display: flex; justify-content: space-between; font-size: 0.75rem; color: #cbd5e1; margin-bottom: 3px;' },
+                        h('span', null, 'Player Influence: ', h('strong', { style: 'color: #60a5fa;' }, `${cs.playerInfluence}/100`)),
+                        h('span', null, 'AI: ', h('strong', { style: 'color: #f87171;' }, `${cs.aiInfluence}/100`)),
+                    ),
+                    h('div', { style: 'height: 6px; background: #334155; border-radius: 3px; overflow: hidden; display: flex;' },
+                        h('div', { style: `width: ${cs.playerInfluence}%; background: #3b82f6;` }),
+                        h('div', { style: `width: ${cs.aiInfluence}%; background: #ef4444;` }),
+                    ),
+                ),
+                h('div', { style: 'display: flex; gap: 6px;' },
+                    h('button', {
+                        className: 'primary-btn dip-tribute-gold',
+                        style: 'padding: 5px 8px; font-size: 0.75rem; font-weight: bold; flex: 1;',
+                        onClick: () => dipAction('cityStateGoldTribute', { actor: cs.id }),
+                    }, '💰 Gift 100g (+25)'),
+                    h('button', {
+                        className: 'secondary-btn dip-tribute-mat',
+                        style: 'padding: 5px 8px; font-size: 0.75rem; font-weight: bold; flex: 1;',
+                        onClick: () => dipAction('cityStateMaterialTribute', { actor: cs.id }),
+                    }, '🪵 Gift Mats (+25)'),
+                ),
+            ),
+        );
+    }
+
+    diplomacyContentBody.replaceChildren(
+        majorCard,
+        h('h3', { style: 'margin: 0 0 10px 0; font-size: 1.15rem; color: #fbbf24; display: flex; align-items: center; gap: 6px;' },
+            lucideIcon('crown'),
+            ' Minor Neutral City-States & Fealty',
+        ),
+        h('div', { style: 'display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;' }, ...csCards),
+    );
 
     if (diplomacyContentBody) refreshIcons(diplomacyContentBody);
 }
@@ -1281,9 +1337,14 @@ function showMatchResult(result: MatchEndResult) {
     }
     const watchReplayBtn = document.getElementById('watch-replay-btn');
     const downloadReplayBtn = document.getElementById('download-replay-btn');
+    const restartGameBtn = document.getElementById('restart-game-btn');
     const hasReplay = Boolean(result.replayId || game.lastFinishedReplay);
     if (watchReplayBtn) watchReplayBtn.style.display = hasReplay ? 'inline-flex' : 'none';
     if (downloadReplayBtn) downloadReplayBtn.style.display = hasReplay ? 'inline-flex' : 'none';
+    if (restartGameBtn) {
+        const isSkirmish = !game.currentScenario || game.currentScenario.campaign === 'Skirmish';
+        restartGameBtn.textContent = isSkirmish ? 'Rematch' : 'Restart Mission';
+    }
 
     document.getElementById('game-over-screen')?.classList.remove('hidden');
 
@@ -1450,17 +1511,15 @@ function updateSpeedDisplay() {
 
 function updatePauseDisplay() {
     const title = game.isPaused ? 'Play (Space)' : 'Pause (Space)';
-    const icon = game.isPaused 
-        ? '<i data-lucide="play"></i>' 
-        : '<i data-lucide="pause"></i>';
+    const iconName = game.isPaused ? 'play' : 'pause';
     if (pausePlayBtn) {
         pausePlayBtn.title = title;
-        pausePlayBtn.innerHTML = icon;
+        pausePlayBtn.replaceChildren(lucideIcon(iconName));
         refreshIcons(pausePlayBtn);
     }
     if (spectatorPauseBtn) {
         spectatorPauseBtn.title = title;
-        spectatorPauseBtn.innerHTML = icon;
+        spectatorPauseBtn.replaceChildren(lucideIcon(iconName));
         refreshIcons(spectatorPauseBtn);
     }
 }
@@ -1823,7 +1882,7 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
     if (stateStr === lastCommandState) return;
     lastCommandState = stateStr;
 
-    commandCard.innerHTML = '';
+    commandCard.replaceChildren();
     const tooltip = document.getElementById('tooltip') as HTMLDivElement;
     const tooltipTitle = document.getElementById('tooltip-title') as HTMLHeadingElement;
     const tooltipDesc = document.getElementById('tooltip-desc') as HTMLParagraphElement;
@@ -1837,24 +1896,32 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
         slot.className = 'cmd-slot';
         if (cmd) {
             const slotIdx = i;
-            const btn = document.createElement('button');
-            btn.className = 'cmd-btn' + (cmd.isActive ? ' active' : '') + (cmd.disabled ? ' disabled' : '') + (cmd.autoCastActive ? ' autocast-active' : '');
-            btn.setAttribute('aria-label', cmd.hotkey ? `${cmd.label} (${cmd.hotkey})` : cmd.label);
-            if (cmd.disabled) btn.disabled = true;
-            btn.innerHTML = `
-                <div class="hotkey-badge">${cmd.hotkey || ''}</div>
-                ${cmd.isAutoCast ? `<div class="autocast-badge">${cmd.autoCastActive ? 'AUTO' : 'OFF'}</div>` : ''}
-                <i data-lucide="${cmd.icon}"></i>
-                <span>${cmd.label}</span>
-            `;
+            const btn = h('button', {
+                className: 'cmd-btn' + (cmd.isActive ? ' active' : '') + (cmd.disabled ? ' disabled' : '') + (cmd.autoCastActive ? ' autocast-active' : ''),
+                disabled: Boolean(cmd.disabled),
+                attrs: { 'aria-label': cmd.hotkey ? `${cmd.label} (${cmd.hotkey})` : cmd.label },
+            },
+                h('div', { className: 'hotkey-badge' }, cmd.hotkey || ''),
+                cmd.isAutoCast ? h('div', { className: 'autocast-badge' }, cmd.autoCastActive ? 'AUTO' : 'OFF') : null,
+                lucideIcon(cmd.icon),
+                h('span', null, cmd.label),
+            );
             // Look up the live slot at click/hover time so reusing DOM across identical
             // signatures (e.g. switching between two Barracks) never fires a stale closure.
             if (!cmd.disabled) {
                 btn.onclick = () => {
                     const liveCmd = currentCommandSlots[slotIdx];
                     if (!liveCmd || liveCmd.disabled) return;
-                    game.audio.playUIClick();
+                    const prevMode = game.interactionMode;
                     liveCmd.onClick();
+                    const isBuildClick =
+                        game.interactionMode !== prevMode &&
+                        (game.interactionMode.startsWith('Build') || game.interactionMode === 'DigMoat');
+                    if (isBuildClick) {
+                        game.audio.playConstructionClick('build_click_select');
+                    } else {
+                        game.audio.playUIClick();
+                    }
                 };
                 if (cmd.onRightClick) {
                     btn.oncontextmenu = (e) => {
@@ -1877,14 +1944,15 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
                         desc += `\n[Right-Click: Toggle Auto-Cast (${liveCmd.autoCastActive ? 'ACTIVE' : 'INACTIVE'})]`;
                     }
                     tooltipDesc.innerText = desc;
-                    tooltipCost.innerHTML = '';
+                    const costNodes: HTMLElement[] = [];
                     if (tip.cost) {
                         const c = tip.cost;
-                        if (c.gold) tooltipCost.innerHTML += `<div class="cost-item cost-gold"><i data-lucide="coins"></i>${c.gold}</div>`;
-                        if (c.wood) tooltipCost.innerHTML += `<div class="cost-item cost-wood"><i data-lucide="trees"></i>${c.wood}</div>`;
-                        if (c.stone) tooltipCost.innerHTML += `<div class="cost-item cost-stone"><i data-lucide="mountain"></i>${c.stone}</div>`;
-                        if (c.food) tooltipCost.innerHTML += `<div class="cost-item cost-food" style="color:#f97316;"><i data-lucide="wheat"></i>${c.food}</div>`;
+                        if (c.gold) costNodes.push(h('div', { className: 'cost-item cost-gold' }, lucideIcon('coins'), String(c.gold)));
+                        if (c.wood) costNodes.push(h('div', { className: 'cost-item cost-wood' }, lucideIcon('trees'), String(c.wood)));
+                        if (c.stone) costNodes.push(h('div', { className: 'cost-item cost-stone' }, lucideIcon('mountain'), String(c.stone)));
+                        if (c.food) costNodes.push(h('div', { className: 'cost-item cost-food', style: 'color:#f97316;' }, lucideIcon('wheat'), String(c.food)));
                     }
+                    tooltipCost.replaceChildren(...costNodes);
                     refreshIcons(tooltipCost);
                 };
                 const hideTooltip = () => {
@@ -2012,26 +2080,33 @@ const UNIT_COLORS: Record<number, string> = {
 
 function renderSpectatorArmy(barEl: HTMLElement, pillsEl: HTMLElement, breakdown: { counts: Record<number, number>, total: number }) {
     if (breakdown.total === 0) {
-        barEl.innerHTML = '<div style="width: 100%; height: 100%; background: #374151;"></div>';
-        pillsEl.innerHTML = '<span style="font-size: 0.75rem; color: #9ca3af;">No units</span>';
+        barEl.replaceChildren(h('div', { style: 'width: 100%; height: 100%; background: #374151;' }));
+        pillsEl.replaceChildren(h('span', { style: 'font-size: 0.75rem; color: #9ca3af;' }, 'No units'));
         return;
     }
-    
-    let barHtml = '';
-    let pillsHtml = '';
-    
+
+    const barSegs: HTMLElement[] = [];
+    const pillEls: HTMLElement[] = [];
+
     for (const [uTypeStr, count] of Object.entries(breakdown.counts)) {
         const uType = parseInt(uTypeStr);
         const name = unitTypeNames[uType] || `Unit #${uType}`;
         const pct = (count / breakdown.total) * 100;
         const color = UNIT_COLORS[uType] || '#9ca3af';
-        
-        barHtml += `<div class="spec-bar-seg" style="width: ${pct}%; background-color: ${color};" title="${name}: ${count}"></div>`;
-        pillsHtml += `<span class="spec-unit-pill" style="border-left: 3px solid ${color};">${count}x ${name}</span>`;
+
+        barSegs.push(h('div', {
+            className: 'spec-bar-seg',
+            style: `width: ${pct}%; background-color: ${color};`,
+            title: `${name}: ${count}`,
+        }));
+        pillEls.push(h('span', {
+            className: 'spec-unit-pill',
+            style: `border-left: 3px solid ${color};`,
+        }, `${count}x ${name}`));
     }
-    
-    barEl.innerHTML = barHtml;
-    pillsEl.innerHTML = pillsHtml;
+
+    barEl.replaceChildren(...barSegs);
+    pillsEl.replaceChildren(...pillEls);
 }
 
 function updateSpectatorUI(isNight: boolean, progress: number) {
@@ -2121,63 +2196,71 @@ function openRecipeBookModal() {
     const heroInv = activeHeroId !== -1 ? game.heroManager.getInventory(activeHeroId) : [];
     const heroItemIds = heroInv.filter(Boolean).map(s => s!.itemId);
 
-    let html = '';
+    const recipeCards: HTMLElement[] = [];
     for (const rec of RECIPES) {
         const targetDef = ITEM_DATABASE[rec.resultId];
         if (!targetDef) continue;
 
         const hasAllIngredients = rec.ingredients.every((reqId: string) => heroItemIds.includes(reqId));
+        const targetHex = `#${targetDef.color.toString(16).padStart(6, '0')}`;
 
-        html += `
-        <div style="background: rgba(0,0,0,0.5); border: 1px solid ${hasAllIngredients ? '#fbbf24' : 'rgba(255,255,255,0.1)'}; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px;">
-            <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-                <div style="display: flex; align-items: center; gap: 10px;">
-                    <div style="width: 38px; height: 38px; background: rgba(0,0,0,0.6); border: 2px solid #${targetDef.color.toString(16).padStart(6, '0')}; border-radius: 6px; display: flex; align-items: center; justify-content: center;">
-                        <i data-lucide="${targetDef.icon}" style="color: #${targetDef.color.toString(16).padStart(6, '0')}; width: 22px; height: 22px;"></i>
-                    </div>
-                    <div>
-                        <div style="font-weight: bold; font-size: 1.1rem; color: #f3f4f6;">${targetDef.name}</div>
-                        <div style="font-size: 0.8rem; color: #9ca3af;">${targetDef.description}</div>
-                    </div>
-                </div>
-                ${hasAllIngredients ? '<span style="background: #10b981; color: #fff; font-size: 0.75rem; font-weight: bold; padding: 3px 8px; border-radius: 4px;">READY TO CRAFT</span>' : '<span style="background: #4b5563; color: #d1d5db; font-size: 0.75rem; padding: 3px 8px; border-radius: 4px;">COMPONENTS NEEDED</span>'}
-            </div>
+        const ingChildren: HTMLElement[] = [
+            h('span', { style: 'font-size: 0.8rem; color: #fbbf24; font-weight: bold;' }, 'Ingredients:'),
+        ];
+        rec.ingredients.forEach((reqId: string, idx: number) => {
+            if (idx > 0) {
+                ingChildren.push(h('span', { style: 'color:#9ca3af; font-size:0.8rem;' }, '+'));
+            }
+            const ingDef = ITEM_DATABASE[reqId];
+            const hasIng = heroItemIds.includes(reqId);
+            ingChildren.push(
+                h('div', {
+                    style: `display: flex; align-items: center; gap: 4px; background: ${hasIng ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.1)'}; border: 1px solid ${hasIng ? '#10b981' : '#ef4444'}; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; color: ${hasIng ? '#34d399' : '#fca5a5'};`,
+                },
+                    lucideIcon(ingDef?.icon || 'sparkles', 'width: 14px; height: 14px;'),
+                    h('span', null, ingDef?.name || reqId),
+                    hasIng ? ' ✓' : ' ✕',
+                ),
+            );
+        });
 
-            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 6px;">
-                <span style="font-size: 0.8rem; color: #fbbf24; font-weight: bold;">Ingredients:</span>
-                ${rec.ingredients.map((reqId: string) => {
-                    const ingDef = ITEM_DATABASE[reqId];
-                    const hasIng = heroItemIds.includes(reqId);
-                    return `
-                        <div style="display: flex; align-items: center; gap: 4px; background: ${hasIng ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.1)'}; border: 1px solid ${hasIng ? '#10b981' : '#ef4444'}; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; color: ${hasIng ? '#34d399' : '#fca5a5'};">
-                            <i data-lucide="${ingDef?.icon || 'sparkles'}" style="width: 14px; height: 14px;"></i>
-                            <span>${ingDef?.name || reqId}</span>
-                            ${hasIng ? '✓' : '✕'}
-                        </div>
-                    `;
-                }).join('<span style="color:#9ca3af; font-size:0.8rem;">+</span>')}
-            </div>
-
-            ${hasAllIngredients && activeHeroId !== -1 ? `
-                <div style="display: flex; justify-content: flex-end;">
-                    <button class="primary-btn synthesize-btn" data-result="${rec.resultId}" data-hero="${activeHeroId}" style="background: #f59e0b; padding: 6px 16px; font-size: 0.85rem; font-weight: bold;">
-                        Auto-Synthesize Now
-                    </button>
-                </div>
-            ` : ''}
-        </div>
-        `;
+        recipeCards.push(
+            h('div', {
+                style: `background: rgba(0,0,0,0.5); border: 1px solid ${hasAllIngredients ? '#fbbf24' : 'rgba(255,255,255,0.1)'}; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px;`,
+            },
+                h('div', { style: 'display: flex; justify-content: space-between; align-items: flex-start;' },
+                    h('div', { style: 'display: flex; align-items: center; gap: 10px;' },
+                        h('div', { style: `width: 38px; height: 38px; background: rgba(0,0,0,0.6); border: 2px solid ${targetHex}; border-radius: 6px; display: flex; align-items: center; justify-content: center;` },
+                            lucideIcon(targetDef.icon, `color: ${targetHex}; width: 22px; height: 22px;`),
+                        ),
+                        h('div', null,
+                            h('div', { style: 'font-weight: bold; font-size: 1.1rem; color: #f3f4f6;' }, targetDef.name),
+                            h('div', { style: 'font-size: 0.8rem; color: #9ca3af;' }, targetDef.description),
+                        ),
+                    ),
+                    hasAllIngredients
+                        ? h('span', { style: 'background: #10b981; color: #fff; font-size: 0.75rem; font-weight: bold; padding: 3px 8px; border-radius: 4px;' }, 'READY TO CRAFT')
+                        : h('span', { style: 'background: #4b5563; color: #d1d5db; font-size: 0.75rem; padding: 3px 8px; border-radius: 4px;' }, 'COMPONENTS NEEDED'),
+                ),
+                h('div', { style: 'display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 6px;' }, ...ingChildren),
+                hasAllIngredients && activeHeroId !== -1
+                    ? h('div', { style: 'display: flex; justify-content: flex-end;' },
+                        h('button', {
+                            className: 'primary-btn synthesize-btn',
+                            style: 'background: #f59e0b; padding: 6px 16px; font-size: 0.85rem; font-weight: bold;',
+                            onClick: () => {
+                                game.audio.playUIClick();
+                                game.heroManager.checkAndPerformSynthesis(activeHeroId);
+                                openRecipeBookModal();
+                            },
+                        }, 'Auto-Synthesize Now'),
+                    )
+                    : null,
+            ),
+        );
     }
 
-    recipeBookList.innerHTML = html;
-    recipeBookList.querySelectorAll('.synthesize-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const hId = parseInt(btn.getAttribute('data-hero')!);
-            game.audio.playUIClick();
-            game.heroManager.checkAndPerformSynthesis(hId);
-            openRecipeBookModal();
-        });
-    });
+    recipeBookList.replaceChildren(...recipeCards);
 
     if (recipeBookModal) refreshIcons(recipeBookModal);
 }
@@ -2226,12 +2309,8 @@ function updateUI() {
 
     // Top Bar (Player Mode) — always reflect the local seat (host=0, guest=1)
     const me = game.localPlayerIndex;
-    resourceCount.textContent = Math.floor(game.goldOf(me)).toString();
-    woodCount.textContent = Math.floor(game.woodOf(me)).toString();
-    stoneCount.textContent = Math.floor(game.stoneOf(me)).toString();
-    foodCount.textContent = Math.floor(game.foodOf(me)).toString();
+    resourceTickerHUD.tick(performance.now(), getLocalResourceSnapshot(), game.drainResourceDeltas());
     populationCount.textContent = `${game.getPopulation(me)}/${game.getMaxPopulation(me)}`;
-    if (favorCount) favorCount.textContent = `${Math.floor(game.favorOf(me))}/${game.maxFavor}`;
     commanderHUD.update();
     dynasticAgeModal.update();
     tacticalMoraleHUD.update();
@@ -2394,10 +2473,10 @@ function updateUI() {
     // Layer Toggle HUD indicator
     if (layerToggleText) {
         if (game.currentViewLayer === 1) {
-            layerToggleText.innerHTML = '🕳️ Underdark';
+            layerToggleText.textContent = '🕳️ Underdark';
             layerToggleText.style.color = '#c084fc';
         } else {
-            layerToggleText.innerHTML = '🌍 Surface';
+            layerToggleText.textContent = '🌍 Surface';
             layerToggleText.style.color = '#38bdf8';
         }
     }
@@ -2434,6 +2513,8 @@ function updateUI() {
         }
     }
 
+    macroHUD.update();
+
     const selection = game.getSelectionSummary();
     const commandSlots: (CommandDef | null)[] = Array(9).fill(null);
 
@@ -2441,8 +2522,9 @@ function updateUI() {
         game.activeSubgroupType = null;
         selectionPortrait.style.display = 'none';
         selectionTray.classList.add('hidden');
-        selectionTray.innerHTML = '';
+        selectionTray.replaceChildren();
         selectionTray.removeAttribute('data-signature');
+        selectionName.removeAttribute('data-raw');
 
         if (selectionName.textContent !== 'Nothing Selected') selectionName.textContent = 'Nothing Selected';
         if (selectionDetails.textContent !== 'Select units to view actions') selectionDetails.textContent = 'Select units to view actions';
@@ -2477,24 +2559,27 @@ function updateUI() {
             const sig = JSON.stringify(typeCount);
             if (selectionTray.getAttribute('data-signature') !== sig) {
                 selectionTray.setAttribute('data-signature', sig);
-                let trayHtml = '';
+                const trayNodes: HTMLElement[] = [];
                 for (const [tStr, count] of Object.entries(typeCount)) {
                     const t = parseInt(tStr);
                     const portrait = UNIT_PORTRAITS[t] || '/assets/fighter.jpg';
-                    trayHtml += `<div class="tray-item" data-type="${t}" title="${unitTypeNames[t]} (${count}) - Click to sub-select (Tab to cycle)">
-                        <img src="${portrait}" alt="${unitTypeNames[t]}" />
-                        <span class="tray-count">${count}</span>
-                    </div>`;
+                    trayNodes.push(
+                        h('div', {
+                            className: 'tray-item',
+                            attrs: { 'data-type': String(t) },
+                            title: `${unitTypeNames[t]} (${count}) - Click to sub-select (Tab to cycle)`,
+                            onClick: () => {
+                                game.audio.playUIClick();
+                                game.selectOnlyTypeInCurrentSelection(t);
+                                updateUI();
+                            },
+                        },
+                            h('img', { src: portrait, alt: unitTypeNames[t] }),
+                            h('span', { className: 'tray-count' }, String(count)),
+                        ),
+                    );
                 }
-                selectionTray.innerHTML = trayHtml;
-                selectionTray.querySelectorAll('.tray-item').forEach(el => {
-                    el.addEventListener('click', () => {
-                        const t = parseInt(el.getAttribute('data-type')!);
-                        game.audio.playUIClick();
-                        game.selectOnlyTypeInCurrentSelection(t);
-                        updateUI();
-                    });
-                });
+                selectionTray.replaceChildren(...trayNodes);
             }
             selectionTray.querySelectorAll('.tray-item').forEach(el => {
                 const t = parseInt(el.getAttribute('data-type') || '-1');
@@ -2511,12 +2596,39 @@ function updateUI() {
             }
         }
         
-        const newSelectionName = `<i data-lucide="users" style="margin-right: 5px;"></i> ${unitTypeNames[primaryType]} (${primaryCount})`;
-        if (selectionName.innerHTML !== newSelectionName && !selectionName.innerHTML.includes('<svg')) {
-            selectionName.innerHTML = newSelectionName;
-        } else if (selectionName.getAttribute('data-raw') !== newSelectionName) {
-            selectionName.setAttribute('data-raw', newSelectionName);
-            selectionName.innerHTML = newSelectionName;
+        const newSelectionKey = `${unitTypeNames[primaryType]} (${primaryCount})`;
+        if (selectionName.getAttribute('data-raw') !== newSelectionKey) {
+            selectionName.setAttribute('data-raw', newSelectionKey);
+            selectionName.replaceChildren(
+                lucideIcon('users', 'margin-right: 5px;'),
+                ` ${newSelectionKey}`,
+            );
+            refreshIcons(selectionName);
+        }
+        if (selection.length === 1) {
+            const activeCount = ActiveEntities.count;
+            const activeDense = ActiveEntities.dense;
+            for (let k = 0; k < activeCount; k++) {
+                const eid = activeDense[k];
+                if ((Masks[eid] & ComponentMask.Selected) !== 0 && Selected[eid] === 1) {
+                    const vetText = formatVeterancySummary(eid);
+                    if (vetText) desc = `${desc.trim()} • ${vetText}`;
+                    break;
+                }
+            }
+        } else {
+            let vetCount = 0;
+            const activeCount = ActiveEntities.count;
+            const activeDense = ActiveEntities.dense;
+            for (let k = 0; k < activeCount; k++) {
+                const eid = activeDense[k];
+                if ((Masks[eid] & ComponentMask.Selected) !== 0 && Selected[eid] === 1 && VeterancyState.rank[eid] > 0) {
+                    vetCount++;
+                }
+            }
+            if (vetCount > 0) {
+                desc = `${desc.trim()} • ★ ${vetCount} Veteran${vetCount === 1 ? '' : 's'}`;
+            }
         }
         if (selectionDetails.textContent !== desc) selectionDetails.textContent = desc;
         
@@ -2554,22 +2666,20 @@ function updateUI() {
             const queueSig = `${queue.length}-${queue.map(q => q.id).join(',')}`;
             if (pqSlots.getAttribute('data-qsig') !== queueSig) {
                 pqSlots.setAttribute('data-qsig', queueSig);
-                let slotsHtml = '';
-                for (let qIdx = 0; qIdx < queue.length; qIdx++) {
-                    const item = queue[qIdx];
+                const bldId = selectedPlayerBuildingId;
+                const slotNodes = queue.map((item, qIdx) => {
                     const icon = UNIT_NAME_PORTRAITS[item.unitName] || '/assets/fighter.jpg';
-                    slotsHtml += `<div class="pq-slot" data-qidx="${qIdx}" title="${item.unitName} (Click to Cancel & Refund)">
-                        <img src="${icon}" alt="${item.unitName}" />
-                    </div>`;
-                }
-                pqSlots.innerHTML = slotsHtml;
-                pqSlots.querySelectorAll('.pq-slot').forEach(slotEl => {
-                    slotEl.addEventListener('click', () => {
-                        const qIdx = parseInt(slotEl.getAttribute('data-qidx')!);
-                        game.audio.playUIClick();
-                        game.issueOrder({ type: 'CANCEL_TRAIN', targetEntityId: selectedPlayerBuildingId, slotIndex: qIdx });
-                    });
+                    return h('div', {
+                        className: 'pq-slot',
+                        attrs: { 'data-qidx': String(qIdx) },
+                        title: `${item.unitName} (Click to Cancel & Refund)`,
+                        onClick: () => {
+                            game.audio.playUIClick();
+                            game.issueOrder({ type: 'CANCEL_TRAIN', targetEntityId: bldId, slotIndex: qIdx });
+                        },
+                    }, h('img', { src: icon, alt: item.unitName }));
                 });
+                pqSlots.replaceChildren(...slotNodes);
             }
         } else {
             productionQueueContainer.classList.add('hidden');
@@ -2697,7 +2807,14 @@ game.hotkeyRouter.register('command-card', (e) => {
         }
     }
     if (cmd && cmd.onClick) {
+        const prevMode = game.interactionMode;
         cmd.onClick();
+        if (
+            game.interactionMode !== prevMode &&
+            (game.interactionMode.startsWith('Build') || game.interactionMode === 'DigMoat')
+        ) {
+            game.audio.playConstructionClick('build_click_select');
+        }
         return true;
     }
     return false;
@@ -2754,6 +2871,13 @@ game.hotkeyRouter.register('global', (e) => {
         }
         return true;
     }
+    if (kb.matches('jumpToAlert', e)) {
+        e.preventDefault();
+        if (game.jumpToLatestAlert()) {
+            game.audio.playUIClick();
+        }
+        return true;
+    }
     const lower = e.key.toLowerCase();
     if (!e.repeat && (kb.matches('heroSheet', e) || lower === 'c')) {
         if (heroSheetModal.isOpen()) heroSheetModal.close();
@@ -2778,10 +2902,34 @@ for (let g = 1; g <= 9; g++) {
 const UI_REFRESH_INTERVAL_MS = 100;
 let lastUiRefreshTime = 0;
 let lastUiPlayingState = false;
+let lastUiSpectatorState = false;
 
 function uiLoop(now: number) {
     const isActiveMatch = game.isPlaying && !game.isGameOver;
+    const isSpectating = game.isAIVsAI;
+
+    if (isActiveMatch !== lastUiPlayingState) {
+        if (isActiveMatch && !isSpectating) {
+            game.drainResourceDeltas();
+            resourceTickerHUD.snapTo(getLocalResourceSnapshot(), now);
+        } else {
+            resourceTickerHUD.reset();
+        }
+    } else if (isActiveMatch && isSpectating !== lastUiSpectatorState) {
+        if (!isSpectating) {
+            game.drainResourceDeltas();
+            resourceTickerHUD.snapTo(getLocalResourceSnapshot(), now);
+        } else {
+            resourceTickerHUD.reset();
+        }
+    }
+    lastUiSpectatorState = isSpectating;
+
     if (isActiveMatch) {
+        // Smooth 60 FPS resource counter interpolation & floating delta toasts
+        if (!isSpectating) {
+            resourceTickerHUD.tick(now, getLocalResourceSnapshot(), game.drainResourceDeltas());
+        }
         // FPS counter runs every rAF for accurate frame measurement
         fpsFrames++;
         if (now - fpsLastTime >= 1000) {

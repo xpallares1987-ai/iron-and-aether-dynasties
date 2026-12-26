@@ -8,6 +8,7 @@ export type KeybindAction =
     | 'diplomacy'
     | 'heroSheet'
     | 'toggleLayer'
+    | 'jumpToAlert'
     | 'ungarrison'
     | 'rallyHorn'
     | 'fearRoar'
@@ -32,6 +33,7 @@ export const KEYBIND_DEFINITIONS: readonly KeybindMetadata[] = [
     { action: 'diplomacy', label: 'Diplomacy & Treaties', category: 'Match', defaultCode: 'KeyD' },
     { action: 'heroSheet', label: 'Hero Character Sheet', category: 'Match', defaultCode: 'KeyN' },
     { action: 'toggleLayer', label: 'Surface / Underdark View', category: 'Match', defaultCode: 'KeyU' },
+    { action: 'jumpToAlert', label: 'Jump to Last Alert', category: 'Match', defaultCode: 'Backspace' },
     { action: 'ungarrison', label: 'Ungarrison Selected', category: 'Tactics', defaultCode: 'KeyU' },
     { action: 'rallyHorn', label: 'Officer: Rally Horn', category: 'Tactics', defaultCode: 'KeyV' },
     { action: 'fearRoar', label: 'Officer: Fear Roar', category: 'Tactics', defaultCode: 'KeyB' },
@@ -58,6 +60,7 @@ const VALID_ACTIONS = new Set<string>(KEYBIND_DEFINITIONS.map(d => d.action));
 export function formatKeyCode(code: string): string {
     if (!code) return 'Unbound';
     if (code === 'Space') return 'Space';
+    if (code === 'Backspace') return 'Backspace';
     if (code === 'Equal') return '+';
     if (code === 'Minus') return '-';
     if (code === 'BracketLeft') return '[';
@@ -74,6 +77,7 @@ export function normalizeEventCode(e: Pick<KeyboardEvent, 'code' | 'key'>): stri
     const k = e.key;
     if (!k) return '';
     if (k === ' ') return 'Space';
+    if (k === 'Backspace') return 'Backspace';
     if (k === '+' || k === '=') return 'Equal';
     if (k === '-' || k === '_') return 'Minus';
     if (k.length === 1 && /^[a-zA-Z]$/.test(k)) return `Key${k.toUpperCase()}`;

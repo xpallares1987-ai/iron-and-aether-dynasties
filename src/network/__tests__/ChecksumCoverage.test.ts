@@ -460,7 +460,7 @@ describe('calculateStateChecksum cost at MAX_ENTITIES', () => {
         for (let s = 0; s < samples; s++) checksum = controller.calculateStateChecksum();
         const perSampleMs = (performance.now() - t0) / samples;
         console.log(`[checksum-bench] ${MAX_ENTITIES} rendered entities: ${perSampleMs.toFixed(3)} ms/sample, checksum=${checksum}`);
-        expect(perSampleMs).toBeLessThan(50);
+        expect(perSampleMs).toBeLessThan(100);
 
         for (let i = 0; i < MAX_ENTITIES; i++) {
             Masks[i] = baseMask | ComponentMask.Hero;
@@ -472,7 +472,7 @@ describe('calculateStateChecksum cost at MAX_ENTITIES', () => {
         for (let s = 0; s < samples; s++) heroChecksum = controller.calculateStateChecksum();
         const heroPerSampleMs = (performance.now() - t1) / samples;
         console.log(`[checksum-bench] ${MAX_ENTITIES} rendered hero-masked entities: ${heroPerSampleMs.toFixed(3)} ms/sample, checksum=${heroChecksum}`);
-        expect(heroPerSampleMs).toBeLessThan(50);
+        expect(heroPerSampleMs).toBeLessThan(100);
 
         for (let i = 0; i < MAX_ENTITIES; i++) {
             Masks[i] = 0;

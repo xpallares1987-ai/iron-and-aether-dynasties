@@ -362,9 +362,9 @@ export class CombatManager {
         return this.techManager.researchUpgrade(type, sourceId, faction);
     };
 
-    public spawnProjectile = (x: number, y: number, vx: number, vy: number, damage: number, faction: number, isExplosive: boolean = false, damageType?: number, targetDist: number = 0): number => {
+    public spawnProjectile = (x: number, y: number, vx: number, vy: number, damage: number, faction: number, isExplosive: boolean = false, damageType?: number, targetDist: number = 0, ownerId?: number): number => {
         return this.projectileManager.spawn({
-            x, y, vx, vy, damage, faction, isExplosive, damageType, targetDist
+            x, y, vx, vy, damage, faction, isExplosive, damageType, targetDist, ownerId
         });
     };
 

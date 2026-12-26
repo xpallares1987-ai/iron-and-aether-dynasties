@@ -1,8 +1,1 @@
-{
-  "src/campaign/WorldCampaignUI.ts": 9,
-  "src/editor/EditorUI.ts": 16,
-  "src/editor/MapEditor.ts": 1,
-  "src/main.ts": 32,
-  "src/network/InGameComms.ts": 5,
-  "src/network/LobbyUI.ts": 5
-}
+{}
