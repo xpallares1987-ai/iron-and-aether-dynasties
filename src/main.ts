@@ -1,6 +1,6 @@
 import './style.css';
 import { closeTopOpenModal, computeCommandCardSignature, type ModalClosable } from './core/HotkeyRouter';
-import { readStoredJson, isStringArray, isNumberRecord, isPlainObject } from './core/storage';
+import { readStoredJson, isStringArray, isNumberRecord } from './core/storage';
 import { TacticalMoraleHUD } from './ui/hud/TacticalMoraleHUD';
 import { ResourceTickerHUD, type ResourceSnapshot } from './ui/hud/ResourceTickerHUD';
 import { CastleLifeModal } from './ui/modals/CastleLifeModal';
@@ -14,13 +14,11 @@ import { WeatherForecastModal } from './ui/modals/WeatherForecastModal';
 import { HeroSheetModal } from './ui/modals/HeroSheetModal';
 import { StockMarketModal } from './ui/modals/StockMarketModal';
 import { renderPostMatchScoreboard } from './ui/modals/PostMatchScoreboard';
-import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Combat, Faction, Transform, VeterancyState, GlobalCelestialState, CityStates, MajorDiplomacy, TowerDefenseState, SuperweaponState } from './ecs/Components';
+import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Faction, Transform, VeterancyState, GlobalCelestialState, TowerDefenseState, SuperweaponState } from './ecs/Components';
 import { formatVeterancySummary } from './combat/Veterancy';
-import { ITEM_DATABASE, RECIPES } from './items/ItemDatabase';
 import { WEATHER_INFO } from './weather/WeatherManager';
 
 import { Game } from './Game';
-// CommodityType removed
 import { refreshIcons } from './ui/IconHelper';
 export { refreshIcons };
 import { MapEditor } from './editor/MapEditor';
@@ -39,7 +37,14 @@ import { UNIT_PORTRAITS, UNIT_NAME_PORTRAITS } from './ui/UIConstants';
 import { MacroHUD } from './ui/MacroHUD';
 import { getAIPersonalityProfile, isAIPersonalityId } from './ai/AIPersonality';
 import { installImageFallback } from './ui/imageFallback';
-import { ModalFocusTrap, attachModalFocusObservers, applyIconButtonAriaLabels, mountKeybindsPanel } from './ui/Accessibility';
+import { ModalFocusTrap, attachModalFocusObservers, applyIconButtonAriaLabels } from './ui/Accessibility';
+import { formatMatchTime, unitTypeNames } from './app/UnitDisplayCatalog';
+import { createDoctrineModalController } from './app/DoctrineModalController';
+import { createDiplomacyModalController } from './app/DiplomacyModalController';
+import { createSettingsModalController } from './app/SettingsModalController';
+import { createRecipeBookController } from './app/RecipeBookController';
+import { SpectatorController } from './app/SpectatorController';
+import { TournamentController } from './app/TournamentController';
 
 // Before any <img> is created: missing art shows a placeholder instead of a broken icon.
 installImageFallback();
@@ -68,9 +73,8 @@ let fpsLastTime = performance.now();
 // UI Containers
 const gameUi = document.getElementById('game-ui') as HTMLElement;
 const playerTopBar = document.getElementById('player-top-bar') as HTMLElement;
-const spectatorTopBar = document.getElementById('spectator-top-bar') as HTMLElement;
 const playerBottomContent = document.getElementById('player-bottom-content') as HTMLElement;
-const spectatorDashboard = document.getElementById('spectator-dashboard') as HTMLElement;
+const spectatorController = new SpectatorController(game);
 
 // Player Top Bar Elements
 const resourceCount = document.getElementById('resource-count') as HTMLElement;
@@ -174,43 +178,10 @@ const selectionDetails = document.getElementById('selection-details')!;
 const selectionPortrait = document.getElementById('selection-portrait') as HTMLImageElement;
 const commandCard = document.getElementById('command-card')!;
 
-// Spectator Top Bar Elements
-const spectatorBlueName = document.getElementById('spectator-blue-name')!;
-const spectatorRedName = document.getElementById('spectator-red-name')!;
-const spectatorTimeDisplay = document.getElementById('spectator-time-display')!;
-const spectatorDayIcon = document.getElementById('spectator-day-icon')!;
-const spectatorNightIcon = document.getElementById('spectator-night-icon')!;
-const spectatorDayNightText = document.getElementById('spectator-day-night-text')!;
-const spectatorDayNightProgress = document.getElementById('spectator-day-night-progress')!;
+// Spectator Shared Transport Buttons
 const spectatorPauseBtn = document.getElementById('spectator-pause-btn')!;
 const spectatorSpeedBtn = document.getElementById('spectator-speed-btn')!;
-const spectatorSettingsBtn = document.getElementById('spectator-settings-btn');
 const spectatorMenuBtn = document.getElementById('spectator-menu-btn');
-
-// Spectator Dashboard Elements
-const specBlueTitle = document.getElementById('spec-blue-title')!;
-const specBlueWave = document.getElementById('spec-blue-wave')!;
-const specBlueSupply = document.getElementById('spec-blue-supply')!;
-const specBlueGold = document.getElementById('spec-blue-gold')!;
-const specBlueWood = document.getElementById('spec-blue-wood')!;
-const specBlueStone = document.getElementById('spec-blue-stone')!;
-const specBlueFood = document.getElementById('spec-blue-food')!;
-const specBlueKills = document.getElementById('spec-blue-kills')!;
-const specBlueLosses = document.getElementById('spec-blue-losses')!;
-const specBlueArmyBar = document.getElementById('spec-blue-army-bar')!;
-const specBluePills = document.getElementById('spec-blue-pills')!;
-
-const specRedTitle = document.getElementById('spec-red-title')!;
-const specRedWave = document.getElementById('spec-red-wave')!;
-const specRedSupply = document.getElementById('spec-red-supply')!;
-const specRedGold = document.getElementById('spec-red-gold')!;
-const specRedWood = document.getElementById('spec-red-wood')!;
-const specRedStone = document.getElementById('spec-red-stone')!;
-const specRedFood = document.getElementById('spec-red-food')!;
-const specRedKills = document.getElementById('spec-red-kills')!;
-const specRedLosses = document.getElementById('spec-red-losses')!;
-const specRedArmyBar = document.getElementById('spec-red-army-bar')!;
-const specRedPills = document.getElementById('spec-red-pills')!;
 
 // Phase 3 HUD Elements
 const combatAlertBanner = document.getElementById('combat-alert-banner')!;
@@ -556,167 +527,7 @@ function openObjectivesModal() {
     refreshIcons(objectivesModal);
 }
 
-interface DoctrineOptionDef {
-    id: string;
-    title: string;
-    icon: string;
-    color: string;
-    lore: string;
-    passiveTitle: string;
-    passiveDesc: string;
-    unitTitle: string;
-    unitDesc: string;
-}
-
-const FACTION_DOCTRINES: Record<string, [DoctrineOptionDef, DoctrineOptionDef]> = {
-    'Humans': [
-        {
-            id: 'ScarletCrusade',
-            title: 'Dawnfire Crusade Zealots',
-            icon: 'flame',
-            color: '#dc2626',
-            lore: 'Fanatical crusaders of pure holy zeal determined to purge all corruption and unholy fiends from the realm.',
-            passiveTitle: 'Righteous Zeal',
-            passiveDesc: '+20% Melee Attack Speed and +15% Holy Damage vs Undead and Orcs.',
-            unitTitle: 'Dawnfire Inquisitor (160g, 40w)',
-            unitDesc: 'High-damage melee paladin with Holy Pyre Cleave & Purge Heresy silence.'
-        },
-        {
-            id: 'KirinTor',
-            title: 'Aetherium Magisters',
-            icon: 'zap',
-            color: '#818cf8',
-            lore: 'Master archmagi and scholars of the Amethyst Spire harnessing raw arcane ley-lines and enchanted constructs.',
-            passiveTitle: 'Arcane Attunement',
-            passiveDesc: '+25% Spell Damage and +2 Mana/sec to all friendly spellcasters.',
-            unitTitle: 'Arcane Golem (200g, 60w, 40s)',
-            unitDesc: 'Heavy magical construct with Spell Reflection Shield & Arcane Pulsar AoE stun.'
-        }
-    ],
-    'Orcs': [
-        {
-            id: 'IronHorde',
-            title: 'Ironclad Foundry Steam-Tech',
-            icon: 'hammer',
-            color: '#b45309',
-            lore: 'Brutal Emberpeak industrial forge masters deploying heavy iron plating, siege drillers, and steam-powered war machines.',
-            passiveTitle: 'Heavy Armor Plating',
-            passiveDesc: '+4 Armor and +25% Siege Damage to all mechanical & melee shock troops.',
-            unitTitle: 'Iron Juggernaut Commando (180g, 60w, 30s)',
-            unitDesc: 'Armored steam shock trooper with Flamethrower Barrage & Overcharge Rocket Boost.'
-        },
-        {
-            id: 'Shadowmoon',
-            title: 'Eclipse Necromancy',
-            icon: 'moon',
-            color: '#7e22ce',
-            lore: 'Ancient orcish dark shamans communing with the void to reanimate souls and drain life essence.',
-            passiveTitle: 'Soul Harvest',
-            passiveDesc: 'Slaying enemies grants +10% Vampiric Lifesteal and reanimates minor shadow wraiths.',
-            unitTitle: 'Void Soul-Eater (150g, 50w)',
-            unitDesc: 'Dark ranged warlock with Soul Drain & Nether Nova fear pulse.'
-        }
-    ],
-    'Undead': [
-        {
-            id: 'CultOfTheDamned',
-            title: 'Plaguebinders Guild',
-            icon: 'skull',
-            color: '#84cc16',
-            lore: 'Plague alchemists and necromancers brewing lethal infectious cauldrons to spread the Pale Dominion blight.',
-            passiveTitle: 'Virulent Pestilence',
-            passiveDesc: 'All attacks apply 6s Poison (15 dmg/s) and slain units trigger toxic corpse explosions.',
-            unitTitle: 'Plague Fleshhulk (190g, 70w)',
-            unitDesc: 'Giant mutant throwing toxic bile barrels that create lingering poison sludge puddles.'
-        },
-        {
-            id: 'DreadlordCovenant',
-            title: 'Dreadwraith Shadow-Covenant',
-            icon: 'shield-alert',
-            color: '#475569',
-            lore: 'Shadowbound dreadwraiths commanding vampiric dread knights with dark hypnosis and nightmare mastery.',
-            passiveTitle: 'Vampiric Dominance',
-            passiveDesc: '+25% Vampiric Lifesteal aura to all friendly units in 160px & night vision range +50%.',
-            unitTitle: 'Dread Knight (220g, 50w)',
-            unitDesc: 'Armored winged heavy cavalry with Chaos Cleave & Dark Slumber 4s stun.'
-        }
-    ],
-    'NightElves': [
-        {
-            id: 'DruidicConclave',
-            title: 'Druidic Conclave of the Wild',
-            icon: 'trees',
-            color: '#16a34a',
-            lore: 'Awakened guardians of the Verdant Dream harmonizing with nature and ancient forest beasts.',
-            passiveTitle: 'Nature\'s Harmony',
-            passiveDesc: 'Friendly units regenerate +12 HP/s near trees & have a 15% chance to apply Entangling Roots.',
-            unitTitle: 'Druid of the Wild (170g, 50w)',
-            unitDesc: 'Shapeshifting caster with Rejuvenation Bloom and massive Bear Form transformation (+500 HP).'
-        },
-        {
-            id: 'ShadowWardens',
-            title: 'Warden Shadow-Stalkers',
-            icon: 'swords',
-            color: '#065f46',
-            lore: 'Ruthless vigilantes and shadow wardens of the Watchers who strike from the darkness with whirling chakrams.',
-            passiveTitle: 'Veil of Shadows',
-            passiveDesc: 'All units gain camouflage stealth when stationary & deal +30% Backstab Critical Damage.',
-            unitTitle: 'Shadow Warden (180g, 40w)',
-            unitDesc: 'Dual-chakram assassin with Fan of Knives (180 AoE) & Shadow Blink teleport.'
-        }
-    ]
-};
-
-function openDoctrineModal() {
-    const modal = document.getElementById('doctrine-modal');
-    const container = document.getElementById('doc-cards-container');
-    if (!modal || !container) return;
-
-    const fac = game.localFaction;
-    const pair = FACTION_DOCTRINES[fac] || FACTION_DOCTRINES['Humans'];
-
-    const docCards = pair.map((doc) => {
-        const isSelected = game.playerDoctrine === doc.id;
-        return h('div', {
-            style: `background: rgba(15, 23, 42, 0.85); border: 2px solid ${isSelected ? doc.color : 'rgba(255,255,255,0.15)'}; border-radius: 10px; padding: 18px; display: flex; flex-direction: column; justify-content: space-between; gap: 14px; box-shadow: 0 0 15px ${isSelected ? doc.color + '66' : 'rgba(0,0,0,0.5)'};`,
-        },
-            h('div', null,
-                h('div', { style: 'display: flex; align-items: center; gap: 10px; margin-bottom: 8px;' },
-                    h('div', { style: `width: 42px; height: 42px; border-radius: 8px; background: rgba(0,0,0,0.6); border: 2px solid ${doc.color}; display: flex; align-items: center; justify-content: center;` },
-                        lucideIcon(doc.icon, `color: ${doc.color}; width: 24px; height: 24px;`),
-                    ),
-                    h('div', null,
-                        h('h3', { style: `margin: 0; color: ${doc.color}; font-size: 1.15rem;` }, doc.title),
-                        h('span', { style: 'font-size: 0.75rem; color: #94a3b8;' }, doc.passiveTitle),
-                    ),
-                ),
-                h('p', { style: 'margin: 0 0 12px 0; font-size: 0.85rem; color: #cbd5e1; line-height: 1.4;' }, doc.lore),
-                h('div', { style: `background: rgba(0,0,0,0.4); border-left: 3px solid ${doc.color}; padding: 8px 12px; border-radius: 0 6px 6px 0; margin-bottom: 10px;` },
-                    h('div', { style: `font-weight: bold; font-size: 0.8rem; color: ${doc.color}; margin-bottom: 2px;` }, `⚡ Passive Perk: ${doc.passiveTitle}`),
-                    h('div', { style: 'font-size: 0.8rem; color: #e2e8f0;' }, doc.passiveDesc),
-                ),
-                h('div', { style: 'background: rgba(0,0,0,0.4); border-left: 3px solid #fbbf24; padding: 8px 12px; border-radius: 0 6px 6px 0;' },
-                    h('div', { style: 'font-weight: bold; font-size: 0.8rem; color: #fbbf24; margin-bottom: 2px;' }, `👑 Elite Unit: ${doc.unitTitle}`),
-                    h('div', { style: 'font-size: 0.8rem; color: #e2e8f0;' }, doc.unitDesc),
-                ),
-            ),
-            h('button', {
-                className: 'primary-btn btn-consecrate-doc',
-                style: `background: ${isSelected ? '#15803d' : doc.color}; width: 100%; padding: 10px; font-weight: bold; font-size: 0.95rem; border: 1px solid rgba(255,255,255,0.3); cursor: pointer; border-radius: 6px; color: #fff;`,
-                onClick: isSelected ? undefined : () => {
-                    game.audio.playUIClick();
-                    game.consecrateDoctrine(0, doc.id);
-                    modal.classList.add('hidden');
-                    updateUI();
-                },
-            }, isSelected ? '✓ ACTIVE CONSECRATION' : `Consecrate ${doc.title}`),
-        );
-    });
-    container.replaceChildren(...docCards);
-
-    modal.classList.remove('hidden');
-    refreshIcons(modal);
-}
+const { openDoctrineModal } = createDoctrineModalController(game, () => updateUI());
 
 function renderCampaignScenarios() {
     if (!scenariosContainer) return;
@@ -942,165 +753,7 @@ if (objmodalCloseBtn) {
 }
 
 const diplomacyModal = document.getElementById('diplomacy-modal') as HTMLElement | null;
-const diplomacyContentBody = document.getElementById('diplomacy-content-body') as HTMLElement | null;
-const diplomacyToggleBtn = document.getElementById('diplomacy-toggle-btn');
-const diplomacyModalCloseBtn = document.getElementById('diplomacy-modal-close-btn');
-
-function renderDiplomacyUI() {
-    if (!diplomacyContentBody) return;
-    
-    const rel = MajorDiplomacy.aiRelation;
-    const relColor = rel >= 50 ? '#10b981' : (rel >= 0 ? '#38bdf8' : (rel >= -40 ? '#f59e0b' : '#ef4444'));
-    const relStatus = rel >= 50 ? 'Allied Pact' : (rel >= 0 ? 'Peaceful / Neutral' : (rel >= -40 ? 'Tense Rivalry' : 'Bitter Total War'));
-    const napSecs = Math.ceil(MajorDiplomacy.napTimer);
-    const demanded = MajorDiplomacy.tributeDemanded;
-    const demandSecs = Math.ceil(MajorDiplomacy.tributeDemandTimer);
-
-    const dipAction = (name: Parameters<typeof game.requestUiAction>[0], args: Parameters<typeof game.requestUiAction>[1] = {}) => {
-        game.audio.playUIClick();
-        game.requestUiAction(name, args);
-        setTimeout(() => { renderDiplomacyUI(); updateUI(); }, 300);
-    };
-
-    const majorCard = h('div', {
-        style: 'background: rgba(15, 23, 42, 0.7); border: 1px solid #334155; border-radius: 8px; padding: 16px; margin-bottom: 18px;',
-    },
-        h('div', { style: 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;' },
-            h('div', null,
-                h('h3', { style: 'margin: 0; font-size: 1.15rem; color: #f8fafc;' },
-                    'Enemy Faction: ',
-                    h('span', { style: 'color: #ef4444;' }, game.aiFaction),
-                ),
-                h('div', { style: `font-size: 0.85rem; color: ${relColor}; font-weight: bold; margin-top: 2px;` },
-                    `Diplomatic State: ${relStatus} (${rel > 0 ? '+' : ''}${rel}/100)`,
-                ),
-            ),
-            h('div', { style: 'text-align: right;' },
-                napSecs > 0
-                    ? h('span', { style: 'background: #10b981; color: #fff; font-size: 0.8rem; font-weight: bold; padding: 4px 10px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px;' },
-                        lucideIcon('shield'),
-                        ` Non-Aggression Pact (${napSecs}s)`,
-                    )
-                    : h('span', { style: 'background: #ef4444; color: #fff; font-size: 0.8rem; font-weight: bold; padding: 4px 10px; border-radius: 4px;' },
-                        '⚔️ State of Hostilities',
-                    ),
-            ),
-        ),
-        demanded > 0
-            ? h('div', { style: 'background: rgba(220, 38, 38, 0.25); border: 1px solid #ef4444; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center;' },
-                h('div', null,
-                    h('strong', { style: 'color: #fca5a5;' }, '⚠️ ENEMY TRIBUTE DEMAND!'),
-                    h('div', { style: 'font-size: 0.85rem; color: #fecaca;' }, `Enemy demands ${demanded} Gold or launches an all-out offensive in ${demandSecs}s!`),
-                ),
-                h('div', { style: 'display: flex; gap: 8px;' },
-                    h('button', {
-                        className: 'primary-btn dip-pay-extortion',
-                        style: 'background: #f59e0b; padding: 6px 12px; font-size: 0.8rem; font-weight: bold;',
-                        onClick: () => dipAction('payExtortionTribute'),
-                    }, `Pay ${demanded}g (60s Truce)`),
-                    h('button', {
-                        className: 'secondary-btn dip-reject-extortion',
-                        style: 'background: #991b1b; padding: 6px 12px; font-size: 0.8rem; font-weight: bold;',
-                        onClick: () => dipAction('rejectExtortionTribute'),
-                    }, 'Reject (War!)'),
-                ),
-            )
-            : null,
-        h('div', { style: 'display: flex; gap: 10px; flex-wrap: wrap;' },
-            napSecs <= 0
-                ? h('button', {
-                    className: 'primary-btn dip-propose-nap',
-                    style: 'background: #0284c7; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;',
-                    onClick: () => dipAction('proposeNonAggressionPact'),
-                }, lucideIcon('shield'), ' Propose Non-Aggression Pact [100g] (120s)')
-                : h('button', {
-                    className: 'secondary-btn dip-break-nap',
-                    style: 'background: #b91c1c; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;',
-                    onClick: () => dipAction('breakNonAggressionPact'),
-                }, lucideIcon('shield-alert'), ' Break Treaty & Attack'),
-            h('button', {
-                className: 'secondary-btn dip-send-gift',
-                style: 'background: #15803d; padding: 7px 14px; font-size: 0.85rem; font-weight: bold; display: flex; align-items: center; gap: 6px;',
-                onClick: () => dipAction('sendDiplomaticGift'),
-            }, lucideIcon('coins'), ' Send 100g Diplomatic Gift (+20 Favor)'),
-        ),
-    );
-
-    const perkMap: Record<string, { title: string; desc: string }> = {
-        centaur: { title: 'Plains Strider', desc: '+15% Army Movement Speed' },
-        goblin: { title: 'Trade Monopoly', desc: '+25g/min trickle & 20% market/mercenary discount' },
-        troll: { title: 'Glacial Ward', desc: '+20% Frost resistance & slowing frost aura defense' },
-    };
-
-    const csCards: HTMLElement[] = [];
-    for (const cs of CityStates) {
-        if (cs.isRazed) continue;
-        const me = game.localPlayerIndex;
-        const isSuzerain = cs.suzerain === me;
-        const suzTitle = isSuzerain ? '👑 YOU (Suzerain)' : (cs.suzerain === 1 - me ? '⚠️ ENEMY' : '🕊️ Autonomous');
-        const perk = perkMap[cs.type] || { title: 'Autonomous', desc: 'Resource trade shipments' };
-
-        csCards.push(
-            h('div', { style: `background: rgba(30, 41, 59, 0.7); border: 1px solid ${isSuzerain ? '#3b82f6' : '#475569'}; border-radius: 8px; padding: 14px;` },
-                h('div', { style: 'display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px;' },
-                    h('h4', { style: 'margin: 0; font-size: 0.95rem; color: #f8fafc;' }, cs.name),
-                    h('span', { style: `font-size: 0.75rem; font-weight: bold; color: ${isSuzerain ? '#60a5fa' : '#94a3b8'};` }, suzTitle),
-                ),
-                h('div', { style: 'margin-bottom: 8px; font-size: 0.8rem; color: #94a3b8;' },
-                    h('strong', null, 'Perk: '),
-                    h('span', { style: 'color: #fbbf24;' }, perk.title),
-                    ` (${perk.desc})`,
-                ),
-                h('div', { style: 'margin-bottom: 10px;' },
-                    h('div', { style: 'display: flex; justify-content: space-between; font-size: 0.75rem; color: #cbd5e1; margin-bottom: 3px;' },
-                        h('span', null, 'Player Influence: ', h('strong', { style: 'color: #60a5fa;' }, `${cs.playerInfluence}/100`)),
-                        h('span', null, 'AI: ', h('strong', { style: 'color: #f87171;' }, `${cs.aiInfluence}/100`)),
-                    ),
-                    h('div', { style: 'height: 6px; background: #334155; border-radius: 3px; overflow: hidden; display: flex;' },
-                        h('div', { style: `width: ${cs.playerInfluence}%; background: #3b82f6;` }),
-                        h('div', { style: `width: ${cs.aiInfluence}%; background: #ef4444;` }),
-                    ),
-                ),
-                h('div', { style: 'display: flex; gap: 6px;' },
-                    h('button', {
-                        className: 'primary-btn dip-tribute-gold',
-                        style: 'padding: 5px 8px; font-size: 0.75rem; font-weight: bold; flex: 1;',
-                        onClick: () => dipAction('cityStateGoldTribute', { actor: cs.id }),
-                    }, '💰 Gift 100g (+25)'),
-                    h('button', {
-                        className: 'secondary-btn dip-tribute-mat',
-                        style: 'padding: 5px 8px; font-size: 0.75rem; font-weight: bold; flex: 1;',
-                        onClick: () => dipAction('cityStateMaterialTribute', { actor: cs.id }),
-                    }, '🪵 Gift Mats (+25)'),
-                ),
-            ),
-        );
-    }
-
-    diplomacyContentBody.replaceChildren(
-        majorCard,
-        h('h3', { style: 'margin: 0 0 10px 0; font-size: 1.15rem; color: #fbbf24; display: flex; align-items: center; gap: 6px;' },
-            lucideIcon('crown'),
-            ' Minor Neutral City-States & Fealty',
-        ),
-        h('div', { style: 'display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px;' }, ...csCards),
-    );
-
-    if (diplomacyContentBody) refreshIcons(diplomacyContentBody);
-}
-
-function openDiplomacyModal() {
-    if (!diplomacyModal) return;
-    game.audio.playUIClick();
-    diplomacyModal.classList.remove('hidden');
-    renderDiplomacyUI();
-}
-
-if (diplomacyToggleBtn) diplomacyToggleBtn.addEventListener('click', openDiplomacyModal);
-if (diplomacyModalCloseBtn) diplomacyModalCloseBtn.addEventListener('click', () => {
-    game.audio.playUIClick();
-    if (diplomacyModal) diplomacyModal.classList.add('hidden');
-});
+const { openDiplomacyModal } = createDiplomacyModalController(game, () => updateUI());
 
 // --- GRAND MERCHANT EXCHANGE & STOCK MARKET UI ---
 const stockMarketModal = new StockMarketModal(game, () => updateUI());
@@ -1360,8 +1013,14 @@ function hideMatchOverlays() {
     updatePauseDisplay();
 }
 
+const tournamentController = new TournamentController(game, {
+    mainMenuEl: mainMenu,
+    hideMatchOverlays,
+});
+
 /** Shows the result screen and saves progress; Game only reports the result. */
 function showMatchResult(result: MatchEndResult) {
+    const tournamentOutcome = tournamentController.handleMatchEnded(result);
     const conquestBtn = document.getElementById('return-conquest-btn');
     if (conquestBtn) conquestBtn.style.display = result.isWorldConquestBattle ? 'block' : 'none';
     const menuBtn = document.getElementById('return-menu-btn');
@@ -1369,7 +1028,21 @@ function showMatchResult(result: MatchEndResult) {
 
     const title = document.getElementById('game-over-title');
     const subtitle = document.getElementById('game-over-subtitle');
-    if (result.outcome === 'Defeat') {
+    if (tournamentOutcome.wasTournamentMatch) {
+        if (title) {
+            title.innerText = tournamentOutcome.headline || 'MATCH COMPLETE';
+            title.style.color = '#c4b5fd';
+        }
+        if (subtitle) {
+            const detailEl = document.createElement('div');
+            detailEl.style.cssText = 'font-weight: bold; color: #e9d5ff;';
+            detailEl.textContent = tournamentOutcome.detail || '';
+            const statsEl = document.createElement('div');
+            statsEl.style.cssText = 'font-size: 0.9rem; color: #cbd5e1; margin-top: 4px;';
+            statsEl.textContent = `Duration: ${formatMatchTime(result.gameTime)} · Blue Kills: ${game.killsBlue} · Red Kills: ${game.killsRed}`;
+            subtitle.replaceChildren(detailEl, statsEl);
+        }
+    } else if (result.outcome === 'Defeat') {
         if (title) { title.innerText = 'DEFEAT'; title.style.color = '#ef4444'; }
         if (subtitle) {
             const reasonEl = document.createElement('div');
@@ -1446,6 +1119,7 @@ game.onMatchEnded = showMatchResult;
 
 /** Back to the main menu in-app; the next startGame resets the world. */
 function quitToMainMenu() {
+    tournamentController.handleQuitToMenu();
     game.quitToMenu();
     hideMatchOverlays();
     if (mainMenu) mainMenu.classList.remove('hidden');
@@ -1706,247 +1380,12 @@ if (idleArmyBtn) {
     });
 }
 
-// --- Settings ---
-const settingsModal = document.getElementById('settings-modal') as HTMLDivElement;
-const settingsBtn = document.getElementById('settings-btn');
-const pauseSettingsBtn = document.getElementById('pause-settings-btn');
-const settingsCloseBtn = document.getElementById('settings-close-btn');
-
-// Load saved settings
-const savedSettings = readStoredJson<Record<string, any>>('rts_settings', {}, isPlainObject);
-let showFps = savedSettings.showFps ?? false;
-let isFullscreen = false;
-
-function loadSettings() {
-    const s = savedSettings;
-    game.audio.masterVolume = (s.masterVolume ?? 100) / 100;
-    game.audio.musicVolume = (s.musicVolume ?? 100) / 100;
-    game.audio.sfxVolume = (s.sfxVolume ?? 100) / 100;
-    game.voice.volume = (s.voiceVolume ?? 100) / 100;
-    game.voice.enabled = s.voiceEnabled ?? true;
-    game.audio.updateMusicVolume();
-    
-    (document.getElementById('master-volume') as HTMLInputElement).value = String(s.masterVolume ?? 100);
-    (document.getElementById('music-volume') as HTMLInputElement).value = String(s.musicVolume ?? 100);
-    (document.getElementById('sfx-volume') as HTMLInputElement).value = String(s.sfxVolume ?? 100);
-    (document.getElementById('voice-volume') as HTMLInputElement).value = String(s.voiceVolume ?? 100);
-    document.getElementById('master-volume-val')!.textContent = `${s.masterVolume ?? 100}%`;
-    document.getElementById('music-volume-val')!.textContent = `${s.musicVolume ?? 100}%`;
-    document.getElementById('sfx-volume-val')!.textContent = `${s.sfxVolume ?? 100}%`;
-    document.getElementById('voice-volume-val')!.textContent = `${s.voiceVolume ?? 100}%`;
-    
-    const voiceToggle = document.getElementById('voice-toggle');
-    if (voiceToggle) {
-        voiceToggle.textContent = game.voice.enabled ? 'Enabled' : 'Muted';
-        voiceToggle.style.backgroundColor = game.voice.enabled ? '#15803d' : '#b91c1c';
-    }
-
-    const fpsToggle = document.getElementById('fps-toggle')!;
-    fpsToggle.textContent = showFps ? 'On' : 'Off';
-    fpsToggle.style.backgroundColor = showFps ? '#15803d' : '#b91c1c';
-    if (showFps) fpsCounter.classList.add('visible');
-}
-loadSettings();
-
-function saveSettings() {
-    const s = {
-        masterVolume: Math.round(game.audio.masterVolume * 100),
-        musicVolume: Math.round(game.audio.musicVolume * 100),
-        sfxVolume: Math.round(game.audio.sfxVolume * 100),
-        voiceVolume: Math.round(game.voice.volume * 100),
-        voiceEnabled: game.voice.enabled,
-        showFps,
-    };
-    localStorage.setItem('rts_settings', JSON.stringify(s));
-}
-
-function openSettings() {
-    game.audio.playUIClick();
-    settingsModal.classList.remove('hidden');
-}
-function closeSettings() {
-    game.audio.playUIClick();
-    settingsModal.classList.add('hidden');
-    saveSettings();
-}
-
-if (settingsBtn) settingsBtn.addEventListener('click', openSettings);
-if (spectatorSettingsBtn) spectatorSettingsBtn.addEventListener('click', openSettings);
-if (pauseSettingsBtn) {
-    pauseSettingsBtn.addEventListener('click', openSettings);
-    pauseSettingsBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
-if (settingsCloseBtn) {
-    settingsCloseBtn.addEventListener('click', closeSettings);
-    settingsCloseBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
-const keybindsPanelEl = document.getElementById('keybinds-settings-panel');
-if (keybindsPanelEl) {
-    mountKeybindsPanel(keybindsPanelEl, game.keybinds, () => game.audio.playUIClick());
-}
-
-// Volume sliders
-function wireSlider(id: string, valId: string, onChange: (v: number) => void) {
-    const slider = document.getElementById(id) as HTMLInputElement;
-    const valSpan = document.getElementById(valId)!;
-    if (!slider) return;
-    slider.addEventListener('input', () => {
-        const v = parseInt(slider.value);
-        valSpan.textContent = `${v}%`;
-        onChange(v);
-    });
-}
-wireSlider('master-volume', 'master-volume-val', (v) => {
-    game.audio.masterVolume = v / 100;
-    game.audio.updateMusicVolume();
-});
-wireSlider('music-volume', 'music-volume-val', (v) => {
-    game.audio.musicVolume = v / 100;
-    game.audio.updateMusicVolume();
-});
-wireSlider('sfx-volume', 'sfx-volume-val', (v) => {
-    game.audio.sfxVolume = v / 100;
-});
-wireSlider('voice-volume', 'voice-volume-val', (v) => {
-    game.voice.volume = v / 100;
-});
-
-// Voice toggle
-const voiceToggle = document.getElementById('voice-toggle');
-if (voiceToggle) {
-    voiceToggle.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.voice.enabled = !game.voice.enabled;
-        voiceToggle.textContent = game.voice.enabled ? 'Enabled' : 'Muted';
-        voiceToggle.style.backgroundColor = game.voice.enabled ? '#15803d' : '#b91c1c';
-        saveSettings();
-    });
-}
-
-// Fullscreen toggle
-const fullscreenToggle = document.getElementById('fullscreen-toggle')!;
-if (fullscreenToggle) {
-    fullscreenToggle.addEventListener('click', () => {
-        game.audio.playUIClick();
-        if (!document.fullscreenElement) {
-            document.documentElement.requestFullscreen();
-            fullscreenToggle.textContent = 'On';
-            fullscreenToggle.style.backgroundColor = '#15803d';
-        } else {
-            document.exitFullscreen();
-            fullscreenToggle.textContent = 'Off';
-            fullscreenToggle.style.backgroundColor = '';
-        }
-    });
-    document.addEventListener('fullscreenchange', () => {
-        isFullscreen = !!document.fullscreenElement;
-        fullscreenToggle.textContent = isFullscreen ? 'On' : 'Off';
-        fullscreenToggle.style.backgroundColor = isFullscreen ? '#15803d' : '';
-    });
-}
-
-// 3D graphics toggle (state persisted by RenderManager under 'iad_render3d')
-const render3dToggle = document.getElementById('render3d-toggle');
-if (render3dToggle) {
-    const paint3d = (on: boolean) => {
-        render3dToggle.textContent = on ? 'On' : 'Off';
-        render3dToggle.style.backgroundColor = on ? '#15803d' : '#b91c1c';
-    };
-    let stored3d = true;
-    try { stored3d = localStorage.getItem('iad_render3d') !== '0'; } catch { /* ignore */ }
-    paint3d(stored3d);
-    render3dToggle.addEventListener('click', () => {
-        game.audio.playUIClick();
-        const rm = game.renderManager;
-        const target = !rm.is3DWanted;
-        paint3d(target);
-        void rm.set3DEnabled(target).then((active) => paint3d(active));
-    });
-}
-
-// FPS toggle
-const fpsToggle = document.getElementById('fps-toggle')!;
-if (fpsToggle) {
-    fpsToggle.addEventListener('click', () => {
-        game.audio.playUIClick();
-        showFps = !showFps;
-        fpsToggle.textContent = showFps ? 'On' : 'Off';
-        fpsToggle.style.backgroundColor = showFps ? '#15803d' : '#b91c1c';
-        if (showFps) {
-            fpsCounter.classList.add('visible');
-        } else {
-            fpsCounter.classList.remove('visible');
-        }
-        saveSettings();
-    });
-}
-
-const layerToggleBtn = document.getElementById('layer-toggle-btn');
+// --- Settings (delegated to SettingsModalController) ---
+const settingsModal = document.getElementById('settings-modal') as HTMLDivElement | null;
+const settingsController = createSettingsModalController(game, fpsCounter, () => updateUI());
 const layerToggleText = document.getElementById('layer-toggle-text');
-if (layerToggleBtn) {
-    layerToggleBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.toggleViewLayer();
-        updateUI();
-    });
-}
-
 
 // Keyboard routing is consolidated via game.hotkeyRouter below (modal -> command-card -> gameplay -> global).
-
-
-function formatTime(seconds: number): string {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-}
-
-const unitTypeNames = [
-    'Fighter', 'Worker', 'Archer', 'Projectile', 'Tower', 'Base', 'Healer', 'Barracks', 'Cavalry', 'Blacksmith', 
-    'Castle', 'Wall', 'Pikeman', 'Catapult', 'Explosive', 'King', 'Skeleton', 'Skeleton Archer', 'Zombie', 'Necromancer', 
-    'Giant Zombie', 'Paladin', 'Cannon Tower', 'Magic Tower', 'Stormwing', 'Bone Dragon', 'Battering Ram', 'Carrion Cart', 
-    'Mage', 'Siege Workshop', 'Lumber Mill', 'Gold Mine', 'Gate', 'Unknown33', 'Stormseer', 'Totem Wolf', 'Grave Knight', 'Rimecaller',
-    'Corpse', 'Rooted Gold Mine', 'Forest Avatar', 'Moonstalker', 'Sylvan Archer', 'Briarkin', 'Bough Ballista',
-    'Guard Tower', 'Shipyard', 'Battleship', 'Frigate', 'Transport Ship', 'Air Transport', 'Neutral Tavern', 'Hero Altar', 'Ironpaw Caskwarden', 'Shadow Ranger', 'Naval Cannonball',
-    'Bone Galleon', 'Wraith Raider', 'Orc Juggernaut', 'Raider Skiff', 'Dragon Turtle', 'Glaive Clipper', 'Stoneshrike', 'Rime Drake', 'Ashwing Rider', 'Aether Skiff', 'Thornwing Rider', 'Twinmaw',
-    'Stormwing Eyrie', 'Bestiary', 'Boneyard', 'Galewood Roost', 'Cursed Dock', 'Orc Shipyard', 'Elven Anchorage',
-    'Keep', 'Stronghold', 'Fortress', 'Ossuary Halls', 'Ebon Sepulchre', 'Elder Bough', 'Evergrove Crown', 'Militia',
-    'Jackalkin Warden', 'Forest Kobold', 'Wild Boar', 'Ogre Mage Creep', 'Rock Golem', 'Frost Wolf', 'Dragon Whelp', 'Fleshhulk Marauder', 'Sea Giant',
-    'Mountain Titan', 'Dragon Broodmother', 'Sea Leviathan', 'Wellspring of Vigor', 'Wellspring of Aether', 'Gearling Merchant', 'Floating Sea Mine',
-    'Naga Myrmidon', 'Ogre Mage', 'Gearling Sapper', 'Gearling Shredder', 'Mercenary Camp', 'Gearling Workshop', 'Clockwork Drone', 'Strategic Outpost',
-    'Marketplace', 'Trade Caravan', 'Mystic Runeforge', 'Beast Kennel', 'Dire Wolf', 'Armored Bear', 'Frost Hawk', 'Shadow Panther', 'Sentry Ward',
-    'Ancient Obelisk', 'Relic Vault', 'Cave Entrance', 'Tunnel Shaft', 'Glow-Crystals', 'Cave Crawler', 'Shadow Beholder', 'Magma Wurm',
-    'Archangel of Light', 'Avatar of the Blood God', 'Frost Harbinger', 'Avatar of Aurelia',
-    'Siege Tower', 'River Bridge', 'Cliff Crag',
-    'Dawnfire Inquisitor', 'Arcane Golem', 'Iron Juggernaut', 'Void Soul-Eater', 'Plague Fleshhulk', 'Dread Knight', 'Druid of the Wild', 'Shadow Warden',
-    'Floating Sky Citadel', 'Gearling Carpet Bomber', 'Anti-Air Flak Cannon', 'Paratrooper Commando',
-    'Dwarven Tunnel-Borer', 'Earth Shaker Elemental', 'Subterranean Transit Tube',
-    'Shadow Infiltrator', 'Master Saboteur', 'Shadow Guild',
-    'Centaur Clan Stronghold', 'Gearling Free-City', 'Frost Troll Enclave',
-    'Centaur Outrider', 'Gearling Rocketeer', 'Troll Ice-Berserker',
-    'Pyre-Lord Ignis', 'Abyssal Kraken', "Xal'Keth Void Sovereign",
-    'Crushing Tentacle', 'Voidling', 'Legendary Faction Flagship', 'Plundered Cargo Chest'
-];
-
-unitTypeNames[230] = 'Heavy Mortar Team';
-unitTypeNames[231] = 'Gatling HMG Team';
-unitTypeNames[232] = 'Anti-Armor Cannon Team';
-unitTypeNames[233] = 'Abandoned Weapon Kit';
-unitTypeNames[240] = 'Radar Sensor Tower';
-unitTypeNames[241] = 'Mobile Radar Jammer';
-unitTypeNames[245] = 'Granary';
-unitTypeNames[246] = 'Wheat Farm';
-unitTypeNames[247] = 'Bakery';
-unitTypeNames[248] = 'Apple Orchard';
-unitTypeNames[249] = 'Hop Farm';
-unitTypeNames[250] = 'Brewery';
-unitTypeNames[251] = 'Pitch Rig';
-unitTypeNames[252] = 'Boiling Oil Pot';
-unitTypeNames[253] = 'Working Drawbridge';
-unitTypeNames[168] = 'Coastal Shore Cannon';
-unitTypeNames[169] = 'Sunken Shipwreck';
-unitTypeNames[254] = 'Pitch Tar Trap';
-unitTypeNames[255] = 'Water Moat';
 
 interface CommandDef {
     label: string;
@@ -2063,302 +1502,9 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
     refreshIcons(commandCard);
 }
 
-const UNIT_COLORS: Record<number, string> = {
-    0: '#3b82f6', // Fighter
-    1: '#eab308', // Worker
-    2: '#10b981', // Archer
-    6: '#ec4899', // Healer
-    8: '#8b5cf6', // Cavalry
-    12: '#6366f1', // Pikeman
-    13: '#f97316', // Catapult
-    15: '#e11d48', // King
-    16: '#94a3b8', // Skeleton
-    17: '#64748b', // Skeleton Archer
-    18: '#15803d', // Zombie
-    19: '#7e22ce', // Necromancer
-    20: '#047857', // Giant Zombie
-    21: '#fbbf24', // Paladin
-    24: '#06b6d4', // Stormwing
-    25: '#6b7280', // Bone Dragon
-    26: '#a16207', // Battering Ram
-    27: '#991b1b', // Carrion Cart
-    28: '#a855f7', // Mage
-    34: '#0284c7', // Stormseer
-    35: '#38bdf8', // Totem Wolf
-    36: '#4c1d95', // Grave Knight
-    37: '#1e3a8a', // Rimecaller
-    40: '#22c55e', // Forest Avatar
-    41: '#14b8a6', // Moonstalker
-    42: '#84cc16', // Sylvan Archer
-    43: '#059669', // Briarkin
-    44: '#d97706', // Bough Ballista
-    45: '#60a5fa', // Guard Tower
-    46: '#0284c7', // Shipyard
-    47: '#1e40af', // Battleship
-    48: '#38bdf8', // Frigate
-    49: '#0ea5e9', // Transport Ship
-    50: '#f59e0b', // Air Transport
-    51: '#f59e0b', // Tavern
-    52: '#fbbf24', // Altar
-    53: '#d97706', // Caskwarden
-    54: '#7c3aed', // Dark Ranger
-    56: '#94a3b8', // Bone Galleon
-    57: '#38bdf8', // Wraith Raider
-    58: '#ea580c', // Orc Juggernaut
-    59: '#f97316', // Raider Skiff
-    60: '#059669', // Dragon Turtle
-    61: '#10b981', // Glaive Clipper
-    62: '#64748b', // Stoneshrike
-    63: '#0284c7', // Rime Drake
-    64: '#ca8a04', // Ashwing Rider
-    65: '#eab308', // Aether Skiff
-    66: '#14b8a6', // Thornwing Rider
-    67: '#0d9488', // Twinmaw
-    68: '#38bdf8', // Aviary
-    69: '#f97316', // Bestiary
-    70: '#7c3aed', // Boneyard
-    71: '#10b981', // Galewood Roost
-    72: '#64748b', // Cursed Dock
-    73: '#dc2626', // Orc Shipyard
-    74: '#059669', // Elven Anchorage
-    75: '#3b82f6', // Keep
-    76: '#ea580c', // Stronghold
-    77: '#dc2626', // Fortress
-    78: '#6d28d9', // Ossuary Halls
-    79: '#312e81', // Ebon Sepulchre
-    80: '#16a34a', // Elder Bough
-    81: '#059669', // Evergrove Crown
-    82: '#38bdf8', // Militia
-    99: '#059669', // Naga Myrmidon
-    100: '#3b82f6', // Ogre Mage
-    101: '#ea580c', // Gearling Sapper
-    102: '#d97706', // Gearling Shredder
-    103: '#10b981', // Mercenary Camp
-    104: '#f59e0b', // Gearling Workshop
-    105: '#94a3b8', // Clockwork Drone
-    106: '#fbbf24', // Strategic Outpost
-    107: '#f59e0b', // Marketplace
-    108: '#fbbf24', // Trade Caravan
-    109: '#8b5cf6', // Mystic Runeforge
-    110: '#15803d', // Beast Kennel
-    111: '#94a3b8', // Dire Wolf
-    112: '#78350f', // Armored Bear
-    113: '#38bdf8', // Frost Hawk
-    114: '#1e1b4b', // Shadow Panther
-    115: '#38bdf8', // Sentry Ward
-    143: '#d97706', // Tunnel Borer
-    144: '#78350f', // Earth Shaker
-    145: '#0284c7', // Transit Tube
-    146: '#475569', // Shadow Infiltrator
-    147: '#d97706', // Master Saboteur
-    148: '#334155', // Shadow Guild
-    149: '#d97706', // Centaur Clan Stronghold
-    150: '#84cc16', // Gearling Free-City
-    151: '#38bdf8', // Frost Troll Enclave
-    152: '#f59e0b', // Centaur Outrider
-    153: '#84cc16', // Gearling Rocketeer
-    154: '#38bdf8', // Troll Ice-Berserker
-    155: '#ef4444', // Pyre-Lord Ignis
-    156: '#06b6d4', // Abyssal Kraken
-    157: '#a855f7', // Xal'Keth Void Sovereign
-    158: '#0891b2', // Crushing Tentacle
-    159: '#9333ea', // Voidling
-    160: '#f59e0b', // Legendary Faction Flagship
-    161: '#fbbf24', // Plundered Cargo Chest
-    168: '#d97706', // Coastal Shore Cannon
-    169: '#b45309'  // Sunken Shipwreck
-};
-
-function renderSpectatorArmy(barEl: HTMLElement, pillsEl: HTMLElement, breakdown: { counts: Record<number, number>, total: number }) {
-    if (breakdown.total === 0) {
-        barEl.replaceChildren(h('div', { style: 'width: 100%; height: 100%; background: #374151;' }));
-        pillsEl.replaceChildren(h('span', { style: 'font-size: 0.75rem; color: #9ca3af;' }, 'No units'));
-        return;
-    }
-
-    const barSegs: HTMLElement[] = [];
-    const pillEls: HTMLElement[] = [];
-
-    for (const [uTypeStr, count] of Object.entries(breakdown.counts)) {
-        const uType = parseInt(uTypeStr);
-        const name = unitTypeNames[uType] || `Unit #${uType}`;
-        const pct = (count / breakdown.total) * 100;
-        const color = UNIT_COLORS[uType] || '#9ca3af';
-
-        barSegs.push(h('div', {
-            className: 'spec-bar-seg',
-            style: `width: ${pct}%; background-color: ${color};`,
-            title: `${name}: ${count}`,
-        }));
-        pillEls.push(h('span', {
-            className: 'spec-unit-pill',
-            style: `border-left: 3px solid ${color};`,
-        }, `${count}x ${name}`));
-    }
-
-    barEl.replaceChildren(...barSegs);
-    pillsEl.replaceChildren(...pillEls);
-}
-
-function updateSpectatorUI(isNight: boolean, progress: number) {
-    spectatorTimeDisplay.textContent = formatTime(game.gameTime);
-    spectatorBlueName.textContent = `BLUE: ${game.playerFaction}`;
-    spectatorRedName.textContent = `RED: ${game.aiFaction}`;
-
-    if (isNight) {
-        if (spectatorDayNightText.textContent !== 'Night') {
-            spectatorDayNightText.textContent = 'Night';
-            spectatorDayIcon.style.display = 'none';
-            spectatorNightIcon.style.display = 'inline-block';
-            spectatorDayNightProgress.style.background = '#8b5cf6';
-        }
-    } else {
-        if (spectatorDayNightText.textContent !== 'Day') {
-            spectatorDayNightText.textContent = 'Day';
-            spectatorDayIcon.style.display = 'inline-block';
-            spectatorNightIcon.style.display = 'none';
-            spectatorDayNightProgress.style.background = '#f59e0b';
-        }
-    }
-    spectatorDayNightProgress.style.width = `${progress}%`;
-
-    // Blue Faction
-    specBlueTitle.textContent = `Blue (${game.playerFaction})`;
-    specBlueWave.textContent = `Wave ${game.playerAIDirector?.currentWave ?? 1}`;
-    specBlueSupply.textContent = `Supply: ${game.getPopulation(0)}/${game.getMaxPopulation(0)}`;
-    specBlueGold.textContent = Math.floor(game.resources).toString();
-    specBlueWood.textContent = Math.floor(game.wood).toString();
-    specBlueStone.textContent = Math.floor(game.stone).toString();
-    specBlueFood.textContent = Math.floor(game.food).toString();
-    specBlueKills.textContent = `⚔️ Kills: ${game.killsBlue}`;
-    specBlueLosses.textContent = `💀 Losses: ${game.lossesBlue}`;
-
-    // Red Faction
-    specRedTitle.textContent = `Red (${game.aiFaction})`;
-    specRedWave.textContent = `Wave ${game.aiDirector.currentWave}`;
-    specRedSupply.textContent = `Supply: ${game.getPopulation(1)}/${game.getMaxPopulation(1)}`;
-    specRedGold.textContent = Math.floor(game.aiResources).toString();
-    specRedWood.textContent = Math.floor(game.aiWood).toString();
-    specRedStone.textContent = Math.floor(game.aiStone).toString();
-    specRedFood.textContent = Math.floor(game.aiFood).toString();
-    specRedKills.textContent = `⚔️ Kills: ${game.killsRed}`;
-    specRedLosses.textContent = `💀 Losses: ${game.lossesRed}`;
-
-    // Army breakdowns
-    const blueBreakdown = game.getFactionUnitBreakdown(0);
-    const redBreakdown = game.getFactionUnitBreakdown(1);
-    renderSpectatorArmy(specBlueArmyBar, specBluePills, blueBreakdown);
-    renderSpectatorArmy(specRedArmyBar, specRedPills, redBreakdown);
-}
-
-// Recipe Book Modal Elements & Logic
-const recipeBookModal = document.getElementById('recipe-book-modal') as HTMLElement;
-const recipeBookList = document.getElementById('recipe-book-list') as HTMLElement;
-const recipeBookBtn = document.getElementById('recipe-book-btn') as HTMLElement;
-const recipeModalCloseBtn = document.getElementById('recipe-modal-close-btn') as HTMLElement;
-const recipeModalDoneBtn = document.getElementById('recipe-modal-done-btn') as HTMLElement;
-
-function openRecipeBookModal() {
-    if (!recipeBookModal || !recipeBookList) return;
-    game.audio.playUIClick();
-    recipeBookModal.classList.remove('hidden');
-
-    // Find selected hero or primary player hero
-    let activeHeroId = -1;
-    const activeCount = ActiveEntities.count;
-    const activeDense = ActiveEntities.dense;
-    for (let k = 0; k < activeCount; k++) {
-        const i = activeDense[k];
-        if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex && game.heroManager.isHero(i)) {
-            activeHeroId = i;
-            break;
-        }
-    }
-    if (activeHeroId === -1) {
-        for (let k = 0; k < activeCount; k++) {
-            const i = activeDense[k];
-            if (Faction[i] === game.localPlayerIndex && game.heroManager.isHero(i) && Combat.hp[i] > 0) {
-                activeHeroId = i;
-                break;
-            }
-        }
-    }
-
-    const heroInv = activeHeroId !== -1 ? game.heroManager.getInventory(activeHeroId) : [];
-    const heroItemIds = heroInv.filter(Boolean).map(s => s!.itemId);
-
-    const recipeCards: HTMLElement[] = [];
-    for (const rec of RECIPES) {
-        const targetDef = ITEM_DATABASE[rec.resultId];
-        if (!targetDef) continue;
-
-        const hasAllIngredients = rec.ingredients.every((reqId: string) => heroItemIds.includes(reqId));
-        const targetHex = `#${targetDef.color.toString(16).padStart(6, '0')}`;
-
-        const ingChildren: HTMLElement[] = [
-            h('span', { style: 'font-size: 0.8rem; color: #fbbf24; font-weight: bold;' }, 'Ingredients:'),
-        ];
-        rec.ingredients.forEach((reqId: string, idx: number) => {
-            if (idx > 0) {
-                ingChildren.push(h('span', { style: 'color:#9ca3af; font-size:0.8rem;' }, '+'));
-            }
-            const ingDef = ITEM_DATABASE[reqId];
-            const hasIng = heroItemIds.includes(reqId);
-            ingChildren.push(
-                h('div', {
-                    style: `display: flex; align-items: center; gap: 4px; background: ${hasIng ? 'rgba(16,185,129,0.2)' : 'rgba(239,68,68,0.1)'}; border: 1px solid ${hasIng ? '#10b981' : '#ef4444'}; padding: 3px 8px; border-radius: 4px; font-size: 0.75rem; color: ${hasIng ? '#34d399' : '#fca5a5'};`,
-                },
-                    lucideIcon(ingDef?.icon || 'sparkles', 'width: 14px; height: 14px;'),
-                    h('span', null, ingDef?.name || reqId),
-                    hasIng ? ' ✓' : ' ✕',
-                ),
-            );
-        });
-
-        recipeCards.push(
-            h('div', {
-                style: `background: rgba(0,0,0,0.5); border: 1px solid ${hasAllIngredients ? '#fbbf24' : 'rgba(255,255,255,0.1)'}; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 10px;`,
-            },
-                h('div', { style: 'display: flex; justify-content: space-between; align-items: flex-start;' },
-                    h('div', { style: 'display: flex; align-items: center; gap: 10px;' },
-                        h('div', { style: `width: 38px; height: 38px; background: rgba(0,0,0,0.6); border: 2px solid ${targetHex}; border-radius: 6px; display: flex; align-items: center; justify-content: center;` },
-                            lucideIcon(targetDef.icon, `color: ${targetHex}; width: 22px; height: 22px;`),
-                        ),
-                        h('div', null,
-                            h('div', { style: 'font-weight: bold; font-size: 1.1rem; color: #f3f4f6;' }, targetDef.name),
-                            h('div', { style: 'font-size: 0.8rem; color: #9ca3af;' }, targetDef.description),
-                        ),
-                    ),
-                    hasAllIngredients
-                        ? h('span', { style: 'background: #10b981; color: #fff; font-size: 0.75rem; font-weight: bold; padding: 3px 8px; border-radius: 4px;' }, 'READY TO CRAFT')
-                        : h('span', { style: 'background: #4b5563; color: #d1d5db; font-size: 0.75rem; padding: 3px 8px; border-radius: 4px;' }, 'COMPONENTS NEEDED'),
-                ),
-                h('div', { style: 'display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: rgba(0,0,0,0.3); padding: 8px 12px; border-radius: 6px;' }, ...ingChildren),
-                hasAllIngredients && activeHeroId !== -1
-                    ? h('div', { style: 'display: flex; justify-content: flex-end;' },
-                        h('button', {
-                            className: 'primary-btn synthesize-btn',
-                            style: 'background: #f59e0b; padding: 6px 16px; font-size: 0.85rem; font-weight: bold;',
-                            onClick: () => {
-                                game.audio.playUIClick();
-                                game.heroManager.checkAndPerformSynthesis(activeHeroId);
-                                openRecipeBookModal();
-                            },
-                        }, 'Auto-Synthesize Now'),
-                    )
-                    : null,
-            ),
-        );
-    }
-
-    recipeBookList.replaceChildren(...recipeCards);
-
-    if (recipeBookModal) refreshIcons(recipeBookModal);
-}
-
-if (recipeBookBtn) recipeBookBtn.addEventListener('click', openRecipeBookModal);
-if (recipeModalCloseBtn) recipeModalCloseBtn.addEventListener('click', () => { game.audio.playUIClick(); recipeBookModal?.classList.add('hidden'); });
-if (recipeModalDoneBtn) recipeModalDoneBtn.addEventListener('click', () => { game.audio.playUIClick(); recipeBookModal?.classList.add('hidden'); });
+// Recipe Book Modal (delegated to RecipeBookController)
+const recipeBookModal = document.getElementById('recipe-book-modal') as HTMLElement | null;
+const { openRecipeBookModal } = createRecipeBookController(game);
 
 const commandBuilder = new CommandBuilder({ openHeroSheetModal, openExchangeModal: () => stockMarketModal.open(), openDoctrineModal, openRecipeBookModal, updateUI: () => updateUI() });
 
@@ -2370,12 +1516,10 @@ const commandBuilder = new CommandBuilder({ openHeroSheetModal, openExchangeModa
 function updateUI() {
     if (!game.isPlaying || game.isGameOver) {
         gameUi.classList.add('hidden');
-        spectatorTopBar.classList.add('hidden');
-        spectatorDashboard.classList.add('hidden');
+        spectatorController.setVisible(false);
         return;
     }
     gameUi.classList.remove('hidden');
-
 
     const cycleLength = 120;
     const timeInCycle = game.gameTime % cycleLength;
@@ -2384,18 +1528,16 @@ function updateUI() {
 
     if (game.isAIVsAI) {
         playerTopBar.classList.add('hidden');
-        spectatorTopBar.classList.remove('hidden');
         playerBottomContent.classList.add('hidden');
-        spectatorDashboard.classList.remove('hidden');
         controlGroupsBar.classList.add('hidden');
-        updateSpectatorUI(isNight, progress);
+        spectatorController.setVisible(true);
+        spectatorController.update(isNight, progress);
         return;
     } else {
         playerTopBar.classList.remove('hidden');
-        spectatorTopBar.classList.add('hidden');
         playerBottomContent.classList.remove('hidden');
-        spectatorDashboard.classList.add('hidden');
         controlGroupsBar.classList.remove('hidden');
+        spectatorController.setVisible(false);
     }
 
     // Top Bar (Player Mode) — always reflect the local seat (host=0, guest=1)
@@ -2459,7 +1601,7 @@ function updateUI() {
         const obj = scenario?.objectives[0];
         if (obj) {
             if (obj.type === 'DestroyEnemy') objectiveDisplay.textContent = 'Objective: Destroy Enemy Base';
-            else if (obj.type === 'Survive') objectiveDisplay.textContent = `Survive: ${formatTime(Math.max(0, (obj.targetTime || 0) - game.gameTime))}`;
+            else if (obj.type === 'Survive') objectiveDisplay.textContent = `Survive: ${formatMatchTime(Math.max(0, (obj.targetTime || 0) - game.gameTime))}`;
             else if (obj.type === 'Gather') {
                 const resAmount = obj.targetResource === 'wood'
                     ? game.woodOf(me)
@@ -2838,6 +1980,7 @@ const escapeModalStack: ModalClosable[] = [
     elementModalAdapter(() => recipeBookModal),
     elementModalAdapter(() => diplomacyModal),
     elementModalAdapter(() => objectivesModal),
+    tournamentController.modal,
     stockMarketModal,
     heroSheetModal,
     commanderHUD,
@@ -2846,7 +1989,7 @@ const escapeModalStack: ModalClosable[] = [
     skirmishLobbyModal,
     castleLifeModal,
     weatherForecastModal,
-    elementModalAdapter(() => document.getElementById('settings-modal'), () => closeSettings())
+    elementModalAdapter(() => document.getElementById('settings-modal'), () => settingsController.closeSettings())
 ];
 
 const modalFocusTrap = new ModalFocusTrap();
@@ -2856,6 +1999,7 @@ attachModalFocusObservers([
     objectivesModal,
     recipeBookModal,
     pauseMenu,
+    tournamentController.modal.overlayEl,
     document.getElementById('exchange-modal'),
     document.getElementById('doctrine-modal'),
 ], modalFocusTrap);
@@ -3079,7 +2223,7 @@ function uiLoop(now: number) {
         // FPS counter runs every rAF for accurate frame measurement
         fpsFrames++;
         if (now - fpsLastTime >= 1000) {
-            if (showFps) fpsCounter.textContent = `FPS: ${fpsFrames}`;
+            if (settingsController.isShowFps()) fpsCounter.textContent = `FPS: ${fpsFrames}`;
             fpsFrames = 0;
             fpsLastTime = now;
         }

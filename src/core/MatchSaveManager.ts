@@ -26,7 +26,7 @@ import {
 import { isBuildingType, isFlyingType } from '../ecs/structureTypes';
 import type { WeatherType } from '../weather/WeatherManager';
 
-export const MATCH_SAVE_STORAGE_KEY = 'iron_aether_match_saves_v1'; // gitleaks:allow (localStorage key name)
+export const MATCH_SAVE_STORAGE_KEY = 'iron_aether_match_saves_v1'; // gitleaks:allow
 export const MATCH_SAVE_VERSION = 1;
 export const MAX_SAVE_SLOTS = 6;
 export const QUICKSAVE_SLOT_ID = 'quicksave';

@@ -1,2 +1,2 @@
-# MATCH_SAVE_STORAGE_KEY is a localStorage key name, not a credential (false positive, generic-api-key).
+# False positive: browser localStorage key name ('iron_aether_match_saves_v1'), not an API credential.
 4fe8a3fffd74c41978f16d460672c6f719a3c6e2:src/core/MatchSaveManager.ts:generic-api-key:29

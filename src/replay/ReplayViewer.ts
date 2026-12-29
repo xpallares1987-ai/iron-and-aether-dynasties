@@ -11,6 +11,18 @@ import type { Game } from '../Game';
 import type { ScenarioConfig } from '../config/Scenarios';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
 import type { NetworkCommand } from '../network/NetworkTypes';
+import {
+    extractReplayHighlights,
+    findAdjacentHighlight,
+    formatHighlightTimestamp,
+    type ReplayTimelineMarker,
+} from './ReplayHighlights';
+import {
+    applySpectatorVisionMode,
+    collectSpectatorComparisonSnapshot,
+    SpectatorArmyHUD,
+    type SpectatorVisionMode,
+} from '../ui/hud/SpectatorArmyHUD';
 
 /** Wall-clock budget per frame for seek re-simulation, so the page stays responsive. */
 const SEEK_FRAME_BUDGET_MS = 12;
@@ -29,16 +41,21 @@ export class ReplayViewer {
     private inspectorDrawerElem!: HTMLElement;
     private inspectorBodyElem!: HTMLElement;
     private libraryModalElem!: HTMLElement;
+    private highlightRailElem!: HTMLElement;
+    private prevHighlightBtn!: HTMLButtonElement;
+    private nextHighlightBtn!: HTMLButtonElement;
+    private comparisonHud!: SpectatorArmyHUD;
     private callbacks: ReplayViewerCallbacks;
 
     public activeReplay: ReplayData | null = null;
+    public highlights: ReplayTimelineMarker[] = [];
     /** A replay is loaded and driving the match (true even while paused). */
     public isActive: boolean = false;
     public playbackSpeed: number = 1.0;
     public currentReplayTimeMs: number = 0;
     public totalReplayTimeMs: number = 0;
     public nextTurnIndex: number = 0;
-    public visionMode: 'god' | 'p1' | 'p2' = 'god';
+    public visionMode: SpectatorVisionMode = 'god';
     /** Simulated seconds a seek is still fast-forwarding to, or null. */
     private seekTargetSecs: number | null = null;
     /** Whether playback should resume once the current seek finishes. */
@@ -47,9 +64,11 @@ export class ReplayViewer {
     private pendingPanTarget: { x: number; y: number } | null = null;
 
     private inspectorOpen: boolean = false;
+    private comparisonHudOpen: boolean = true;
     private activeTab: InspectorTab = 'events';
     private eventFilter: EventFilter = 'all';
     private lastInspectorRefreshMs: number = -9999;
+    private lastComparisonRefreshMs: number = -9999;
     private libraryStatusText: string | null = null;
     private libraryStatusIsError: boolean = false;
     private pendingDeleteId: string | null = null;
@@ -106,6 +125,24 @@ export class ReplayViewer {
         const speedGroup = h('div', { className: 'replay-speed-group' }, ...speedButtons);
         const leftGroup = h('div', { className: 'replay-playback-left' }, playPauseBtn, speedGroup);
 
+        this.prevHighlightBtn = h('button', {
+            id: 'btn-rep-prev-hl',
+            type: 'button',
+            className: 'editor-btn replay-hl-step-btn',
+            style: 'white-space: nowrap;',
+            title: 'Jump to previous battle highlight',
+            onClick: () => this.stepHighlight('prev'),
+        }, '◀ Prev') as HTMLButtonElement;
+
+        this.nextHighlightBtn = h('button', {
+            id: 'btn-rep-next-hl',
+            type: 'button',
+            className: 'editor-btn replay-hl-step-btn',
+            style: 'white-space: nowrap;',
+            title: 'Jump to next battle highlight',
+            onClick: () => this.stepHighlight('next'),
+        }, 'Next ▶') as HTMLButtonElement;
+
         const curTimeEl = h('span', {
             id: 'rep-time-current',
             style: 'font-variant-numeric: tabular-nums;',
@@ -117,33 +154,58 @@ export class ReplayViewer {
             max: '100',
             value: '0',
             className: 'editor-slider',
-            style: 'flex: 1;',
+            style: 'width: 100%;',
             attrs: { 'aria-label': 'Replay timeline scrubber' },
         });
         scrubber.addEventListener('input', () => {
             const pct = parseFloat(scrubber.value) / 100;
             this.seekToTimestamp(pct * this.totalReplayTimeMs);
         });
+        this.highlightRailElem = h('div', {
+            id: 'rep-highlight-rail',
+            className: 'replay-highlight-rail',
+            attrs: { 'aria-label': 'Replay timeline highlight markers' },
+        });
+        const scrubberWrap = h('div', { className: 'replay-scrubber-wrap' },
+            this.highlightRailElem,
+            scrubber,
+        );
         const totalTimeEl = h('span', {
             id: 'rep-time-total',
             style: 'font-variant-numeric: tabular-nums;',
         }, '00:00');
-        const centerGroup = h('div', { className: 'replay-playback-center' }, curTimeEl, scrubber, totalTimeEl);
+        const centerGroup = h(
+            'div',
+            { className: 'replay-playback-center' },
+            this.prevHighlightBtn,
+            curTimeEl,
+            scrubberWrap,
+            totalTimeEl,
+            this.nextHighlightBtn,
+        );
 
         const visSelect = h('select', {
             id: 'rep-vision-select',
             className: 'editor-select',
-            style: 'width: 132px;',
+            style: 'width: 124px;',
             attrs: { 'aria-label': 'Fog of war perspective' },
         },
-            h('option', { value: 'god' }, 'God Vision'),
-            h('option', { value: 'p1' }, 'Player 1 Vision'),
-            h('option', { value: 'p2' }, 'Player 2 Vision'),
+            h('option', { value: 'god' }, 'All Vision'),
+            h('option', { value: 'p1' }, 'Blue Vision'),
+            h('option', { value: 'p2' }, 'Red Vision'),
         );
         visSelect.addEventListener('change', () => {
-            this.visionMode = visSelect.value as 'god' | 'p1' | 'p2';
-            this.applyVisionMode();
+            this.setVisionMode(visSelect.value as SpectatorVisionMode);
         });
+
+        const compareToggleBtn = h('button', {
+            id: 'btn-rep-compare-toggle',
+            type: 'button',
+            className: 'editor-btn primary-glow',
+            style: 'white-space: nowrap;',
+            title: 'Toggle Live Army & Economy Comparison HUD',
+            onClick: () => this.toggleComparisonHUD(),
+        }, 'Army HUD');
 
         const logToggleBtn = h('button', {
             id: 'btn-rep-stats-toggle',
@@ -173,12 +235,22 @@ export class ReplayViewer {
             },
         }, 'Exit');
 
-        const rightGroup = h('div', { className: 'replay-playback-right' }, visSelect, logToggleBtn, exportBtn, exitBtn);
+        const rightGroup = h('div', { className: 'replay-playback-right' }, visSelect, compareToggleBtn, logToggleBtn, exportBtn, exitBtn);
 
         this.playbackBarElem = h('div', { className: 'replay-playback-bar' }, leftGroup, centerGroup, rightGroup);
         this.container.appendChild(this.playbackBarElem);
 
-        // 2. Tactical Battle Log & Analytics Drawer (collapsed until toggled)
+        // 2. Live Army & Economy Comparison + Vision Switcher Overlay (top-center)
+        this.comparisonHud = new SpectatorArmyHUD({
+            container: this.container,
+            placement: 'replay',
+            onVisionChange: (mode) => this.setVisionMode(mode),
+            onJumpCamera: (pt) => {
+                this.game.panCameraToWorld(pt.x, pt.y);
+            },
+        });
+
+        // 3. Tactical Battle Log & Analytics Drawer (collapsed until toggled)
         this.inspectorBodyElem = h('div', { className: 'replay-inspector-body' });
         this.inspectorDrawerElem = h('aside', {
             id: 'replay-inspector-drawer',
@@ -188,13 +260,104 @@ export class ReplayViewer {
         });
         this.container.appendChild(this.inspectorDrawerElem);
 
-        // 3. Library Modal
+        // 4. Library Modal
         this.libraryModalElem = h('div', {
             className: 'editor-modal-overlay hidden',
             role: 'dialog',
             attrs: { 'aria-modal': 'true', 'aria-label': 'Match Replays Theater' },
         });
         this.container.appendChild(this.libraryModalElem);
+    }
+
+    public toggleComparisonHUD(force?: boolean): void {
+        this.comparisonHudOpen = force !== undefined ? force : !this.comparisonHudOpen;
+        this.comparisonHud.setVisible(this.isActive && this.comparisonHudOpen);
+        const btn = this.playbackBarElem.querySelector('#btn-rep-compare-toggle');
+        btn?.classList.toggle('primary-glow', this.comparisonHudOpen);
+        if (this.isActive && this.comparisonHudOpen) {
+            this.refreshComparisonHUD();
+        }
+    }
+
+    public setVisionMode(mode: SpectatorVisionMode): void {
+        this.visionMode = mode;
+        const visSelect = this.playbackBarElem.querySelector('#rep-vision-select') as HTMLSelectElement | null;
+        if (visSelect && visSelect.value !== mode) {
+            visSelect.value = mode;
+        }
+        this.applyVisionMode();
+        this.comparisonHud.setActiveVisionButton(mode);
+    }
+
+    public jumpToHighlight(marker: ReplayTimelineMarker): void {
+        if (!this.activeReplay) return;
+        const leadInMs = Math.max(0, marker.timestampMs - 2500);
+        if (marker.x !== 0 || marker.y !== 0) {
+            this.pendingPanTarget = { x: marker.x, y: marker.y };
+            this.game.panCameraToWorld(marker.x, marker.y);
+        }
+        this.resumeAfterSeek = true;
+        this.seekToTimestamp(leadInMs);
+    }
+
+    public stepHighlight(direction: 'prev' | 'next'): ReplayTimelineMarker | null {
+        const target = findAdjacentHighlight(this.highlights, this.currentReplayTimeMs, direction);
+        if (!target) return null;
+        this.jumpToHighlight(target);
+        return target;
+    }
+
+    private renderHighlightMarkers(): void {
+        if (!this.activeReplay) {
+            this.highlights = [];
+            this.highlightRailElem.replaceChildren();
+            this.prevHighlightBtn.disabled = true;
+            this.nextHighlightBtn.disabled = true;
+            return;
+        }
+        this.highlights = extractReplayHighlights(this.activeReplay);
+        const hasHighlights = this.highlights.length > 0;
+        this.prevHighlightBtn.disabled = !hasHighlights;
+        this.nextHighlightBtn.disabled = !hasHighlights;
+
+        const pins = this.highlights.map((marker) => {
+            const stamp = formatHighlightTimestamp(marker.timestampMs);
+            const tip = `[${stamp}] ${marker.label}: ${marker.summary}`;
+            return h('button', {
+                type: 'button',
+                className: `replay-hl-pin cat-${marker.category}`,
+                style: `left: ${marker.pct.toFixed(2)}%; background: ${marker.color};`,
+                title: tip,
+                attrs: {
+                    'data-hl-id': marker.id,
+                    'aria-label': tip,
+                },
+                onClick: (ev) => {
+                    ev.stopPropagation();
+                    this.jumpToHighlight(marker);
+                },
+            });
+        });
+        this.highlightRailElem.replaceChildren(...pins);
+    }
+
+    private syncActiveHighlightPin(): void {
+        if (this.highlights.length === 0) return;
+        const curMs = this.currentReplayTimeMs;
+        const pins = this.highlightRailElem.querySelectorAll('.replay-hl-pin');
+        pins.forEach((pin, idx) => {
+            const marker = this.highlights[idx];
+            if (!marker) return;
+            const isNear = Math.abs(marker.timestampMs - curMs) <= 3500;
+            pin.classList.toggle('active', isNear);
+        });
+    }
+
+    private refreshComparisonHUD(): void {
+        if (!this.isActive || !this.comparisonHudOpen) return;
+        const snap = collectSpectatorComparisonSnapshot(this.game);
+        this.comparisonHud.update(snap);
+        this.lastComparisonRefreshMs = this.currentReplayTimeMs;
     }
 
     public toggleInspectorDrawer(force?: boolean): void {
@@ -575,6 +738,7 @@ export class ReplayViewer {
         this.container.classList.remove('hidden');
         this.playbackBarElem.classList.add('hidden');
         this.inspectorDrawerElem.classList.add('hidden');
+        this.comparisonHud.setVisible(false);
         this.libraryModalElem.classList.remove('hidden');
         this.renderLibraryModal();
     }
@@ -642,6 +806,7 @@ export class ReplayViewer {
         const cmdCount = this.countCommands(r);
         const eventCount = r.combatEvents?.length ?? 0;
         const moveCount = r.movementSnapshots?.length ?? 0;
+        const highlightCount = extractReplayHighlights(r).length;
         const dateStr = `${new Date(r.dateRecorded).toLocaleDateString()} ${new Date(r.dateRecorded).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
         const isConfirmingDel = this.pendingDeleteId === r.id;
 
@@ -663,7 +828,7 @@ export class ReplayViewer {
                     h('strong', { style: 'color: #f87171;' }, p2),
                 ),
                 h('div', { style: 'color: #94a3b8; margin-top: 3px; font-variant-numeric: tabular-nums;' },
-                    `${cmdCount} orders · ${eventCount} events · ${moveCount} keyframes`
+                    `${highlightCount} highlights · ${cmdCount} orders · ${eventCount} events · ${moveCount} keyframes`
                 ),
             ),
             h('div', { className: 'cm-meta' },
@@ -740,9 +905,14 @@ export class ReplayViewer {
         this.isActive = true;
         this.seekTargetSecs = null;
         this.pendingPanTarget = null;
+        this.lastComparisonRefreshMs = -9999;
+        this.renderHighlightMarkers();
         this.restartSimulation();
         this.game.isPaused = false;
         this.setPlayPauseLabel();
+        this.comparisonHud.setVisible(this.comparisonHudOpen);
+        this.playbackBarElem.querySelector('#btn-rep-compare-toggle')?.classList.toggle('primary-glow', this.comparisonHudOpen);
+        this.refreshComparisonHUD();
 
         const totElem = this.playbackBarElem.querySelector('#rep-time-total');
         if (totElem) totElem.textContent = this.formatDuration(replay.durationSecs);
@@ -796,8 +966,11 @@ export class ReplayViewer {
         this.seekTargetSecs = null;
         this.pendingPanTarget = null;
         this.activeReplay = null;
+        this.highlights = [];
+        this.highlightRailElem.replaceChildren();
         this.inspectorOpen = false;
         this.inspectorDrawerElem.classList.add('hidden');
+        this.comparisonHud.setVisible(false);
         this.game.gameSpeed = 1;
         this.game.isPaused = false;
         this.container.classList.add('hidden');
@@ -856,6 +1029,11 @@ export class ReplayViewer {
             this.renderInspectorDrawer();
         }
 
+        if (this.comparisonHudOpen && Math.abs(this.currentReplayTimeMs - this.lastComparisonRefreshMs) >= 250) {
+            this.refreshComparisonHUD();
+        }
+        this.syncActiveHighlightPin();
+
         if (this.seekTargetSecs === null && !this.game.isPaused
             && (this.game.isGameOver || this.currentReplayTimeMs >= this.totalReplayTimeMs)) {
             this.game.isPaused = true;
@@ -897,6 +1075,7 @@ export class ReplayViewer {
         if (this.inspectorOpen) {
             this.renderInspectorDrawer();
         }
+        this.refreshComparisonHUD();
     }
 
     /**
@@ -905,13 +1084,7 @@ export class ReplayViewer {
      * switching it mid-replay used to change the match being replayed.
      */
     private applyVisionMode() {
-        if (this.visionMode === 'god') {
-            this.game.fowEnabled = false;
-            this.game.fowVisionFaction = 0;
-        } else {
-            this.game.fowEnabled = true;
-            this.game.fowVisionFaction = this.visionMode === 'p1' ? 0 : 1;
-        }
+        applySpectatorVisionMode(this.game, this.visionMode);
     }
 
     private triggerImportReplay() {
