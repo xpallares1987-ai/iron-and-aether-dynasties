@@ -581,16 +581,31 @@ function stubGuestBrowser(guestOwnMap: CustomMapData): { store: Map<string, stri
         setItem: (key: string, value: string) => { store.set(key, value); },
         removeItem: (key: string) => { store.delete(key); },
     });
+    // Minimal element stub covering the DOM API LobbyUI renders with
+    // (style, text, attributes, child insertion). No layout is asserted here.
     const element = () => ({
-        id: '', className: '', innerHTML: '',
-        classList: { add: vi.fn(), remove: vi.fn() },
+        id: '', className: '', innerHTML: '', textContent: '', value: '', title: '',
+        disabled: false, checked: false, type: '', placeholder: '',
+        style: {} as Record<string, string>,
+        dataset: {} as Record<string, string>,
+        children: [] as unknown[],
+        classList: { add: vi.fn(), remove: vi.fn(), toggle: vi.fn(), contains: () => false },
         querySelector: () => null,
         querySelectorAll: () => [],
         addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        setAttribute: vi.fn(),
+        removeAttribute: vi.fn(),
         appendChild: vi.fn(),
+        append: vi.fn(),
+        prepend: vi.fn(),
+        replaceChildren: vi.fn(),
+        remove: vi.fn(),
+        focus: vi.fn(),
     });
     vi.stubGlobal('document', {
         createElement: () => element(),
+        createTextNode: (text: string) => ({ textContent: text }),
         body: { appendChild: vi.fn() },
     });
     return { store, rawMaps: () => store.get('rts_custom_maps_v1')! };
