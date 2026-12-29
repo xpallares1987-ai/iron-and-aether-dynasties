@@ -47,6 +47,8 @@ export interface NetworkCommand {
     targetY?: number;
     /** When true, Shift-queues MOVE / ATTACK_MOVE / PATROL behind existing waypoints. */
     queue?: boolean;
+    /** Optional explicit squad facing angle (radians) from right-click Drag-Formation orders. */
+    facingAngle?: number;
     targetEntityId?: number;
     spellName?: string;
     unitType?: number;

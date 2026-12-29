@@ -497,17 +497,24 @@ export class Effects3D {
             this.tmpS.set(14, 14, 14);
             this.tmpC.setHex(0xc9b48a);
             batch = this.arrows;
+            // Subtle aerodynamic arrow contrail streak
+            if (cosmeticRandom() < 0.7) {
+                this.emit(ParticleKind.Spark, x - this.tmpD.x * 5, h, y - this.tmpD.z * 5, -vx * 0.05, 1, -vy * 0.05, 0xfef3c7, 2.2, 0.16);
+            }
         } else if (shape === ProjectileShape.Orb) {
             this.tmpS.set(7, 7, 7);
             this.tmpC.setHex(color || 0x8b7dff);
             batch = this.orbs;
-            if (cosmeticRandom() < 0.5) this.emit(ParticleKind.Magic, x, h, y, 0, 6, 0, color || 0x8b7dff, 5, 0.35);
+            this.emit(ParticleKind.Magic, x - this.tmpD.x * 3, h, y - this.tmpD.z * 3, -vx * 0.04, 6, -vy * 0.04, color || 0x8b7dff, 5.2, 0.34);
         } else {
             const big = unitType === 55 ? 8 : 9;
             this.tmpS.set(big, big, big);
             this.tmpC.setHex(0x3a3633);
             batch = this.balls;
-            if (cosmeticRandom() < 0.6) this.emit(ParticleKind.Smoke, x, h, y, 0, 8, 0, 0x6b6560, 5, 0.6);
+            this.emit(ParticleKind.Smoke, x - this.tmpD.x * 4, h, y - this.tmpD.z * 4, 0, 8, 0, 0x6b6560, 5.4, 0.55);
+            if (cosmeticRandom() < 0.65) {
+                this.emit(ParticleKind.Fire, x - this.tmpD.x * 3, h, y - this.tmpD.z * 3, 0, 4, 0, 0xf97316, 3.6, 0.24);
+            }
         }
         this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
         batch.push(this.tmpM, this.tmpC);

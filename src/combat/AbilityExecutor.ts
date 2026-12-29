@@ -16,6 +16,7 @@ import {
     acquireQueryBuffer, releaseQueryBuffer, queryGridInto
 } from '../ecs/EntityPool';
 import { getAIDifficultyProfile } from '../ai/AIDifficulty';
+import { updateCoreUnitAbilities } from './UnitAbilities';
 
 /** Hero ability names (the runtime list lives in CommandAllowlists). */
 export type HeroAbilityType = HeroAbilityName;
@@ -27,6 +28,38 @@ export class AbilityExecutor {
     constructor(game: Game, cm: CombatManager) {
         this.game = game;
         this.cm = cm;
+    }
+
+    private recordSpellDamage(casterId: number, casterType: number, casterFaction: number, amount: number): void {
+        if (amount > 0) {
+            this.game.matchAnalytics?.recordUnitDamage(
+                casterId,
+                casterType,
+                casterFaction,
+                amount,
+                Transform.x[casterId],
+                Transform.y[casterId],
+                this.game.gameTime,
+            );
+        }
+    }
+
+    private applySpellHeal(healerId: number, healerType: number, healerFaction: number, targetId: number, amount: number): number {
+        const before = Combat.hp[targetId];
+        Combat.hp[targetId] = Math.min(Combat.maxHp[targetId], before + amount);
+        const actual = Combat.hp[targetId] - before;
+        if (actual > 0) {
+            this.game.matchAnalytics?.recordUnitHeal(
+                healerId,
+                healerType,
+                healerFaction,
+                actual,
+                Transform.x[targetId],
+                Transform.y[targetId],
+                this.game.gameTime,
+            );
+        }
+        return actual;
     }
 
     public castHeroAbility(ability: HeroAbilityType) {
@@ -105,6 +138,7 @@ export class AbilityExecutor {
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 180 * 180) {
                             Combat.hp[j] -= dmg;
+                            this.recordSpellDamage(i, 15, casterFaction, dmg);
                             HitFlashTimer[j] = 0.2;
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], dmg, false, 0xff3300);
                             if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
@@ -134,6 +168,7 @@ export class AbilityExecutor {
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 280 * 280) {
                             Combat.hp[j] -= 500;
+                            this.recordSpellDamage(i, 15, casterFaction, 500);
                             StatusEffects.stunTimer[j] = 3.0; // 3s Stun!
                             HitFlashTimer[j] = 0.3;
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], 500, false, 0xff0000);
@@ -171,7 +206,7 @@ export class AbilityExecutor {
                         const dx = hx - Transform.x[j];
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 180 * 180) {
-                            Combat.hp[j] = Math.min(Combat.maxHp[j], Combat.hp[j] + healAmt);
+                            this.applySpellHeal(i, 21, casterFaction, j, healAmt);
                             StatusEffects.regenTimer[j] = 5.0;
                             this.game.effectManager.addBeam(Transform.x[j], Transform.y[j] - 50, Transform.x[j], Transform.y[j], 0x4ade80, 0xffffff, 0.4, 10);
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], healAmt, false, 0x4ade80);
@@ -199,6 +234,7 @@ export class AbilityExecutor {
                     this.game.voice.onHeroCast(ability, i);
                     this.game.audio.playHeroSpellSound(ability, ex, ey, this.game.camera.x, this.game.camera.y);
                     Combat.hp[closestEnemy] -= smiteDmg;
+                    this.recordSpellDamage(i, 21, casterFaction, smiteDmg);
                     HitFlashTimer[closestEnemy] = 0.2;
                     this.game.renderManager.spawnDamageText(ex, ey, smiteDmg, false, 0xffff00);
                     this.game.effectManager.addBeam(ex, ey - 220, ex, ey, 0xfacc15, 0xffffff, 0.6, 26);
@@ -247,6 +283,7 @@ export class AbilityExecutor {
                     this.game.effectManager.addSpellProjectile(hx, hy, ex, ey, 520, 0xf97316, 0xff4500, 7, () => {
                         if (Masks[closestEnemy] !== 0 && Combat.hp[closestEnemy] > 0) {
                             Combat.hp[closestEnemy] -= fbDmg;
+                            this.recordSpellDamage(i, 28, casterFaction, fbDmg);
                             HitFlashTimer[closestEnemy] = 0.2;
                             this.game.renderManager.spawnDamageText(Transform.x[closestEnemy], Transform.y[closestEnemy], fbDmg, false, 0xff5500);
                             this.game.effectManager.addShockwave(Transform.x[closestEnemy], Transform.y[closestEnemy], 60, 0xff4500, 0.4, 4, 0.25);
@@ -270,6 +307,7 @@ export class AbilityExecutor {
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 250 * 250) {
                             Combat.hp[j] -= blizzDmg;
+                            this.recordSpellDamage(i, 28, casterFaction, blizzDmg);
                             StatusEffects.slowTimer[j] = 5.0;
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], blizzDmg, false, 0x00aaff);
                             if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
@@ -322,6 +360,7 @@ export class AbilityExecutor {
                     this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
                     hitTargets.push(closestEnemy);
                     Combat.hp[closestEnemy] -= clDmg;
+                    this.recordSpellDamage(i, 34, casterFaction, clDmg);
                     HitFlashTimer[closestEnemy] = 0.2;
                     this.game.renderManager.spawnDamageText(Transform.x[closestEnemy], Transform.y[closestEnemy], clDmg, false, 0x38bdf8);
 
@@ -342,6 +381,7 @@ export class AbilityExecutor {
                         if (nextTarget !== -1) {
                             hitTargets.push(nextTarget);
                             Combat.hp[nextTarget] -= clDmg * 0.85;
+                            this.recordSpellDamage(i, 34, casterFaction, clDmg * 0.85);
                             HitFlashTimer[nextTarget] = 0.2;
                             this.game.renderManager.spawnDamageText(Transform.x[nextTarget], Transform.y[nextTarget], Math.round(clDmg * 0.85), false, 0x38bdf8);
                             currentTarget = nextTarget;
@@ -381,6 +421,7 @@ export class AbilityExecutor {
                             const isBldg = uType === 4 || uType === 5 || uType === 7 || uType === 9 || uType === 10;
                             const dmg = isBldg ? 800 : 250;
                             Combat.hp[j] -= dmg;
+                            this.recordSpellDamage(i, 34, casterFaction, dmg);
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], dmg, false, 0xd97706);
                             if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
                         }
@@ -421,10 +462,11 @@ export class AbilityExecutor {
                     this.game.effectManager.addSpellProjectile(hx, hy, tx, ty, 480, projColor, trailColor, 7, () => {
                         if (Masks[bestTarget] !== 0) {
                             if (isAlly) {
-                                Combat.hp[bestTarget] = Math.min(Combat.maxHp[bestTarget], Combat.hp[bestTarget] + coilHeal);
+                                this.applySpellHeal(i, 36, casterFaction, bestTarget, coilHeal);
                                 this.game.renderManager.spawnDamageText(Transform.x[bestTarget], Transform.y[bestTarget], coilHeal, false, 0x4ade80);
                             } else {
                                 Combat.hp[bestTarget] -= coilDmg;
+                                this.recordSpellDamage(i, 36, casterFaction, coilDmg);
                                 HitFlashTimer[bestTarget] = 0.2;
                                 this.game.renderManager.spawnDamageText(Transform.x[bestTarget], Transform.y[bestTarget], coilDmg, false, 0x7e22ce);
                                 if (Combat.hp[bestTarget] <= 0) this.game.destroyEntity(bestTarget);
@@ -449,7 +491,7 @@ export class AbilityExecutor {
             } else if (ability === 'DeathPact' && HeroCooldowns.deathPact[i] <= 0) {
                 HeroCooldowns.deathPact[i] = 18;
                 const pactHeal = 200 * r2;
-                Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + pactHeal);
+                this.applySpellHeal(i, 36, casterFaction, i, pactHeal);
                 this.game.voice.onHeroCast(ability, i);
                 this.game.audio.playHeroSpellSound(ability, hx, hy, this.game.camera.x, this.game.camera.y);
                 this.game.renderManager.spawnDamageText(hx, hy, pactHeal, false, 0x4ade80);
@@ -470,6 +512,7 @@ export class AbilityExecutor {
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 200 * 200) {
                             Combat.hp[j] -= novaDmg;
+                            this.recordSpellDamage(i, 37, casterFaction, novaDmg);
                             StatusEffects.slowTimer[j] = 4.0;
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], novaDmg, false, 0x88ccff);
                             if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
@@ -499,6 +542,7 @@ export class AbilityExecutor {
                         if (dx * dx + dy * dy < 300 * 300) {
                             const drainDmg = Math.max(150, Math.round(Combat.maxHp[j] * 0.4));
                             Combat.hp[j] -= drainDmg;
+                            this.recordSpellDamage(i, 37, casterFaction, drainDmg);
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], drainDmg, false, 0x9333ea);
                             if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
                         }
@@ -545,6 +589,7 @@ export class AbilityExecutor {
                         if (dx * dx + dy * dy < 220 * 220) {
                             StatusEffects.rootTimer[j] = rootDuration;
                             Combat.hp[j] -= rootDmg;
+                            this.recordSpellDamage(i, 40, casterFaction, rootDmg);
                             this.game.effectManager.addBeam(Transform.x[j], Transform.y[j], Transform.x[j], Transform.y[j] - 30, 0x8b4513, 0x22c55e, 0.5, 8);
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], rootDmg, false, 0x15803d);
                             if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
@@ -572,10 +617,11 @@ export class AbilityExecutor {
                         const dy = hy - Transform.y[j];
                         if (dx * dx + dy * dy < 300 * 300) {
                             if (Faction[j] === casterFaction) {
-                                Combat.hp[j] = Math.min(Combat.maxHp[j], Combat.hp[j] + 200);
+                                this.applySpellHeal(i, 40, casterFaction, j, 200);
                                 this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], 200, false, 0x22c55e);
                             } else {
                                 Combat.hp[j] -= 320;
+                                this.recordSpellDamage(i, 40, casterFaction, 320);
                                 HitFlashTimer[j] = 0.2;
                                 this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], 320, false, 0x15803d);
                                 if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
@@ -601,6 +647,7 @@ export class AbilityExecutor {
                         if (dx * dx + dy * dy < 200 * 200) {
                             StatusEffects.burnTimer[j] = 4.0;
                             Combat.hp[j] -= dmg;
+                            this.recordSpellDamage(i, 53, casterFaction, dmg);
                             HitFlashTimer[j] = 0.2;
                             this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], dmg, false, 0xf97316);
                             if (Combat.hp[j] <= 0) this.game.destroyEntity(j);
@@ -667,6 +714,7 @@ export class AbilityExecutor {
                     this.game.effectManager.addSpellProjectile(hx, hy, tx, ty, 500, 0x6b21a8, 0x000000, 6, () => {
                         if (Masks[targetEnemy] !== 0) {
                             Combat.hp[targetEnemy] -= dmg;
+                            this.recordSpellDamage(i, 54, casterFaction, dmg);
                             HitFlashTimer[targetEnemy] = 0.2;
                             this.game.renderManager.spawnDamageText(tx, ty, dmg, false, 0x9333ea);
                             if (Combat.hp[targetEnemy] <= 0) {
@@ -713,7 +761,8 @@ export class AbilityExecutor {
                     const ty = Transform.y[targetEnemy];
                     this.game.effectManager.addBeam(tx, ty, hx, hy, 0x22c55e, 0x6b21a8, 0.8, 14);
                     Combat.hp[targetEnemy] -= drainAmt;
-                    Combat.hp[i] = Math.min(Combat.maxHp[i], Combat.hp[i] + drainAmt);
+                    this.recordSpellDamage(i, 54, casterFaction, drainAmt);
+                    this.applySpellHeal(i, 54, casterFaction, i, drainAmt);
                     HitFlashTimer[targetEnemy] = 0.2;
                     this.game.renderManager.spawnDamageText(tx, ty, drainAmt, false, 0x6b21a8);
                     this.game.renderManager.spawnDamageText(hx, hy, `+${drainAmt} HP`, false, 0x22c55e);
@@ -786,6 +835,18 @@ export class AbilityExecutor {
 
             // Refresh active snapshot in-place into the same pooled Int32Array buffer
             activeCount = snapshotActiveEntitiesInto(activeBuf);
+
+            // Core unit tactical skills (Shield Wall, Volley, Cavalry Charge)
+            updateCoreUnitAbilities(dt, activeBuf, activeCount, (entityId, def) => {
+                this.game.renderManager.spawnDamageText(
+                    Transform.x[entityId],
+                    Transform.y[entityId] - 22,
+                    def.name,
+                    false,
+                    def.color
+                );
+            });
+
             for (let k = 0; k < activeCount; k++) {
                 const i = activeBuf[k];
                 if ((Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0 || MaterializeTimer[i] > 0) continue;
@@ -1009,7 +1070,7 @@ export class AbilityExecutor {
                                     const dy = uy - Transform.y[j];
                                     if (dx * dx + dy * dy < 25600) {
                                         Combat.attackCooldown[i] = 1.6;
-                                        Combat.hp[j] = Math.min(Combat.maxHp[j], Combat.hp[j] + 35);
+                                        this.applySpellHeal(i, uType, myFaction, j, 35);
                                         this.game.effectManager.addBeam(ux, uy - 20, Transform.x[j], Transform.y[j], 0x4ade80, 0xffffff, 0.4, 8);
                                         this.game.renderManager.spawnDamageText(Transform.x[j], Transform.y[j], 35, false, 0x4ade80);
                                         break;

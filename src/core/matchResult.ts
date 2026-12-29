@@ -8,6 +8,7 @@ import type { MatchAnalyticsSummary } from './MatchAnalytics';
 export interface MatchEndResult {
     outcome: 'Victory' | 'Defeat';
     losingFaction: number;
+    endReason?: string | null;
     scenarioId: string | null;
     scenarioSubtitle: string | null;
     /** 1–3 on a victory, 0 on a defeat. */

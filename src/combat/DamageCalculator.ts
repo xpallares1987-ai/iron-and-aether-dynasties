@@ -2,14 +2,17 @@ import { simulationRandom } from '../core/DeterministicRandom';
 import {
     UnitType, Faction, Transform, GarrisonedIn, FortificationState,
     Flying, NavalCombatState, StatusEffects, GlobalCelestialState,
-    MoraleState, PetCompanionState
+    MoraleState, PetCompanionState, SacredSiteState
 } from '../ecs/Components';
-import { UNIT_TYPE_FLAGS, UNIT_TYPE_TABLE_SIZE, UNIT_FLAG_BIOLOGICAL, isBuildingType } from '../ecs/structureTypes';
+import { UNIT_TYPE_FLAGS, UNIT_TYPE_TABLE_SIZE, UNIT_FLAG_BIOLOGICAL, isBuildingType, isRangedOrTowerType } from '../ecs/structureTypes';
 import {
     computeAttackAngleDiff,
     getFormationCombatModifiers,
     getPhalanxAntiCavalryMultiplier,
 } from '../morale/Formations';
+import { computeHighGroundModifiers } from '../map/TerrainTactics';
+import { getCoreAbilityDamageMultiplier, getCoreAbilityDamageTakenScale } from './UnitAbilities';
+import { getFactionObjectiveBonuses } from '../world/SkirmishObjectives';
 
 // Damage types: 0=Normal, 1=Piercing, 2=Magic, 3=Siege, 4=Hero/Chaos
 // Armor types:  0=Light,  1=Heavy,    2=Fortified
@@ -35,6 +38,10 @@ export interface DamageContext {
     aiFaction?: string;
     isAoE?: boolean;
     onHeatedShot?: (targetId: number, x: number, y: number) => void;
+    getElevation?: (x: number, y: number) => number;
+    getAsymmetricAttackMult?: (attackerId: number, targetId: number) => number;
+    getAsymmetricDefenseMult?: (targetId: number) => number;
+    globalDamageMult?: number;
 }
 
 export function calculateDamage(
@@ -152,6 +159,46 @@ export function calculateDamage(
             );
             mult *= phalanx.damageMultiplier;
         }
+    }
+
+    // High-ground & ridge elevation advantage (+18% ranged/artillery downhill, -12% uphill)
+    if (ctx?.getElevation && attackerId !== undefined && targetId !== undefined) {
+        const atkElev = ctx.getElevation(Transform.x[attackerId], Transform.y[attackerId]);
+        const defElev = ctx.getElevation(Transform.x[targetId], Transform.y[targetId]);
+        const atkType = UnitType[attackerId];
+        const rangedOrArtillery = isRangedOrTowerType(atkType) || clampedD === 1 || clampedD === 3;
+        const elevMod = computeHighGroundModifiers(atkElev, defElev, rangedOrArtillery);
+        mult *= elevMod.damageMultiplier;
+    }
+
+    // Core unit tactical active abilities (Shield Wall, Volley, Cavalry Charge)
+    if (attackerId !== undefined) {
+        mult *= getCoreAbilityDamageMultiplier(attackerId);
+    }
+    if (targetId !== undefined) {
+        mult *= getCoreAbilityDamageTakenScale(targetId);
+    }
+
+    // Capturable Skirmish Objective bonus (War Relic Tower +12% army damage)
+    if (attackerId !== undefined) {
+        const atkFac = Faction[attackerId];
+        if (atkFac >= 0 && atkFac < 4) {
+            const objBonus = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, atkFac);
+            mult *= objBonus.damageMultiplier;
+        }
+    }
+
+    // Asymmetric faction combat hooks (Orc Warband Momentum, Human Fortified Aura, Night Elf Shadowmeld)
+    if (ctx?.getAsymmetricAttackMult && attackerId !== undefined && targetId !== undefined) {
+        mult *= ctx.getAsymmetricAttackMult(attackerId, targetId);
+    }
+    if (ctx?.getAsymmetricDefenseMult && targetId !== undefined) {
+        mult *= ctx.getAsymmetricDefenseMult(targetId);
+    }
+
+    // Skirmish combat/loss lethality modifiers (Double Lethality, Sudden Death)
+    if (ctx?.globalDamageMult && ctx.globalDamageMult !== 1) {
+        mult *= ctx.globalDamageMult;
     }
 
     return dmg * mult;

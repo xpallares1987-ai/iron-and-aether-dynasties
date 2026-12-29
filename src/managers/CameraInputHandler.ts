@@ -27,6 +27,11 @@ export class CameraInputHandler {
     private rigDragLastX = 0;
     private rigDragLastY = 0;
 
+    // Smooth zoom-to-cursor easing state
+    private targetZoomScale: number | null = null;
+    private zoomAnchorX = 0;
+    private zoomAnchorY = 0;
+
     constructor(game: Game, canvas: HTMLCanvasElement) {
         this.game = game;
         this.canvas = canvas;
@@ -57,8 +62,24 @@ export class CameraInputHandler {
         this.rigResetting = true;
     }
 
-    /** Per-frame: applies held rig keys and the reset animation. */
+    /** Per-frame: applies smooth zoom-to-cursor easing, held rig keys, and reset animation. */
     public updateCameraRig(dt: number): void {
+        // 1. Smooth damped zoom-to-cursor easing (active in both 2D & 3D modes)
+        if (this.targetZoomScale !== null && this.game.isPlaying) {
+            const cur = this.game.camera.scale;
+            const diff = this.targetZoomScale - cur;
+            if (Math.abs(diff) < 0.0015) {
+                zoomCameraAt(this.game.camera, this.game.activeCameraRig, this.zoomAnchorX, this.zoomAnchorY, this.targetZoomScale, window.innerWidth, window.innerHeight);
+                this.targetZoomScale = null;
+            } else {
+                const factor = 1 - Math.exp(-16 * Math.min(dt, 0.05));
+                const nextScale = cur + diff * factor;
+                zoomCameraAt(this.game.camera, this.game.activeCameraRig, this.zoomAnchorX, this.zoomAnchorY, nextScale, window.innerWidth, window.innerHeight);
+            }
+            this.game.renderManager.applyWorldTransform();
+            this.game.mapNeedsRedraw = true;
+        }
+
         const rig = this.game.cameraRig;
         if (!this.rigAvailable) { this.rigKeys.clear(); return; }
         if (this.rigKeys.has('Comma')) this.rotateCameraRig(-YAW_SPEED * dt);
@@ -158,16 +179,16 @@ export class CameraInputHandler {
     private setupWheelListener(): void {
         this.canvas.addEventListener('wheel', (e) => {
             e.preventDefault();
-            const zoomFactor = 1.1;
+            const zoomFactor = 1.12;
             const direction = e.deltaY > 0 ? -1 : 1;
 
-            let scale = this.game.camera.scale * Math.pow(zoomFactor, direction);
+            const baseScale = this.targetZoomScale ?? this.game.camera.scale;
+            let scale = baseScale * Math.pow(zoomFactor, direction);
             scale = Math.max(0.08, Math.min(scale, 3.5));
 
-            // Keep the ground point under the cursor fixed, whatever the yaw/tilt.
-            zoomCameraAt(this.game.camera, this.game.activeCameraRig, e.clientX, e.clientY, scale, window.innerWidth, window.innerHeight);
-            this.game.renderManager.applyWorldTransform();
-            this.game.mapNeedsRedraw = true;
+            this.targetZoomScale = scale;
+            this.zoomAnchorX = e.clientX;
+            this.zoomAnchorY = e.clientY;
         }, { passive: false });
     }
 }

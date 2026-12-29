@@ -71,6 +71,9 @@ export class RenderManager {
     public minimapFowSprite!: PIXI.Sprite;
     public cameraRect!: PIXI.Graphics;
     public minimapUpdateTimer: number = 0;
+    public minimapFilter: 'all' | 'military' | 'economy' | 'objectives' | 'elevation' = 'all';
+    public minimapPingArmed: boolean = false;
+    public onMinimapPingDisarmed?: () => void;
     public minimapPings: Array<{ x: number; y: number; color: number; age: number; maxAge: number }> = [];
     public cameraShake: number = 0;
     /** Ground -> screen matrix applied to the world container this frame. */
@@ -401,6 +404,24 @@ export class RenderManager {
                 }
             }
 
+            if (e.button === 0 && this.minimapPingArmed) {
+                this.addMinimapPing(wx, wy, 0x22d3ee, 1.8);
+                this.game.groundOrderPings.spawn(wx, wy, 'patrol');
+                this.game.alerts.push({
+                    category: 'unit',
+                    title: 'Tactical Map Ping',
+                    detail: `Sector (${Math.round(wx / 20)}, ${Math.round(wy / 20)}) spotlighted`,
+                    x: wx,
+                    y: wy,
+                    gameTimeSec: this.game.gameTime,
+                });
+                this.minimapPingArmed = false;
+                this.onMinimapPingDisarmed?.();
+                this.game.audio?.playUIClick();
+                e.stopPropagation();
+                return;
+            }
+
             if (e.button === 0) {
                 this.game.panCameraToWorld(wx, wy);
                 this.worldContainer.position.set(this.game.camera.x, this.game.camera.y);
@@ -429,6 +450,11 @@ export class RenderManager {
     public addMinimapPing(x: number, y: number, color: number = 0x22c55e, maxAge: number = 1.1): void {
         this.minimapPings.push({ x, y, color, age: 0, maxAge });
         if (this.minimapPings.length > 12) this.minimapPings.shift();
+    }
+
+    public setMinimapFilter(mode: 'all' | 'military' | 'economy' | 'objectives' | 'elevation'): void {
+        this.minimapFilter = mode;
+        this.minimapUpdateTimer = 1;
     }
     
     public resizeMinimap() {
@@ -816,7 +842,7 @@ export class RenderManager {
             }
         }
 
-        // Advance and draw pulsing minimap order pings smoothly
+        // Advance and draw dual-ring pulsing minimap order & alert pings smoothly at 60fps
         if (this.minimapPings.length > 0 && this.cameraRect) {
             for (let i = this.minimapPings.length - 1; i >= 0; i--) {
                 const p = this.minimapPings[i];
@@ -826,9 +852,15 @@ export class RenderManager {
                     continue;
                 }
                 const progress = p.age / p.maxAge;
-                const radius = 30 + progress * 140;
+                const radius = 34 + progress * 150;
                 const alpha = Math.max(0, 1 - progress);
                 this.cameraRect.circle(p.x, p.y, radius).stroke({ width: 24, color: p.color, alpha });
+                if (progress < 0.72) {
+                    const innerRadius = 16 + progress * 70;
+                    const innerAlpha = Math.max(0, 1 - progress / 0.72);
+                    this.cameraRect.circle(p.x, p.y, innerRadius).stroke({ width: 16, color: 0xffffff, alpha: innerAlpha * 0.85 });
+                }
+                this.cameraRect.circle(p.x, p.y, 18).fill({ color: p.color, alpha: Math.min(0.95, alpha * 1.15) });
             }
         }
 
@@ -905,9 +937,14 @@ export class RenderManager {
             mapSpriteContainer: this.mapSpriteContainer,
             blightGraphics: this.blightGraphics,
             blightMap: this.game.mapManager.blightMap,
+            elevationMap: this.game.mapManager.elevationMap,
+            riverFords: this.game.mapManager.riverFords,
+            tileGrid: this.game.mapManager.grid,
             blightNeedsRedraw: false,
             selectionGraphics: this.selectionGraphics,
             minimapGraphics: this.minimapGraphics,
+            minimapFilter: this.minimapFilter,
+            minimapPings: this.game.minimapPings,
             particleGraphics: this.particleGraphics,
             shadowGraphics: this.shadowGraphics,
             nightLightGraphics: this.nightLightGraphics,
@@ -923,6 +960,7 @@ export class RenderManager {
             cameraShake: (val: number) => { this.cameraShake = val; },
             wallDragStart: this.game.inputManager.wallDragStart,
             wallDragCurrent: this.game.inputManager.wallDragCurrent,
+            dragFormationPreview: this.game.inputManager.getDragFormationPreview(),
             commanderManager: this.game.commanderManager,
             moraleManager: this.game.moraleManager,
             tacticalCoverManager: this.game.tacticalCoverManager,

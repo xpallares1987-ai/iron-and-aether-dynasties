@@ -64,7 +64,8 @@ export type ReplayCombatEventKind =
     | 'formation'
     | 'ability'
     | 'morale_rout'
-    | 'wave_cleared';
+    | 'wave_cleared'
+    | 'objective';
 
 export interface ReplayCombatEvent {
     timestampMs: number;

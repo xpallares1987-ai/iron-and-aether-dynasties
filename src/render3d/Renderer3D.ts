@@ -250,6 +250,10 @@ export class Renderer3D {
     private camera = new ObliqueCamera(0.8);
     private hemi: THREE.HemisphereLight;
     private sun: THREE.DirectionalLight;
+    private nightLights: THREE.PointLight[] = [];
+    private windowGlowMesh!: THREE.InstancedMesh;
+    private windowGlowMat!: THREE.MeshBasicMaterial;
+    private windowGlowCount = 0;
     private lastClearColor = 0x1b2330;
     private staticGroup = new THREE.Group();
     private batches: Record<ArchetypeId, ArchetypeBatch>;
@@ -338,6 +342,27 @@ export class Renderer3D {
         this.sun.shadow.camera.far = 4000;
         this.scene.add(this.sun);
         this.scene.add(this.sun.target);
+
+        // Fixed zero-GC pool of 6 dynamic 3D PointLights for night torches, keeps & spells
+        for (let l = 0; l < 6; l++) {
+            const pl = new THREE.PointLight(0xffb454, 0, 220, 1.6);
+            pl.position.set(0, 26, 0);
+            this.scene.add(pl);
+            this.nightLights.push(pl);
+        }
+
+        // Emissive warm window glow planes for structures at dusk/night
+        const winGeo = new THREE.BoxGeometry(0.42, 0.24, 0.42);
+        this.windowGlowMat = new THREE.MeshBasicMaterial({
+            color: 0xffc86b,
+            transparent: true,
+            opacity: 0,
+        });
+        this.windowGlowMesh = new THREE.InstancedMesh(winGeo, this.windowGlowMat, 256);
+        this.windowGlowMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        this.windowGlowMesh.frustumCulled = false;
+        this.windowGlowMesh.count = 0;
+        this.scene.add(this.windowGlowMesh);
 
         this.scene.add(this.staticGroup);
         this.detailTex = makeDetailTexture();
@@ -589,6 +614,7 @@ export class Renderer3D {
         this.updateSun(view.centerX, view.centerY, scale, view.tilt, vw, vh, lighting);
 
         for (const id in this.batches) this.batches[id as ArchetypeId].begin();
+        this.windowGlowCount = 0;
         this.effects.begin(dt, vw, vh, scale);
 
         const k = this.camera.k;
@@ -650,12 +676,30 @@ export class Renderer3D {
             this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
             if (batch.rig === 'static') {
                 batch.push(this.tmpM, this.tmpC);
+                // Place glowing dusk/night window accents on buildings & towers
+                if (this.windowGlowCount < 256 && (arche === 'keep' || arche === 'building' || arche === 'tower' || arche === 'wall')) {
+                    this.tmpP.set(x, h + size * 0.42, y);
+                    this.tmpS.set(size * 0.9, size * 0.55, size * 0.9);
+                    this.tmpQ.identity();
+                    this.tmpM.compose(this.tmpP, this.tmpQ, this.tmpS);
+                    this.windowGlowMesh.setMatrixAt(this.windowGlowCount++, this.tmpM);
+                }
             } else {
                 const a = this.anim.update(i, this.archetypeIndex(arche), x, y, size, Combat.attackCooldown[i], dt, this.sample);
                 this.anim.snapshot(i, h, batch.faces ? this.yaw[i] : 0, size, this.tmpC.getHex());
                 batch.push(this.tmpM, this.tmpC, a.walk, a.phase, a.attack, -1, seedFor(i));
             }
         }
+
+        // Sync dusk/night window glow opacity and dynamic 3D PointLight pool around camera
+        const glowAmt = lighting?.nightGlowFactor ?? 0;
+        this.windowGlowMat.opacity = glowAmt > 0.08 ? Math.min(0.92, glowAmt * 0.95) : 0;
+        this.windowGlowMesh.count = glowAmt > 0.08 ? this.windowGlowCount : 0;
+        if (this.windowGlowMesh.count > 0) {
+            this.windowGlowMesh.instanceMatrix.needsUpdate = true;
+        }
+        const isCrimsonSky = Boolean(lighting && ((lighting.sunColor3D >> 16) & 0xff) > 0xd0 && ((lighting.sunColor3D >> 8) & 0xff) < 0x70);
+        this.updateNightPointLights(view.centerX, view.centerY, glowAmt, isCrimsonSky);
 
         this.anim.end(this.isDead);
         for (const g of this.anim.ghosts) {
@@ -672,6 +716,41 @@ export class Renderer3D {
         for (const id in this.batches) this.batches[id as ArchetypeId].end();
         this.effects.end();
         this.renderer.render(this.scene, this.camera);
+    }
+
+    private updateNightPointLights(cx: number, cy: number, nightGlowFactor: number, isBloodMoon: boolean) {
+        if (nightGlowFactor <= 0.08) {
+            for (let l = 0; l < this.nightLights.length; l++) {
+                this.nightLights[l].intensity = 0;
+            }
+            return;
+        }
+        const dense = ActiveEntities.dense;
+        const activeCount = ActiveEntities.count;
+        const maxDistSq = 950 * 950;
+        let used = 0;
+        for (let k = 0; k < activeCount && used < this.nightLights.length; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Transform) === 0 || Combat.hp[i] <= 0) continue;
+            const ut = UnitType[i];
+            const isTorchSource =
+                ut === 5 || ut === 10 || ut === 4 || ut === 22 || ut === 23 || ut === 45 ||
+                ut === 75 || ut === 76 || ut === 77 || ut === 78 || ut === 79 || ut === 80 || ut === 81 ||
+                ut === 21 || ut === 28 || ut === 36;
+            if (!isTorchSource) continue;
+            const dx = Transform.x[i] - cx;
+            const dy = Transform.y[i] - cy;
+            if (dx * dx + dy * dy > maxDistSq) continue;
+            const pl = this.nightLights[used++];
+            const flicker = 0.92 + Math.sin(this.time * 7.5 + i * 1.7) * 0.08;
+            pl.position.set(Transform.x[i], 28, Transform.y[i]);
+            pl.color.setHex(isBloodMoon ? 0xf87171 : (ut === 23 || ut === 28 ? 0x60a5fa : 0xffb347));
+            pl.intensity = nightGlowFactor * 2.4 * flicker;
+            pl.distance = 240;
+        }
+        for (let l = used; l < this.nightLights.length; l++) {
+            this.nightLights[l].intensity = 0;
+        }
     }
 
     /**
@@ -771,6 +850,12 @@ export class Renderer3D {
         this.restore2DSprites();
         window.removeEventListener('resize', this.onResize);
         for (const id in this.batches) this.batches[id as ArchetypeId].dispose();
+        for (const pl of this.nightLights) this.scene.remove(pl);
+        this.nightLights = [];
+        this.scene.remove(this.windowGlowMesh);
+        this.windowGlowMesh.geometry.dispose();
+        this.windowGlowMat.dispose();
+        this.windowGlowMesh.dispose();
         this.effects.dispose();
         this.detailTex.dispose();
         this.waterMat.dispose();

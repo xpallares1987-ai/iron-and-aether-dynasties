@@ -28,6 +28,13 @@
 
           <!-- Feature Action Cards -->
           <div class="main-menu-nav-grid">
+            <button id="open-skirmish-lobby-btn" class="main-nav-card nav-conquest" title="Build a custom skirmish with factions, biomes, and modifiers, or resume a saved match">
+              <div class="nav-icon-wrap"><i data-lucide="compass"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Custom Skirmish</span>
+                <span class="nav-subtitle">Lobby &amp; Save/Load</span>
+              </div>
+            </button>
             <button id="open-world-conquest-btn" class="main-nav-card nav-conquest" title="Conquer the continent of Valemont province by province">
               <div class="nav-icon-wrap"><i data-lucide="crown"></i></div>
               <div class="nav-content-wrap">
@@ -222,6 +229,7 @@
         <h1 class="game-title">PAUSED</h1>
         <div style="display: flex; flex-direction: column; gap: 15px; margin-top: 20px;">
           <button id="resume-btn" class="primary-btn">Resume</button>
+          <button id="pause-save-load-btn" class="primary-btn" style="background: #2563eb;">Save / Load Match</button>
           <button id="pause-download-replay-btn" class="primary-btn">Download Battle Replay</button>
           <button id="pause-settings-btn" class="primary-btn">Settings</button>
           <button id="restart-level-btn" class="primary-btn">Restart Level</button>
@@ -566,6 +574,9 @@
             <button id="diplomacy-toggle-btn" class="icon-btn" title="Diplomacy, Treaties & City-States (Hotkey D)" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #f59e0b; display: flex; align-items: center; gap: 5px; border-color: #d97706;">
                 <i data-lucide="crown" style="width: 15px; height: 15px;"></i> <span>Diplomacy</span>
             </button>
+            <button id="tech-tree-toggle-btn" class="icon-btn" title="Interactive Tech Tree, Ages & Faction Passives" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #34d399; display: flex; align-items: center; gap: 5px; border-color: #059669;">
+                <i data-lucide="git-branch" style="width: 15px; height: 15px;"></i> <span>Tech Tree</span>
+            </button>
             <button id="layer-toggle-btn" class="icon-btn" title="Toggle Surface / Underdark Caverns View (Tab / U)" style="padding: 4px 10px; font-size: 0.85rem; font-weight: bold; color: #38bdf8; display: flex; align-items: center; gap: 5px; border-color: #0284c7;">
                 <span id="layer-toggle-text">🌍 Surface</span>
             </button>
@@ -665,6 +676,9 @@
 
       <!-- Clickable Battlefield Alert Feed -->
       <div id="battlefield-alert-feed" aria-live="polite" style="display: none;"></div>
+
+      <!-- Skirmish Objectives & Opponent AI Tactical Intel Strip -->
+      <div id="objective-intel-hud" style="display: none;"></div>
 
       <!-- Macro HUD Strip (Worker Resource Split + Global Production Bar) -->
       <div id="macro-hud-strip">

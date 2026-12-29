@@ -5,6 +5,12 @@ import { isTownHall } from '../structureTypes';
 import { ActiveEntities, Masks, ComponentMask, Transform, UnitType, WorkerState, MineCooldown, CarryAmount, CarryType, Faction, MAX_ENTITIES, WorkerTargetEntity, ConstructionProgress, ConstructionAutoBuild, ConstructionTime, Combat, GarrisonedIn, Selected, Render, MaterializeTimer } from '../Components';
 import { builderEffort, progressGain } from '../../economy/ConstructionRules';
 import { acquireEntityBuffer, releaseEntityBuffer, snapshotActiveEntitiesInto } from '../EntityPool';
+import {
+    harvestFromNode,
+    findNearestActiveNode,
+    type ResourceNode,
+    type ResourceNodeKind,
+} from '../../economy/ResourceNodes';
 
 // Pooled typed-array scratch buffers for WorkerSystem (zero per-tick heap allocations).
 const TOWN_HALLS_BUF = new Int32Array(MAX_ENTITIES);
@@ -77,10 +83,12 @@ export function workerSystem(ctx: GameContext) {
                 const isShredder = UnitType[i] === 102;
                 const isPlayer = Faction[i] === 0;
                 if (WorkerState[i] === 0 || WorkerState[i] === 2 || WorkerState[i] === 4) { 
-                    const nodes = WorkerState[i] === 0 ? ctx.resourceNodes : (WorkerState[i] === 2 ? ctx.treeNodes : ctx.stoneNodes);
+                    const nodes = (WorkerState[i] === 0 ? ctx.resourceNodes : (WorkerState[i] === 2 ? ctx.treeNodes : ctx.stoneNodes)) as ResourceNode[];
                     const carryType = WorkerState[i] === 0 ? 0 : (WorkerState[i] === 2 ? 1 : 2);
+                    const nodeKind: ResourceNodeKind = carryType === 0 ? 'gold' : (carryType === 1 ? 'wood' : 'stone');
                     
                     for (const node of nodes) {
+                        if (node.depleted || (typeof node.amount === 'number' && node.amount <= 0)) continue;
                         const dx = Transform.x[i] - node.x;
                         const dy = Transform.y[i] - node.y;
                         if (dx * dx + dy * dy < 400) { 
@@ -98,23 +106,48 @@ export function workerSystem(ctx: GameContext) {
                                 
                                 ctx.audio.playSpatial('mine', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
                                 
-                                if (isNightElf && isWood && !isShredder) {
-                                    // Wisps passively stream lumber directly into the bank without returning!
-                                    const gatherAmount = (buffed ? 2 : 1) + techBonus;
+                                const midasBonus = (isPlayer && (ctx as any).boonManager?.hasBoon('midas_extraction')) ? (ctx as any).boonManager.getStack('midas_extraction') : 0;
+                                const requestedStep = (isNightElf && isWood && !isShredder)
+                                    ? ((buffed ? 2 : 1) + techBonus)
+                                    : (isShredder ? 50 : ((buffed ? 2 : 1) + techBonus + midasBonus));
+
+                                const res = harvestFromNode(node, nodeKind, requestedStep);
+                                const kindLabel = nodeKind === 'gold' ? 'Gold Mine' : (nodeKind === 'wood' ? 'Timber Grove' : 'Stone Quarry');
+
+                                if (isPlayer && res.justCrossedLow) {
+                                    ctx.spawnDamageText(node.x, node.y - 26, `${kindLabel} Low!`, false, 0xf59e0b);
+                                    ctx.onResourceAlert?.(`${kindLabel} running low (${Math.round(res.remaining)} left)`, node.x, node.y);
+                                }
+                                if (res.justDepleted) {
                                     if (isPlayer) {
-                                        ctx.addResource(gatherAmount, 1);
-                                        ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 14, `+${gatherAmount} Wood`, false, 0x4ade80);
-                                    } else {
-                                        ctx.addResourceAI(gatherAmount, 1);
+                                        ctx.spawnDamageText(node.x, node.y - 26, `${kindLabel} Depleted!`, true, 0xef4444);
+                                        ctx.onResourceAlert?.(`${kindLabel} depleted — workers relocating`, node.x, node.y);
                                     }
-                                } else {
-                                    const midasBonus = (isPlayer && (ctx as any).boonManager?.hasBoon('midas_extraction')) ? (ctx as any).boonManager.getStack('midas_extraction') : 0;
-                                    const harvestStep = isShredder ? 50 : ((buffed ? 2 : 1) + techBonus + midasBonus);
-                                    CarryAmount[i] += harvestStep;
-                                    const carryLimit = isShredder ? 200 : ((buffed ? 20 : 10) + (techBonus * 10) + (midasBonus * 5));
-                                    if (CarryAmount[i] >= carryLimit) {
-                                        WorkerState[i] = WorkerState[i] === 0 ? 1 : (WorkerState[i] === 2 ? 3 : 5);
-                                        CarryType[i] = carryType;
+                                    // Auto-transfer worker toward nearest active node of the same resource
+                                    const nextNode = findNearestActiveNode(nodes, node.x, node.y, node);
+                                    if (nextNode) {
+                                        Transform.x[i] += Math.sign(nextNode.x - Transform.x[i]) * 2;
+                                        Transform.y[i] += Math.sign(nextNode.y - Transform.y[i]) * 2;
+                                    }
+                                }
+
+                                if (res.harvested > 0) {
+                                    if (isNightElf && isWood && !isShredder) {
+                                        // Wisps passively stream lumber directly into the bank without returning!
+                                        if (isPlayer) {
+                                            ctx.addResource(res.harvested, 1);
+                                            ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 14, `+${res.harvested} Wood`, false, 0x4ade80);
+                                        } else {
+                                            ctx.addResourceAI(res.harvested, 1);
+                                        }
+                                        ctx.onUnitResourceGathered?.(i, UnitType[i], Faction[i], res.harvested);
+                                    } else {
+                                        CarryAmount[i] += res.harvested;
+                                        const carryLimit = isShredder ? 200 : ((buffed ? 20 : 10) + (techBonus * 10) + (midasBonus * 5));
+                                        if (CarryAmount[i] >= carryLimit || res.justDepleted) {
+                                            WorkerState[i] = WorkerState[i] === 0 ? 1 : (WorkerState[i] === 2 ? 3 : 5);
+                                            CarryType[i] = carryType;
+                                        }
                                     }
                                 }
                             }
@@ -140,8 +173,9 @@ export function workerSystem(ctx: GameContext) {
                     }
 
                     if (nearestBaseSq < 2500) { 
+                        const depositedAmount = CarryAmount[i];
                         if (isPlayer) {
-                            const amount = CarryAmount[i];
+                            const amount = depositedAmount;
                             const carryType = CarryType[i];
                             ctx.addResource(amount, carryType);
                             ctx.audio.playSpatial('deposit', Transform.x[i], Transform.y[i], (-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale);
@@ -151,7 +185,10 @@ export function workerSystem(ctx: GameContext) {
                                 ctx.spawnDamageText(Transform.x[i], Transform.y[i] - 18, label, false, color);
                             }
                         } else {
-                            ctx.addResourceAI(CarryAmount[i], CarryType[i]);
+                            ctx.addResourceAI(depositedAmount, CarryType[i]);
+                        }
+                        if (depositedAmount > 0) {
+                            ctx.onUnitResourceGathered?.(i, UnitType[i], Faction[i], depositedAmount);
                         }
                         CarryAmount[i] = 0;
                         WorkerState[i] = CarryType[i] === 0 ? 0 : (CarryType[i] === 1 ? 2 : 4);
@@ -314,6 +351,7 @@ export function workerSystem(ctx: GameContext) {
                         } else {
                             ctx.addResourceAI(loadedWisps, 0);
                         }
+                        ctx.onUnitResourceGathered?.(i, UnitType[i], Faction[i], loadedWisps);
                         
                         // Particle effect to show it's active
                         ctx.spawnParticle(Transform.x[i], Transform.y[i], 0xffd700, 2, 0.3, 0, -30);

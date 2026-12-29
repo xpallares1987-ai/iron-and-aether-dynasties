@@ -3,6 +3,14 @@ import { isFlyingType } from '../ecs/structureTypes';
 import * as PIXI from 'pixi.js';
 import type { Game } from '../Game';
 import { MapGenerator, TileType } from '../map/MapGenerator';
+import {
+    carveRiverFords,
+    ELEVATION_HIGH,
+    generateElevationMap,
+    getElevationAtWorld,
+    type RiverFordPoint,
+} from '../map/TerrainTactics';
+import { ensureNodeReserves, type ResourceNode } from '../economy/ResourceNodes';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
 import { CityStates, ActiveCallToArmsSquads, ActiveHazardAuras, WorldBossSlayerBuff, Masks, ComponentMask, Transform, Combat, UnitType, Flying, NavalCombatState, ActiveEntities } from '../ecs/Components';
 
@@ -12,16 +20,22 @@ export class MapManager {
     public playerBase = { x: 200, y: 200 };
     public enemyBase = { x: 2800, y: 2800 };
     
-    public resourceNodes: {x: number, y: number}[] = [];
-    public treeNodes: {x: number, y: number}[] = [];
-    public stoneNodes: {x: number, y: number}[] = [];
+    public resourceNodes: ResourceNode[] = [];
+    public treeNodes: ResourceNode[] = [];
+    public stoneNodes: ResourceNode[] = [];
     
     public grid: TileType[][] = [];
     public blightMap!: Uint8Array;
     public brushMap!: Uint8Array;
+    public elevationMap!: Uint8Array;
+    public riverFords: RiverFordPoint[] = [];
     public underdarkGrid!: Uint8Array;
     public burningTrees: { x: number, y: number, burnTimer: number, spreadTimer: number }[] = [];
     private terrainSprite?: PIXI.Sprite;
+
+    public getElevationAt(x: number, y: number): number {
+        return getElevationAtWorld(this.elevationMap, this.game.cols, this.game.rows, 20, x, y);
+    }
 
     /** Baked 2D terrain sprite (hidden while the 3D renderer draws the ground). */
     public get terrainSpriteRef(): PIXI.Sprite | undefined {
@@ -336,6 +350,42 @@ export class MapManager {
                 this.game.navalManager.clearMaelstroms();
                 this.game.navalManager.addMaelstrom(cols * 10, rows * 10, 160, 48, 20); // Central Siren vortex
                 this.game.navalManager.addMaelstrom(cols * 10 - 450, rows * 10 + 350, 120, 38, 15); // Western Narrows
+            } else if (scId?.startsWith('custom_skirmish_')) {
+                // Symmetric diagonal 1v1 custom skirmish layout with natural expansions & contested mid-map mines
+                const worldW = this.game.cols * 20;
+                const worldH = this.game.rows * 20;
+                const pad = 280;
+                this.playerBase = { x: pad, y: pad };
+                this.enemyBase = { x: worldW - pad, y: worldH - pad };
+
+                this.resourceNodes = [
+                    { x: pad + 130, y: pad - 70 },
+                    { x: pad - 70, y: pad + 130 },
+                    { x: worldW - pad - 130, y: worldH - pad + 70 },
+                    { x: worldW - pad + 70, y: worldH - pad - 130 },
+                    { x: worldW * 0.5, y: worldH * 0.5 },
+                ];
+                this.treeNodes = [
+                    { x: pad + 210, y: pad - 120 },
+                    { x: pad - 120, y: pad + 210 },
+                    { x: worldW - pad - 210, y: worldH - pad + 120 },
+                    { x: worldW - pad + 120, y: worldH - pad - 210 },
+                ];
+                this.stoneNodes = [
+                    { x: worldW * 0.5, y: Math.max(260, pad + 40) },
+                    { x: worldW * 0.5, y: Math.min(worldH - 260, worldH - pad - 40) },
+                    { x: Math.max(260, pad + 40), y: worldH * 0.5 },
+                    { x: Math.min(worldW - 260, worldW - pad - 40), y: worldH * 0.5 },
+                ];
+
+                // Re-generate clean terrain respecting symmetric bases & resources
+                this.grid = generator.generate([
+                    this.playerBase,
+                    this.enemyBase,
+                    ...this.resourceNodes,
+                    ...this.treeNodes,
+                    ...this.stoneNodes,
+                ]);
             } else {
                 const obj = this.game.currentScenario?.objectives[0];
                 if (this.game.currentScenario?.aiDifficulty === 'Endless') {
@@ -383,10 +433,86 @@ export class MapManager {
             }
         }
 
+        // Apply custom skirmish biome terrain sculpting once before brush/elevation generation
+        const biome = this.game.currentScenario?.biome;
+        if (biome && !customMapData?.tileGrid) {
+            const cols = this.game.cols;
+            const rows = this.game.rows;
+            const midCol = Math.floor(cols / 2);
+            const midRow = Math.floor(rows / 2);
+            const pCol = Math.floor(this.playerBase.x / 20);
+            const pRow = Math.floor(this.playerBase.y / 20);
+            const eCol = Math.floor(this.enemyBase.x / 20);
+            const eRow = Math.floor(this.enemyBase.y / 20);
+
+            for (let x = 0; x < cols; x++) {
+                for (let y = 0; y < rows; y++) {
+                    const tile = this.grid[x][y];
+                    const nearP = Math.hypot(x - pCol, y - pRow) <= 13;
+                    const nearE = Math.hypot(x - eCol, y - eRow) <= 13;
+                    const nearBase = nearP || nearE;
+
+                    if (biome === 'Temperate') {
+                        // Carve scenic diagonal trade road connecting both dynasties
+                        const diagDist = Math.abs((x / cols) - (y / rows)) * Math.min(cols, rows);
+                        if (!nearBase && diagDist < 2.2 && tile !== TileType.Water) {
+                            this.grid[x][y] = TileType.Dirt;
+                        }
+                    } else if (biome === 'Desert') {
+                        if (tile === TileType.Grass) {
+                            this.grid[x][y] = TileType.Sand;
+                        } else if (tile === TileType.Water) {
+                            // Dry most rivers into dusty dunes, leaving central oasis pools
+                            const oasisDist = Math.hypot(x - midCol, y - midRow);
+                            if (oasisDist > 12) this.grid[x][y] = TileType.Dirt;
+                        }
+                        if (!nearBase && Math.hypot(x - midCol, y - midRow) <= 7 && Math.hypot(x - midCol, y - midRow) >= 4) {
+                            this.grid[x][y] = TileType.Grass; // Oasis foliage ring
+                        }
+                    } else if (biome === 'Snow') {
+                        if (tile === TileType.Grass || tile === TileType.Sand) {
+                            this.grid[x][y] = TileType.Snow;
+                        }
+                    } else if (biome === 'Blighted') {
+                        if (tile === TileType.Grass) {
+                            this.grid[x][y] = TileType.Blight;
+                        }
+                        if (Math.hypot(x - midCol, y - midRow) < Math.min(cols, rows) * 0.24) {
+                            this.blightMap[y * cols + x] = 1;
+                        }
+                    } else if (biome === 'Highlands') {
+                        // Sculpt elevated mountain flanks with tactical dirt passes and cliff bottlenecks
+                        const onDiagonalPass = Math.abs(x - y) < 6;
+                        const onCrossPass = Math.abs(x - midCol) < 5 || Math.abs(y - midRow) < 5;
+                        const ridgeRing = Math.hypot(x - midCol, y - midRow) > Math.min(cols, rows) * 0.17
+                            && Math.hypot(x - midCol, y - midRow) < Math.min(cols, rows) * 0.28;
+                        if (!nearBase && ridgeRing && !onDiagonalPass && !onCrossPass) {
+                            this.grid[x][y] = TileType.Rock;
+                        } else if (!nearBase && (onDiagonalPass || onCrossPass) && tile === TileType.Grass) {
+                            this.grid[x][y] = TileType.Dirt;
+                        }
+                    } else if (biome === 'Archipelago') {
+                        const centerDist = Math.hypot(x - midCol, y - midRow);
+                        const channelDist = Math.abs((x + y) - (cols + rows) / 2);
+                        const sandbarFord = Math.abs(x - y) <= 3;
+                        if (nearBase) {
+                            if (tile === TileType.Water) this.grid[x][y] = TileType.Grass;
+                        } else if (centerDist <= 9) {
+                            this.grid[x][y] = centerDist <= 6 ? TileType.Grass : TileType.Sand;
+                        } else if (channelDist <= 7) {
+                            this.grid[x][y] = sandbarFord ? TileType.Sand : TileType.Water;
+                        } else if (channelDist <= 10) {
+                            this.grid[x][y] = TileType.Sand;
+                        }
+                    }
+                }
+            }
+        }
+
         this.brushMap = new Uint8Array(this.game.cols * this.game.rows);
 
-        // Seed Natural Tall Brush Patches
-        const numPatches = 28;
+        // Seed Natural Tall Brush Patches (fewer in arid/snow biomes, richer in temperate/highlands)
+        const numPatches = biome === 'Desert' ? 12 : biome === 'Snow' ? 14 : 28;
         for (let p = 0; p < numPatches; p++) {
             const cx = Math.floor(simulationRandom() * (this.game.cols - 16)) + 8;
             const cy = Math.floor(simulationRandom() * (this.game.rows - 16)) + 8;
@@ -407,49 +533,132 @@ export class MapManager {
             }
         }
 
-        // Render Tile Graphics into Pixi Texture (this pass also writes the pathfinding costs)
+        // Initialize finite resource node reserves, carve tactical river fords, and build elevation ridge map
+        ensureNodeReserves(this.resourceNodes, 'gold');
+        ensureNodeReserves(this.treeNodes, 'wood');
+        ensureNodeReserves(this.stoneNodes, 'stone');
+        if (this.game.currentScenario?.modifiers?.highResources) {
+            const scaleNodes = (list: ResourceNode[]) => {
+                for (const n of list) {
+                    if (n.maxAmount) n.maxAmount = Math.round(n.maxAmount * 1.5);
+                    if (n.amount) n.amount = Math.round(n.amount * 1.5);
+                }
+            };
+            scaleNodes(this.resourceNodes);
+            scaleNodes(this.treeNodes);
+            scaleNodes(this.stoneNodes);
+        }
+        this.riverFords = carveRiverFords(this.grid, this.game.cols, this.game.rows, 20);
+        this.elevationMap = generateElevationMap(this.grid, this.game.cols, this.game.rows);
+
+        // Render Tile Graphics into Pixi Texture with Biome Autotiling & Ridge Contours
         this.game.pathfindingManager?.markCostFieldChanged();
         const terrainGraphics = new PIXI.Graphics();
+        const tileColor = (tile: TileType): number => {
+            if (tile === TileType.Water) return this.isWaterFrozen ? 0x93c5fd : 0x1E3A8A;
+            if (tile === TileType.Dirt) return 0x4B3621;
+            if (tile === TileType.Blight) return 0x3b2d54;
+            if (tile === TileType.Rock) return 0x374151;
+            if (tile === TileType.Sand) return 0xd97706;
+            if (tile === TileType.Snow) return 0xdae6f5;
+            return 0x2E7D32;
+        };
+
         for (let x = 0; x < this.game.cols; x++) {
             for (let y = 0; y < this.game.rows; y++) {
                 const t = this.grid[x]?.[y] ?? TileType.Grass;
                 const idx = y * this.game.cols + x;
+                const px = x * 20;
+                const py = y * 20;
+                const elev = this.elevationMap[idx];
                 
                 if (t === TileType.Water) {
                     if (this.isWaterFrozen) {
-                        terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x93c5fd }); // Pale Crystalline Ice
-                        terrainGraphics.rect(x * 20 + 2, y * 20 + 2, 16, 16).stroke({ color: 0xe0f2fe, width: 1, alpha: 0.6 }); // Ice fracture details
+                        terrainGraphics.rect(px, py, 20, 20).fill({ color: 0x93c5fd }); // Pale Crystalline Ice
+                        terrainGraphics.rect(px + 2, py + 2, 16, 16).stroke({ color: 0xe0f2fe, width: 1, alpha: 0.6 }); // Ice fracture details
                         if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 2; // Passable frozen ice!
                     } else {
-                        terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x1E3A8A }); // Deep Water
+                        // Subtle shallow-water gradient when adjacent to land
+                        const adjLand =
+                            (x > 0 && this.grid[x - 1]?.[y] !== TileType.Water) ||
+                            (x < this.game.cols - 1 && this.grid[x + 1]?.[y] !== TileType.Water) ||
+                            (y > 0 && this.grid[x]?.[y - 1] !== TileType.Water) ||
+                            (y < this.game.rows - 1 && this.grid[x]?.[y + 1] !== TileType.Water);
+                        terrainGraphics.rect(px, py, 20, 20).fill({ color: adjLand ? 0x1d4ed8 : 0x1E3A8A });
+                        if (adjLand) {
+                            terrainGraphics.rect(px + 2, py + 2, 16, 16).stroke({ color: 0x93c5fd, width: 1.2, alpha: 0.35 });
+                        }
                         if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 255; // Impassable
                     }
                 } else if (t === TileType.Dirt) {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x4B3621 }); // Dirt Road
+                    terrainGraphics.rect(px, py, 20, 20).fill({ color: 0x4B3621 }); // Dirt Road
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 1;
                 } else if (t === TileType.Blight) {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x3b2d54 }); // Blighted Earth
+                    terrainGraphics.rect(px, py, 20, 20).fill({ color: 0x3b2d54 }); // Blighted Earth
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 2;
                 } else if (t === TileType.Rock) {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x374151 }); // Rock Cliff (obstacle)
+                    terrainGraphics.rect(px, py, 20, 20).fill({ color: 0x374151 }); // Rock Cliff (obstacle)
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 255;
                 } else if (t === TileType.Sand) {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0xd97706 }); // Sunscorch Sand
+                    terrainGraphics.rect(px, py, 20, 20).fill({ color: 0xd97706 }); // Sunscorch Sand / Ford
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 2;
                 } else if (t === TileType.Snow) {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0xdae6f5 }); // Frostmarch Snow
+                    terrainGraphics.rect(px, py, 20, 20).fill({ color: 0xdae6f5 }); // Frostmarch Snow
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 2;
                 } else {
-                    terrainGraphics.rect(x * 20, y * 20, 20, 20).fill({ color: 0x2E7D32 }); // Grass
+                    // Subtle grass tone variation for natural richness
+                    const grassTone = ((x * 7 + y * 13) & 3) === 0 ? 0x2b7530 : 0x2E7D32;
+                    terrainGraphics.rect(px, py, 20, 20).fill({ color: grassTone }); // Grass
                     if (this.game.pathfindingManager?.globalCostField) this.game.pathfindingManager.globalCostField[idx] = 2;
+                }
+
+                // Biome autotiling edge transition feathering (blend neighbors into tile border)
+                if (t !== TileType.Water && t !== TileType.Rock) {
+                    const leftT = x > 0 ? this.grid[x - 1]?.[y] : t;
+                    const rightT = x < this.game.cols - 1 ? this.grid[x + 1]?.[y] : t;
+                    const upT = y > 0 ? this.grid[x]?.[y - 1] : t;
+                    const downT = y < this.game.rows - 1 ? this.grid[x]?.[y + 1] : t;
+                    if (leftT !== undefined && leftT !== t && leftT !== TileType.Water) {
+                        terrainGraphics.rect(px, py, 4, 20).fill({ color: tileColor(leftT), alpha: 0.35 });
+                    }
+                    if (rightT !== undefined && rightT !== t && rightT !== TileType.Water) {
+                        terrainGraphics.rect(px + 16, py, 4, 20).fill({ color: tileColor(rightT), alpha: 0.35 });
+                    }
+                    if (upT !== undefined && upT !== t && upT !== TileType.Water) {
+                        terrainGraphics.rect(px, py, 20, 4).fill({ color: tileColor(upT), alpha: 0.35 });
+                    }
+                    if (downT !== undefined && downT !== t && downT !== TileType.Water) {
+                        terrainGraphics.rect(px, py + 16, 20, 4).fill({ color: tileColor(downT), alpha: 0.35 });
+                    }
+
+                    // High-Ground Ridge Plateau Tint & Sunlit/Shadowed Cliff Contour Edges
+                    if (elev >= ELEVATION_HIGH) {
+                        terrainGraphics.rect(px, py, 20, 20).fill({ color: 0xfef3c7, alpha: 0.11 });
+                        const upLow = y > 0 && this.elevationMap[(y - 1) * this.game.cols + x] < ELEVATION_HIGH;
+                        const leftLow = x > 0 && this.elevationMap[y * this.game.cols + (x - 1)] < ELEVATION_HIGH;
+                        const downLow = y < this.game.rows - 1 && this.elevationMap[(y + 1) * this.game.cols + x] < ELEVATION_HIGH;
+                        const rightLow = x < this.game.cols - 1 && this.elevationMap[y * this.game.cols + (x + 1)] < ELEVATION_HIGH;
+                        if (upLow) terrainGraphics.rect(px, py, 20, 3).fill({ color: 0xfef9c3, alpha: 0.45 });
+                        if (leftLow) terrainGraphics.rect(px, py, 3, 20).fill({ color: 0xfef9c3, alpha: 0.35 });
+                        if (downLow) terrainGraphics.rect(px, py + 16, 20, 4).fill({ color: 0x0f172a, alpha: 0.42 });
+                        if (rightLow) terrainGraphics.rect(px + 17, py, 3, 20).fill({ color: 0x0f172a, alpha: 0.34 });
+                    }
                 }
 
                 // Render Shrub / Tall Brush Overlay
                 if (this.brushMap[idx] === 1 && t !== TileType.Water && t !== TileType.Rock) {
-                    terrainGraphics.circle(x * 20 + 6, y * 20 + 8, 7).fill({ color: 0x14532d, alpha: 0.85 });
-                    terrainGraphics.circle(x * 20 + 14, y * 20 + 12, 6).fill({ color: 0x166534, alpha: 0.85 });
+                    terrainGraphics.circle(px + 6, py + 8, 7).fill({ color: 0x14532d, alpha: 0.85 });
+                    terrainGraphics.circle(px + 14, py + 12, 6).fill({ color: 0x166534, alpha: 0.85 });
                 }
             }
+        }
+
+        // Draw river ford stepping stones & foam accents at chokepoint crossings
+        for (const ford of this.riverFords) {
+            terrainGraphics.ellipse(ford.x, ford.y, 18, 11).stroke({ color: 0xe0f2fe, width: 1.5, alpha: 0.55 });
+            terrainGraphics.circle(ford.x - 8, ford.y - 3, 3.5).fill({ color: 0x94a3b8, alpha: 0.85 });
+            terrainGraphics.circle(ford.x + 2, ford.y + 4, 4).fill({ color: 0x64748b, alpha: 0.85 });
+            terrainGraphics.circle(ford.x + 10, ford.y - 2, 3).fill({ color: 0x94a3b8, alpha: 0.85 });
         }
 
         // --- UNDERDARK SUBTERRANEAN CAVERN GENERATION ---
