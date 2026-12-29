@@ -1,16 +1,52 @@
 import { simulationRandom } from '../core/DeterministicRandom';
-import { Masks, ComponentMask, Combat, Faction, UnitType, snapshotActiveEntities, Transform, HeroCooldowns, HitFlashTimer, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, HeroProgression, GroundItems, OutpostState, HeroRunes, PetCompanionState, ObeliskState, RelicVaultState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects, MoraleState } from '../ecs/Components';
-import { GameConfig } from '../config/GameConfig';
+import { Masks, ComponentMask, Combat, Faction, UnitType, snapshotActiveEntities, Transform, Squad, UnitStance, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, GroundItems, OutpostState, UnitLayer, WorkerState, AerialState, Flying, GlobalCelestialState, TunnelBorerState, TransitTubeGarrison, EarthShakerState, ActiveSatchelCharges, EspionageState, GlobalEspionageTech, CityStates, MajorDiplomacy, WorldBossState, StatusEffects, MoraleState } from '../ecs/Components';
 import type { Game } from '../Game';
 import { isTownHall, isBuildingType } from '../ecs/structureTypes';
 import { beginConstruction } from '../economy/Construction';
-import { materialize } from '../economy/Materialize';
 import { buildTimeSeconds } from '../economy/ConstructionRules';
+import { materialize } from '../economy/Materialize';
 import { getAIDifficultyProfile, type AIDifficultyProfile } from './AIDifficulty';
 import { getAIPersonalityProfile, type AIPersonalityProfile } from './AIPersonality';
-import { findSafeBuildSpot, type BuildSpotPoint } from './AIBuildPlacement';
 import { analyzeEnemyComposition, chooseAICounterFormation } from './AITacticalFormations';
 import { computeFormationOffsets, getFormationInfo, type FormationType } from '../morale/Formations';
+import {
+    computeCounterUnitPlan,
+    pickBarracksUnitFromPlan,
+    scanEnemyThreatProfile,
+    type CounterFocusId,
+    type CounterUnitPlan,
+    type EnemyThreatProfile,
+} from './AICounterPlanner';
+import {
+    updateObjectiveRaidSquad,
+    type ObjectiveRaidStateSnapshot,
+} from './AIObjectiveRaider';
+import { updateAIHeroTactics } from './AIHeroTactics';
+import {
+    collectExistingStructurePositions,
+    dispatchAIScout,
+    findSafeAISpot,
+    runAIExpansionPlanner,
+} from './AIExpansionPlanner';
+
+export type AIPostureLabel =
+    | 'Gathering'
+    | 'Assaulting'
+    | 'Defending'
+    | 'Retreating'
+    | 'Raiding Objective';
+
+export interface AITacticalTelemetry {
+    difficulty: string;
+    personalityName: string;
+    posture: AIPostureLabel;
+    counterFocus: CounterFocusId;
+    counterFocusLabel: string;
+    activeObjectiveRaid: ObjectiveRaidStateSnapshot | null;
+    heroRetreating: boolean;
+    wave: number;
+}
+
 export class AIDirector {
     private game: Game;
     /** When true this director controls the player side (faction 0). */
@@ -35,6 +71,11 @@ export class AIDirector {
     private lastMainFormation: FormationType = 0;
     private lastFlankFormation: FormationType = 0;
     private lastFormationEvalTime: number = -999;
+    private retreatingHeroIds: Set<number> = new Set();
+    private lastCounterPlan: CounterUnitPlan | null = null;
+    private lastObjectiveRaid: ObjectiveRaidStateSnapshot | null = null;
+    private lastPosture: AIPostureLabel = 'Gathering';
+    private lastHeroRetreating: boolean = false;
 
     // ── Faction helpers ──────────────────────────────────────────────
     /** The numeric faction this director owns (0 = player side, 1 = enemy side). */
@@ -73,6 +114,7 @@ export class AIDirector {
     private get flankSquadId() { return this.isPlayerSide ? 13 : 11; }
     private get obeliskSquadId() { return this.isPlayerSide ? 15 : 14; }
     private get scoutSquadId() { return this.isPlayerSide ? 17 : 16; }
+    private get objectiveSquadId() { return this.isPlayerSide ? 19 : 18; }
 
     public getDifficultyProfile(): AIDifficultyProfile {
         return getAIDifficultyProfile(this.game.aiDifficulty || this.game.currentScenario?.aiDifficulty);
@@ -109,6 +151,11 @@ export class AIDirector {
         this.timeSinceAiUpdate = 0;
         this.scoutTimer = 0;
         this.scoutWaypointIndex = 0;
+        this.retreatingHeroIds.clear();
+        this.lastCounterPlan = null;
+        this.lastObjectiveRaid = null;
+        this.lastPosture = 'Gathering';
+        this.lastHeroRetreating = false;
         this.escortMilestones = [2400, 1800, 1200, 600];
         this.scriptedEventFlags.clear();
         this.citadelStage = 1;
@@ -119,6 +166,21 @@ export class AIDirector {
         this.lichSummonTimer = 10.0;
         this.lichDeathAndDecayTimer = 12.0;
         this.citadelCounterAttackTimer = 75.0;
+    }
+
+    public getTacticalTelemetry(): AITacticalTelemetry {
+        const profile = this.getDifficultyProfile();
+        const personality = this.getPersonalityProfile();
+        return {
+            difficulty: profile.level,
+            personalityName: personality.label,
+            posture: this.lastPosture,
+            counterFocus: this.lastCounterPlan?.focus ?? 'Balanced',
+            counterFocusLabel: this.lastCounterPlan?.focusLabel ?? 'Balanced Forces',
+            activeObjectiveRaid: this.lastObjectiveRaid?.active ? this.lastObjectiveRaid : null,
+            heroRetreating: this.lastHeroRetreating,
+            wave: this.currentWave,
+        };
     }
     private escortMilestones: number[] = [];
     private scriptedEventFlags: Set<string> = new Set();
@@ -555,405 +617,47 @@ export class AIDirector {
     }
 
     
-    private assessPlayerThreat() {
-        // "Player" here means the *opposing* faction relative to this director.
-        let enemyMelee = 0;
-        let enemyRanged = 0;
-        let enemyNearMyBase = false;
-        
-        let myBases: {x: number, y: number}[] = [];
-        for (const i of snapshotActiveEntities()) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && isTownHall(UnitType[i])) {
-                myBases.push({x: Transform.x[i], y: Transform.y[i]});
-            }
-        }
-
-        for (const i of snapshotActiveEntities()) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.enemyFactionId) {
-                if (UnitType[i] === 0 || UnitType[i] === 8 || UnitType[i] === 12) enemyMelee++;
-                else if (UnitType[i] === 2 || UnitType[i] === 28 || UnitType[i] === 13) enemyRanged++;
-
-                for (const base of myBases) {
-                    const dx = Transform.x[i] - base.x;
-                    const dy = Transform.y[i] - base.y;
-                    if (dx * dx + dy * dy < 1500 * 1500) {
-                        enemyNearMyBase = true;
-                        break;
-                    }
-                }
-            }
-        }
-        return { playerMelee: enemyMelee, playerRanged: enemyRanged, playerNearAIBase: enemyNearMyBase };
-    }
-
-    private collectExistingStructurePositions(): BuildSpotPoint[] {
-        const occupied: BuildSpotPoint[] = [];
-        for (const i of snapshotActiveEntities()) {
-            if ((Masks[i] & ComponentMask.Transform) !== 0 && isBuildingType(UnitType[i])) {
-                occupied.push({ x: Transform.x[i], y: Transform.y[i] });
-            }
-        }
-        const mm = this.game.mapManager;
-        if (mm?.resourceNodes) {
-            for (let r = 0; r < mm.resourceNodes.length; r++) {
-                occupied.push(mm.resourceNodes[r]);
-            }
-        }
-        return occupied;
-    }
-
-    private findSafeSpot(
-        originX: number,
-        originY: number,
-        minRadius: number,
-        maxRadius: number,
-        occupied: BuildSpotPoint[],
-        options?: {
-            minClearance?: number;
-            preferDirection?: { dx: number; dy: number };
-            isWall?: boolean;
-        }
-    ): BuildSpotPoint | null {
-        const spot = findSafeBuildSpot({
-            originX,
-            originY,
-            minRadius,
-            maxRadius,
-            cols: this.game.cols,
-            rows: this.game.rows,
-            tileGrid: this.game.mapManager?.grid,
-            globalCostField: this.game.pathfindingManager?.globalCostField,
-            existingStructures: occupied,
-            minClearance: options?.minClearance ?? 70,
-            preferDirection: options?.preferDirection,
-            isWall: options?.isWall,
-            rnd: simulationRandom,
-        });
-        if (spot) occupied.push(spot);
-        return spot;
+    private assessPlayerThreat(): EnemyThreatProfile {
+        return scanEnemyThreatProfile(this.myFactionId, this.enemyFactionId);
     }
 
     private dispatchScout() {
-        const mapW = this.game.cols * 20;
-        const mapH = this.game.rows * 20;
-        const waypoints: BuildSpotPoint[] = [
-            { x: this.theirBase.x, y: this.theirBase.y },
-            { x: mapW * 0.5, y: mapH * 0.5 },
-            { x: mapW * 0.25, y: mapH * 0.5 },
-            { x: mapW * 0.75, y: mapH * 0.5 },
-        ];
-        const nodes = this.game.mapManager?.resourceNodes;
-        if (nodes && nodes.length > 0) {
-            const node = nodes[this.scoutWaypointIndex % nodes.length];
-            waypoints.push({ x: node.x, y: node.y });
-        }
-        const target = waypoints[this.scoutWaypointIndex % waypoints.length];
-        this.scoutWaypointIndex++;
-
-        // Pick a fast unit (Cavalry=8, Archer=2, or Fighter=0) from our faction to scout
-        let scoutId = -1;
-        for (const u of snapshotActiveEntities()) {
-            if ((Masks[u] & ComponentMask.Combat) === 0 || Faction[u] !== this.myFactionId || Combat.hp[u] <= 0) continue;
-            const ut = UnitType[u];
-            if (ut === 8) {
-                scoutId = u;
-                break;
-            }
-            if (scoutId === -1 && (ut === 2 || ut === 0)) {
-                scoutId = u;
-            }
-        }
-        if (scoutId !== -1) {
-            Squad[scoutId] = this.scoutSquadId;
-            SquadTargetX[this.scoutSquadId] = target.x;
-            SquadTargetY[this.scoutSquadId] = target.y;
-        }
+        this.scoutWaypointIndex = dispatchAIScout({
+            game: this.game,
+            myFactionId: this.myFactionId,
+            theirBase: this.theirBase,
+            scoutSquadId: this.scoutSquadId,
+            scoutWaypointIndex: this.scoutWaypointIndex,
+        });
     }
 
     private updateExpansion() {
-        let myBarracksCount = 0;
-        let myTowerCount = 0;
-        let mySiegeWorkshopCount = 0;
-        let myBlacksmithCount = 0;
-        let myAltarCount = 0;
-        let myDockCount = 0;
-        let myAirBuildingCount = 0;
-        let hasVault = false;
-        const myBases: {x: number, y: number, id: number, type: number}[] = [];
-        const occupied = this.collectExistingStructurePositions();
-        
-        for (const i of snapshotActiveEntities()) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId) {
-                const ut = UnitType[i];
-                if (ut === 7) myBarracksCount++; // Barracks
-                if (ut === 4 || ut === 45) myTowerCount++; // Tower / Guard Tower
-                if (ut === 29) mySiegeWorkshopCount++; // Siege Workshop
-                if (ut === 9) myBlacksmithCount++; // Blacksmith
-                if (ut === 51 || ut === 52) myAltarCount++; // Altar
-                if (ut === 46 || ut === 72 || ut === 73 || ut === 74) myDockCount++;
-                if (ut === 68 || ut === 69 || ut === 70 || ut === 71) myAirBuildingCount++;
-                if (ut === 117 && Combat.hp[i] > 0) hasVault = true;
-                if (isTownHall(ut)) {
-                    myBases.push({x: Transform.x[i], y: Transform.y[i], id: i, type: ut});
-                }
-            }
-        }
-
-        const targetBarracks = Math.floor(this.currentWave / 2) + 1;
-        const targetTowers = Math.max(0, this.currentWave + 1 + this.getPersonalityProfile().towerTargetBonus);
-        
-        const towerCostWood = 50;
-        const towerCostStone = 50;
-        const barracksCostWood = 100;
-        const barracksCostStone = 50;
-        
         const threat = this.assessPlayerThreat();
-
-        const baseCostWood = 300;
-        const baseCostStone = 300;
-
-        // Upgrade AI Town Hall to Tier 2 (Wave 2+ and resources)
-        const currentTier = this.game.getTownHallTier(this.myFactionId);
-        if (currentTier === 1 && this.currentWave >= 2 && this.gold >= 220 && this.myWood >= 160 && myBases.length > 0) {
-            const baseToUpgrade = myBases.find(b => b.type === 5);
-            if (baseToUpgrade) {
-                this.gold -= 220;
-                this.myWood -= 160;
-                this.game.combatManager.upgradeTownHall(baseToUpgrade.id);
-            }
-        }
-        // Upgrade AI Town Hall to Tier 3 (Wave 4+ and resources)
-        else if (currentTier === 2 && this.currentWave >= 4 && this.gold >= 350 && this.myWood >= 250 && this.myStone >= 100 && myBases.length > 0) {
-            const baseToUpgrade = myBases.find(b => [75, 76, 78, 80].includes(b.type));
-            if (baseToUpgrade) {
-                this.gold -= 350;
-                this.myWood -= 250;
-                this.myStone -= 100;
-                this.game.combatManager.upgradeTownHall(baseToUpgrade.id);
-            }
-        }
-
-        // Build Secondary Bases if rich (max 3 bases)
-        if (myBases.length < 3 && this.myWood >= baseCostWood && this.myStone >= baseCostStone) {
-            const nodes = this.game.mapManager.resourceNodes;
-            if (nodes.length > 0) {
-                const targetNode = nodes[Math.floor(simulationRandom() * nodes.length)];
-                let hasBaseNear = false;
-                for (const i of snapshotActiveEntities()) {
-                    if ((Masks[i] & ComponentMask.Faction) !== 0 && isTownHall(UnitType[i])) {
-                        const dx = Transform.x[i] - targetNode.x;
-                        const dy = Transform.y[i] - targetNode.y;
-                        if (dx * dx + dy * dy < 1000 * 1000) {
-                            hasBaseNear = true;
-                            break;
-                        }
-                    }
-                }
-                if (!hasBaseNear) {
-                    const spot = this.findSafeSpot(targetNode.x, targetNode.y, 90, 200, occupied, { minClearance: 90 });
-                    if (spot) {
-                        this.myWood -= baseCostWood;
-                        this.myStone -= baseCostStone;
-                        beginConstruction(this.game.combatManager.spawnBase(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Castle'), true);
-                        for(let p=0; p<20; p++) {
-                            this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-                        }
-                    }
-                }
-            }
-        }
-
-        // Build Barracks (safe terrain around a base)
-        if (myBases.length > 0 && myBarracksCount < targetBarracks && this.myWood >= barracksCostWood && this.myStone >= barracksCostStone) {
-            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            const dir = { dx: this.theirBase.x - base.x, dy: this.theirBase.y - base.y };
-            const spot = this.findSafeSpot(base.x, base.y, 130, 340, occupied, { minClearance: 76, preferDirection: dir });
-            if (spot) {
-                this.myWood -= barracksCostWood;
-                this.myStone -= barracksCostStone;
-                beginConstruction(this.game.combatManager.spawnBarracks(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Barracks'), true);
-                for(let p=0; p<20; p++) {
-                    this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-                }
-            }
-        }
-        
-        // Build Blacksmith
-        const bsCost = GameConfig.costs.buildings.blacksmith;
-        if (myBases.length > 0 && myBlacksmithCount < 1 && this.currentWave >= 1 && this.gold >= bsCost.gold && this.myWood >= bsCost.wood) {
-            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            const spot = this.findSafeSpot(base.x, base.y, 110, 260, occupied, { minClearance: 72 });
-            if (spot) {
-                this.gold -= bsCost.gold;
-                this.myWood -= bsCost.wood;
-                beginConstruction(this.game.combatManager.spawnBlacksmith(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Blacksmith'), true);
-                for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-            }
-        }
-
-        // Build Altar if missing
-        if (myBases.length > 0 && myAltarCount === 0 && this.gold >= 180 && this.myWood >= 50) {
-            const base = myBases[0];
-            const spot = this.findSafeSpot(base.x, base.y, 90, 220, occupied, { minClearance: 72 });
-            if (spot) {
-                this.gold -= 180;
-                this.myWood -= 50;
-                beginConstruction(this.game.combatManager.spawnAltar(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Altar'), true);
-                for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0xfbbf24, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-            }
-        }
-
-        // Build Siege Workshop
-        const swCost = GameConfig.costs.buildings.siege_workshop;
-        if (myBases.length > 0 && mySiegeWorkshopCount < 1 && this.currentWave >= 2 && this.gold >= swCost.gold && this.myWood >= swCost.wood && this.myStone >= swCost.stone) {
-            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            const spot = this.findSafeSpot(base.x, base.y, 140, 320, occupied, { minClearance: 78 });
-            if (spot) {
-                this.gold -= swCost.gold;
-                this.myWood -= swCost.wood;
-                this.myStone -= swCost.stone;
-                beginConstruction(this.game.combatManager.spawnSiegeWorkshop(this.myFactionId, spot.x, spot.y), buildTimeSeconds('SiegeWorkshop'), true);
-                for(let p=0; p<20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-            }
-        }
-
-        // Build Faction Dock (on naval maps)
-        let isNavalMap = (this.game.currentScenario?.id?.startsWith('highseas') ?? false) || (this.game.currentScenario?.id?.includes('archipelago') ?? false);
-        let dockX = -1, dockY = -1;
-        if (myBases.length > 0 && this.game.mapManager.grid.length > 0) {
-            const base = myBases[0];
-            let closestDist = Infinity;
-            for (let c = 0; c < this.game.cols; c += 2) {
-                for (let r = 0; r < this.game.rows; r += 2) {
-                    if (this.game.mapManager.grid[c] && this.game.mapManager.grid[c][r] === 1) { // TileType.Water = 1
-                        isNavalMap = true;
-                        const wx = c * 20 + 10;
-                        const wy = r * 20 + 10;
-                        const d = (wx - base.x) ** 2 + (wy - base.y) ** 2;
-                        if (d < closestDist) {
-                            closestDist = d;
-                            dockX = wx;
-                            dockY = wy;
-                        }
-                    }
-                }
-            }
-        }
-        if (myBases.length > 0 && isNavalMap && myDockCount === 0 && this.gold >= 160 && this.myWood >= 200) {
-            const base = myBases[0];
-            if (dockX === -1) { dockX = base.x - 120; dockY = base.y; }
-            this.gold -= 160;
-            this.myWood -= 200;
-            beginConstruction(this.game.combatManager.spawnFactionDock(this.myFactionId, dockX, dockY), buildTimeSeconds('Shipyard'), true);
-            for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(dockX, dockY, 0x0284c7, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
-        }
-
-        // Build Faction Air Building (Aviary/Bestiary/Boneyard/Galewood Roost)
-        if (myBases.length > 0 && myAirBuildingCount === 0 && this.currentWave >= 2 && this.gold >= 180 && this.myWood >= 200) {
-            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            const spot = this.findSafeSpot(base.x, base.y, 130, 320, occupied, { minClearance: 76 });
-            if (spot) {
-                this.gold -= 180;
-                this.myWood -= 200;
-                beginConstruction(this.game.combatManager.spawnAirBuilding(this.myFactionId, spot.x, spot.y), buildTimeSeconds('AirBuilding'), true);
-                for (let p = 0; p < 20; p++) this.game.combatManager.spawnParticle(spot.x, spot.y, 0x38bdf8, 4, 1.0, (simulationRandom() - 0.5) * 100, -simulationRandom() * 150);
-            }
-        }
-
-        // Build Towers (forward expansion OR defensive clustering around a base)
-        if (myBases.length > 0 && myTowerCount < targetTowers && this.myWood >= towerCostWood && this.myStone >= towerCostStone) {
-            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            const dir = { dx: this.theirBase.x - base.x, dy: this.theirBase.y - base.y };
-            const minR = threat.playerNearAIBase ? 90 : 180;
-            const maxR = threat.playerNearAIBase ? 280 : Math.min(1400, 320 + myTowerCount * 160);
-            const spot = this.findSafeSpot(base.x, base.y, minR, maxR, occupied, {
-                minClearance: 60,
-                preferDirection: threat.playerNearAIBase ? undefined : dir,
-            });
-            if (spot) {
-                this.myWood -= towerCostWood;
-                this.myStone -= towerCostStone;
-                beginConstruction(this.game.combatManager.spawnTower(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Tower'), true);
-                for(let p=0; p<20; p++) {
-                    this.game.combatManager.spawnParticle(spot.x, spot.y, 0x555555, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-                }
-            }
-        }
-        
-        // Upgrade Towers to Cannon/Magic
-        if (myBases.length > 0 && this.myWood > 150 && this.myStone > 150 && simulationRandom() < 0.1) {
-            for (const i of snapshotActiveEntities()) {
-                if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 4) {
-                    const toType = simulationRandom() > 0.5 ? 'CannonTower' : 'MagicTower';
-                    const cost = toType === 'CannonTower' ? GameConfig.costs.upgrades.cannonTower : GameConfig.costs.upgrades.magicTower;
-                    if (this.myWood >= cost.wood && this.myStone >= cost.stone) {
-                        this.myWood -= cost.wood;
-                        this.myStone -= cost.stone;
-                        UnitType[i] = toType === 'CannonTower' ? 22 : 23;
-                        this.game.combatManager.initCombatTypes(i, UnitType[i]);
-                        Combat.maxHp[i] += 500;
-                        Combat.hp[i] += 500;
-                        Combat.damage[i] = toType === 'CannonTower' ? 40 : 15;
-                        Combat.attackRange[i] = toType === 'CannonTower' ? 120 : 150;
-                        this.game.combatManager.spawnParticle(Transform.x[i], Transform.y[i], 0xffff00, 4, 1.0, 0, -50);
-                        break;
-                    }
-                }
-            }
-        }
-
-        // Build Relic Vault (UnitType 117)
-        if (myBases.length > 0 && !hasVault && this.gold >= 175 && this.myWood >= 100 && this.myStone >= 50) {
-            const base = myBases[0];
-            const spot = this.findSafeSpot(base.x, base.y, 120, 240, occupied, { minClearance: 72 });
-            if (spot) {
-                this.gold -= 175;
-                this.myWood -= 100;
-                this.myStone -= 50;
-                beginConstruction(this.game.combatManager.spawnRelicVault(this.myFactionId, spot.x, spot.y), buildTimeSeconds('RelicVault'), true);
-            }
-        }
-        
-        // Build Walls/Gates around bases safely (never blocking chokepoints or impassable tiles)
-        if (myBases.length > 0 && this.myWood > 100 && this.myStone > 50 && simulationRandom() < 0.1) {
-            const base = myBases[Math.floor(simulationRandom() * myBases.length)];
-            const dir = { dx: this.theirBase.x - base.x, dy: this.theirBase.y - base.y };
-            const spot = this.findSafeSpot(base.x, base.y, 240, 440, occupied, {
-                minClearance: 48,
-                preferDirection: dir,
-                isWall: true,
-            });
-            if (spot) {
-                if (simulationRandom() < 0.25) {
-                    this.myWood -= GameConfig.costs.buildings.gate.wood;
-                    this.myStone -= GameConfig.costs.buildings.gate.stone;
-                    const id = this.game.combatManager.spawnGate(this.myFactionId, spot.x, spot.y);
-                    beginConstruction(id, buildTimeSeconds('Gate'), true);
-                    UnitStance[id] = 1; // Open gate by default for AI so it doesn't get stuck!
-                    const col = Math.floor(spot.x / 20);
-                    const row = Math.floor(spot.y / 20);
-                    this.game.pathfindingManager.toggleObstacle(col, row, false); 
-                } else {
-                    this.myWood -= GameConfig.costs.buildings.wall.wood;
-                    this.myStone -= GameConfig.costs.buildings.wall.stone;
-                    beginConstruction(this.game.combatManager.spawnWall(this.myFactionId, spot.x, spot.y), buildTimeSeconds('Wall'), true);
-                    const col = Math.floor(spot.x / 20);
-                    const row = Math.floor(spot.y / 20);
-                    this.game.pathfindingManager.toggleObstacle(col, row, true);
-                }
-            }
-        }
+        runAIExpansionPlanner({
+            game: this.game,
+            myFactionId: this.myFactionId,
+            theirBase: this.theirBase,
+            currentWave: this.currentWave,
+            difficulty: this.getDifficultyProfile().level,
+            personality: this.getPersonalityProfile(),
+            threat,
+            getGold: () => this.gold,
+            setGold: (v) => { this.gold = v; },
+            getWood: () => this.myWood,
+            setWood: (v) => { this.myWood = v; },
+            getStone: () => this.myStone,
+            setStone: (v) => { this.myStone = v; },
+        });
     }
 
-
-        
     private updateArmyProduction(
         myBarracks: {id: number, x: number, y: number}[],
         mySiegeWorkshops: {id: number, x: number, y: number}[],
         myDocks: {id: number, x: number, y: number}[],
         myAirBuildings: {id: number, x: number, y: number}[],
         currentArmySize: number,
-        waveTargetSize: number
+        waveTargetSize: number,
+        counterPlan: CounterUnitPlan
     ) {
         if (currentArmySize >= waveTargetSize) return; // Reached pop cap for this wave
         
@@ -961,22 +665,15 @@ export class AIDirector {
             const queue = this.game.getBuildingQueue(b.id);
             if (queue.length >= 2) continue; // Keep queue short for responsive AI
             
-            const r = simulationRandom();
-            if (r < 0.35) {
-                this.game.queueUnit(b.id, 'Fighter', this.myFactionId);
-            } else if (r < 0.65) {
-                this.game.queueUnit(b.id, 'Archer', this.myFactionId);
-            } else if (r < 0.85) {
-                this.game.queueUnit(b.id, 'Cavalry', this.myFactionId);
-            } else {
-                this.game.queueUnit(b.id, 'Healer', this.myFactionId);
-            }
+            const unitKey = pickBarracksUnitFromPlan(counterPlan, simulationRandom());
+            this.game.queueUnit(b.id, unitKey, this.myFactionId);
         }
         
         for (const s of mySiegeWorkshops) {
             const queue = this.game.getBuildingQueue(s.id);
             if (queue.length >= 2) continue;
-            this.game.queueUnit(s.id, 'Catapult', this.myFactionId);
+            const siegeUnit = counterPlan.preferSiegeRam && simulationRandom() < 0.45 ? 'BatteringRam' : 'Catapult';
+            this.game.queueUnit(s.id, siegeUnit, this.myFactionId);
         }
 
         // Faction Naval Fleet Production
@@ -1035,6 +732,8 @@ export class AIDirector {
         const enemyFac = this.enemyFactionId;
 
         
+        let myInjuredCount = 0;
+        let myTotalCombatCount = 0;
         for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Faction) !== 0) {
                 if (Faction[i] === enemyFac) {
@@ -1068,11 +767,22 @@ export class AIDirector {
                             myTotalHP += Combat.hp[i];
                             if (UnitType[i] !== 1 && UnitType[i] !== 29 && UnitType[i] !== 30 && UnitType[i] !== 31) {
                                 currentArmySize++;
-                                // Assign squad IDs based on unit type
-                                if (UnitType[i] === 8 || UnitType[i] === 57 || UnitType[i] === 59 || UnitType[i] === 61 || UnitType[i] === 62 || UnitType[i] === 65 || UnitType[i] === 66) {
-                                    Squad[i] = this.flankSquadId;
-                                } else {
-                                    Squad[i] = this.mainSquadId;
+                                myTotalCombatCount++;
+                                if (Combat.maxHp[i] > 0 && Combat.hp[i] < Combat.maxHp[i] * 0.72) {
+                                    myInjuredCount++;
+                                }
+                                // Preserve active scouts, objective raiders, and retreating heroes on their dedicated assignments
+                                const isReservedSquad =
+                                    Squad[i] === this.objectiveSquadId ||
+                                    Squad[i] === this.scoutSquadId ||
+                                    Squad[i] === this.obeliskSquadId ||
+                                    this.retreatingHeroIds.has(i);
+                                if (!isReservedSquad) {
+                                    if (UnitType[i] === 8 || UnitType[i] === 57 || UnitType[i] === 59 || UnitType[i] === 61 || UnitType[i] === 62 || UnitType[i] === 65 || UnitType[i] === 66) {
+                                        Squad[i] = this.flankSquadId;
+                                    } else {
+                                        Squad[i] = this.mainSquadId;
+                                    }
                                 }
                             }
                         }
@@ -1081,7 +791,20 @@ export class AIDirector {
             }
         }
 
-        this.updateArmyProduction(myBarracks, mySiegeWorkshops, myDocks, myAirBuildings, currentArmySize, waveTargetSize);
+        const threat = this.assessPlayerThreat();
+        const injuredAllyRatio = myTotalCombatCount > 0 ? myInjuredCount / myTotalCombatCount : 0;
+        const counterPlan = computeCounterUnitPlan(threat, profile.level, personality.id, injuredAllyRatio);
+        this.lastCounterPlan = counterPlan;
+
+        this.updateArmyProduction(
+            myBarracks,
+            mySiegeWorkshops,
+            myDocks,
+            myAirBuildings,
+            currentArmySize,
+            waveTargetSize,
+            counterPlan
+        );
 
         // State Transitions
         if (this.aiState === 'Gathering' && currentArmySize >= waveTargetSize) {
@@ -1120,242 +843,47 @@ export class AIDirector {
             }
         }
 
-        // Necromancer AI Ability Logic
-        if (necroId !== -1) {
-            // Dark Mending (Heal own base)
-            if (myBaseId !== -1 && Combat.hp[myBaseId] < Combat.maxHp[myBaseId]) {
-                if (HeroCooldowns.darkMending[necroId] <= 0) {
-                    HeroCooldowns.darkMending[necroId] = 15; // 15s CD
-                    const healAmount = 1000;
-                    Combat.hp[myBaseId] = Math.min(Combat.maxHp[myBaseId], Combat.hp[myBaseId] + healAmount);
-                    this.game.audio.playHeroSpellSound('DeathCoil', Transform.x[myBaseId], Transform.y[myBaseId], this.game.camera.x, this.game.camera.y);
-                    this.game.renderManager.spawnDamageText(Transform.x[myBaseId], Transform.y[myBaseId], healAmount, false, 0x00ff00);
-                    this.game.effectManager.addBeam(Transform.x[myBaseId], Transform.y[myBaseId] - 80, Transform.x[myBaseId], Transform.y[myBaseId], 0x22c55e, 0xffffff, 0.5, 20);
-                    this.game.effectManager.addShockwave(Transform.x[myBaseId], Transform.y[myBaseId], 80, 0x22c55e, 0.4, 3, 0.2);
-                    for(let p=0; p<20; p++) {
-                        this.game.combatManager.spawnParticle(Transform.x[myBaseId], Transform.y[myBaseId], 0x00ff00, 4, 1.0, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-                    }
-                }
-            }
-            // Death Coil
-            if (HeroCooldowns.deathCoil[necroId] <= 0 && targetId !== -1) {
-                const nx = Transform.x[necroId];
-                const ny = Transform.y[necroId];
-                const tx = Transform.x[targetId];
-                const ty = Transform.y[targetId];
-                const dx = tx - nx;
-                const dy = ty - ny;
-                if (dx * dx + dy * dy < 250 * 250) { // Range
-                    HeroCooldowns.deathCoil[necroId] = 30; // 30s CD
-                    this.game.audio.playHeroSpellSound('DeathCoil', nx, ny, this.game.camera.x, this.game.camera.y);
-                    this.game.effectManager.addSpellProjectile(nx, ny, tx, ty, 450, 0x22c55e, 0x9333ea, 7, () => {
-                        if (Masks[targetId] !== 0) {
-                            Combat.hp[targetId] -= 200;
-                            HitFlashTimer[targetId] = 0.2;
-                            this.game.renderManager.spawnDamageText(Transform.x[targetId], Transform.y[targetId], 200, true);
-                            this.game.effectManager.addShockwave(Transform.x[targetId], Transform.y[targetId], 50, 0x22c55e, 0.4, 3, 0.2);
-                            this.game.audio.playSpatial('hit', Transform.x[targetId], Transform.y[targetId], 0, 0);
-                            for(let p=0; p<15; p++) {
-                                this.game.combatManager.spawnParticle(Transform.x[targetId], Transform.y[targetId], 0x00ff00, 4, 0.8, (simulationRandom()-0.5)*150, (simulationRandom()-0.5)*150);
-                            }
-                            // A target at 0 hp is resolved by CombatSystem's death sweep on the
-                            // next tick (game over for any hall tier, corpse, XP and bounty).
-                            if (Combat.hp[targetId] < 0) Combat.hp[targetId] = 0;
-                        }
-                    });
-                }
-            }
-            // Raise Giant Zombie
-            if (HeroCooldowns.raiseGiantZombie[necroId] <= 0) {
-                HeroCooldowns.raiseGiantZombie[necroId] = 60; // 60s CD
-                const zx = Transform.x[necroId];
-                const zy = Transform.y[necroId] + 30;
-                materialize(this.game.combatManager.spawnGiantZombie(myFac, zx, zy), 'reinforcement');
-                this.game.audio.playHeroSpellSound('AnimateDead', zx, zy, this.game.camera.x, this.game.camera.y);
-                this.game.effectManager.addMagicRune(zx, zy, 45, 0x9333ea, 'skull', 1.5);
-                this.game.effectManager.addShockwave(zx, zy, 60, 0x9333ea, 0.5, 4, 0.25);
-                for(let p=0; p<20; p++) {
-                    this.game.combatManager.spawnParticle(zx, zy, 0x8a2be2, 5, 1.2, (simulationRandom()-0.5)*100, -simulationRandom()*150);
-                }
-            }
-        }
+        const heroTactics = updateAIHeroTactics({
+            game: this.game,
+            myFactionId: this.myFactionId,
+            myFactionName: this.myFactionName,
+            myBase: this.myBase,
+            theirBase: this.theirBase,
+            myBaseId,
+            necroId,
+            targetId,
+            enemyTotalHP,
+            myTowers,
+            obeliskSquadId: this.obeliskSquadId,
+            mainSquadId: this.mainSquadId,
+            difficulty: profile.level,
+            personality: personality.id,
+            retreatingHeroIds: this.retreatingHeroIds,
+            getGold: () => this.gold,
+            setGold: (v) => { this.gold = v; },
+            getWood: () => this.myWood,
+            setWood: (v) => { this.myWood = v; },
+            getStone: () => this.myStone,
+            setStone: (v) => { this.myStone = v; },
+            collectOccupied: () => collectExistingStructurePositions(this.game),
+            findSafeSpot: (ox, oy, minR, maxR, occupied, options) =>
+                findSafeAISpot(this.game, ox, oy, minR, maxR, occupied, options),
+        });
+        this.lastHeroRetreating = heroTactics.heroRetreating;
 
-        // AI Hero RPG, Skill Leveling, Potion Consumption & Autonomous Creeping
-        let myHeroId = -1;
-        for (const i of snapshotActiveEntities()) {
-            if ((Masks[i] & ComponentMask.Hero) !== 0 && Faction[i] === myFac && Combat.hp[i] > 0) {
-                myHeroId = i;
-                break;
-            }
-        }
-
-        if (myHeroId !== -1) {
-            // 1. Auto-level skill points
-            if (HeroProgression.skillPoints[myHeroId] > 0) {
-                if (this.game.heroManager.canLearnSkill(myHeroId, 4)) {
-                    this.game.heroManager.learnSkill(myHeroId, 4); // Ultimate at Lv 6
-                } else if (this.game.heroManager.canLearnSkill(myHeroId, 1)) {
-                    this.game.heroManager.learnSkill(myHeroId, 1);
-                } else if (this.game.heroManager.canLearnSkill(myHeroId, 2)) {
-                    this.game.heroManager.learnSkill(myHeroId, 2);
-                } else if (this.game.heroManager.canLearnSkill(myHeroId, 3)) {
-                    this.game.heroManager.learnSkill(myHeroId, 3);
-                }
-            }
-
-            // 2. Consume Health Potion when HP < 35%
-            if (Combat.hp[myHeroId] < Combat.maxHp[myHeroId] * 0.35) {
-                const inv = this.game.heroManager.getInventory(myHeroId);
-                for (let sIdx = 0; sIdx < 6; sIdx++) {
-                    if (inv[sIdx] && inv[sIdx]!.itemId === 'potion_health' && inv[sIdx]!.cooldownTimer <= 0) {
-                        this.game.heroManager.useItem(myHeroId, sIdx);
-                        break;
-                    }
-                }
-            }
-
-            // 3. Auto-enchant weapon rune if un-enchanted and level >= 3
-            if (HeroProgression.level[myHeroId] >= 3 && HeroRunes.weaponRune[myHeroId] === 0 && this.gold >= 75 && this.myStone >= 50) {
-                this.gold -= 75;
-                this.myStone -= 50;
-                const chosenRune = this.myFactionName === 'Orcs' ? 3 : (this.myFactionName === 'Humans' ? 1 : 4);
-                this.game.combatManager.socketHeroRune(myHeroId, 'weapon', chosenRune);
-            }
-
-            // 4. Auto-tame pet companion if level >= 2 and unbonded
-            let hasPet = false;
-            for (const p of snapshotActiveEntities()) {
-                if ((Masks[p] & ComponentMask.Combat) !== 0 && PetCompanionState.bondedHeroId[p] === myHeroId && Combat.hp[p] > 0) {
-                    hasPet = true;
-                    break;
-                }
-            }
-            if (!hasPet && HeroProgression.level[myHeroId] >= 2 && this.gold >= 120 && this.myWood >= 40) {
-                this.gold -= 120;
-                this.myWood -= 40;
-                const petType = this.myFactionName === 'Orcs' ? 1 : (this.myFactionName === 'Humans' ? 2 : 4);
-                if (petType === 1) materialize(this.game.combatManager.spawnDireWolf(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId), 'pet');
-                else if (petType === 2) materialize(this.game.combatManager.spawnArmoredBear(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId), 'pet');
-                else materialize(this.game.combatManager.spawnShadowPanther(this.myFactionId, Transform.x[myHeroId] + 20, Transform.y[myHeroId], myHeroId), 'pet');
-            }
-
-            // 5. AI Sentry Ward Defensive Placement (cost 50g / 20w, safe spot near own base)
-            let wardCount = 0;
-            for (const w of snapshotActiveEntities()) {
-                if ((Masks[w] & ComponentMask.Faction) !== 0 && Faction[w] === this.myFactionId && UnitType[w] === 115 && Combat.hp[w] > 0) {
-                    wardCount++;
-                }
-            }
-            if (wardCount < 2 && this.gold >= 50 && this.myWood >= 20) {
-                const occupied = this.collectExistingStructurePositions();
-                const wardSpot = this.findSafeSpot(this.myBase.x, this.myBase.y, 80, 220, occupied, { minClearance: 44 });
-                if (wardSpot) {
-                    this.gold -= 50;
-                    this.myWood -= 20;
-                    beginConstruction(this.game.combatManager.spawnSentryWard(this.myFactionId, wardSpot.x, wardSpot.y), buildTimeSeconds('SentryWard'), true);
-                }
-            }
-
-            // 6. AI Ascendancy Specialization at Level 6
-            if (HeroProgression.level[myHeroId] >= 6 && HeroProgression.ascendancyPath[myHeroId] === 0) {
-                let armyCount = 0;
-                for (const a of snapshotActiveEntities()) {
-                    if ((Masks[a] & ComponentMask.Combat) !== 0 && Faction[a] === this.myFactionId && Combat.hp[a] > 0) armyCount++;
-                }
-                const uType = UnitType[myHeroId];
-                let chosenPath: 1 | 2 = 1;
-                if (uType === 34) { // Stormseer
-                    chosenPath = armyCount > 12 ? 1 : 2;
-                } else if (uType === 21) { // Paladin
-                    chosenPath = armyCount > 10 ? 1 : 2;
-                } else if (uType === 15 || uType === 36) { // Grave Knight / King
-                    chosenPath = armyCount > 10 ? 1 : 2;
-                } else if (uType === 40) { // Forest Avatar
-                    chosenPath = simulationRandom() < 0.5 ? 1 : 2;
-                }
-                this.game.heroManager.chooseAscendancy(myHeroId, chosenPath);
-            }
-
-            // 7. AI Obelisk Contesting & Miracle Invocations
-            for (const ob of snapshotActiveEntities()) {
-                if (UnitType[ob] === 116 && Combat.hp[ob] > 0) {
-                    const ctrl = ObeliskState.controllingFaction[ob];
-                    const isReady = ObeliskState.isReady[ob] === 1;
-                    const obX = Transform.x[ob];
-                    const obY = Transform.y[ob];
-
-                    if (ctrl === this.myFactionId) {
-                        if (isReady) {
-                            const pBase = this.theirBase;
-                            this.game.combatManager.invokeDivineMiracle(ob, pBase.x + (simulationRandom() - 0.5) * 100, pBase.y + (simulationRandom() - 0.5) * 100);
-                        } else if (ObeliskState.chargeTimer[ob] < 90 && this.gold >= 300 && this.myWood >= 200) {
-                            this.game.combatManager.rushObeliskCharge(ob);
-                        }
-                    } else if (ctrl !== this.myFactionId) {
-                        if (simulationRandom() < 0.05) {
-                            for (const u of snapshotActiveEntities()) {
-                                if (Faction[u] === this.myFactionId && (Masks[u] & ComponentMask.Combat) !== 0 && Combat.hp[u] > 0 && UnitType[u] !== 1 && UnitType[u] !== 116) {
-                                    const dSq = (Transform.x[u] - obX) ** 2 + (Transform.y[u] - obY) ** 2;
-                                    if (dSq < 600 * 600) {
-                                        const obSquad = this.obeliskSquadId;
-                                        Squad[u] = obSquad;
-                                        SquadTargetX[obSquad] = obX + (simulationRandom() - 0.5) * 60;
-                                        SquadTargetY[obSquad] = obY + (simulationRandom() - 0.5) * 60;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // Check for fallen heroes to revive at Altar
-            const fallenList = this.game.heroManager.getFallenHeroes(this.myFactionId);
-            if (fallenList.length > 0) {
-                let altarId = -1;
-                for (const i of snapshotActiveEntities()) {
-                    if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 52 && Combat.hp[i] > 0) {
-                        altarId = i;
-                        break;
-                    }
-                }
-                if (altarId !== -1) {
-                    const fallen = fallenList[0];
-                    if (!fallen.isReviving) {
-                        // startRevive charges the cost itself; it refuses if the faction cannot pay.
-                        const instant = this.game.heroManager.getReviveCost(fallen, true);
-                        const isEmergency = enemyTotalHP > 400 && this.gold >= instant.gold && this.myWood >= instant.wood;
-                        this.game.heroManager.startRevive(fallen, altarId, isEmergency);
-                    }
-                }
-            }
-        }
-
-        // AI Hero Relic Deposit & Relic Vault Power Activations
-        let aiVaultId = -1;
-        for (const i of snapshotActiveEntities()) {
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === this.myFactionId && UnitType[i] === 117 && Combat.hp[i] > 0) {
-                aiVaultId = i;
-                break;
-            }
-        }
-
-        if (aiVaultId !== -1) {
-            if (myHeroId !== -1) {
-                this.game.combatManager.depositHeroRelicsIntoNearestVault(myHeroId);
-            }
-
-            if (enemyTotalHP > 300) {
-                if (RelicVaultState.pedestal1[aiVaultId] > 0 && RelicVaultState.activeCd1[aiVaultId] <= 0) {
-                    this.game.combatManager.activateRelicPower(aiVaultId, 1);
-                } else if (RelicVaultState.pedestal2[aiVaultId] > 0 && RelicVaultState.activeCd2[aiVaultId] <= 0) {
-                    this.game.combatManager.activateRelicPower(aiVaultId, 2);
-                } else if (RelicVaultState.pedestal3[aiVaultId] > 0 && RelicVaultState.activeCd3[aiVaultId] <= 0) {
-                    this.game.combatManager.activateRelicPower(aiVaultId, 3);
-                }
-            }
-        }
+        // Dispatch nimble raid squad to contest or defend Skirmish Objectives (Shrine, Depot, Relic)
+        this.lastObjectiveRaid = updateObjectiveRaidSquad({
+            myFactionId: this.myFactionId,
+            enemyFactionId: this.enemyFactionId,
+            objectiveSquadId: this.objectiveSquadId,
+            mainSquadId: this.mainSquadId,
+            myBaseX: this.myBase.x,
+            myBaseY: this.myBase.y,
+            difficulty: profile.level,
+            personality: personality.id,
+            baseUnderAttack: threat.enemyNearBase,
+            availableArmyCount: currentArmySize,
+        });
 
         // AI Economic Balancing & Marketplace Trading
         const effectiveTradeAggression = Math.min(0.85, profile.tradeAggression * personality.tradeAggressionScale);
@@ -1377,6 +905,7 @@ export class AIDirector {
         }
 
         if (isRetreating && myTowers.length > 0) {
+            this.lastPosture = 'Retreating';
             // Retreat to the closest/random tower or base and adopt defensive counter-formation
             const retreatTarget = myTowers[Math.floor(simulationRandom() * myTowers.length)];
             const col = Math.floor(retreatTarget.x / 20);
@@ -1388,14 +917,15 @@ export class AIDirector {
             this.applyAIDefensiveFormation(profile, retreatTarget.x, retreatTarget.y, true);
         } else if (this.aiState === 'Gathering') {
             // If opponent threatens our base while gathering, adopt defensive counter-formation at rally/base
-            const threat = this.assessPlayerThreat();
-            if (threat.playerNearAIBase) {
+            if (threat.enemyNearBase) {
+                this.lastPosture = 'Defending';
                 const col = Math.max(0, Math.min(this.game.cols - 1, Math.floor(this.myBase.x / 20)));
                 const row = Math.max(0, Math.min(this.game.rows - 1, Math.floor(this.myBase.y / 20)));
                 this.game.pathfindingManager.generateFlowFieldWorker(this.mainFlowField, [{col, row}]);
                 this.game.pathfindingManager.generateFlowFieldWorker(this.flankFlowField, [{col, row}]);
                 this.applyAIDefensiveFormation(profile, this.myBase.x, this.myBase.y, enemyTotalHP > myTotalHP * 1.15);
             } else {
+                this.lastPosture = this.lastObjectiveRaid?.active ? 'Raiding Objective' : 'Gathering';
                 // Check for uncleared neutral creep camps to clear during calm gathering phases
                 const unclearedCamp = this.game.creepManager.camps.find(c => !c.isCleared);
                 if (unclearedCamp && currentArmySize >= 4) {
@@ -1411,6 +941,7 @@ export class AIDirector {
                 }
             }
         } else {
+            this.lastPosture = 'Assaulting';
             // Attacking state with Flanking Maneuvers
             this.flankTimer += profile.decisionIntervalSec;
             if (this.flankTimer > profile.flankPositioningSec) {

@@ -9,6 +9,29 @@ export interface ScenarioObjective {
     targetCount?: number;
 }
 
+export type SkirmishBiome = 'Temperate' | 'Desert' | 'Snow' | 'Blighted' | 'Highlands' | 'Archipelago';
+
+export type SkirmishVictoryMode =
+    | 'conquest'
+    | 'annihilation'
+    | 'regicide'
+    | 'sacred_domination'
+    | 'economic_boom'
+    | 'timed_supremacy';
+
+export interface SkirmishModifiers {
+    victoryMode?: SkirmishVictoryMode;
+    suddenDeath?: boolean;
+    heroFallDefeat?: boolean;
+    glassCannon?: boolean;
+    noQuicksave?: boolean;
+    timeLimitSec?: number;
+    highResources?: boolean;
+    startAtNight?: boolean;
+    turboEconomy?: boolean;
+    customSeed?: number;
+}
+
 export interface ScenarioConfig {
     id: string;
     campaign: 'Humans' | 'Undead' | 'Orcs' | 'NightElves' | 'Skirmish' | 'HighSeas';
@@ -34,6 +57,10 @@ export interface ScenarioConfig {
     unlocks?: string[];
     startDarkness?: boolean;
     aiVsAI?: boolean;
+    fowEnabled?: boolean;
+    biome?: SkirmishBiome;
+    aiPersonality?: 'balanced' | 'rusher' | 'boomer' | 'turtle';
+    modifiers?: SkirmishModifiers;
 }
 
 export const Scenarios: Record<string, ScenarioConfig> = {

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "lint": "tsc --noEmit && node scripts/check-innerhtml.mjs && node scripts/check-assets.mjs",
     "test": "vitest run",
     "preview": "vite preview",
     "audit:innerhtml": "node scripts/check-innerhtml.mjs",
@@ -18,7 +19,9 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
-    "lucide": "^1.96.0",
+    "@types/d3": "^7.4.3",
+    "d3": "^7.9.2",
+    "lucide": "^1.95.0",
     "peerjs": "^1.5.5",
     "pixi.js": "^8.24.0",
     "simplex-noise": "^4.0.3",

@@ -5,6 +5,10 @@ import { TacticalMoraleHUD } from './ui/hud/TacticalMoraleHUD';
 import { ResourceTickerHUD, type ResourceSnapshot } from './ui/hud/ResourceTickerHUD';
 import { CastleLifeModal } from './ui/modals/CastleLifeModal';
 import { DynasticAgeModal } from './ui/modals/DynasticAgeModal';
+import { TechTreeModal } from './ui/modals/TechTreeModal';
+import { SkirmishLobbyModal } from './ui/modals/SkirmishLobbyModal';
+import { TacticalMinimapBar } from './ui/TacticalMinimapBar';
+import { QUICKSAVE_SLOT_ID } from './core/MatchSaveManager';
 import { CommanderHUD } from './ui/hud/CommanderHUD';
 import { WeatherForecastModal } from './ui/modals/WeatherForecastModal';
 import { HeroSheetModal } from './ui/modals/HeroSheetModal';
@@ -1112,6 +1116,63 @@ const openWeatherForecastModal = () => weatherForecastModal.open();
 const commanderHUD = new CommanderHUD(game);
 // --- AGE OF EMPIRES IV-STYLE DYNASTIC AGES & LANDMARKS UI ---
 const dynasticAgeModal = new DynasticAgeModal(game);
+const techTreeModal = new TechTreeModal(game, () => dynasticAgeModal.open());
+const techTreeToggleBtn = document.getElementById('tech-tree-toggle-btn');
+if (techTreeToggleBtn) {
+    techTreeToggleBtn.addEventListener('click', () => {
+        game.audio.playUIClick();
+        techTreeModal.toggle();
+    });
+}
+const skirmishLobbyModal = new SkirmishLobbyModal(
+    game,
+    (config) => {
+        mainMenu?.classList.add('hidden');
+        pauseMenu?.classList.add('hidden');
+        document.getElementById('game-over-screen')?.classList.add('hidden');
+        game.startGame(config);
+        updateUI();
+    },
+    (slotId) => {
+        if (game.loadSavedMatch(slotId)) {
+            mainMenu?.classList.add('hidden');
+            pauseMenu?.classList.add('hidden');
+            document.getElementById('game-over-screen')?.classList.add('hidden');
+            updateUI();
+        }
+    }
+);
+const openSkirmishLobbyBtn = document.getElementById('open-skirmish-lobby-btn');
+if (openSkirmishLobbyBtn) {
+    openSkirmishLobbyBtn.addEventListener('click', () => {
+        game.audio.playUIClick();
+        skirmishLobbyModal.open('skirmish');
+    });
+}
+const pauseSaveLoadBtn = document.getElementById('pause-save-load-btn');
+if (pauseSaveLoadBtn) {
+    pauseSaveLoadBtn.addEventListener('click', () => {
+        game.audio.playUIClick();
+        pauseMenu.classList.add('hidden');
+        skirmishLobbyModal.open('saves');
+    });
+}
+const tacticalMinimapBar = new TacticalMinimapBar({
+    onFilterChange: (mode) => {
+        game.audio.playUIClick();
+        game.renderManager.setMinimapFilter(mode);
+    },
+    onTogglePingMode: () => {
+        game.renderManager.minimapPingArmed = !game.renderManager.minimapPingArmed;
+        return game.renderManager.minimapPingArmed;
+    },
+    onQuickSave: () => {
+        game.saveCurrentMatch(QUICKSAVE_SLOT_ID, 'Quicksave');
+    },
+});
+game.renderManager.onMinimapPingDisarmed = () => {
+    tacticalMinimapBar.setPingArmed(false);
+};
 // --- STRONGHOLD CASTLE LIFE & SCRIBE DASHBOARD ---
 const castleLifeModal = new CastleLifeModal(game, () => updateUI());
 // ==========================================
@@ -1310,7 +1371,15 @@ function showMatchResult(result: MatchEndResult) {
     const subtitle = document.getElementById('game-over-subtitle');
     if (result.outcome === 'Defeat') {
         if (title) { title.innerText = 'DEFEAT'; title.style.color = '#ef4444'; }
-        if (subtitle) subtitle.innerText = 'Your forces were overwhelmed.';
+        if (subtitle) {
+            const reasonEl = document.createElement('div');
+            reasonEl.style.cssText = 'font-weight: bold; color: #fca5a5;';
+            reasonEl.textContent = result.endReason || 'Your forces were overwhelmed.';
+            const detailEl = document.createElement('div');
+            detailEl.style.cssText = 'font-size: 0.86rem; color: #cbd5e1; margin-top: 4px;';
+            detailEl.textContent = result.scenarioSubtitle || '';
+            subtitle.replaceChildren(reasonEl, ...(result.scenarioSubtitle ? [detailEl] : []));
+        }
     } else {
         if (title) { title.innerText = 'VICTORY'; title.style.color = '#3b82f6'; }
         if (subtitle) {
@@ -1319,7 +1388,7 @@ function showMatchResult(result: MatchEndResult) {
             starsEl.textContent = '⭐'.repeat(result.stars);
             const nameEl = document.createElement('div');
             nameEl.style.cssText = 'font-weight: bold; color: #93c5fd;';
-            nameEl.textContent = result.scenarioSubtitle || 'Objective Completed';
+            nameEl.textContent = result.endReason || result.scenarioSubtitle || 'Objective Completed';
             const statsEl = document.createElement('div');
             statsEl.style.cssText = 'font-size: 0.9rem; color: #d1d5db; margin-top: 4px;';
             statsEl.textContent = `Time: ${Math.floor(result.gameTime / 60)}m ${Math.floor(result.gameTime % 60)}s | Kills: ${result.kills} | Losses: ${result.losses}`;
@@ -1330,7 +1399,17 @@ function showMatchResult(result: MatchEndResult) {
     const scoreboardSlot = document.getElementById('post-match-scoreboard');
     if (scoreboardSlot) {
         if (result.analytics) {
-            renderPostMatchScoreboard(scoreboardSlot, result.analytics, game.localPlayerIndex);
+            const finishedReplay = game.lastFinishedReplay;
+            renderPostMatchScoreboard(scoreboardSlot, result.analytics, game.localPlayerIndex, {
+                replay: finishedReplay,
+                onJumpToReplay: finishedReplay
+                    ? (timestampMs, x, y) => {
+                        game.audio.playUIClick();
+                        hideMatchOverlays();
+                        game.replayViewer.startPlaybackAt(finishedReplay, timestampMs, x, y);
+                    }
+                    : undefined,
+            });
         } else {
             scoreboardSlot.replaceChildren();
         }
@@ -1378,14 +1457,21 @@ function quitToMainMenu() {
  * coordinated between peers, so there it falls back to the menu.
  */
 function restartCurrentScenario() {
-    const curId = game.currentScenario?.id;
+    const curScenario = game.currentScenario;
+    const curId = curScenario?.id;
     if (!curId || game.isMultiplayer || game.lockstepController.isMultiplayerActive) {
         quitToMainMenu();
         return;
     }
+    const isBuiltIn = Boolean(Scenarios[curId]);
+    const customClone = isBuiltIn ? null : structuredClone(curScenario);
     game.quitToMenu();
     hideMatchOverlays();
-    game.startGame(curId);
+    if (customClone) {
+        game.startGame(customClone);
+    } else {
+        game.startGame(curId);
+    }
 }
 
 const restartBtn = document.getElementById('restart-game-btn');
@@ -1909,11 +1995,16 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
             // Look up the live slot at click/hover time so reusing DOM across identical
             // signatures (e.g. switching between two Barracks) never fires a stale closure.
             if (!cmd.disabled) {
-                btn.onclick = () => {
+                btn.onclick = (ev: MouseEvent) => {
                     const liveCmd = currentCommandSlots[slotIdx];
                     if (!liveCmd || liveCmd.disabled) return;
                     const prevMode = game.interactionMode;
-                    liveCmd.onClick();
+                    game.pendingBatchCount = ev.shiftKey ? 5 : 1;
+                    try {
+                        liveCmd.onClick();
+                    } finally {
+                        game.pendingBatchCount = 1;
+                    }
                     const isBuildClick =
                         game.interactionMode !== prevMode &&
                         (game.interactionMode.startsWith('Build') || game.interactionMode === 'DigMoat');
@@ -2310,9 +2401,25 @@ function updateUI() {
     // Top Bar (Player Mode) — always reflect the local seat (host=0, guest=1)
     const me = game.localPlayerIndex;
     resourceTickerHUD.tick(performance.now(), getLocalResourceSnapshot(), game.drainResourceDeltas());
-    populationCount.textContent = `${game.getPopulation(me)}/${game.getMaxPopulation(me)}`;
+    const popNow = game.getPopulation(me);
+    const popCap = game.getMaxPopulation(me);
+    const upkeepStatus = game.getUpkeepStatus(me);
+    populationCount.textContent = upkeepStatus.isSupplyBlocked
+        ? `${popNow}/${popCap} MAX`
+        : `${popNow}/${popCap}`;
+    populationCount.style.color = upkeepStatus.isSupplyBlocked
+        ? '#ef4444'
+        : (upkeepStatus.isNearSupplyCap ? '#f59e0b' : upkeepStatus.color);
+    const popParent = populationCount.parentElement;
+    if (popParent) {
+        popParent.title = upkeepStatus.isSupplyBlocked
+            ? `Supply Blocked (${popNow}/${popCap}) — Build Farms, Houses, or Upgrade Town Hall • ${upkeepStatus.label}`
+            : `Population ${popNow}/${popCap} • ${upkeepStatus.label}`;
+    }
     commanderHUD.update();
     dynasticAgeModal.update();
+    if (techTreeModal.isOpen()) techTreeModal.render();
+    tacticalMinimapBar.setVisible(game.isPlaying && !game.isGameOver && Boolean(mainMenu?.classList.contains('hidden')));
     tacticalMoraleHUD.update();
     updateTDTopBar();
     updateSuperweaponTopBar();
@@ -2339,7 +2446,10 @@ function updateUI() {
     }
     
     const scenario = game.currentScenario;
-    if (scenario?.id === 'siege_citadel') {
+    const skirmishHud = game.getSkirmishHudObjective();
+    if (skirmishHud) {
+        objectiveDisplay.textContent = skirmishHud;
+    } else if (scenario?.id === 'siege_citadel') {
         const objs = scenario.objectives;
         const currentObj = objs.find(o => !(o as any).isCompleted) || objs[objs.length - 1];
         if (currentObj) {
@@ -2732,6 +2842,8 @@ const escapeModalStack: ModalClosable[] = [
     heroSheetModal,
     commanderHUD,
     dynasticAgeModal,
+    techTreeModal,
+    skirmishLobbyModal,
     castleLifeModal,
     weatherForecastModal,
     elementModalAdapter(() => document.getElementById('settings-modal'), () => closeSettings())
@@ -2774,6 +2886,40 @@ game.hotkeyRouter.register('modal', (e) => {
             pauseMenu.classList.add('hidden');
         }
         updatePauseDisplay();
+        return true;
+    }
+    return false;
+});
+
+// Quicksave (F5), Quickload (F9), and Tactical Minimap Ping (G) shortcuts
+game.hotkeyRouter.register('global', (e) => {
+    if (game.keybinds.isCapturing) return false;
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return false;
+    if (e.key === 'F5' && game.isPlaying && !game.isGameOver) {
+        e.preventDefault();
+        game.saveCurrentMatch(QUICKSAVE_SLOT_ID, 'Quicksave');
+        return true;
+    }
+    if (e.key === 'F9') {
+        e.preventDefault();
+        if (game.loadSavedMatch(QUICKSAVE_SLOT_ID)) {
+            mainMenu?.classList.add('hidden');
+            pauseMenu?.classList.add('hidden');
+            document.getElementById('game-over-screen')?.classList.add('hidden');
+            updateUI();
+        }
+        return true;
+    }
+    if ((e.key === 'g' || e.key === 'G') && game.isPlaying && !game.isGameOver && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        game.renderManager.minimapPingArmed = !game.renderManager.minimapPingArmed;
+        tacticalMinimapBar.setPingArmed(game.renderManager.minimapPingArmed);
+        game.audio.playUIClick();
+        return true;
+    }
+    if ((e.key === 'm' || e.key === 'M') && e.altKey && game.isPlaying && !game.isGameOver && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        tacticalMinimapBar.cycleFilter(e.shiftKey ? -1 : 1);
         return true;
     }
     return false;

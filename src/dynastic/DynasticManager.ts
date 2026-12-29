@@ -3,6 +3,7 @@ import {
     ActiveEntities, DynasticAgeState, SacredSiteState, Masks, ComponentMask, Transform, 
     Combat, Faction 
 } from '../ecs/Components';
+import { SKIRMISH_OBJECTIVES, getFactionObjectiveBonuses } from '../world/SkirmishObjectives';
 
 export interface LandmarkDef {
     unitType: number;
@@ -176,6 +177,7 @@ export class DynasticManager {
 
     // Victory Constants
     public readonly VICTORY_TIMER_MAX = 600; // 10 minutes
+    private lastContestAlertSec: Float64Array = new Float64Array([-999, -999, -999]);
 
     constructor(game: Game) {
         this.game = game;
@@ -209,6 +211,7 @@ export class DynasticManager {
             SacredSiteState.controllingFaction[s] = -1; // Neutral
             SacredSiteState.captureProgress[s] = 0;
             SacredSiteState.capturingFaction[s] = -1;
+            this.lastContestAlertSec[s] = -999;
         }
     }
 
@@ -323,12 +326,68 @@ export class DynasticManager {
 
             if (totalPresent === 1 && dominantFaction !== -1) {
                 if (SacredSiteState.controllingFaction[s] !== dominantFaction) {
+                    const prevProgress = SacredSiteState.captureProgress[s];
                     SacredSiteState.capturingFaction[s] = dominantFaction;
                     SacredSiteState.captureProgress[s] += dt;
+
+                    // Early warning alert when enemy begins contesting a player-held or neutral objective
+                    if (
+                        dominantFaction !== 0 &&
+                        prevProgress < 1.2 &&
+                        SacredSiteState.captureProgress[s] >= 1.2 &&
+                        this.game.gameTime - this.lastContestAlertSec[s] >= 22 &&
+                        (this.game as any).alerts?.push
+                    ) {
+                        this.lastContestAlertSec[s] = this.game.gameTime;
+                        const objDef = SKIRMISH_OBJECTIVES[s];
+                        const objName = objDef ? objDef.name : `Sacred Site ${s + 1}`;
+                        const wasPlayerHeld = SacredSiteState.controllingFaction[s] === 0;
+                        (this.game as any).alerts.push({
+                            category: 'objective',
+                            priority: wasPlayerHeld ? 'critical' : 'normal',
+                            title: wasPlayerHeld ? `${objName} Under Raid!` : `Enemy Capturing ${objName}`,
+                            detail: wasPlayerHeld
+                                ? 'Enemy raiders contesting your site — click to defend'
+                                : (objDef ? objDef.buffLabel : 'Click to intercept raiders'),
+                            x: sx,
+                            y: sy,
+                            gameTimeSec: this.game.gameTime,
+                        });
+                        this.game.renderManager?.addMinimapPing(sx, sy, wasPlayerHeld ? 0xef4444 : 0xf97316, 2.4);
+                    }
+
                     if (SacredSiteState.captureProgress[s] >= 15.0) { // 15s to capture
                         SacredSiteState.controllingFaction[s] = dominantFaction;
                         SacredSiteState.captureProgress[s] = 0;
-                        this.game.renderManager.spawnDamageText(sx, sy - 30, `🚩 SACRED SITE CAPTURED! (Faction ${dominantFaction})`, false, 0xfbbf24);
+                        const objDef = SKIRMISH_OBJECTIVES[s];
+                        const objName = objDef ? objDef.name : `Sacred Site ${s + 1}`;
+                        const objLabel = objDef ? `${objDef.name} (${objDef.buffLabel})` : `Sacred Site ${s + 1}`;
+                        (this.game as any).matchAnalytics?.recordObjectiveCaptured?.(dominantFaction);
+                        this.game.replayManager?.recordCombatEvent({
+                            timestampMs: Math.round(this.game.gameTime * 1000),
+                            turn: this.game.lockstepController?.currentTurn ?? 0,
+                            kind: 'objective',
+                            faction: dominantFaction,
+                            x: sx,
+                            y: sy,
+                            summary: `${dominantFaction === 0 ? 'Player' : 'Enemy'} captured ${objName}`,
+                            detail: objDef ? objDef.buffLabel : 'Strategic objective secured',
+                        });
+                        this.game.renderManager.spawnDamageText(sx, sy - 30, `🚩 ${objLabel} CAPTURED!`, false, objDef ? objDef.accentColor : 0xfbbf24);
+                        if ((this.game as any).alerts?.push) {
+                            const isPlayer = dominantFaction === 0;
+                            (this.game as any).alerts.push({
+                                category: 'objective',
+                                title: isPlayer
+                                    ? `${objDef ? objDef.name : 'Objective'} Secured`
+                                    : `${objDef ? objDef.name : 'Objective'} Lost`,
+                                detail: objDef ? objDef.buffLabel : 'Strategic objective changed hands',
+                                x: sx,
+                                y: sy,
+                                gameTimeSec: this.game.gameTime,
+                            });
+                            this.game.renderManager?.addMinimapPing(sx, sy, isPlayer ? 0x38bdf8 : 0xf97316, 2.2);
+                        }
                         this.game.audio.playSpatial('alert', sx, sy, 0, 0);
                     }
                 }
@@ -406,5 +465,24 @@ export class DynasticManager {
         if (l1 === 177 || l2 === 173) this.game.food += 2.0 * dt;
         // Grand Guild Cathedral (175): +15 Favor/s
         if (l3 === 175) this.game.favor = Math.min(500, (this.game.favor || 0) + 15 * dt);
+
+        // 5. Capturable Mid-Map Skirmish Objective Buffs (Aether Shrine, Supply Depot, War Relic Tower)
+        const playerObj = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, 0);
+        if (playerObj.favorPerSec > 0) {
+            this.game.favor = Math.min(500, (this.game.favor || 0) + playerObj.favorPerSec * dt);
+        }
+        if (playerObj.goldPerSec > 0) {
+            this.game.resources += playerObj.goldPerSec * dt;
+        }
+        if (playerObj.foodPerSec > 0) {
+            this.game.food += playerObj.foodPerSec * dt;
+        }
+        const aiObj = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, 1);
+        if (aiObj.goldPerSec > 0) {
+            this.game.aiResources += aiObj.goldPerSec * dt;
+        }
+        if (aiObj.foodPerSec > 0 && (this.game as any).aiFood !== undefined) {
+            (this.game as any).aiFood += aiObj.foodPerSec * dt;
+        }
     }
 }

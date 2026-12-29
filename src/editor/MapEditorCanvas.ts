@@ -1,14 +1,34 @@
 import { cosmeticRandom } from '../core/DeterministicRandom';
 import { EditorTileType, TILE_DEFINITIONS, type CustomMapData, type PlacedEntityData, type PaletteItem } from '../config/CustomScenarioTypes';
 import { createNoise2D } from 'simplex-noise';
+import {
+    getSymmetricTileCoordinates as computeSymmetricTiles,
+    getSymmetricWorldPoints,
+    getSymmetryAxisGuides,
+    mirrorFactionForSymmetry,
+    mirrorMapFromHalf,
+    type SymmetryMode,
+} from './MapSymmetry';
 
+export type { SymmetryMode } from './MapSymmetry';
 export type EditorTool = 'brush' | 'fill' | 'place' | 'select' | 'erase';
-export type SymmetryMode = 'none' | 'diagonal' | 'horizontal' | 'quad';
+
+export interface EditorHistoryState {
+    index: number;
+    total: number;
+    undoCount: number;
+    redoCount: number;
+    canUndo: boolean;
+    canRedo: boolean;
+    lastAction: string;
+    nextRedoAction: string | null;
+}
 
 export interface EditorCanvasCallbacks {
     onSelectEntity?: (entity: PlacedEntityData | null) => void;
     onMapChange?: () => void;
     onCursorMove?: (tileX: number, tileY: number, worldX: number, worldY: number) => void;
+    onHistoryChange?: (state: EditorHistoryState) => void;
 }
 
 /** Returns integer grid tiles along a Bresenham line from (x0, y0) to (x1, y1), inclusive. */
@@ -84,9 +104,9 @@ export class MapEditorCanvas {
     public hoverWorldY: number = 0;
 
     // Undo / Redo History
-    private history: string[] = [];
+    private history: { label: string; snapshot: string }[] = [];
     private historyIndex: number = -1;
-    private maxHistory: number = 40;
+    private maxHistory: number = 60;
 
     public callbacks: EditorCanvasCallbacks = {};
     private isDestroyed: boolean = false;
@@ -120,7 +140,7 @@ export class MapEditorCanvas {
         this.selectedEntities = [];
         this.history = [];
         this.historyIndex = -1;
-        this.saveHistoryState();
+        this.saveHistoryState('Initial Map');
     }
 
     private initTileGrid() {
@@ -211,10 +231,11 @@ export class MapEditorCanvas {
                 this.paintTileBrush(tile.col, tile.row, this.currentTileType, this.brushSize);
             } else if (this.currentTool === 'fill') {
                 this.floodFill(tile.col, tile.row, this.currentTileType);
-                this.saveHistoryState();
+                this.saveHistoryState('Flood Fill');
             } else if (this.currentTool === 'place') {
+                const label = this.currentPaletteItem ? `Place ${this.currentPaletteItem.name}` : 'Place Item';
                 this.placeCurrentItem(world.x, world.y);
-                this.saveHistoryState();
+                this.saveHistoryState(label);
             } else if (this.currentTool === 'select') {
                 const clickedEntity = this.findEntityAt(world.x, world.y);
                 if (clickedEntity) {
@@ -292,8 +313,10 @@ export class MapEditorCanvas {
     };
 
     private onMouseUp = () => {
-        if (this.isPainting || this.isDraggingEntity) {
-            this.saveHistoryState();
+        if (this.isPainting) {
+            this.saveHistoryState(this.currentTool === 'erase' ? 'Erase' : 'Paint Terrain');
+        } else if (this.isDraggingEntity) {
+            this.saveHistoryState('Move Entity');
         }
         if (this.isBoxSelecting) {
             this.finishBoxSelect();
@@ -329,14 +352,16 @@ export class MapEditorCanvas {
                 this.selectedEntity = null;
                 this.selectedEntities = [];
                 if (this.callbacks.onSelectEntity) this.callbacks.onSelectEntity(null);
-                this.saveHistoryState();
+                this.saveHistoryState('Delete Entity');
             }
         } else if (e.key === 'g' || e.key === 'G') {
             this.showGrid = !this.showGrid;
-        } else if (e.key === 'z' && (e.ctrlKey || e.metaKey)) {
+        } else if ((e.key === 'z' || e.key === 'Z') && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
             if (e.shiftKey) this.redo();
             else this.undo();
-        } else if (e.key === 'y' && (e.ctrlKey || e.metaKey)) {
+        } else if ((e.key === 'y' || e.key === 'Y') && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
             this.redo();
         }
     };
@@ -362,22 +387,26 @@ export class MapEditorCanvas {
 
     public floodFill(startCol: number, startRow: number, newTile: EditorTileType) {
         if (startCol < 0 || startCol >= this.mapData.cols || startRow < 0 || startRow >= this.mapData.rows) return;
-        const targetTile = this.mapData.tileGrid[startCol][startRow];
-        if (targetTile === newTile) return;
+        const seeds = this.getSymmetricTileCoordinates(startCol, startRow);
 
-        const queue: [number, number][] = [[startCol, startRow]];
-        const visited = new Set<string>();
+        for (const [seedCol, seedRow] of seeds) {
+            const targetTile = this.mapData.tileGrid[seedCol][seedRow];
+            if (targetTile === newTile) continue;
 
-        while (queue.length > 0) {
-            const [x, y] = queue.pop()!;
-            const key = `${x},${y}`;
-            if (visited.has(key)) continue;
-            visited.add(key);
+            const queue: [number, number][] = [[seedCol, seedRow]];
+            const visited = new Set<string>();
 
-            if (x >= 0 && x < this.mapData.cols && y >= 0 && y < this.mapData.rows) {
-                if (this.mapData.tileGrid[x][y] === targetTile) {
-                    this.mapData.tileGrid[x][y] = newTile;
-                    queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+            while (queue.length > 0) {
+                const [x, y] = queue.pop()!;
+                const key = `${x},${y}`;
+                if (visited.has(key)) continue;
+                visited.add(key);
+
+                if (x >= 0 && x < this.mapData.cols && y >= 0 && y < this.mapData.rows) {
+                    if (this.mapData.tileGrid[x][y] === targetTile) {
+                        this.mapData.tileGrid[x][y] = newTile;
+                        queue.push([x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]);
+                    }
                 }
             }
         }
@@ -388,78 +417,119 @@ export class MapEditorCanvas {
         if (!this.currentPaletteItem) return;
         const item = this.currentPaletteItem;
 
-        // Snap to grid for buildings/resources, free for units
+        // Snap to grid for buildings/resources/spawns, free for units
         const snap = item.category === 'building' || item.category === 'resource' || item.category === 'spawn';
-        const finalX = snap ? Math.round(wx / 20) * 20 : wx;
-        const finalY = snap ? Math.round(wy / 20) * 20 : wy;
+        const baseX = snap ? Math.round(wx / 20) * 20 : wx;
+        const baseY = snap ? Math.round(wy / 20) * 20 : wy;
+
+        const points = getSymmetricWorldPoints(baseX, baseY, this.mapData.cols, this.mapData.rows, this.symmetryMode, 20);
+        const snappedPoints = points.map((pt) => ({
+            x: snap ? Math.round(pt.x / 20) * 20 : pt.x,
+            y: snap ? Math.round(pt.y / 20) * 20 : pt.y,
+            isMirrored: pt.isMirrored,
+        }));
 
         if (item.category === 'spawn') {
+            const primary = snappedPoints[0];
             if (item.id === 'spawn_player') {
-                this.mapData.playerBase = { x: finalX, y: finalY };
+                this.mapData.playerBase = { x: primary.x, y: primary.y };
+                if (snappedPoints.length > 1) {
+                    const opp = snappedPoints[snappedPoints.length - 1];
+                    this.mapData.enemyBase = { x: opp.x, y: opp.y };
+                }
             } else {
-                this.mapData.enemyBase = { x: finalX, y: finalY };
+                this.mapData.enemyBase = { x: primary.x, y: primary.y };
+                if (snappedPoints.length > 1) {
+                    const opp = snappedPoints[snappedPoints.length - 1];
+                    this.mapData.playerBase = { x: opp.x, y: opp.y };
+                }
             }
         } else if (item.category === 'resource') {
-            if (item.id === 'res_gold') {
-                this.mapData.resourceNodes.push({ x: finalX, y: finalY });
-            } else if (item.id === 'res_tree') {
-                this.mapData.treeNodes.push({ x: finalX, y: finalY });
-            } else if (item.id === 'res_stone') {
-                this.mapData.stoneNodes.push({ x: finalX, y: finalY });
+            for (const pt of snappedPoints) {
+                if (item.id === 'res_gold') {
+                    this.mapData.resourceNodes.push({ x: pt.x, y: pt.y });
+                } else if (item.id === 'res_tree') {
+                    this.mapData.treeNodes.push({ x: pt.x, y: pt.y });
+                } else if (item.id === 'res_stone') {
+                    this.mapData.stoneNodes.push({ x: pt.x, y: pt.y });
+                }
             }
         } else if (item.category === 'creep') {
-            const newId = this.mapData.camps.length + 1;
-            this.mapData.camps.push({
-                id: newId,
-                tier: item.tier || 1,
-                x: finalX,
-                y: finalY,
-                name: item.name
-            });
+            for (const pt of snappedPoints) {
+                const newId = this.mapData.camps.length + 1;
+                this.mapData.camps.push({
+                    id: newId,
+                    tier: item.tier || 1,
+                    x: pt.x,
+                    y: pt.y,
+                    name: item.name
+                });
+            }
         } else if (item.category === 'shop') {
             const shopType = item.id === 'shop_merchant' ? 'merchant' : 'tavern';
-            this.mapData.shops.push({ type: shopType, x: finalX, y: finalY });
+            for (const pt of snappedPoints) {
+                this.mapData.shops.push({ type: shopType, x: pt.x, y: pt.y });
+            }
         } else if (item.category === 'building') {
-            const newBld: PlacedEntityData = {
-                id: 'bld_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 6),
-                type: item.id,
-                name: item.name,
-                category: 'building',
-                faction: item.defaultFactionId,
-                x: finalX,
-                y: finalY,
-                unitTypeNumber: item.unitTypeNumber
-            };
-            this.mapData.placedBuildings.push(newBld);
-            this.selectedEntity = newBld;
-            if (this.callbacks.onSelectEntity) this.callbacks.onSelectEntity(newBld);
+            let firstBld: PlacedEntityData | null = null;
+            for (const pt of snappedPoints) {
+                const newBld: PlacedEntityData = {
+                    id: 'bld_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 6),
+                    type: item.id,
+                    name: item.name,
+                    category: 'building',
+                    faction: mirrorFactionForSymmetry(item.defaultFactionId, pt.isMirrored),
+                    x: pt.x,
+                    y: pt.y,
+                    unitTypeNumber: item.unitTypeNumber
+                };
+                this.mapData.placedBuildings.push(newBld);
+                if (!firstBld) firstBld = newBld;
+            }
+            if (firstBld) {
+                this.selectedEntity = firstBld;
+                if (this.callbacks.onSelectEntity) this.callbacks.onSelectEntity(firstBld);
+            }
         } else if (item.category === 'unit' || item.category === 'hero') {
-            const newUnit: PlacedEntityData = {
-                id: 'unit_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 6),
-                type: item.id,
-                name: item.name,
-                category: item.category,
-                faction: item.defaultFactionId,
-                x: finalX,
-                y: finalY,
-                unitTypeNumber: item.unitTypeNumber
-            };
-            this.mapData.placedUnits.push(newUnit);
-            this.selectedEntity = newUnit;
-            if (this.callbacks.onSelectEntity) this.callbacks.onSelectEntity(newUnit);
+            let firstUnit: PlacedEntityData | null = null;
+            for (const pt of snappedPoints) {
+                const newUnit: PlacedEntityData = {
+                    id: 'unit_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 6),
+                    type: item.id,
+                    name: item.name,
+                    category: item.category,
+                    faction: mirrorFactionForSymmetry(item.defaultFactionId, pt.isMirrored),
+                    x: pt.x,
+                    y: pt.y,
+                    unitTypeNumber: item.unitTypeNumber
+                };
+                this.mapData.placedUnits.push(newUnit);
+                if (!firstUnit) firstUnit = newUnit;
+            }
+            if (firstUnit) {
+                this.selectedEntity = firstUnit;
+                if (this.callbacks.onSelectEntity) this.callbacks.onSelectEntity(firstUnit);
+            }
         }
         if (this.callbacks.onMapChange) this.callbacks.onMapChange();
     }
 
     public eraseAt(wx: number, wy: number, col: number, row: number, notify: boolean = true) {
-        // 1. Remove entity near cursor
-        const entity = this.findEntityAt(wx, wy, 25);
-        if (entity) {
-            this.deleteEntity(entity);
-        } else {
-            // Revert terrain to Grass
-            if (col >= 0 && col < this.mapData.cols && row >= 0 && row < this.mapData.rows) {
-                this.mapData.tileGrid[col][row] = EditorTileType.Grass;
+        const worldPoints = getSymmetricWorldPoints(wx, wy, this.mapData.cols, this.mapData.rows, this.symmetryMode, 20);
+        let removedAnyEntity = false;
+        for (const pt of worldPoints) {
+            const entity = this.findEntityAt(pt.x, pt.y, 25);
+            if (entity) {
+                this.deleteEntity(entity);
+                removedAnyEntity = true;
+            }
+        }
+        if (!removedAnyEntity) {
+            const tilePoints = this.getSymmetricTileCoordinates(col, row);
+            for (const [tx, ty] of tilePoints) {
+                if (tx >= 0 && tx < this.mapData.cols && ty >= 0 && ty < this.mapData.rows) {
+                    this.mapData.tileGrid[tx][ty] = EditorTileType.Grass;
+                }
             }
         }
         if (notify && this.callbacks.onMapChange) this.callbacks.onMapChange();
@@ -547,22 +617,18 @@ export class MapEditorCanvas {
     }
 
     private getSymmetricTileCoordinates(cx: number, cy: number): [number, number][] {
-        const results: [number, number][] = [[cx, cy]];
-        if (this.symmetryMode === 'none') return results;
+        return computeSymmetricTiles(cx, cy, this.mapData.cols, this.mapData.rows, this.symmetryMode);
+    }
 
-        const cols = this.mapData.cols;
-        const rows = this.mapData.rows;
-
-        if (this.symmetryMode === 'diagonal') {
-            results.push([rows - 1 - cy, cols - 1 - cx]);
-        } else if (this.symmetryMode === 'horizontal') {
-            results.push([cols - 1 - cx, cy]);
-        } else if (this.symmetryMode === 'quad') {
-            results.push([cols - 1 - cx, cy]);
-            results.push([cx, rows - 1 - cy]);
-            results.push([cols - 1 - cx, rows - 1 - cy]);
-        }
-        return results;
+    /** Mirrors the primary half/quadrant of the map across the given (or active) symmetry mode, pushing an undo step. */
+    public applyAutoMirrorBalance(mode?: SymmetryMode): SymmetryMode {
+        const effective: SymmetryMode = (mode && mode !== 'none')
+            ? mode
+            : (this.symmetryMode !== 'none' ? this.symmetryMode : 'diagonal');
+        mirrorMapFromHalf(this.mapData, effective, 20);
+        this.saveHistoryState(`Mirror Map (${effective})`);
+        if (this.callbacks.onMapChange) this.callbacks.onMapChange();
+        return effective;
     }
 
     // --- PROCEDURAL GENERATION ---
@@ -588,24 +654,59 @@ export class MapEditorCanvas {
             }
         }
 
-        // Apply symmetry if requested
-        if (options.symmetry === 'diagonal') {
-            for (let x = 0; x < this.mapData.cols; x++) {
-                for (let y = 0; y < this.mapData.rows; y++) {
-                    if (x + y > this.mapData.cols) {
-                        const mx = this.mapData.cols - 1 - y;
-                        const my = this.mapData.rows - 1 - x;
-                        this.mapData.tileGrid[x][y] = this.mapData.tileGrid[mx][my];
+        // Apply requested symmetry mode across generated terrain
+        const sym = options.symmetry ?? 'none';
+        if (sym !== 'none') {
+            const cols = this.mapData.cols;
+            const rows = this.mapData.rows;
+            for (let x = 0; x < cols; x++) {
+                for (let y = 0; y < rows; y++) {
+                    const primary =
+                        sym === 'horizontal' ? x < cols / 2
+                        : sym === 'vertical' ? y < rows / 2
+                        : sym === 'diagonal' ? (x / cols) + (y / rows) <= 1.0
+                        : (x < cols / 2 && y < rows / 2);
+                    if (!primary) continue;
+                    const tile = this.mapData.tileGrid[x][y];
+                    for (const [tx, ty] of computeSymmetricTiles(x, y, cols, rows, sym)) {
+                        this.mapData.tileGrid[tx][ty] = tile;
                     }
                 }
             }
         }
-        this.saveHistoryState();
+        this.saveHistoryState('Generate Terrain');
         if (this.callbacks.onMapChange) this.callbacks.onMapChange();
     }
 
     // --- UNDO / REDO ---
-    private saveHistoryState() {
+    public canUndo(): boolean {
+        return this.historyIndex > 0;
+    }
+
+    public canRedo(): boolean {
+        return this.historyIndex < this.history.length - 1;
+    }
+
+    public getHistoryState(): EditorHistoryState {
+        return {
+            index: this.historyIndex,
+            total: this.history.length,
+            undoCount: Math.max(0, this.historyIndex),
+            redoCount: Math.max(0, this.history.length - 1 - this.historyIndex),
+            canUndo: this.canUndo(),
+            canRedo: this.canRedo(),
+            lastAction: this.history[this.historyIndex]?.label ?? 'Initial Map',
+            nextRedoAction: this.history[this.historyIndex + 1]?.label ?? null,
+        };
+    }
+
+    private notifyHistoryChange(): void {
+        if (this.callbacks.onHistoryChange) {
+            this.callbacks.onHistoryChange(this.getHistoryState());
+        }
+    }
+
+    public saveHistoryState(label: string = 'Edit') {
         const snapshot = JSON.stringify({
             tileGrid: this.mapData.tileGrid,
             placedUnits: this.mapData.placedUnits,
@@ -619,31 +720,44 @@ export class MapEditorCanvas {
             enemyBase: this.mapData.enemyBase
         });
 
+        // Skip duplicate no-op snapshot
+        if (this.historyIndex >= 0 && this.history[this.historyIndex]?.snapshot === snapshot) {
+            return;
+        }
+
         // Truncate history if branching
         if (this.historyIndex < this.history.length - 1) {
             this.history = this.history.slice(0, this.historyIndex + 1);
         }
 
-        this.history.push(snapshot);
+        this.history.push({ label, snapshot });
         if (this.history.length > this.maxHistory) {
             this.history.shift();
+            this.historyIndex = this.history.length - 1;
         } else {
             this.historyIndex++;
         }
+        this.notifyHistoryChange();
     }
 
-    public undo() {
+    public undo(): boolean {
         if (this.historyIndex > 0) {
             this.historyIndex--;
-            this.applyHistorySnapshot(this.history[this.historyIndex]);
+            this.applyHistorySnapshot(this.history[this.historyIndex].snapshot);
+            this.notifyHistoryChange();
+            return true;
         }
+        return false;
     }
 
-    public redo() {
+    public redo(): boolean {
         if (this.historyIndex < this.history.length - 1) {
             this.historyIndex++;
-            this.applyHistorySnapshot(this.history[this.historyIndex]);
+            this.applyHistorySnapshot(this.history[this.historyIndex].snapshot);
+            this.notifyHistoryChange();
+            return true;
         }
+        return false;
     }
 
     private applyHistorySnapshot(jsonStr: string) {
@@ -906,24 +1020,54 @@ export class MapEditorCanvas {
             ctx.strokeRect(minX, minY, boxW, boxH);
         }
 
-        // 12. Tool Hover Previews
-        if (this.hoverTileX >= 0 && this.hoverTileX < cols && this.hoverTileY >= 0 && this.hoverTileY < rows) {
-            if (this.currentTool === 'brush') {
-                const half = Math.floor(this.brushSize / 2);
-                const points = this.getSymmetricTileCoordinates(this.hoverTileX, this.hoverTileY);
-                for (const [px, py] of points) {
-                    ctx.strokeStyle = '#fbbf24';
-                    ctx.lineWidth = 2;
-                    ctx.strokeRect((px - half) * 20, (py - half) * 20, this.brushSize * 20, this.brushSize * 20);
-                }
-            } else if (this.currentTool === 'place' && this.currentPaletteItem) {
-                ctx.fillStyle = 'rgba(251, 191, 36, 0.4)';
+        // 11.5 Symmetry Axis Guides
+        if (this.symmetryMode !== 'none') {
+            const guides = getSymmetryAxisGuides(cols, rows, this.symmetryMode, 20);
+            ctx.save();
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+            ctx.lineWidth = Math.max(1.25, 2 / this.zoom);
+            ctx.setLineDash([8 / this.zoom, 6 / this.zoom]);
+            for (const g of guides) {
                 ctx.beginPath();
-                ctx.arc(this.hoverWorldX, this.hoverWorldY, this.currentPaletteItem.radius || 15, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.strokeStyle = '#fbbf24';
-                ctx.lineWidth = 2;
+                ctx.moveTo(g.x1, g.y1);
+                ctx.lineTo(g.x2, g.y2);
                 ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        // 12. Tool Hover Previews (with mirrored ghost highlights)
+        if (this.hoverTileX >= 0 && this.hoverTileX < cols && this.hoverTileY >= 0 && this.hoverTileY < rows) {
+            if (this.currentTool === 'brush' || this.currentTool === 'erase') {
+                const sz = this.currentTool === 'erase' ? 1 : this.brushSize;
+                const half = Math.floor(sz / 2);
+                const points = this.getSymmetricTileCoordinates(this.hoverTileX, this.hoverTileY);
+                points.forEach(([px, py], idx) => {
+                    const isPrimary = idx === 0;
+                    const strokeColor = this.currentTool === 'erase'
+                        ? (isPrimary ? '#ef4444' : 'rgba(248, 113, 113, 0.72)')
+                        : (isPrimary ? '#fbbf24' : '#38bdf8');
+                    const fillColor = this.currentTool === 'erase'
+                        ? 'rgba(239, 68, 68, 0.16)'
+                        : (isPrimary ? 'rgba(251, 191, 36, 0.14)' : 'rgba(56, 189, 248, 0.14)');
+                    ctx.fillStyle = fillColor;
+                    ctx.fillRect((px - half) * 20, (py - half) * 20, sz * 20, sz * 20);
+                    ctx.strokeStyle = strokeColor;
+                    ctx.lineWidth = isPrimary ? 2 : 1.5;
+                    ctx.strokeRect((px - half) * 20, (py - half) * 20, sz * 20, sz * 20);
+                });
+            } else if (this.currentTool === 'place' && this.currentPaletteItem) {
+                const symPts = getSymmetricWorldPoints(this.hoverWorldX, this.hoverWorldY, cols, rows, this.symmetryMode, 20);
+                for (const pt of symPts) {
+                    const radius = this.currentPaletteItem.radius || 15;
+                    ctx.fillStyle = pt.isMirrored ? 'rgba(56, 189, 248, 0.30)' : 'rgba(251, 191, 36, 0.40)';
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = pt.isMirrored ? '#38bdf8' : '#fbbf24';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
             }
         }
 

@@ -12,9 +12,12 @@ import { combatSystem } from './ecs/systems/CombatSystem';
 import { movementSystem } from './ecs/systems/MovementSystem';
 import type { GameContext } from './ecs/Systems';
 import { GameConfig } from './config/GameConfig';
-import { ActiveEntities, ComponentMask, Transform, Combat, Faction, UnitType, Selected, Masks, MAX_ENTITIES, HeroCooldowns, UnitStance, ConstructionProgress, HeroProgression, TowerDefenseState, MoraleState } from './ecs/Components';
+import { ActiveEntities, ComponentMask, Transform, Combat, Faction, UnitType, Selected, Masks, MAX_ENTITIES, HeroCooldowns, UnitStance, ConstructionProgress, HeroProgression, TowerDefenseState, MoraleState, WorkerState, SacredSiteState } from './ecs/Components';
+import { planWorkerRebalance } from './economy/ResourceNodes';
+import { computeUpkeepStatus, getHousingSupplyForUnitType, type UpkeepStatus } from './economy/SupplyUpkeep';
+import { getFactionObjectiveBonuses } from './world/SkirmishObjectives';
 import { cycleSubgroup, resolveActiveSubgroup } from './managers/SelectionHandler';
-import { SpatialHashGrid } from './ecs/SpatialHashGrid';
+import { DEFAULT_SPATIAL_CELL_SIZE, SpatialHashGrid, createSpatialHashGridForWorld } from './ecs/SpatialHashGrid';
 import { AudioManager } from './audio/AudioManager';
 import { VoiceManager } from './audio/VoiceManager';
 import { HeroManager } from './managers/HeroManager';
@@ -37,13 +40,20 @@ import {
     saveAIPersonality,
     type AIPersonalityId,
 } from './ai/AIPersonality';
-import { BattlefieldAlertFeed } from './core/BattlefieldAlerts';
+import {
+    BattlefieldAlertFeed,
+    computeCenteredCameraPosition,
+    getAlertCategoryColor,
+    getBattlefieldSectorLabel,
+    type BattlefieldAlertCategory,
+} from './core/BattlefieldAlerts';
 import { unitTypeNames } from './ui/UIConstants';
 import type { InteractionMode } from './core/Types';
 import { EffectManager } from './effects/EffectManager';
 
 import { Scenarios } from './config/Scenarios';
 import type { ScenarioConfig } from './config/Scenarios';
+import { getVeteranStatBonuses } from './campaign/RetinueAndCouncil';
 import { RenderManager } from './managers/RenderManager';
 import { InputManager } from './managers/InputManager';
 import { CombatManager } from './managers/CombatManager';
@@ -70,6 +80,20 @@ import { restoreFreshState } from './core/freshState';
 import { getTownHallTier, isTownHall, isBuildingType, isPopulationUnit } from './ecs/structureTypes';
 import { UnitTypeId } from './core/Constants';
 import { computeVictoryStars, type MatchEndResult } from './core/matchResult';
+import {
+    applyMatchSnapshotToGame,
+    captureMatchSnapshot,
+    loadMatchSnapshot,
+    QUICKSAVE_SLOT_ID,
+    saveMatchSnapshot,
+} from './core/MatchSaveManager';
+import {
+    evaluateSkirmishMatchOutcome,
+    formatSkirmishHudObjective,
+    getSkirmishDamageMultiplier,
+    getSkirmishGatherMultiplier,
+    shouldEntityDeathTriggerImmediateLoss,
+} from './core/SkirmishRules';
 import { WaypointManager } from './core/WaypointQueue';
 import { MatchAnalytics, type FactionLiveState } from './core/MatchAnalytics';
 import { GroundOrderPingStore } from './render/GroundOrderPings';
@@ -137,7 +161,7 @@ export class Game {
     public activeAlertLocation: { x: number, y: number } | null = null;
     public alertTimer: number = 0;
     public alerts: BattlefieldAlertFeed = new BattlefieldAlertFeed();
-    public minimapPings: { x: number, y: number, life: number, maxLife: number }[] = [];
+    public minimapPings: { x: number, y: number, life: number, maxLife: number, color?: number }[] = [];
     
     private lastTime: number = 0;
     private rafId: number = 0;
@@ -167,9 +191,10 @@ export class Game {
      * straight into a TRAIN_UNIT order (input layer), so the simulation tick
      * never reads the selection; the getter always reports 'None'.
      */
+    public pendingBatchCount: number = 1;
     public get spawnMode(): TrainableUnitName | 'None' { return 'None'; }
     public set spawnMode(unitName: TrainableUnitName | 'None') {
-        if (unitName !== 'None') this.requestTrainFromSelection(unitName);
+        if (unitName !== 'None') this.requestTrainFromSelection(unitName, this.pendingBatchCount);
     }
     public playerDoctrine: string | null = null;
     public aiDoctrine: string | null = null;
@@ -268,6 +293,8 @@ export class Game {
     public isPlaying: boolean = false;
     public currentScenario: ScenarioConfig | null = null;
     public gameTime: number = 0;
+    public sacredHoldTimers: [number, number] = [0, 0];
+    public lastMatchEndReason: string | null = null;
     public darkness: number = 0;
     public lightingState: DayNightLightingState = computeDayNightLighting(30, 'None', 'Clear');
     public renderManager: RenderManager;
@@ -314,8 +341,15 @@ export class Game {
 
     /** Centers the viewport on a world coordinate (used by replay event inspection & jump alerts). */
     public panCameraToWorld(wx: number, wy: number): void {
-        this.camera.x = -wx * this.camera.scale + window.innerWidth / 2;
-        this.camera.y = -wy * this.camera.scale + window.innerHeight / 2;
+        const viewW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const viewH = typeof window !== 'undefined' ? window.innerHeight : 720;
+        const pos = computeCenteredCameraPosition(wx, wy, this.camera.scale, viewW, viewH, this.cols * 20, this.rows * 20);
+        this.camera.x = pos.x;
+        this.camera.y = pos.y;
+        if (this.renderManager?.worldContainer) {
+            this.renderManager.worldContainer.position.set(this.camera.x, this.camera.y);
+            this.renderManager.mapNeedsRedraw = true;
+        }
     }
 
     constructor(canvas: HTMLCanvasElement) {
@@ -324,7 +358,7 @@ export class Game {
         this.productionQueueStore = new ProductionQueueStore(this.ecs, item => this.refundQueueItem(item));
         this.cols = Math.ceil(window.innerWidth / 20);
         this.rows = Math.ceil(window.innerHeight / 20);
-        this.grid = new SpatialHashGrid(this.cols, this.rows, 20, MAX_ENTITIES);
+        this.grid = createSpatialHashGridForWorld(this.cols * 20, this.rows * 20, DEFAULT_SPATIAL_CELL_SIZE, MAX_ENTITIES);
         this.renderManager = new RenderManager(this, this.canvas);
         this.hotkeyRouter.attach(window);
         this.inputManager = new InputManager(this, this.canvas);
@@ -426,25 +460,153 @@ export class Game {
     }
 
     /**
-     * Orders a unit from the local player's selected production building, or
-     * from the first production building they own when none is selected.
+     * Orders one or more units from the local player's selected production buildings,
+     * load-balancing each queued unit onto the building with the shortest queue.
+     * Supports Shift+Click batch queuing (batchCount = 5).
      */
-    public requestTrainFromSelection(unitName: TrainableUnitName) {
+    public requestTrainFromSelection(unitName: TrainableUnitName, batchCount: number = 1) {
         const me = this.localPlayerIndex;
-        let buildingId = this.getLocalSelectedIds().find(id => PRODUCTION_BUILDING_TYPES.includes(UnitType[id])) ?? -1;
-        if (buildingId === -1) {
+        const selectedProd = this.getLocalSelectedIds().filter(
+            id => PRODUCTION_BUILDING_TYPES.includes(UnitType[id]) && ConstructionProgress[id] <= 0
+        );
+        const candidates: number[] = selectedProd.length > 0 ? selectedProd : [];
+
+        if (candidates.length === 0) {
             const count = ActiveEntities.count;
             const dense = ActiveEntities.dense;
+            let firstId = -1;
             for (let k = 0; k < count; k++) {
                 const i = dense[k];
                 if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === me && (Masks[i] & ComponentMask.Transform) !== 0) {
-                    if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i])) {
-                        if (buildingId === -1 || i < buildingId) buildingId = i;
+                    if (PRODUCTION_BUILDING_TYPES.includes(UnitType[i]) && ConstructionProgress[i] <= 0) {
+                        if (firstId === -1 || i < firstId) firstId = i;
                     }
                 }
             }
+            if (firstId !== -1) candidates.push(firstId);
         }
-        if (buildingId !== -1) this.issueOrder({ type: 'TRAIN_UNIT', targetEntityId: buildingId, unitName });
+
+        if (candidates.length === 0) return;
+
+        // Track virtual queue lengths locally so a batch of 5 fans out evenly across all selected buildings
+        const virtualLen = new Map<number, number>();
+        for (const id of candidates) {
+            virtualLen.set(id, this.productionQueues.get(id)?.length ?? 0);
+        }
+
+        const total = Math.max(1, Math.min(10, Math.floor(batchCount)));
+        for (let b = 0; b < total; b++) {
+            let bestId = candidates[0];
+            let bestLen = virtualLen.get(bestId) ?? 0;
+            for (let c = 1; c < candidates.length; c++) {
+                const cid = candidates[c];
+                const len = virtualLen.get(cid) ?? 0;
+                if (len < bestLen || (len === bestLen && cid < bestId)) {
+                    bestLen = len;
+                    bestId = cid;
+                }
+            }
+            this.issueOrder({ type: 'TRAIN_UNIT', targetEntityId: bestId, unitName });
+            virtualLen.set(bestId, bestLen + 1);
+        }
+    }
+
+    /**
+     * Redistributes idle or oversaturated local-player workers across active Gold,
+     * Wood, and Stone nodes in one click.
+     */
+    public autoBalanceWorkers(): number {
+        const me = this.localPlayerIndex;
+        const workers: { id: number; x: number; y: number; workerState: number; isMoving: boolean }[] = [];
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Faction) === 0 || Faction[i] !== me) continue;
+            if (UnitType[i] !== 1 || Combat.hp[i] <= 0) continue;
+            workers.push({
+                id: i,
+                x: Transform.x[i],
+                y: Transform.y[i],
+                workerState: WorkerState[i],
+                isMoving: false,
+            });
+        }
+        const plan = planWorkerRebalance(
+            workers,
+            this.mapManager.resourceNodes,
+            this.mapManager.treeNodes,
+            this.mapManager.stoneNodes
+        );
+        if (plan.length === 0) return 0;
+
+        for (const step of plan) {
+            WorkerState[step.workerId] = step.targetState;
+            this.issueOrder({
+                type: 'MOVE',
+                entityIds: [step.workerId],
+                targetX: step.nodeX,
+                targetY: step.nodeY,
+                queue: false,
+            });
+        }
+        this.alerts.push({
+            category: 'unit',
+            title: 'Workers Rebalanced',
+            detail: `Reassigned ${plan.length} worker${plan.length === 1 ? '' : 's'} to active nodes`,
+            x: plan[0].nodeX,
+            y: plan[0].nodeY,
+            gameTimeSec: this.gameTime,
+        });
+        return plan.length;
+    }
+
+    /** Captures and persists the live match into a named or quicksave slot. */
+    public saveCurrentMatch(slotId: string = QUICKSAVE_SLOT_ID, label?: string): boolean {
+        if (this.currentScenario?.modifiers?.noQuicksave) {
+            this.alerts.push({
+                category: 'attack',
+                title: 'Ironman Honor Active',
+                detail: 'Mid-match saving is disabled for this skirmish',
+                x: this.mapManager.playerBase.x,
+                y: this.mapManager.playerBase.y,
+                gameTimeSec: this.gameTime,
+            });
+            return false;
+        }
+        const snapshot = captureMatchSnapshot(this, slotId, label);
+        if (!snapshot) return false;
+        const ok = saveMatchSnapshot(snapshot);
+        if (ok) {
+            this.alerts.push({
+                category: 'upgrade',
+                title: slotId === QUICKSAVE_SLOT_ID ? 'Quicksaved Battle' : 'Match Saved',
+                detail: snapshot.meta.label,
+                x: this.mapManager.playerBase.x,
+                y: this.mapManager.playerBase.y,
+                gameTimeSec: this.gameTime,
+            });
+            this.audio?.playUIClick();
+        }
+        return ok;
+    }
+
+    /** Restores a previously saved match snapshot cleanly into the running engine. */
+    public loadSavedMatch(slotId: string = QUICKSAVE_SLOT_ID): boolean {
+        const snapshot = loadMatchSnapshot(slotId);
+        if (!snapshot) return false;
+        const ok = applyMatchSnapshotToGame(this, snapshot);
+        if (ok) {
+            this.alerts.push({
+                category: 'upgrade',
+                title: 'Battle Restored',
+                detail: snapshot.meta.label,
+                x: this.mapManager.playerBase.x,
+                y: this.mapManager.playerBase.y,
+                gameTimeSec: this.gameTime,
+            });
+        }
+        return ok;
     }
 
     /** Casts a hero ability with the local player's first selected unit. */
@@ -645,13 +807,17 @@ export class Game {
         // generation, spawns), and record that exact seed: a replay re-seeds
         // with it, and both lockstep peers start from the shared lobby seed.
         const seed = options.seed
-            ?? (this.lockstepController.isMultiplayerActive ? this.lockstepController.matchSeed : createSimulationSeed());
+            ?? (this.lockstepController.isMultiplayerActive
+                ? this.lockstepController.matchSeed
+                : (scenario.modifiers?.customSeed || createSimulationSeed()));
         seedSimulationRandom(seed);
         this.currentSeed = seed;
         this.simTick = 0;
         this.accumulator = 0;
         this.nextQueueItemId = 1;
         this.activeSubgroupType = null;
+        this.sacredHoldTimers = [0, 0];
+        this.lastMatchEndReason = null;
         this.waypoints.reset();
         this.groundOrderPings.reset();
         this.matchAnalytics.reset();
@@ -668,7 +834,8 @@ export class Game {
         this.currentCustomMap = customMap;
         this.cols = scenario.mapSize ? scenario.mapSize.cols : (scenario.cols || 100);
         this.rows = scenario.mapSize ? scenario.mapSize.rows : (scenario.rows || 100);
-        this.grid = new SpatialHashGrid(this.cols, this.rows, 20, MAX_ENTITIES);
+        this.matchAnalytics.setWorldBounds(this.cols * 20, this.rows * 20);
+        this.grid = createSpatialHashGridForWorld(this.cols * 20, this.rows * 20, DEFAULT_SPATIAL_CELL_SIZE, MAX_ENTITIES);
         // In a lockstep match the lobby seats decide the races; a scenario
         // only sets them for solo play.
         if (!this.isMultiplayer) {
@@ -676,6 +843,7 @@ export class Game {
             if (scenario.aiFaction) this.aiFaction = scenario.aiFaction;
         }
         if (scenario.aiDifficulty) this.aiDifficulty = scenario.aiDifficulty;
+        if (scenario.aiPersonality) this.aiPersonality = scenario.aiPersonality;
         if (scenario.playerStart) {
             this.resources = scenario.playerStart.gold ?? 200;
             this.wood = scenario.playerStart.wood ?? 200;
@@ -689,6 +857,10 @@ export class Game {
             this.aiStone = Math.round(this.aiStone * aiMult);
         }
         if (scenario.fowEnabled !== undefined) this.fowEnabled = scenario.fowEnabled;
+        if (scenario.startDarkness || scenario.modifiers?.startAtNight) {
+            GlobalCelestialState.timeOfDay = 155;
+            this.lightingState = computeDayNightLighting(GlobalCelestialState.timeOfDay, GlobalCelestialState.currentEvent, this.weatherManager.currentWeather, 0.6);
+        }
         this.killsBlue = 0;
         this.lossesBlue = 0;
         this.killsRed = 0;
@@ -937,7 +1109,8 @@ export class Game {
         else heroId = this.combatManager.spawnPaladin(0, px + 40, py + 40);
 
         if (heroId !== -1) {
-            for (let lvl = 1; lvl < hState.level; lvl++) this.heroManager.levelUp(heroId);
+            const targetLevel = hState.level + (battleMods.heroBonusLevels || 0);
+            for (let lvl = 1; lvl < targetLevel; lvl++) this.heroManager.levelUp(heroId);
             for (const itm of hState.inventory) if (itm) this.heroManager.addItem(heroId, itm);
             if (campaignManager.unlockedDoctrines.has('arc_alchemical_supply')) {
                 this.heroManager.addItem(heroId, 'potion_mana');
@@ -945,33 +1118,48 @@ export class Game {
             }
         }
 
-        const docVetBonus = campaignManager.unlockedDoctrines.has('log_veteran_drill') ? 0.25 : 0;
-        for (let i = 0; i < campaignManager.veterans.length; i++) {
-            const vet = campaignManager.veterans[i];
+        const hasDoctrineDrill = campaignManager.unlockedDoctrines.has('log_veteran_drill');
+        const councilHpBonus = battleMods.retinueHpBonusPct || 0;
+        const councilDmgBonus = battleMods.retinueDmgBonusPct || 0;
+        const deployedVeterans = typeof campaignManager.getDeployedVeterans === 'function'
+            ? campaignManager.getDeployedVeterans()
+            : (campaignManager.veterans || []);
+
+        const spawnRetinueUnit = (unitType: number, x: number, y: number): number => {
+            if (unitType === 2 || unitType === 84) return this.combatManager.spawnArcher(0, x, y);
+            if (unitType === 6 || unitType === 86) return this.combatManager.spawnHealer(0, x, y);
+            if (unitType === 8 || unitType === 88) return this.combatManager.spawnCavalry(0, x, y);
+            if (unitType === 13 || unitType === 90) return this.combatManager.spawnCatapult(0, x, y);
+            return this.combatManager.spawnFighter(0, x, y);
+        };
+
+        for (let i = 0; i < deployedVeterans.length; i++) {
+            const vet = deployedVeterans[i];
             const vx = px + (simulationRandom() - 0.5) * 80;
             const vy = py + 60 + i * 20;
-            const vId = this.combatManager.spawnFighter(0, vx, vy);
+            const vId = spawnRetinueUnit(vet.unitType, vx, vy);
             if (vId !== -1) {
-                const bonusPct = (vet.rank * 0.15) + docVetBonus;
-                Combat.maxHp[vId] = Math.round(Combat.maxHp[vId] * (1 + bonusPct));
+                const { hpPct, dmgPct } = getVeteranStatBonuses(
+                    vet.rank,
+                    vet.traitId,
+                    councilHpBonus,
+                    councilDmgBonus,
+                    hasDoctrineDrill,
+                );
+                Combat.maxHp[vId] = Math.round(Combat.maxHp[vId] * (1 + hpPct));
                 Combat.hp[vId] = Combat.maxHp[vId];
-                Combat.damage[vId] = Math.round(Combat.damage[vId] * (1 + bonusPct));
+                Combat.damage[vId] = Math.round(Combat.damage[vId] * (1 + dmgPct));
             }
         }
 
-        // Spawn extra provincial units from military infrastructure
+        // Spawn extra provincial units from military infrastructure and Territory Charters
         if (battleMods.extraUnits && battleMods.extraUnits.length > 0) {
             for (let idx = 0; idx < battleMods.extraUnits.length; idx++) {
                 const uInfo = battleMods.extraUnits[idx];
                 for (let count = 0; count < uInfo.count; count++) {
                     const ux = px + (simulationRandom() - 0.5) * 100;
                     const uy = py + 80 + idx * 24;
-                    let uId = -1;
-                    if (uInfo.unitType === 0) uId = this.combatManager.spawnFighter(0, ux, uy);
-                    else if (uInfo.unitType === 2) uId = this.combatManager.spawnArcher(0, ux, uy);
-                    else if (uInfo.unitType === 6) uId = this.combatManager.spawnHealer(0, ux, uy);
-                    else if (uInfo.unitType === 13) uId = this.combatManager.spawnCatapult(0, ux, uy);
-                    else uId = this.combatManager.spawnFighter(0, ux, uy);
+                    const uId = spawnRetinueUnit(uInfo.unitType, ux, uy);
 
                     if (uId !== -1 && uInfo.rank > 1) {
                         const rankPct = (uInfo.rank - 1) * 0.20;
@@ -998,10 +1186,117 @@ export class Game {
     /** Set by the UI to show the result screen and save progress when a match ends. */
     public onMatchEnded: ((result: MatchEndResult) => void) | null = null;
 
-    public onGameOver = (losingFaction: number, losingEntityId?: number) => {
+    /** Counts live structures, Town Halls, and heroes for skirmish win/loss checks. */
+    private collectFactionVitalCounts(excludeEntityId: number = -1): {
+        playerTownHalls: number;
+        enemyTownHalls: number;
+        playerBuildings: number;
+        enemyBuildings: number;
+        playerHeroesAlive: number;
+        enemyHeroesAlive: number;
+    } {
+        let playerTownHalls = 0;
+        let enemyTownHalls = 0;
+        let playerBuildings = 0;
+        let enemyBuildings = 0;
+        let playerHeroesAlive = 0;
+        let enemyHeroesAlive = 0;
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if (i === excludeEntityId) continue;
+            if ((Masks[i] & ComponentMask.Faction) === 0 || Combat.hp[i] <= 0) continue;
+            const fac = Faction[i];
+            if (fac !== 0 && fac !== 1) continue;
+            const u = UnitType[i];
+            if (isTownHall(u)) {
+                if (fac === 0) playerTownHalls++;
+                else enemyTownHalls++;
+            }
+            if (isBuildingType(u)) {
+                if (fac === 0) playerBuildings++;
+                else enemyBuildings++;
+            }
+            if (this.heroManager.isHero(i) || u === 15) {
+                if (fac === 0) playerHeroesAlive++;
+                else enemyHeroesAlive++;
+            }
+        }
+        return {
+            playerTownHalls,
+            enemyTownHalls,
+            playerBuildings,
+            enemyBuildings,
+            playerHeroesAlive,
+            enemyHeroesAlive,
+        };
+    }
+
+    /** Evaluates live Custom Skirmish HUD status text for the top objective readout. */
+    public getSkirmishHudObjective(): string | null {
+        if (!this.currentScenario?.modifiers?.victoryMode) return null;
+        const counts = this.collectFactionVitalCounts();
+        const pSacred = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, 0).heldCount;
+        const eSacred = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, 1).heldCount;
+        const pScore = this.killsBlue * 25 + Math.floor((this.resources + this.wood + this.stone) * 0.15) + counts.playerBuildings * 40;
+        const eScore = this.killsRed * 25 + Math.floor((this.aiResources + this.aiWood + this.aiStone) * 0.15) + counts.enemyBuildings * 40;
+        return formatSkirmishHudObjective(this.currentScenario, {
+            gameTime: this.gameTime,
+            playerGold: this.resources,
+            enemyGold: this.aiResources,
+            playerScore: pScore,
+            enemyScore: eScore,
+            playerSacredCount: pSacred,
+            enemySacredCount: eSacred,
+            playerSacredHoldSec: this.sacredHoldTimers[0],
+            enemySacredHoldSec: this.sacredHoldTimers[1],
+            enemyBuildings: counts.enemyBuildings,
+        });
+    }
+
+    private handleCriticalEntityDeath = (deadId: number, fac: number, unitType: number): void => {
+        if (this.isGameOver || (fac !== 0 && fac !== 1)) return;
+        const isHeroEntity = this.heroManager.isHero(deadId) || unitType === 15;
+        const isTownHallEntity = isTownHall(unitType);
+        const counts = this.collectFactionVitalCounts(deadId);
+        const remTH = fac === 0 ? counts.playerTownHalls : counts.enemyTownHalls;
+        const remBld = fac === 0 ? counts.playerBuildings : counts.enemyBuildings;
+
+        const decision = shouldEntityDeathTriggerImmediateLoss(
+            this.currentScenario,
+            unitType,
+            isHeroEntity,
+            isTownHallEntity,
+            remTH,
+            remBld
+        );
+        if (decision.triggersLoss) {
+            this.onGameOver(fac, deadId, decision.reason);
+        } else if (!this.isAIVsAI && fac === this.localPlayerIndex && (isHeroEntity || isTownHallEntity)) {
+            const dx = Transform.x[deadId];
+            const dy = Transform.y[deadId];
+            const unitLabel = unitTypeNames[unitType] || (isHeroEntity ? 'Hero' : 'Town Hall');
+            const sector = getBattlefieldSectorLabel(dx, dy, this.cols * 20, this.rows * 20);
+            this.alerts.push({
+                category: isHeroEntity ? 'hero' : 'attack',
+                priority: 'critical',
+                title: isHeroEntity ? `${unitLabel} Fallen!` : `${unitLabel} Destroyed!`,
+                detail: `${sector} · Click to inspect`,
+                x: dx,
+                y: dy,
+                gameTimeSec: this.gameTime,
+                lifetimeSec: 15,
+            });
+            this.renderManager?.addMinimapPing(dx, dy, isHeroEntity ? 0xa855f7 : 0xef4444, 2.6);
+        }
+    };
+
+    public onGameOver = (losingFaction: number, losingEntityId?: number, reason?: string) => {
         if (this.isGameOver) return;
         this.isGameOver = true;
         this.isPlaying = false;
+        this.lastMatchEndReason = reason ?? null;
         if (losingEntityId !== undefined && Transform.x[losingEntityId] !== undefined) {
             this.camera.x = -Transform.x[losingEntityId] * this.camera.scale + window.innerWidth / 2;
             this.camera.y = -Transform.y[losingEntityId] * this.camera.scale + window.innerHeight / 2;
@@ -1039,6 +1334,7 @@ export class Game {
         const result: MatchEndResult = {
             outcome: victory ? 'Victory' : 'Defeat',
             losingFaction,
+            endReason: this.lastMatchEndReason,
             scenarioId: this.currentScenario?.id ?? null,
             scenarioSubtitle: this.currentScenario?.subtitle ?? null,
             stars: victory ? computeVictoryStars({
@@ -1238,16 +1534,25 @@ export class Game {
     }
 
     public getMaxPopulation(faction: number = 0): number {
-        let hallTiers = 0;
+        let housingSupply = 0;
+        let hasAnyHall = false;
         const count = ActiveEntities.count;
         const dense = ActiveEntities.dense;
         for (let k = 0; k < count; k++) {
             const i = dense[k];
-            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0) {
-                hallTiers += getTownHallTier(UnitType[i]);
+            if ((Masks[i] & ComponentMask.Faction) !== 0 && Faction[i] === faction && Combat.hp[i] > 0 && ConstructionProgress[i] <= 0) {
+                const ut = UnitType[i];
+                if (getTownHallTier(ut) > 0) hasAnyHall = true;
+                housingSupply += getHousingSupplyForUnitType(ut);
             }
         }
-        return 50 + Math.max(0, hallTiers - 1) * 15;
+        const objBonus = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, faction).popCapBonus;
+        // Base 34 + Town Hall T1 (16) = 50 starting cap; additional Farms/Burrows/Ziggurats/Keeps/Supply Depots raise cap
+        return (hasAnyHall ? 34 : 50) + housingSupply + objBonus;
+    }
+
+    public getUpkeepStatus(faction: number = 0): UpkeepStatus {
+        return computeUpkeepStatus(this.getPopulation(faction), this.getMaxPopulation(faction));
     }
 
     public destroyEntity(id: number) {
@@ -1257,7 +1562,15 @@ export class Game {
             if (isCombatOrWorker) {
                 if (Faction[id] === 0) { this.lossesBlue++; this.killsRed++; }
                 else if (Faction[id] === 1) { this.lossesRed++; this.killsBlue++; }
-                this.matchAnalytics.recordEntityDestroyed(Faction[id], isBuildingType(uType));
+                const hasPos = (Masks[id] & ComponentMask.Transform) !== 0;
+                this.matchAnalytics.recordEntityDestroyed(
+                    Faction[id],
+                    isBuildingType(uType),
+                    hasPos ? Transform.x[id] : undefined,
+                    hasPos ? Transform.y[id] : undefined,
+                    this.gameTime,
+                );
+                this.matchAnalytics.markUnitFallen(id);
             }
         }
         this.waypoints.onEntityDestroyed(id);
@@ -1421,19 +1734,26 @@ export class Game {
         saveAIPersonality(id);
     }
 
-    public focusAlertLocation(x: number, y: number): void {
+    public focusAlertLocation(x: number, y: number, category?: BattlefieldAlertCategory): void {
+        const pingColor = category ? getAlertCategoryColor(category) : 0x38bdf8;
         this.panCameraToWorld(x, y);
-        this.minimapPings.push({ x, y, life: 2.0, maxLife: 2.0 });
+        this.minimapPings.push({ x, y, life: 2.0, maxLife: 2.0, color: pingColor });
+        this.renderManager?.addMinimapPing(x, y, pingColor, 1.8);
+        const groundKind = category === 'attack'
+            ? 'attackMove'
+            : (category === 'economy' ? 'gather' : (category === 'objective' ? 'rally' : 'patrol'));
+        this.groundOrderPings?.spawn(x, y, groundKind);
+        this.audio?.playUIClick();
     }
 
     public jumpToLatestAlert(): boolean {
         const alert = this.alerts.cycleAlert(this.gameTime);
         if (alert) {
-            this.focusAlertLocation(alert.x, alert.y);
+            this.focusAlertLocation(alert.x, alert.y, alert.category);
             return true;
         }
         if (this.activeAlertLocation) {
-            this.focusAlertLocation(this.activeAlertLocation.x, this.activeAlertLocation.y);
+            this.focusAlertLocation(this.activeAlertLocation.x, this.activeAlertLocation.y, 'attack');
             return true;
         }
         return false;
@@ -1441,10 +1761,14 @@ export class Game {
 
     public triggerAttackAlert(x: number, y: number) {
         if (this.isAIVsAI || !this.isPlaying || this.isGameOver) return;
+        const base = this.mapManager?.playerBase;
+        const nearBase = base ? Math.hypot(x - base.x, y - base.y) <= 380 : false;
+        const sector = getBattlefieldSectorLabel(x, y, this.cols * 20, this.rows * 20);
         this.alerts.push({
             category: 'attack',
-            title: 'Forces Under Attack',
-            detail: 'Click or press Backspace to jump',
+            priority: 'critical',
+            title: nearBase ? 'Base Under Attack!' : 'Forces Under Attack',
+            detail: `${nearBase ? 'Main Base' : sector} · Click to jump`,
             x,
             y,
             gameTimeSec: this.gameTime,
@@ -1453,7 +1777,8 @@ export class Game {
         this.lastAttackAlertTime = this.gameTime;
         this.activeAlertLocation = { x, y };
         this.alertTimer = 3.5;
-        this.minimapPings.push({ x, y, life: 3.0, maxLife: 3.0 });
+        this.minimapPings.push({ x, y, life: 3.0, maxLife: 3.0, color: 0xef4444 });
+        this.renderManager?.addMinimapPing(x, y, 0xef4444, 2.4);
         this.audio.playSpatial('alert', x, y, (-this.camera.x + window.innerWidth / 2) / this.camera.scale, (-this.camera.y + window.innerHeight / 2) / this.camera.scale);
         const local = this.localFaction;
         const facIdx = local === 'Orcs' ? 1 : (local === 'Undead' ? 2 : (local === 'NightElves' ? 3 : 0));
@@ -1822,14 +2147,18 @@ export class Game {
                 treeNodes: this.mapManager.treeNodes,
                 stoneNodes: this.mapManager.stoneNodes,
                 addResource: (amount: number, type: number) => {
-                    if (type === 0) { this.resources += amount; this.emitResourceDelta(0, 'gold', amount); }
-                    else if (type === 1) { this.wood += amount; this.emitResourceDelta(0, 'wood', amount); }
-                    else if (type === 2) { this.stone += amount; this.emitResourceDelta(0, 'stone', amount); }
-                    else if (type === 3) { this.food += amount; this.emitResourceDelta(0, 'food', amount); }
-                    if (amount > 0) this.matchAnalytics.recordResource(0, type, amount);
+                    const gatherMult = getSkirmishGatherMultiplier(this.currentScenario?.modifiers);
+                    const boosted = amount * gatherMult;
+                    const effective = type === 0 ? Math.max(1, Math.round(boosted * this.getUpkeepStatus(0).incomeMultiplier)) : Math.round(boosted);
+                    if (type === 0) { this.resources += effective; this.emitResourceDelta(0, 'gold', effective); }
+                    else if (type === 1) { this.wood += effective; this.emitResourceDelta(0, 'wood', effective); }
+                    else if (type === 2) { this.stone += effective; this.emitResourceDelta(0, 'stone', effective); }
+                    else if (type === 3) { this.food += effective; this.emitResourceDelta(0, 'food', effective); }
+                    if (effective > 0) this.matchAnalytics.recordResource(0, type, effective);
                 },
                 addResourceAI: (amount: number, type: number) => {
-                    const scaled = this.isMultiplayer ? amount : amount * getAIDifficultyProfile(this.aiDifficulty).incomeMultiplier;
+                    const gatherMult = getSkirmishGatherMultiplier(this.currentScenario?.modifiers);
+                    const scaled = (this.isMultiplayer ? amount : amount * getAIDifficultyProfile(this.aiDifficulty).incomeMultiplier) * gatherMult;
                     if (type === 0) { this.aiResources += scaled; this.emitResourceDelta(1, 'gold', scaled); }
                     else if (type === 1) { this.aiWood += scaled; this.emitResourceDelta(1, 'wood', scaled); }
                     else if (type === 2) { this.aiStone += scaled; this.emitResourceDelta(1, 'stone', scaled); }
@@ -1842,6 +2171,8 @@ export class Game {
                 spawnDamageText: (x, y, d, c, color?) => this.renderManager.spawnDamageText(x, y, d, c, color),
                 toggleObstacle: (c, r, s) => this.pathfindingManager.toggleObstacle(c, r, s),
                 onGameOver: this.onGameOver,
+                onCriticalEntityDeath: this.handleCriticalEntityDeath,
+                globalDamageMult: getSkirmishDamageMultiplier(this.currentScenario?.modifiers),
                 destroyEntity: (id: number) => { this.destroyEntity(id); },
                 spawnSkeleton: (faction: number, x: number, y: number) => { this.combatManager.spawnSkeleton(faction, x, y); },
                 spawnCorpse: (x: number, y: number) => { this.combatManager.spawnCorpse(x, y); },
@@ -1904,6 +2235,21 @@ export class Game {
                 mapSpriteContainer: this.renderManager.mapSpriteContainer,
                 blightGraphics: this.renderManager.blightGraphics,
                 blightMap: this.mapManager.blightMap,
+                elevationMap: this.mapManager.elevationMap,
+                getElevationAt: (x: number, y: number) => this.mapManager.getElevationAt(x, y),
+                riverFords: this.mapManager.riverFords,
+                onResourceAlert: (message: string, x: number, y: number) => {
+                    this.alerts.push({
+                        category: 'economy',
+                        title: 'Resource Reserve Alert',
+                        detail: message,
+                        x,
+                        y,
+                        gameTimeSec: this.gameTime,
+                    });
+                    this.minimapPings.push({ x, y, life: 2.4, maxLife: 2.4, color: 0xf59e0b });
+                    this.renderManager?.addMinimapPing(x, y, 0xf59e0b, 2.0);
+                },
                 blightNeedsRedraw: this.timeSinceBlightUpdate === 0,
                 selectionGraphics: this.renderManager.selectionGraphics,
                 minimapGraphics: this.renderManager.minimapGraphics,
@@ -1925,6 +2271,33 @@ export class Game {
                 },
                 onVeteranFallen: (entityId) => {
                     this.matchAnalytics.markVeteranFallen(entityId);
+                },
+                onUnitDamage: (entityId, unitType, faction, amount) => {
+                    const hasPos = entityId >= 0 && (Masks[entityId] & ComponentMask.Transform) !== 0;
+                    this.matchAnalytics.recordUnitDamage(
+                        entityId,
+                        unitType,
+                        faction,
+                        amount,
+                        hasPos ? Transform.x[entityId] : undefined,
+                        hasPos ? Transform.y[entityId] : undefined,
+                        this.gameTime,
+                    );
+                },
+                onUnitHeal: (entityId, unitType, faction, amount) => {
+                    const hasPos = entityId >= 0 && (Masks[entityId] & ComponentMask.Transform) !== 0;
+                    this.matchAnalytics.recordUnitHeal(
+                        entityId,
+                        unitType,
+                        faction,
+                        amount,
+                        hasPos ? Transform.x[entityId] : undefined,
+                        hasPos ? Transform.y[entityId] : undefined,
+                        this.gameTime,
+                    );
+                },
+                onUnitResourceGathered: (entityId, unitType, faction, amount) => {
+                    this.matchAnalytics.recordUnitResourceGathered(entityId, unitType, faction, amount);
                 },
             };
         }
@@ -1954,6 +2327,8 @@ export class Game {
         gameCtx.spawnProjectile = this.combatManager.spawnProjectile;
         gameCtx.spawnParticle = this.combatManager.spawnParticle;
         gameCtx.onGameOver = this.onGameOver;
+        gameCtx.onCriticalEntityDeath = this.handleCriticalEntityDeath;
+        gameCtx.globalDamageMult = getSkirmishDamageMultiplier(this.currentScenario?.modifiers);
         gameCtx.tech = this.tech;
         gameCtx.upgradeMelee = this.upgradeMelee;
         gameCtx.upgradeRanged = this.upgradeRanged;
@@ -2016,7 +2391,36 @@ export class Game {
         this.audio.updateMusic(dt);
 
         const scenario = this.currentScenario;
-        if (scenario && scenario.objectives.length > 0) {
+        // Track Sacred Domination hold clocks whenever a dynasty controls 2+ Sacred Objectives
+        const pSacredHeld = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, 0).heldCount;
+        const eSacredHeld = getFactionObjectiveBonuses(SacredSiteState.controllingFaction, 1).heldCount;
+        this.sacredHoldTimers[0] = pSacredHeld >= 2 ? this.sacredHoldTimers[0] + dt : Math.max(0, this.sacredHoldTimers[0] - dt * 0.5);
+        this.sacredHoldTimers[1] = eSacredHeld >= 2 ? this.sacredHoldTimers[1] + dt : Math.max(0, this.sacredHoldTimers[1] - dt * 0.5);
+
+        if (scenario?.modifiers?.victoryMode) {
+            const counts = this.collectFactionVitalCounts();
+            const pScore = this.killsBlue * 25 + Math.floor((this.resources + this.wood + this.stone) * 0.15) + counts.playerBuildings * 40;
+            const eScore = this.killsRed * 25 + Math.floor((this.aiResources + this.aiWood + this.aiStone) * 0.15) + counts.enemyBuildings * 40;
+            const outcome = evaluateSkirmishMatchOutcome({
+                scenario,
+                gameTime: this.gameTime,
+                playerTownHalls: counts.playerTownHalls,
+                enemyTownHalls: counts.enemyTownHalls,
+                playerBuildings: counts.playerBuildings,
+                enemyBuildings: counts.enemyBuildings,
+                playerHeroesAlive: counts.playerHeroesAlive,
+                enemyHeroesAlive: counts.enemyHeroesAlive,
+                playerGold: this.resources,
+                enemyGold: this.aiResources,
+                playerScore: pScore,
+                enemyScore: eScore,
+                playerSacredHoldSec: this.sacredHoldTimers[0],
+                enemySacredHoldSec: this.sacredHoldTimers[1],
+            });
+            if (outcome.status === 'ended') {
+                this.onGameOver(outcome.losingFaction, undefined, outcome.reason);
+            }
+        } else if (scenario && scenario.objectives.length > 0) {
             let allMandatoryDone = true;
             let anyMandatoryFailed = false;
 

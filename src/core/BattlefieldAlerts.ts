@@ -1,8 +1,19 @@
-export type BattlefieldAlertCategory = 'attack' | 'unit' | 'building' | 'upgrade' | 'hero';
+export type BattlefieldAlertCategory =
+    | 'attack'
+    | 'economy'
+    | 'objective'
+    | 'unit'
+    | 'building'
+    | 'upgrade'
+    | 'hero';
+
+export type BattlefieldAlertPriority = 'critical' | 'high' | 'normal';
+export type AlertFeedFilter = 'all' | 'combat' | 'tactical';
 
 export interface BattlefieldAlert {
     id: number;
     category: BattlefieldAlertCategory;
+    priority: BattlefieldAlertPriority;
     title: string;
     detail: string;
     x: number;
@@ -15,6 +26,7 @@ export interface BattlefieldAlert {
 
 export interface PushAlertInput {
     category: BattlefieldAlertCategory;
+    priority?: BattlefieldAlertPriority;
     title: string;
     detail?: string;
     x: number;
@@ -27,15 +39,103 @@ export interface PushAlertInput {
 
 const DEFAULT_LIFETIMES: Record<BattlefieldAlertCategory, number> = {
     attack: 12,
+    economy: 12,
+    objective: 13,
     building: 9,
     upgrade: 10,
     hero: 10,
     unit: 7,
 };
 
+const CATEGORY_COLORS: Record<BattlefieldAlertCategory, number> = {
+    attack: 0xef4444,
+    economy: 0xf59e0b,
+    objective: 0x38bdf8,
+    building: 0x60a5fa,
+    upgrade: 0xfbbf24,
+    hero: 0xa855f7,
+    unit: 0x22c55e,
+};
+
+const CATEGORY_TAGS: Record<BattlefieldAlertCategory, string> = {
+    attack: 'ATK',
+    economy: 'ECO',
+    objective: 'OBJ',
+    building: 'BLDG',
+    upgrade: 'TECH',
+    hero: 'HERO',
+    unit: 'UNIT',
+};
+
+export function getAlertCategoryColor(category: BattlefieldAlertCategory): number {
+    return CATEGORY_COLORS[category] ?? 0x38bdf8;
+}
+
+export function getAlertCategoryTag(category: BattlefieldAlertCategory): string {
+    return CATEGORY_TAGS[category] ?? 'INFO';
+}
+
+export function getDefaultAlertPriority(category: BattlefieldAlertCategory): BattlefieldAlertPriority {
+    if (category === 'attack') return 'critical';
+    if (category === 'economy' || category === 'objective' || category === 'hero') return 'high';
+    return 'normal';
+}
+
+export function matchesAlertFeedFilter(alert: BattlefieldAlert, filter: AlertFeedFilter): boolean {
+    if (filter === 'all') return true;
+    if (filter === 'combat') {
+        return alert.category === 'attack' || alert.category === 'hero' || alert.category === 'objective';
+    }
+    return alert.category === 'economy' || alert.category === 'building' || alert.category === 'upgrade' || alert.category === 'unit';
+}
+
+/** Returns remaining alert lifetime fraction clamped to `[0, 1]`. */
+export function getAlertRemainingFraction(alert: BattlefieldAlert, gameTimeSec: number): number {
+    const total = Math.max(0.1, alert.expiresAtSec - alert.createdAtSec);
+    const remaining = alert.expiresAtSec - gameTimeSec;
+    return Math.max(0, Math.min(1, remaining / total));
+}
+
+/** Formats a world `(x, y)` coordinate into a concise compass sector label (e.g. `North-West Flank`, `Center`). */
+export function getBattlefieldSectorLabel(x: number, y: number, mapWidth: number, mapHeight: number): string {
+    const w = Math.max(1, mapWidth);
+    const h = Math.max(1, mapHeight);
+    const nx = Math.max(0, Math.min(1, x / w));
+    const ny = Math.max(0, Math.min(1, y / h));
+    const v = ny < 0.34 ? 'North' : (ny > 0.66 ? 'South' : '');
+    const horiz = nx < 0.34 ? 'West' : (nx > 0.66 ? 'East' : '');
+    if (!v && !horiz) return 'Center';
+    if (v && horiz) return `${v}-${horiz} Flank`;
+    return `${v || horiz} Flank`;
+}
+
+/** Computes clamped camera translation `(x, y)` that instantly centers a world point in the viewport. */
+export function computeCenteredCameraPosition(
+    wx: number,
+    wy: number,
+    scale: number,
+    viewportWidth: number,
+    viewportHeight: number,
+    mapWidth: number,
+    mapHeight: number,
+): { x: number; y: number; clampedWorldX: number; clampedWorldY: number } {
+    const safeMapW = Math.max(1, mapWidth);
+    const safeMapH = Math.max(1, mapHeight);
+    const clampedWorldX = Math.max(0, Math.min(safeMapW, wx));
+    const clampedWorldY = Math.max(0, Math.min(safeMapH, wy));
+    return {
+        x: -clampedWorldX * scale + viewportWidth / 2,
+        y: -clampedWorldY * scale + viewportHeight / 2,
+        clampedWorldX,
+        clampedWorldY,
+    };
+}
+
 const MAX_ACTIVE_ALERTS = 5;
 const ATTACK_THROTTLE_SEC = 4.5;
 const ATTACK_MERGE_RADIUS_SQ = 260 * 260;
+const ECONOMY_THROTTLE_SEC = 8.0;
+const ECONOMY_MERGE_RADIUS_SQ = 220 * 220;
 const UNIT_COALESCE_SEC = 2.5;
 const UNIT_COALESCE_RADIUS_SQ = 240 * 240;
 
@@ -71,9 +171,27 @@ export class BattlefieldAlertFeed {
                 const dx = existing.x - input.x;
                 const dy = existing.y - input.y;
                 if (dx * dx + dy * dy <= ATTACK_MERGE_RADIUS_SQ && (now - existing.createdAtSec) < ATTACK_THROTTLE_SEC) {
+                    existing.count += 1;
                     existing.expiresAtSec = Math.max(existing.expiresAtSec, now + lifetime);
                     existing.x = input.x;
                     existing.y = input.y;
+                    this.version++;
+                    return null;
+                }
+            }
+        }
+
+        // Throttle nearby duplicate economy alerts at the same mine/grove/quarry
+        if (input.category === 'economy') {
+            for (let i = 0; i < this.alerts.length; i++) {
+                const existing = this.alerts[i];
+                if (existing.category !== 'economy') continue;
+                const dx = existing.x - input.x;
+                const dy = existing.y - input.y;
+                if (dx * dx + dy * dy <= ECONOMY_MERGE_RADIUS_SQ && (now - existing.createdAtSec) < ECONOMY_THROTTLE_SEC) {
+                    existing.count += 1;
+                    if (input.detail) existing.detail = input.detail;
+                    existing.expiresAtSec = Math.max(existing.expiresAtSec, now + lifetime);
                     this.version++;
                     return null;
                 }
@@ -105,6 +223,7 @@ export class BattlefieldAlertFeed {
         const alert: BattlefieldAlert = {
             id: this.nextId++,
             category: input.category,
+            priority: input.priority ?? getDefaultAlertPriority(input.category),
             title: input.title,
             detail: input.detail ?? '',
             x: input.x,

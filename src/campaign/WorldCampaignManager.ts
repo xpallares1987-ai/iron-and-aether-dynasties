@@ -9,6 +9,20 @@ import {
 } from './story/Chronicle';
 import type { ChronicleEntry } from './story/Chronicle';
 import { DOCTRINES } from './Doctrines';
+import {
+    MAX_DEPLOYED_RETINUE,
+    MAX_RETINUE_ROSTER,
+    RECRUITABLE_RETINUE,
+    TERRITORY_CHARTERS,
+    VETERAN_TRAITS,
+    WAR_COUNCIL_UPGRADES,
+    computeCouncilModifiers,
+    getVeteranCombatRating,
+    getVeteranPromotionCost,
+    type CouncilModifierSummary,
+    type TerritoryCharterId,
+    type VeteranTraitId,
+} from './RetinueAndCouncil';
 
 export type BiomeType = 'Plains' | 'Forest' | 'Mountain' | 'Coastal' | 'Volcanic' | 'Swamp' | 'Tundra' | 'Corrupted';
 
@@ -197,6 +211,8 @@ export interface ProvinceNode {
     isCapital?: boolean;
     /** Turns left before a freshly captured province pays income (CampaignPacing.pacifyTurns). */
     unrestTurns?: number;
+    /** Active War Council territory charter enacted for this province. */
+    councilCharter?: TerritoryCharterId | null;
 }
 
 export interface VeteranUnit {
@@ -206,6 +222,12 @@ export interface VeteranUnit {
     rank: number; // 1: Bronze, 2: Silver, 3: Gold
     battlesSurvived: number;
     kills: number;
+    /** Whether this squad marches into active battles (max MAX_DEPLOYED_RETINUE). */
+    deployed?: boolean;
+    /** Assigned battle honor specialization trait. */
+    traitId?: VeteranTraitId | null;
+    /** Province where this veteran squad was raised. */
+    originProvince?: string;
 }
 
 export interface PersistentHeroState {
@@ -261,6 +283,8 @@ export interface CampaignSaveData {
     prologueSeen?: boolean;
     /** The final Hollow Throne decision, once taken. */
     finalChoice?: FinalChoice['id'] | null;
+    /** Unlocked Dynasty War Council chamber upgrades. */
+    councilUpgrades?: string[];
 }
 
 const STORAGE_KEY = 'rts_world_conquest_save_v1';
@@ -276,6 +300,7 @@ export class WorldCampaignManager {
 
     public provinces: Map<string, ProvinceNode> = new Map();
     public unlockedDoctrines: Set<string> = new Set();
+    public councilUpgrades: Set<string> = new Set();
     public veterans: VeteranUnit[] = [];
     public heroState: PersistentHeroState = {
         heroType: 15,
@@ -349,9 +374,30 @@ export class WorldCampaignManager {
         this.treasuryWood = 400;
         this.treasuryStone = 150;
         this.unlockedDoctrines.clear();
+        this.councilUpgrades.clear();
         this.veterans = [
-            { id: 'vet_1', name: 'Royal Footman Veteran', unitType: 0, rank: 1, battlesSurvived: 1, kills: 4 },
-            { id: 'vet_2', name: 'Sharpshooter Vanguard', unitType: 2, rank: 1, battlesSurvived: 1, kills: 6 }
+            {
+                id: 'vet_1',
+                name: 'Royal Footman Veteran',
+                unitType: 0,
+                rank: 1,
+                battlesSurvived: 1,
+                kills: 4,
+                deployed: true,
+                traitId: 'vanguard_plate',
+                originProvince: 'Dawnmere Heartland',
+            },
+            {
+                id: 'vet_2',
+                name: 'Sharpshooter Vanguard',
+                unitType: 2,
+                rank: 1,
+                battlesSurvived: 1,
+                kills: 6,
+                deployed: true,
+                traitId: 'keen_volley',
+                originProvince: 'Whispering Woods',
+            },
         ];
         this.syncNextVeteranId();
 
@@ -595,7 +641,8 @@ export class WorldCampaignManager {
             decisions: Array.from(this.decisions),
             actsClosed: Array.from(this.actsClosed),
             prologueSeen: this.prologueSeen,
-            finalChoice: this.finalChoice
+            finalChoice: this.finalChoice,
+            councilUpgrades: Array.from(this.councilUpgrades)
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
@@ -615,10 +662,28 @@ export class WorldCampaignManager {
             this.provinces.clear();
             for (const p of data.provinces) {
                 if (!p.buildings) p.buildings = [];
+                if (p.councilCharter && !(p.councilCharter in TERRITORY_CHARTERS)) {
+                    p.councilCharter = null;
+                }
                 this.provinces.set(p.id, p);
             }
             this.unlockedDoctrines = new Set(data.unlockedDoctrines || []);
+            this.councilUpgrades = new Set(
+                Array.isArray(data.councilUpgrades)
+                    ? data.councilUpgrades.filter((id) => typeof id === 'string' && id in WAR_COUNCIL_UPGRADES)
+                    : [],
+            );
             this.veterans = Array.isArray(data.veterans) ? data.veterans : [];
+            let deployedSeen = 0;
+            for (const v of this.veterans) {
+                if (v.deployed === undefined) {
+                    v.deployed = deployedSeen < MAX_DEPLOYED_RETINUE;
+                }
+                if (v.deployed) deployedSeen++;
+                if (v.traitId && !(v.traitId in VETERAN_TRAITS)) {
+                    v.traitId = null;
+                }
+            }
             this.syncNextVeteranId();
             this.heroState = data.heroState;
             this.activeInvasionProvinceId = data.activeInvasionProvinceId;
@@ -741,13 +806,15 @@ export class WorldCampaignManager {
             attackerPower += getUnitValue(g.unitType, g.rank) * g.count;
         }
 
-        // Add Hero & Veteran bonuses if player is attacking
+        // Add Hero, Deployed Retinue & War Council bonuses if player is attacking
+        const council = this.getCouncilSummary();
         if (!isDefending) {
-            attackerPower += 80 + (this.heroState.level * 25);
-            for (const v of this.veterans) {
-                attackerPower += getUnitValue(v.unitType, v.rank) * 1.25;
+            attackerPower += 80 + ((this.heroState.level + council.heroBonusLevels) * 25);
+            for (const v of this.getDeployedVeterans()) {
+                attackerPower += getVeteranCombatRating(v.unitType, v.rank, v.traitId);
             }
-            if (this.unlockedDoctrines.has('tactics_veteran_drill')) attackerPower *= 1.2;
+            attackerPower += council.autoResolvePowerBonus;
+            if (this.unlockedDoctrines.has('log_veteran_drill')) attackerPower *= 1.2;
         } else {
             // AI Attacking bonus based on turn number
             attackerPower *= (1 + this.turnNumber * CAMPAIGN_PACING.aiPowerPerTurn);
@@ -762,12 +829,22 @@ export class WorldCampaignManager {
             defenderPower += getUnitValue(g.unitType, g.rank) * g.count;
         }
 
-        // Defender Infrastructure Buffs
+        // Defender Infrastructure & Territory Charter Buffs
         if (defenderProv.buildings) {
             for (const b of defenderProv.buildings) {
                 if (b === 'fortress_walls') defenderPower += 130;
                 if (b === 'ballista_bastion') defenderPower += 160;
             }
+        }
+        if (defenderProv.owner === 0 && defenderProv.councilCharter) {
+            const charter = TERRITORY_CHARTERS[defenderProv.councilCharter];
+            if (charter) defenderPower += charter.defensePowerBonus;
+        }
+        if (isDefending) {
+            for (const v of this.getDeployedVeterans()) {
+                defenderPower += Math.round(getVeteranCombatRating(v.unitType, v.rank, v.traitId) * 0.75);
+            }
+            defenderPower += Math.round(council.autoResolvePowerBonus * 0.75);
         }
 
         // Landmark & Biome Defense Bonuses
@@ -878,12 +955,16 @@ export class WorldCampaignManager {
                     this.heroState.maxXp = Math.round(this.heroState.maxXp * 1.5);
                 }
 
-                // Veteran promotions
-                for (const v of this.veterans) {
+                // Veteran promotions (deployed squads earn combat experience & Dynasty Standard glory)
+                for (const v of this.getDeployedVeterans()) {
                     v.battlesSurvived++;
                     v.kills += 4;
                     if (v.battlesSurvived >= 3 && v.rank < 2) v.rank = 2;
                     if (v.battlesSurvived >= 6 && v.rank < 3) v.rank = 3;
+                    if (v.traitId === 'royal_banner') {
+                        gloryGained += 15;
+                        this.warGlory += 15;
+                    }
                 }
             } else {
                 // Player successfully repelled AI defense
@@ -945,7 +1026,8 @@ export class WorldCampaignManager {
         let stoneGained = 0;
         let gloryGained = 0;
 
-        const incomeMult = this.unlockedDoctrines.has('fort_imperial_tribute') ? 1.35 : 1.0;
+        const council = this.getCouncilSummary();
+        const incomeMult = (this.unlockedDoctrines.has('fort_imperial_tribute') ? 1.35 : 1.0) + council.tributeBonusPct;
 
         for (const prov of this.provinces.values()) {
             if (prov.owner === 0) {
@@ -973,12 +1055,24 @@ export class WorldCampaignManager {
                     }
                 }
 
+                // Add Territory War Council Charter turn bonuses
+                if (prov.councilCharter) {
+                    const charter = TERRITORY_CHARTERS[prov.councilCharter];
+                    if (charter) {
+                        pGold += charter.turnGoldBonus;
+                        pWood += charter.turnWoodBonus;
+                        pStone += charter.turnStoneBonus;
+                        pGlory += charter.turnGloryBonus;
+                    }
+                }
+
                 goldGained += Math.round(pGold * incomeMult);
                 woodGained += Math.round(pWood * incomeMult);
                 stoneGained += Math.round(pStone * incomeMult);
                 gloryGained += Math.round(pGlory * incomeMult);
             }
         }
+        gloryGained += council.gloryPerTurn;
 
         // Apply active omen modifiers
         if (this.activeOmen) {
@@ -1307,6 +1401,147 @@ export class WorldCampaignManager {
         });
     }
 
+    // --- PERSISTENT VETERAN RETINUE & WAR COUNCIL MANAGEMENT ---
+    public getCouncilSummary(): CouncilModifierSummary {
+        return computeCouncilModifiers(this.councilUpgrades);
+    }
+
+    public getDeployedVeterans(): VeteranUnit[] {
+        return this.veterans.filter((v) => v.deployed !== false).slice(0, MAX_DEPLOYED_RETINUE);
+    }
+
+    public toggleVeteranDeployment(vetId: string): boolean {
+        const vet = this.veterans.find((v) => v.id === vetId);
+        if (!vet) return false;
+        const currentlyDeployed = vet.deployed !== false;
+        if (currentlyDeployed) {
+            vet.deployed = false;
+            this.saveCampaign();
+            return true;
+        }
+        const deployedCount = this.veterans.filter((v) => v.deployed !== false).length;
+        if (deployedCount >= MAX_DEPLOYED_RETINUE) return false;
+        vet.deployed = true;
+        this.saveCampaign();
+        return true;
+    }
+
+    public recruitVeteran(templateId: string): VeteranUnit | null {
+        if (this.veterans.length >= MAX_RETINUE_ROSTER) return null;
+        const tpl = RECRUITABLE_RETINUE.find((t) => t.id === templateId);
+        if (!tpl) return null;
+        if (
+            this.treasuryGold < tpl.costGold ||
+            this.treasuryWood < tpl.costWood ||
+            this.warGlory < tpl.costGlory
+        ) {
+            return null;
+        }
+
+        this.treasuryGold -= tpl.costGold;
+        this.treasuryWood -= tpl.costWood;
+        this.warGlory -= tpl.costGlory;
+
+        const deployedCount = this.veterans.filter((v) => v.deployed !== false).length;
+        const unit: VeteranUnit = {
+            id: this.createVeteranId(),
+            name: tpl.name,
+            unitType: tpl.unitType,
+            rank: tpl.startingRank,
+            battlesSurvived: 0,
+            kills: 0,
+            deployed: deployedCount < MAX_DEPLOYED_RETINUE,
+            traitId: tpl.defaultTrait ?? null,
+            originProvince: 'Imperial Muster',
+        };
+        this.veterans.push(unit);
+        this.saveCampaign();
+        return unit;
+    }
+
+    public promoteVeteran(vetId: string): boolean {
+        const vet = this.veterans.find((v) => v.id === vetId);
+        if (!vet || vet.rank >= 3) return false;
+        const cost = getVeteranPromotionCost(vet.rank);
+        if (!cost) return false;
+        if (this.treasuryGold < cost.gold || this.warGlory < cost.glory) return false;
+
+        this.treasuryGold -= cost.gold;
+        this.warGlory -= cost.glory;
+        vet.rank = Math.min(3, vet.rank + 1);
+        this.saveCampaign();
+        return true;
+    }
+
+    public assignVeteranTrait(vetId: string, traitId: VeteranTraitId): boolean {
+        const vet = this.veterans.find((v) => v.id === vetId);
+        const trait = VETERAN_TRAITS[traitId];
+        if (!vet || !trait) return false;
+        if (vet.traitId === traitId) return false;
+        if (this.treasuryGold < trait.costGold || this.warGlory < trait.costGlory) return false;
+
+        this.treasuryGold -= trait.costGold;
+        this.warGlory -= trait.costGlory;
+        vet.traitId = traitId;
+        this.saveCampaign();
+        return true;
+    }
+
+    public spendHeroSkillPoint(slot: 1 | 2 | 3 | 4): boolean {
+        if (this.heroState.skillPoints <= 0) return false;
+        if (slot === 4) {
+            if (this.heroState.level < 4 || this.heroState.ultimateRank >= 1) return false;
+            this.heroState.ultimateRank++;
+        } else if (slot === 1) {
+            if (this.heroState.skill1Rank >= 3) return false;
+            this.heroState.skill1Rank++;
+        } else if (slot === 2) {
+            if (this.heroState.skill2Rank >= 3) return false;
+            this.heroState.skill2Rank++;
+        } else {
+            if (this.heroState.skill3Rank >= 3) return false;
+            this.heroState.skill3Rank++;
+        }
+        this.heroState.skillPoints--;
+        this.saveCampaign();
+        return true;
+    }
+
+    public unlockCouncilUpgrade(upgradeId: string): boolean {
+        const def = WAR_COUNCIL_UPGRADES[upgradeId];
+        if (!def) return false;
+        if (this.councilUpgrades.has(upgradeId)) return false;
+        if (def.prerequisiteId && !this.councilUpgrades.has(def.prerequisiteId)) return false;
+        if (this.treasuryGold < def.costGold || this.warGlory < def.costGlory) return false;
+
+        this.treasuryGold -= def.costGold;
+        this.warGlory -= def.costGlory;
+        this.councilUpgrades.add(upgradeId);
+        this.saveCampaign();
+        return true;
+    }
+
+    public enactProvinceCharter(provinceId: string, charterId: TerritoryCharterId): boolean {
+        const prov = this.provinces.get(provinceId);
+        const def = TERRITORY_CHARTERS[charterId];
+        if (!prov || prov.owner !== 0 || !def) return false;
+        if (prov.councilCharter === charterId) return false;
+        if (
+            this.treasuryGold < def.costGold ||
+            this.treasuryStone < def.costStone ||
+            this.warGlory < def.costGlory
+        ) {
+            return false;
+        }
+
+        this.treasuryGold -= def.costGold;
+        this.treasuryStone -= def.costStone;
+        this.warGlory -= def.costGlory;
+        prov.councilCharter = charterId;
+        this.saveCampaign();
+        return true;
+    }
+
     // --- BATTLE MODIFIERS FOR RTS MATCH ---
     public getBattleModifiers(provinceId: string, isDefending: boolean): {
         bonusGold: number;
@@ -1316,13 +1551,17 @@ export class WorldCampaignManager {
         extraGuardTowers: number;
         extraUnits: { unitType: number; count: number; rank: number }[];
         townHallHpBonus: number;
+        retinueHpBonusPct: number;
+        retinueDmgBonusPct: number;
+        heroBonusLevels: number;
     } {
         const prov = this.provinces.get(provinceId);
-        let bonusGold = 0;
-        let bonusWood = 0;
-        let bonusStone = 0;
+        const council = this.getCouncilSummary();
+        let bonusGold = council.startingGoldBonus;
+        let bonusWood = council.startingWoodBonus;
+        let bonusStone = council.startingStoneBonus;
         let extraTowers = 0;
-        let extraGuardTowers = 0;
+        let extraGuardTowers = council.extraGuardTowers;
         let townHallHpBonus = 0;
         const extraUnits: { unitType: number; count: number; rank: number }[] = [];
 
@@ -1340,12 +1579,20 @@ export class WorldCampaignManager {
             }
         }
 
-        // Add player veterans to starting battle forces
-        if (!isDefending) {
-            for (const v of this.veterans.slice(0, 4)) {
-                extraUnits.push({ unitType: v.unitType, count: 1, rank: v.rank });
+        if (prov && prov.owner === 0 && prov.councilCharter) {
+            const charter = TERRITORY_CHARTERS[prov.councilCharter];
+            if (charter) {
+                bonusGold += charter.battleGoldBonus;
+                townHallHpBonus += charter.battleTownHallHp;
+                if (charter.battleExtraUnits) {
+                    extraUnits.push({ ...charter.battleExtraUnits });
+                }
             }
         }
+
+        // Deployed Retinue squads are spawned directly in Game.startWorldConquestBattle with full trait stats.
+        // Keep extraUnits strictly for provincial infrastructure + charter garrisons.
+        void isDefending;
 
         return {
             bonusGold,
@@ -1354,7 +1601,10 @@ export class WorldCampaignManager {
             extraTowers,
             extraGuardTowers,
             extraUnits,
-            townHallHpBonus
+            townHallHpBonus,
+            retinueHpBonusPct: council.retinueHpBonusPct,
+            retinueDmgBonusPct: council.retinueDmgBonusPct,
+            heroBonusLevels: council.heroBonusLevels,
         };
     }
 
@@ -1379,21 +1629,29 @@ export class WorldCampaignManager {
                 { unitType: 2, count: 2, rank: 1 }
             ];
 
-            for (const vet of this.veterans) {
+            for (const vet of this.getDeployedVeterans()) {
                 vet.battlesSurvived++;
                 vet.kills += 3;
                 if (vet.battlesSurvived >= 3 && vet.rank < 2) vet.rank = 2;
                 if (vet.battlesSurvived >= 6 && vet.rank < 3) vet.rank = 3;
+                if (vet.traitId === 'royal_banner') {
+                    this.warGlory += 15;
+                }
             }
 
-            if (this.veterans.length < 8) {
+            if (this.veterans.length < MAX_RETINUE_ROSTER) {
+                const deployedCount = this.veterans.filter((v) => v.deployed !== false).length;
+                const earnedType = prov.biome === 'Forest' ? 2 : (prov.biome === 'Mountain' ? 8 : 0);
                 this.veterans.push({
                     id: this.createVeteranId(),
                     name: `${prov.name} Vanguard Veteran`,
-                    unitType: 0,
+                    unitType: earnedType,
                     rank: 1,
                     battlesSurvived: 1,
-                    kills: 5
+                    kills: 5,
+                    deployed: deployedCount < MAX_DEPLOYED_RETINUE,
+                    traitId: null,
+                    originProvince: prov.name,
                 });
             }
             this.offerFinalChoiceIfDue();

@@ -1,11 +1,18 @@
 import { WorldCampaignManager, type ProvinceNode, BUILDING_CATALOG, type ProvinceBuildingType } from './WorldCampaignManager';
 import { DOCTRINES } from './Doctrines';
-import { ITEM_DATABASE } from '../items/ItemDatabase';
 import { CAMPAIGN_PACING, isProvinceInOpenAct, provinceTurnIncome } from './CampaignPacing';
 import { actForProvince } from './story/Lore';
 import { isFinalChoiceId, prologueFor } from './story/Chronicle';
 import type { ChronicleEntry } from './story/Chronicle';
 import { h, svgNode } from '../ui/dom';
+import { MAX_DEPLOYED_RETINUE, TERRITORY_CHARTERS } from './RetinueAndCouncil';
+import {
+    buildBattleRetinuePreview,
+    renderRetinueHeroModalContent,
+    renderWarCouncilModalContent,
+    type RetinueModalState,
+    type WarCouncilModalState,
+} from './RetinueCouncilModals';
 
 /** Renders 0-5 stars; tolerates corrupt/negative ranks from old saves instead of throwing RangeError. */
 function starRating(rank: unknown): string {
@@ -28,6 +35,8 @@ export class WorldCampaignUI {
     private onLaunchBattleCallback: (province: ProvinceNode, isDefending: boolean) => void;
     private onExitCallback: () => void;
     public selectedProvinceId: string | null = null;
+    private retinueModalState: RetinueModalState = { activeTab: 'retinue', expandedTraitVetId: null };
+    private councilModalState: WarCouncilModalState = { activeTab: 'chambers', selectedProvinceId: null };
 
     constructor(
         containerId: string,
@@ -175,28 +184,34 @@ export class WorldCampaignUI {
                 // Strategic Actions
                 h('div', { style: 'display: flex; align-items: center; gap: 10px;' },
                     h('button', {
+                        id: 'conquest-council-btn',
+                        className: 'secondary-btn',
+                        style: 'padding: 7px 14px; font-size: 0.88rem; border-color: #b45309; color: #fde68a; white-space: nowrap;',
+                        onClick: () => this.openWarCouncilModal('chambers'),
+                    }, `War Council (${this.manager.councilUpgrades.size}/9)`),
+                    h('button', {
                         id: 'conquest-doctrines-btn',
                         className: 'primary-btn',
-                        style: 'background: #d97706; padding: 7px 16px; font-weight: bold; font-size: 0.9rem;',
+                        style: 'background: #d97706; padding: 7px 14px; font-weight: bold; font-size: 0.88rem; white-space: nowrap;',
                         onClick: () => this.openDoctrinesModal(),
-                    }, '📜 Doctrines'),
+                    }, 'Doctrines'),
                     h('button', {
                         id: 'conquest-army-btn',
                         className: 'secondary-btn',
-                        style: 'padding: 7px 14px; font-size: 0.9rem;',
+                        style: 'padding: 7px 14px; font-size: 0.88rem; white-space: nowrap;',
                         onClick: () => this.openArmyHeroModal(),
-                    }, '🛡️ Vanguard & Hero'),
+                    }, `Retinue & Hero (${this.manager.getDeployedVeterans().length}/${MAX_DEPLOYED_RETINUE})`),
                     h('button', {
                         id: 'conquest-end-turn-btn',
                         className: 'primary-btn',
-                        style: 'background: #2563eb; padding: 7px 20px; font-weight: bold; font-size: 0.9rem;',
+                        style: 'background: #2563eb; padding: 7px 18px; font-weight: bold; font-size: 0.88rem; white-space: nowrap;',
                         onClick: () => {
                             const res = this.manager.endStrategicTurn();
                             this.updateTreasuryDisplay();
                             this.render();
                             this.openChronicleModal(res.chronicle, () => this.openDilemmaIfAny());
                         },
-                    }, '⏳ End Strategic Turn'),
+                    }, 'End Turn'),
                 ),
             ),
 
@@ -312,26 +327,56 @@ export class WorldCampaignUI {
                 ),
             ),
 
-            // Army & Hero Modal Overlay
+            // Persistent Veteran Retinue & Hero Command Modal Overlay
             h('div', { id: 'army-hero-modal', className: 'overlay hidden' },
                 h('div', {
                     className: 'menu-content',
-                    style: 'max-width: 750px; width: 90%; padding: 25px; text-align: left;',
+                    style: 'max-width: 860px; width: 92%; padding: 24px; text-align: left; background: #141210; border: 1px solid rgba(217, 119, 6, 0.55);',
                 },
                     h('div', {
-                        style: 'display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #854d0e; padding-bottom: 10px; margin-bottom: 18px;',
+                        style: 'display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid rgba(251, 191, 36, 0.25);',
                     },
-                        h('h2', { style: 'margin: 0; color: #fbbf24; font-size: 1.8rem;' }, 'Empire Vanguard & Hero'),
+                        h('div', null,
+                            h('h2', { style: 'margin: 0; color: #fbbf24; font-size: 1.45rem;' }, 'Persistent Veteran Retinue & Commander'),
+                            h('div', { style: 'font-size: 0.8rem; color: #94a3b8; margin-top: 2px;' }, 'Assign active retinue squads, promote veterans, and grant battle honors carried across battles.'),
+                        ),
                         h('button', {
                             id: 'army-hero-close-btn',
                             className: 'icon-btn',
-                            style: 'padding: 4px 8px;',
+                            style: 'padding: 4px 10px;',
                             onClick: () => document.getElementById('army-hero-modal')?.classList.add('hidden'),
                         }, '✕'),
                     ),
                     h('div', {
                         id: 'army-hero-content',
-                        style: 'display: flex; flex-direction: column; gap: 20px;',
+                        style: 'display: flex; flex-direction: column; gap: 14px; max-height: 72vh; overflow-y: auto;',
+                    }),
+                ),
+            ),
+
+            // Dynasty War Council & Territory Charters Modal Overlay
+            h('div', { id: 'war-council-modal', className: 'overlay hidden' },
+                h('div', {
+                    className: 'menu-content',
+                    style: 'max-width: 920px; width: 94%; padding: 24px; text-align: left; background: #141210; border: 1px solid rgba(217, 119, 6, 0.55);',
+                },
+                    h('div', {
+                        style: 'display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid rgba(251, 191, 36, 0.25);',
+                    },
+                        h('div', null,
+                            h('h2', { style: 'margin: 0; color: #fbbf24; font-size: 1.45rem;' }, 'Dynasty War Council & Territory Charters'),
+                            h('div', { style: 'font-size: 0.8rem; color: #94a3b8; margin-top: 2px;' }, 'Enact empire-wide council decrees and regional province charters to empower your campaigns.'),
+                        ),
+                        h('button', {
+                            id: 'war-council-close-btn',
+                            className: 'icon-btn',
+                            style: 'padding: 4px 10px;',
+                            onClick: () => document.getElementById('war-council-modal')?.classList.add('hidden'),
+                        }, '✕'),
+                    ),
+                    h('div', {
+                        id: 'war-council-content',
+                        style: 'display: flex; flex-direction: column; gap: 14px; max-height: 74vh; overflow-y: auto;',
                     }),
                 ),
             ),
@@ -428,6 +473,11 @@ export class WorldCampaignUI {
                 h('div', {
                     style: 'position: absolute; bottom: -18px; font-size: 0.7rem; font-weight: bold; color: #f3f4f6; text-shadow: 1px 1px 3px #000; white-space: nowrap;',
                 }, prov.name),
+                isPlayer && prov.councilCharter && TERRITORY_CHARTERS[prov.councilCharter]
+                    ? h('div', {
+                        style: 'position: absolute; bottom: -31px; font-size: 0.62rem; font-weight: 700; color: #fbbf24; text-shadow: 1px 1px 3px #000; white-space: nowrap;',
+                    }, TERRITORY_CHARTERS[prov.councilCharter].shortTag)
+                    : null,
             );
             node.addEventListener('mouseenter', () => { node.style.transform = 'scale(1.15)'; });
             node.addEventListener('mouseleave', () => { node.style.transform = 'scale(1.0)'; });
@@ -556,7 +606,36 @@ export class WorldCampaignUI {
                     }),
                 ),
             ),
+        );
 
+        if (isPlayer) {
+            drawerNodes.push(
+                h('div', {
+                    style: 'margin-bottom: 12px; background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(251, 191, 36, 0.22); border-radius: 6px; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 8px;',
+                },
+                    h('div', { style: 'min-width: 0;' },
+                        h('div', { style: 'font-size: 0.78rem; font-weight: 700; color: #fbbf24;' },
+                            prov.councilCharter && TERRITORY_CHARTERS[prov.councilCharter]
+                                ? `Charter: ${TERRITORY_CHARTERS[prov.councilCharter].name}`
+                                : 'Territory Charter: None',
+                        ),
+                        h('div', { style: 'font-size: 0.7rem; color: #94a3b8; margin-top: 2px;' },
+                            prov.councilCharter && TERRITORY_CHARTERS[prov.councilCharter]
+                                ? TERRITORY_CHARTERS[prov.councilCharter].summary
+                                : 'Enact a War Council charter for regional tribute and battle perks.',
+                        ),
+                    ),
+                    h('button', {
+                        attrs: { type: 'button', 'data-open-province-charter': provinceId },
+                        className: 'secondary-btn',
+                        style: 'padding: 4px 8px; font-size: 0.74rem; white-space: nowrap; flex-shrink: 0;',
+                        onClick: () => this.openWarCouncilModal('charters', provinceId),
+                    }, prov.councilCharter ? 'Change' : 'Enact'),
+                ),
+            );
+        }
+
+        drawerNodes.push(
             // Garrison Section
             h('div', { style: 'margin-bottom: 12px;' },
                 h('div', { style: 'display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: bold; margin-bottom: 4px;' },
@@ -695,6 +774,8 @@ export class WorldCampaignUI {
                 ),
             ),
 
+            buildBattleRetinuePreview(this.manager, prov),
+
             h('div', { style: 'display: flex; gap: 14px;' },
                 h('button', {
                     id: 'execute-autoresolve-btn',
@@ -780,10 +861,14 @@ export class WorldCampaignUI {
         const gold = document.getElementById('conquest-gold-val');
         const wood = document.getElementById('conquest-wood-val');
         const stone = document.getElementById('conquest-stone-val');
+        const armyBtn = document.getElementById('conquest-army-btn');
+        const councilBtn = document.getElementById('conquest-council-btn');
         if (g) g.textContent = this.manager.warGlory.toString();
         if (gold) gold.textContent = this.manager.treasuryGold.toString();
         if (wood) wood.textContent = this.manager.treasuryWood.toString();
         if (stone) stone.textContent = this.manager.treasuryStone.toString();
+        if (armyBtn) armyBtn.textContent = `Retinue & Hero (${this.manager.getDeployedVeterans().length}/${MAX_DEPLOYED_RETINUE})`;
+        if (councilBtn) councilBtn.textContent = `War Council (${this.manager.councilUpgrades.size}/9)`;
     }
 
     private openDoctrinesModal() {
@@ -857,55 +942,31 @@ export class WorldCampaignUI {
         if (!modal || !content) return;
 
         modal.classList.remove('hidden');
-        const hero = this.manager.heroState;
-
-        const inventoryNodes = hero.inventory.map((itemId) => {
-            if (!itemId) {
-                return h('div', {
-                    style: 'width: 44px; height: 44px; background: rgba(0,0,0,0.4); border: 1px dashed #52525b; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; color: #71717a;',
-                }, 'Empty');
-            }
-            const def = ITEM_DATABASE[itemId];
-            const hex = def ? def.color.toString(16).padStart(6, '0') : 'fbbf24';
-            return h('div', {
-                style: `width: 44px; height: 44px; background: rgba(0,0,0,0.6); border: 2px solid #${hex}; border-radius: 4px; display: flex; align-items: center; justify-content: center;`,
-                title: def?.name || itemId,
-            }, h('span', { style: 'font-size: 1.1rem;' }, '💎'));
-        });
-
-        const veteranNodes = this.manager.veterans.map((vet) =>
-            h('div', {
-                style: 'display: flex; justify-content: space-between; align-items: center; background: rgba(255,255,255,0.05); padding: 8px 12px; border-radius: 4px;',
+        renderRetinueHeroModalContent(content, this.manager, this.retinueModalState, {
+            onStateChanged: () => {
+                this.updateTreasuryDisplay();
+                this.renderNodes();
+                if (this.selectedProvinceId) this.selectProvince(this.selectedProvinceId);
             },
-                h('div', null,
-                    h('strong', { style: 'color: #f3f4f6;' }, vet.name),
-                    h('div', { style: 'font-size: 0.75rem; color: #a1a1aa;' }, `Battles Survived: ${vet.battlesSurvived} | Total Kills: ${vet.kills}`),
-                ),
-                h('div', { style: 'display: flex; align-items: center; gap: 4px; color: #fbbf24; font-size: 1.1rem;' },
-                    h('span', null, starRating(vet.rank)),
-                    h('span', { style: 'font-size: 0.75rem; color: #34d399;' }, `(+${vet.rank * 15}% HP/Dmg)`),
-                ),
-            )
-        );
+            onNotice: (msg) => this.showCampaignNotice(msg),
+        });
+    }
 
-        content.replaceChildren(
-            h('div', { style: 'background: rgba(0,0,0,0.5); border: 1px solid #854d0e; border-radius: 8px; padding: 16px;' },
-                h('div', { style: 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;' },
-                    h('div', null,
-                        h('h3', { style: 'margin: 0; color: #fbbf24; font-size: 1.3rem;' }, `👑 ${hero.heroName} (Level ${hero.level})`),
-                        h('div', { style: 'font-size: 0.85rem; color: #a1a1aa;' }, `XP: ${hero.xp} / ${hero.maxXp} | Unused Skill Points: ${hero.skillPoints}`),
-                    ),
-                ),
-                h('div', { style: 'margin-top: 10px;' },
-                    h('strong', { style: 'color: #fbbf24; font-size: 0.85rem;' }, 'Equipped Artifact Inventory:'),
-                    h('div', { style: 'display: flex; gap: 8px; margin-top: 6px;' }, ...inventoryNodes),
-                ),
-            ),
+    private openWarCouncilModal(initialTab?: 'chambers' | 'charters', provinceId?: string) {
+        const modal = document.getElementById('war-council-modal');
+        const content = document.getElementById('war-council-content');
+        if (!modal || !content) return;
 
-            h('div', { style: 'background: rgba(0,0,0,0.5); border: 1px solid #854d0e; border-radius: 8px; padding: 16px;' },
-                h('h3', { style: 'margin: 0 0 10px 0; color: #fbbf24; font-size: 1.1rem;' }, '🎖️ Veteran Battalions Roster'),
-                h('div', { style: 'display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;' }, ...veteranNodes),
-            ),
-        );
+        if (initialTab) this.councilModalState.activeTab = initialTab;
+        if (provinceId) this.councilModalState.selectedProvinceId = provinceId;
+        modal.classList.remove('hidden');
+        renderWarCouncilModalContent(content, this.manager, this.councilModalState, {
+            onStateChanged: () => {
+                this.updateTreasuryDisplay();
+                this.renderNodes();
+                if (this.selectedProvinceId) this.selectProvince(this.selectedProvinceId);
+            },
+            onNotice: (msg) => this.showCampaignNotice(msg),
+        });
     }
 }

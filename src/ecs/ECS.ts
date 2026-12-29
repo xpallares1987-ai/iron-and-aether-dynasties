@@ -1,5 +1,6 @@
 import { Masks, MAX_ENTITIES, AutoCastState, TacticalMicroState, ActiveEntities } from './Components';
 import { resetEntityColumns } from './componentColumns';
+import { resetUnitAbilityState } from '../combat/UnitAbilities';
 
 export class ECS {
     private nextEntityId = 0;
@@ -44,6 +45,7 @@ export class ECS {
             TacticalMicroState.fallbackTimer[id] = 0;
             TacticalMicroState.kiteTimer[id] = 0;
             TacticalMicroState.targetEntity[id] = -1;
+            resetUnitAbilityState(id);
             if (this.freeCount < MAX_ENTITIES) {
                 this.freeIds[this.freeCount++] = id;
             }
@@ -67,6 +69,7 @@ export class ECS {
         TacticalMicroState.fallbackTimer.fill(0);
         TacticalMicroState.kiteTimer.fill(0);
         TacticalMicroState.targetEntity.fill(-1);
+        resetUnitAbilityState();
         ActiveEntities.indices.fill(-1);
         ActiveEntities.count = 0;
         this.nextEntityId = 0;

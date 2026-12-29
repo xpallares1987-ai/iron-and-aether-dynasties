@@ -80,6 +80,51 @@ export interface TargetingFilter {
     maxRange: number;
 }
 
+/**
+ * Smart attack-move target prioritization combining matchup weight, low-HP focus fire,
+ * high-threat targets (heroes/casters/siege), and strong wall/structure deprioritization
+ * for standard combat units.
+ */
+export function computeSmartTargetScore(
+    attackerType: number,
+    targetType: number,
+    targetHp: number,
+    targetMaxHp: number,
+    distSq: number,
+    isHeroTarget: boolean = false,
+    isCasterOrHealerTarget: boolean = false
+): number {
+    let score = -distSq * 0.1;
+    const basePriority = getTargetPriorityScore(attackerType, targetType);
+    score += basePriority * 10000;
+
+    // Walls (11) & Gates (32) get extra deprioritization for non-siege attackers so armies focus threats first
+    const isWallOrGate = targetType === 11 || targetType === 32;
+    const isSiege = attackerType === 13 || attackerType === 26 || attackerType === 27 || attackerType === 44 || attackerType === 47;
+    if (isWallOrGate && !isSiege) {
+        score -= 22000;
+    }
+
+    // Smooth low-HP finish-off bonus (prioritizes wounded combat units over healthy structures)
+    const isStruct = isStructureTarget(targetType);
+    const maxHp = Math.max(1, targetMaxHp);
+    const hpRatio = Math.max(0, Math.min(1, targetHp / maxHp));
+    if (!isStruct || isSiege) {
+        if (hpRatio < 0.25) score += 36000;
+        else if (hpRatio < 0.50) score += 19000;
+        else if (hpRatio < 0.75) score += 7000;
+    }
+
+    // High-threat targets
+    if (isHeroTarget) score += 26000;
+    if (isCasterOrHealerTarget) score += 21000;
+    if (!isStruct && (targetType === 13 || targetType === 27 || targetType === 44)) {
+        score += 16000; // Prioritize enemy artillery
+    }
+
+    return score;
+}
+
 /** Evaluates whether an attacker can legally target a victim */
 export function isValidTarget(attackerId: number, targetId: number, filter?: TargetingFilter): boolean {
     if (attackerId === targetId) return false;

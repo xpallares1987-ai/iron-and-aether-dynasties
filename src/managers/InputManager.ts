@@ -1,4 +1,4 @@
-import { ActiveEntities, Masks, ComponentMask, Selected, Faction, Transform, UnitType, Combat } from '../ecs/Components';
+import { ActiveEntities, Masks, ComponentMask, Selected, Faction, Transform, UnitType, Combat, MoraleState } from '../ecs/Components';
 import { isTypingTarget } from '../core/keyboard';
 import { BuildInteractionModeHandler } from './BuildInteractionModeHandler';
 import { CameraInputHandler } from './CameraInputHandler';
@@ -7,6 +7,8 @@ import { ControlGroupHandler, type WorkerRole, type WorkerRoleBuckets } from './
 import { BuildingPlacementHandler, type StructureBuildType } from './BuildingPlacementHandler';
 import { OrderCommandHandler } from './OrderCommandHandler';
 import { SelectionHandler } from './SelectionHandler';
+import { isStaticStructure } from '../ecs/structureTypes';
+import { computeDragFormationPreview, type DragFormationPreview, type DragFormationState } from '../morale/DragFormation';
 import type { Game } from '../Game';
 
 export class InputManager {
@@ -28,6 +30,7 @@ export class InputManager {
     public nextSquadId: number = 0;
     public wallDragStart: { x: number, y: number } | null = null;
     public wallDragCurrent: { x: number, y: number } | null = null;
+    public formationDrag: DragFormationState | null = null;
     public selectionHandler: SelectionHandler;
     public orderCommandHandler: OrderCommandHandler;
     public buildingPlacementHandler: BuildingPlacementHandler;
@@ -238,8 +241,27 @@ export class InputManager {
                     }
                 }
 
-                // Standard RTS right-click: smart move / Shift-queued waypoint / building rally point
-                this.issueMoveCommand(wx, wy, e.shiftKey || this.isShiftDown);
+                // Begin right-click Drag-Formation if mobile units are selected; otherwise dispatch instant rally/move
+                const selectedIds = this.game.getLocalSelectedIds();
+                const mobileIds = selectedIds.filter((id) => {
+                    const u = UnitType[id];
+                    return u !== 4 && u !== 5 && u !== 7 && u !== 9 && u !== 10 && u !== 11 && !isStaticStructure(u);
+                });
+                if (mobileIds.length > 0) {
+                    this.formationDrag = {
+                        active: true,
+                        anchorX: wx,
+                        anchorY: wy,
+                        currentX: wx,
+                        currentY: wy,
+                        queue: e.shiftKey || this.isShiftDown,
+                        isAttackMove: false,
+                        entityIds: mobileIds,
+                    };
+                } else {
+                    // Instant rally point or empty-selection clear
+                    this.issueMoveCommand(wx, wy, e.shiftKey || this.isShiftDown);
+                }
                 return;
             }
 
@@ -335,6 +357,12 @@ export class InputManager {
                 return;
             }
 
+            if (this.formationDrag?.active) {
+                this.formationDrag.currentX = wx;
+                this.formationDrag.currentY = wy;
+                return;
+            }
+
             if (this.game.selectionBox.active) {
                 this.game.selectionBox.endX = wx;
                 this.game.selectionBox.endY = wy;
@@ -368,6 +396,25 @@ export class InputManager {
             }
 
             const { x: wx, y: wy } = this.game.screenToWorld(e.clientX, e.clientY);
+
+            if (this.formationDrag?.active && e.button === 2) {
+                const drag = this.formationDrag;
+                drag.currentX = wx;
+                drag.currentY = wy;
+                this.formationDrag = null;
+                const preview = computeDragFormationPreview(
+                    drag,
+                    (id) => MoraleState.formationType[id] || 0,
+                    (id) => UnitType[id],
+                );
+                if (preview.isDragged) {
+                    this.issueMoveCommand(drag.anchorX, drag.anchorY, drag.queue, preview.facingAngle);
+                } else {
+                    this.issueMoveCommand(drag.anchorX, drag.anchorY, drag.queue);
+                }
+                this.isDragging = false;
+                return;
+            }
 
             if (this.wallDragStart) {
                 const start = this.wallDragStart;
@@ -438,6 +485,7 @@ export class InputManager {
             this.cameraInputHandler.endRigDrag(e);
             this.activePointers.delete(e.pointerId);
             this.game.selectionBox.active = false;
+            this.formationDrag = null;
             this.isPanning = false;
         });
 
@@ -464,8 +512,17 @@ export class InputManager {
         this.orderCommandHandler.issuePatrolCommand(x, y, queue);
     }
 
-    public issueMoveCommand(x: number, y: number, queue: boolean = false): void {
-        this.orderCommandHandler.issueMoveCommand(x, y, queue);
+    public getDragFormationPreview(): DragFormationPreview | null {
+        if (!this.formationDrag?.active) return null;
+        return computeDragFormationPreview(
+            this.formationDrag,
+            (id) => MoraleState.formationType[id] || 0,
+            (id) => UnitType[id],
+        );
+    }
+
+    public issueMoveCommand(x: number, y: number, queue: boolean = false, facingAngle?: number): void {
+        this.orderCommandHandler.issueMoveCommand(x, y, queue, facingAngle);
     }
 
     public issueAttackMoveCommand(x: number, y: number, queue: boolean = false): void {

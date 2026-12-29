@@ -4,7 +4,8 @@ import {
     HitFlashTimer, CityStates, MajorDiplomacy, ActiveCallToArmsSquads,
     ActiveHazardAuras, WorldBossSlayerBuff
 } from '../../Components';
-import { acquireQueryBuffer, releaseQueryBuffer, queryGridInto } from '../../EntityPool';
+import { acquireQueryBuffer, releaseQueryBuffer } from '../../EntityPool';
+import { NON_CREEP_FACTION_MASK, queryCombatUnitsInRadius } from './CombatSpatialQueries';
 
 /**
  * Handles global timers, diplomacy treaties, city-state tributes,
@@ -92,8 +93,8 @@ export function updateDiplomacyAndAurasPass(ctx: GameContext) {
                 const aura = ActiveHazardAuras[h];
                 aura.life -= ctx.dt;
 
-                // Deal persistent DPS
-                const vCount = queryGridInto(ctx.grid, aura.x, aura.y, aura.radius, victimsBuf);
+                // Deal persistent DPS within exact hazard radius using spatial hash pruning
+                const vCount = queryCombatUnitsInRadius(ctx.grid, aura.x, aura.y, aura.radius, victimsBuf, NON_CREEP_FACTION_MASK);
                 for (let vi = 0; vi < vCount; vi++) {
                     const v = victimsBuf[vi];
                     if (Faction[v] !== 2 && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {

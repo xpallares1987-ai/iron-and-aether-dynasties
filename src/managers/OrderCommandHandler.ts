@@ -120,7 +120,7 @@ export class OrderCommandHandler {
      * production buildings are selected, sets their rally point instead.
      * Facade: the order itself runs through Game.issueOrder (lockstep).
      */
-    public issueMoveCommand(x: number, y: number, queue: boolean = false): void {
+    public issueMoveCommand(x: number, y: number, queue: boolean = false, facingAngle?: number): void {
         let anySelected = false;
         const activeCount = ActiveEntities.count;
         const activeDense = ActiveEntities.dense;
@@ -167,6 +167,7 @@ export class OrderCommandHandler {
             targetX: x,
             targetY: y,
             ...(queue ? { queue: true } : {}),
+            ...(facingAngle !== undefined && Number.isFinite(facingAngle) ? { facingAngle } : {}),
         });
     }
 
@@ -184,6 +185,7 @@ export class OrderCommandHandler {
         faction: number,
         queue: boolean = false,
         kind: 'move' | 'attackMove' = 'move',
+        explicitFacingAngle?: number,
     ): void {
         const isLocal = faction === this.game.localPlayerIndex;
         const wp = this.game.waypoints;
@@ -345,9 +347,11 @@ export class OrderCommandHandler {
             }
             const cx = sumX / count;
             const cy = sumY / count;
-            const marchAngle = Math.hypot(x - cx, y - cy) > 4
-                ? Math.atan2(y - cy, x - cx)
-                : (MoraleState.facingAngle[selectedEntities[0]] || 0);
+            const marchAngle = (explicitFacingAngle !== undefined && Number.isFinite(explicitFacingAngle))
+                ? explicitFacingAngle
+                : (Math.hypot(x - cx, y - cy) > 4
+                    ? Math.atan2(y - cy, x - cx)
+                    : (MoraleState.facingAngle[selectedEntities[0]] || 0));
 
             const offsets = computeFormationOffsets(selectedEntities, dominantForm, marchAngle, (id) => UnitType[id]);
 

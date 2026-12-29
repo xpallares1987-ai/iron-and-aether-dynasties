@@ -364,7 +364,11 @@ export class LockstepController {
                 // resources / gates / garrisons), not a teleport.
                 if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
                     const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
-                    if (cmd.queue) {
+                    if (cmd.facingAngle !== undefined) {
+                        this.game.inputManager.orderCommandHandler.executeMoveOrder(
+                            ids, cmd.targetX, cmd.targetY, cmd.playerIndex, Boolean(cmd.queue), 'move', cmd.facingAngle
+                        );
+                    } else if (cmd.queue) {
                         this.game.inputManager.orderCommandHandler.executeMoveOrder(
                             ids, cmd.targetX, cmd.targetY, cmd.playerIndex, true, 'move'
                         );
@@ -379,9 +383,15 @@ export class LockstepController {
             case 'ATTACK_MOVE':
                 if (cmd.targetX !== undefined && cmd.targetY !== undefined) {
                     const ids = this.ownedIds(cmd.entityIds, cmd.playerIndex);
-                    this.game.inputManager.orderCommandHandler.executeMoveOrder(
-                        ids, cmd.targetX, cmd.targetY, cmd.playerIndex, Boolean(cmd.queue), 'attackMove'
-                    );
+                    if (cmd.facingAngle !== undefined) {
+                        this.game.inputManager.orderCommandHandler.executeMoveOrder(
+                            ids, cmd.targetX, cmd.targetY, cmd.playerIndex, Boolean(cmd.queue), 'attackMove', cmd.facingAngle
+                        );
+                    } else {
+                        this.game.inputManager.orderCommandHandler.executeMoveOrder(
+                            ids, cmd.targetX, cmd.targetY, cmd.playerIndex, Boolean(cmd.queue), 'attackMove'
+                        );
+                    }
                 }
                 break;
 

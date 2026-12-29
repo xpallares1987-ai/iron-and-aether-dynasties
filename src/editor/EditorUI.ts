@@ -1,7 +1,8 @@
 import { EditorTileType, TILE_DEFINITIONS, PALETTE_CATALOG, type CustomMapData, type PaletteItem } from '../config/CustomScenarioTypes';
-import { MapEditorCanvas, type EditorTool, type SymmetryMode } from './MapEditorCanvas';
+import { MapEditorCanvas, type EditorHistoryState, type EditorTool, type SymmetryMode } from './MapEditorCanvas';
 import { CustomMapStorage } from './CustomMapStorage';
 import { validateMapPathability } from './MapPathability';
+import { validateMapFairness, type MapFairnessReport } from './MapFairnessValidator';
 import { h } from '../ui/dom';
 
 export interface EditorUICallbacks {
@@ -39,7 +40,7 @@ export class EditorUI {
     private mapData: CustomMapData;
     private callbacks: EditorUICallbacks;
 
-    private activeTab: 'terrain' | 'units' | 'buildings' | 'creeps' | 'resources' | 'inspector' = 'terrain';
+    private activeTab: 'terrain' | 'units' | 'buildings' | 'creeps' | 'resources' | 'inspector' | 'fairness' = 'terrain';
     private activeFactionFilter: 'All' | 'Humans' | 'Orcs' | 'Undead' | 'NightElves' | 'Neutral' = 'All';
 
     // UI Elements
@@ -47,6 +48,9 @@ export class EditorUI {
     private leftToolbarElem!: HTMLElement;
     private rightPanelElem!: HTMLElement;
     private statusElem!: HTMLElement;
+    private undoBtnElem: HTMLButtonElement | null = null;
+    private redoBtnElem: HTMLButtonElement | null = null;
+    private fairnessBtnElem: HTMLButtonElement | null = null;
     private settingsModalElem!: HTMLElement;
     private libraryModalElem!: HTMLElement;
     private generatorModalElem!: HTMLElement;
@@ -67,6 +71,8 @@ export class EditorUI {
         this.mapData = newMapData;
         this.canvasEngine.setMapData(newMapData);
         this.updateTopBarInfo();
+        this.updateHistoryButtons(this.canvasEngine.getHistoryState());
+        this.refreshFairnessStatus();
         this.renderPalette();
     }
 
@@ -107,6 +113,14 @@ export class EditorUI {
             }
         };
 
+        this.canvasEngine.callbacks.onHistoryChange = (state) => {
+            this.updateHistoryButtons(state);
+        };
+
+        this.canvasEngine.callbacks.onMapChange = () => {
+            this.refreshFairnessStatus();
+        };
+
         this.canvasEngine.callbacks.onCursorMove = (tileX, tileY, wx, wy) => {
             if (this.statusElem) {
                 const cols = this.mapData.cols;
@@ -118,6 +132,9 @@ export class EditorUI {
                     : `Outside Map | Zoom: ${Math.round(this.canvasEngine.zoom * 100)}%`;
             }
         };
+
+        this.updateHistoryButtons(this.canvasEngine.getHistoryState());
+        this.refreshFairnessStatus();
 
         // Initial resize
         this.detachWindowListeners();
@@ -181,19 +198,18 @@ export class EditorUI {
                         this.callbacks.onTestPlay(this.mapData);
                     },
                 }, h('i', { className: 'icon-play' }), ' 🚀 Test Map'),
-                h('button', {
+                this.fairnessBtnElem = h('button', {
                     id: 'btn-editor-validate',
                     className: 'editor-btn',
-                    title: 'Check ground path connectivity between bases',
+                    style: 'font-variant-numeric: tabular-nums;',
+                    title: 'Open live Map Fairness & Pathability Validator',
                     onClick: () => {
-                        const check = validateMapPathability(this.mapData);
-                        if (check.valid) {
-                            this.showToast(`Map valid! Ground path: ${check.shortestPathTiles} tiles.`);
-                        } else {
-                            this.showToast(`Validation warning: ${check.warnings[0]}`);
-                        }
+                        this.activeTab = 'fairness';
+                        this.renderRightPanel();
+                        const report = validateMapFairness(this.mapData, this.canvasEngine.symmetryMode);
+                        this.showToast(`Fairness ${report.score}/100 (Grade ${report.grade}) — ${report.readyForPlay ? 'Ready to play' : 'Fixes needed'}`);
                     },
-                }, '🧭 Validate'),
+                }, '⚖️ Fair --') as HTMLButtonElement,
                 h('button', {
                     id: 'btn-editor-save',
                     className: 'editor-btn',
@@ -239,20 +255,22 @@ export class EditorUI {
                     title: 'Import .rtsmap.json',
                     onClick: () => this.triggerImportDialog(),
                 }, '📥 Import'),
-                h('button', {
+                this.undoBtnElem = h('button', {
                     id: 'btn-editor-undo',
-                    className: 'editor-btn icon-only',
+                    className: 'editor-btn',
+                    style: 'font-variant-numeric: tabular-nums;',
                     title: 'Undo (Ctrl+Z)',
                     attrs: { 'aria-label': 'Undo' },
                     onClick: () => this.canvasEngine.undo(),
-                }, '↩️'),
-                h('button', {
+                }, '↩️ 0') as HTMLButtonElement,
+                this.redoBtnElem = h('button', {
                     id: 'btn-editor-redo',
-                    className: 'editor-btn icon-only',
+                    className: 'editor-btn',
+                    style: 'font-variant-numeric: tabular-nums;',
                     title: 'Redo (Ctrl+Y)',
                     attrs: { 'aria-label': 'Redo' },
                     onClick: () => this.canvasEngine.redo(),
-                }, '↪️'),
+                }, '↪️ 0') as HTMLButtonElement,
                 h('button', {
                     id: 'btn-editor-exit',
                     className: 'editor-btn danger',
@@ -261,6 +279,36 @@ export class EditorUI {
                 }, '❌ Exit'),
             ),
         );
+    }
+
+    private updateHistoryButtons(state: EditorHistoryState): void {
+        if (this.undoBtnElem) {
+            this.undoBtnElem.disabled = !state.canUndo;
+            this.undoBtnElem.textContent = `↩️ ${state.undoCount}`;
+            this.undoBtnElem.title = state.canUndo
+                ? `Undo "${state.lastAction}" (Ctrl+Z)`
+                : 'Nothing to undo (Ctrl+Z)';
+        }
+        if (this.redoBtnElem) {
+            this.redoBtnElem.disabled = !state.canRedo;
+            this.redoBtnElem.textContent = `↪️ ${state.redoCount}`;
+            this.redoBtnElem.title = state.canRedo && state.nextRedoAction
+                ? `Redo "${state.nextRedoAction}" (Ctrl+Y)`
+                : 'Nothing to redo (Ctrl+Y)';
+        }
+    }
+
+    private refreshFairnessStatus(): void {
+        const report = validateMapFairness(this.mapData, this.canvasEngine.symmetryMode);
+        if (this.fairnessBtnElem) {
+            const color = !report.readyForPlay ? '#f87171' : report.score >= 85 ? '#34d399' : '#fbbf24';
+            this.fairnessBtnElem.textContent = `⚖️ ${report.score} (${report.grade})`;
+            this.fairnessBtnElem.style.color = color;
+            this.fairnessBtnElem.title = `Map Fairness: ${report.score}/100 (Grade ${report.grade}) — click to inspect`;
+        }
+        if (this.activeTab === 'fairness') {
+            this.renderFairnessPanel(report);
+        }
     }
 
     private updateTopBarInfo() {
@@ -310,13 +358,18 @@ export class EditorUI {
             'editor-select',
             [
                 { value: 'none', label: 'None' },
-                { value: 'diagonal', label: 'Diagonal' },
-                { value: 'horizontal', label: 'Horizontal' },
+                { value: 'horizontal', label: 'Horizontal (L/R)' },
+                { value: 'vertical', label: 'Vertical (T/B)' },
+                { value: 'diagonal', label: 'Diagonal (180°)' },
                 { value: 'quad', label: '4-Way Quad' },
+                { value: 'radial4', label: '4-Way Radial' },
             ],
             this.canvasEngine.symmetryMode,
-            'Mirror drawing across axis',
-            (val) => { this.canvasEngine.symmetryMode = val as SymmetryMode; },
+            'Mirror brushes, fills, placements, and erasing across symmetry axes',
+            (val) => {
+                this.canvasEngine.symmetryMode = val as SymmetryMode;
+                this.refreshFairnessStatus();
+            },
         );
 
         this.leftToolbarElem.replaceChildren(
@@ -331,6 +384,16 @@ export class EditorUI {
             h('div', { className: 'tool-section' },
                 h('label', { className: 'tool-section-label' }, 'Symmetry'),
                 symmetrySelect,
+                h('button', {
+                    id: 'btn-mirror-balance',
+                    className: 'tool-btn',
+                    style: 'margin-top: 4px;',
+                    title: 'Mirror primary half/quadrant across active symmetry mode (undoable)',
+                    onClick: () => {
+                        const used = this.canvasEngine.applyAutoMirrorBalance();
+                        this.showToast(`Map mirrored (${used}) — Ctrl+Z to undo.`);
+                    },
+                }, '⚖️', h('span', { className: 'tool-text' }, 'Mirror')),
             ),
             h('div', { className: 'tool-section' },
                 h('label', { className: 'tool-section-label' }, 'View'),
@@ -354,13 +417,14 @@ export class EditorUI {
     }
 
     private renderRightPanel() {
-        const tabs: readonly { id: 'terrain' | 'units' | 'buildings' | 'creeps' | 'resources' | 'inspector'; label: string }[] = [
+        const tabs: readonly { id: 'terrain' | 'units' | 'buildings' | 'creeps' | 'resources' | 'inspector' | 'fairness'; label: string }[] = [
             { id: 'terrain', label: '🌿 Tiles' },
             { id: 'units', label: '⚔️ Units' },
             { id: 'buildings', label: '🏰 Bldgs' },
             { id: 'creeps', label: '💀 Creeps' },
             { id: 'resources', label: '💎 Mines' },
             { id: 'inspector', label: '🔍 Select' },
+            { id: 'fairness', label: '⚖️ Fair' },
         ];
 
         const tabButtons = tabs.map((tab) =>
@@ -401,6 +465,8 @@ export class EditorUI {
             this.renderResourcesPalette(content);
         } else if (this.activeTab === 'inspector') {
             this.renderInspector();
+        } else if (this.activeTab === 'fairness') {
+            this.renderFairnessPanel();
         }
     }
 
@@ -598,6 +664,90 @@ export class EditorUI {
         content.replaceChildren(panel);
     }
 
+    private renderFairnessPanel(existingReport?: MapFairnessReport) {
+        const content = this.rightPanelElem.querySelector('#palette-content');
+        if (!content) return;
+
+        const report = existingReport ?? validateMapFairness(this.mapData, this.canvasEngine.symmetryMode);
+        const scoreColor = !report.readyForPlay ? '#f87171' : report.score >= 85 ? '#34d399' : '#fbbf24';
+        const statusMeta = (status: 'pass' | 'warn' | 'fail') =>
+            status === 'pass'
+                ? { tag: 'PASS', color: '#34d399' }
+                : status === 'warn'
+                    ? { tag: 'WARN', color: '#fbbf24' }
+                    : { tag: 'FAIL', color: '#f87171' };
+
+        const metricRows: readonly [string, string][] = [
+            ['Ground Path', report.metrics.shortestPathTiles >= 0 ? `${report.metrics.shortestPathTiles} tiles` : 'Blocked'],
+            ['Gold (P1 / AI)', `${report.metrics.playerNearGold} / ${report.metrics.enemyNearGold}`],
+            ['Trees (P1 / AI)', `${report.metrics.playerNearTrees} / ${report.metrics.enemyNearTrees}`],
+            ['Stone (P1 / AI)', `${report.metrics.playerNearStone} / ${report.metrics.enemyNearStone}`],
+            ['Passable Land', `${report.metrics.passablePct}%`],
+            ['Terrain Symmetry', `${report.metrics.terrainSymmetryPct}%`],
+        ];
+
+        const panel = h('div', { className: 'fairness-validator-panel', style: 'display: flex; flex-direction: column; gap: 10px; padding: 6px 2px;' },
+            h('div', {
+                style: 'display: flex; align-items: baseline; justify-content: space-between; padding: 10px 12px; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.25);',
+            },
+                h('div', null,
+                    h('div', { style: 'font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8;' }, 'Competitive Fairness'),
+                    h('div', { style: `font-size: 1.5rem; font-weight: 700; color: ${scoreColor}; font-variant-numeric: tabular-nums;` }, `${report.score} / 100`),
+                ),
+                h('div', { style: 'text-align: right;' },
+                    h('div', { style: `font-size: 1.25rem; font-weight: 800; color: ${scoreColor};` }, `Grade ${report.grade}`),
+                    h('div', { style: 'font-size: 0.72rem; color: #cbd5e1;' }, report.readyForPlay ? 'Match Ready' : 'Blocking Issues'),
+                ),
+            ),
+            h('div', { style: 'display: grid; grid-template-columns: 1fr 1fr; gap: 6px;' },
+                ...metricRows.map(([k, v]) =>
+                    h('div', {
+                        style: 'padding: 6px 8px; background: rgba(30, 41, 59, 0.55); border: 1px solid rgba(148, 163, 184, 0.18);',
+                    },
+                        h('div', { style: 'font-size: 0.68rem; color: #94a3b8;' }, k),
+                        h('div', { style: 'font-size: 0.85rem; font-weight: 600; color: #f8fafc; font-variant-numeric: tabular-nums;' }, v),
+                    ),
+                ),
+            ),
+            h('div', { style: 'display: flex; gap: 6px;' },
+                h('button', {
+                    id: 'btn-fairness-mirror',
+                    className: 'editor-btn primary-glow',
+                    style: 'flex: 1;',
+                    title: 'Mirror terrain, bases, resources, and units to balance both sides',
+                    onClick: () => {
+                        const used = this.canvasEngine.applyAutoMirrorBalance();
+                        this.showToast(`Auto-mirrored map (${used}).`);
+                    },
+                }, '⚖️ Auto-Mirror'),
+                h('button', {
+                    id: 'btn-fairness-recheck',
+                    className: 'editor-btn',
+                    onClick: () => this.refreshFairnessStatus(),
+                }, '↻ Recheck'),
+            ),
+            h('div', { style: 'display: flex; flex-direction: column; gap: 6px;' },
+                ...report.checks.map((chk) => {
+                    const meta = statusMeta(chk.status);
+                    return h('div', {
+                        style: 'padding: 8px 10px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(148, 163, 184, 0.2);',
+                    },
+                        h('div', { style: 'display: flex; justify-content: space-between; align-items: center; gap: 6px;' },
+                            h('strong', { style: 'font-size: 0.8rem; color: #f1f5f9;' }, chk.label),
+                            h('span', { style: `font-size: 0.7rem; font-weight: 700; color: ${meta.color}; letter-spacing: 0.06em;` }, meta.tag),
+                        ),
+                        h('div', { style: 'font-size: 0.75rem; color: #cbd5e1; margin-top: 2px;' }, chk.detail),
+                        chk.hint
+                            ? h('div', { style: 'font-size: 0.72rem; color: #93c5fd; margin-top: 3px;' }, `Fix: ${chk.hint}`)
+                            : null,
+                    );
+                }),
+            ),
+        );
+
+        content.replaceChildren(panel);
+    }
+
     // --- MODALS ---
     private initModals() {
         this.settingsModalElem = h('div', { className: 'editor-modal-overlay hidden' });
@@ -624,6 +774,10 @@ export class EditorUI {
             'editor-select',
             [
                 { value: 'diagonal', label: 'Diagonal Symmetry (Competitive)' },
+                { value: 'horizontal', label: 'Horizontal Mirror (Left/Right)' },
+                { value: 'vertical', label: 'Vertical Mirror (Top/Bottom)' },
+                { value: 'quad', label: '4-Way Quad Mirror' },
+                { value: 'radial4', label: '4-Way Radial Rotation' },
                 { value: 'none', label: 'Asymmetric Natural' },
             ],
             'diagonal',

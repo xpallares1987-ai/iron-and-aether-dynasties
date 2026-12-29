@@ -427,6 +427,7 @@ export const ProjectileOwner = new Int32Array(MAX_ENTITIES).fill(-1);
 export const VeterancyState = {
     kills: new Uint16Array(MAX_ENTITIES),
     rank: new Uint8Array(MAX_ENTITIES),
+    xp: new Uint16Array(MAX_ENTITIES),
 };
 export const BuffTimer = new Float32Array(MAX_ENTITIES);
 export const BuffType = new Uint8Array(MAX_ENTITIES); // 0=None, 1=ShieldWall, 2=Frenzy, 3=Bloodlust, 4=Stunned
@@ -647,9 +648,9 @@ export const DynasticAgeState = {
 export const SacredSiteState = {
     x: new Float32Array(3),
     y: new Float32Array(3),
-    controllingFaction: new Int8Array(3), // -1 = Neutral, 0-3 = Faction
+    controllingFaction: new Int8Array(3).fill(-1), // -1 = Neutral, 0-3 = Faction
     captureProgress: new Float32Array(3), // 0 to 15s
-    capturingFaction: new Int8Array(3) // -1 or 0-3
+    capturingFaction: new Int8Array(3).fill(-1) // -1 or 0-3
 };
 
 export const MoraleState = {

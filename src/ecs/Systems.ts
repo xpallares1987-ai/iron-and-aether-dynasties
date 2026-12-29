@@ -8,6 +8,7 @@ import { EffectManager } from '../effects/EffectManager';
 import type { WaypointManager } from '../core/WaypointQueue';
 import type { GroundOrderPingStore } from '../render/GroundOrderPings';
 import type { DayNightLightingState } from '../render/DayNightLighting';
+import type { DragFormationPreview } from '../morale/DragFormation';
 
 
 export interface GameContext {
@@ -49,7 +50,9 @@ export interface GameContext {
     spawnParticle: (x: number, y: number, color: number, size: number, life: number, vx: number, vy: number) => void;
     spawnDamageText: (x: number, y: number, amount: number | string, isPlayerTakingDamage?: boolean, forceColor?: number) => void;
     toggleObstacle: (x: number, y: number, isObstacle: boolean) => void;
-    onGameOver: (losingFaction: number, losingEntityId?: number) => void;
+    onGameOver: (losingFaction: number, losingEntityId?: number, reason?: string) => void;
+    onCriticalEntityDeath?: (deadId: number, faction: number, unitType: number) => void;
+    globalDamageMult?: number;
     destroyEntity: (id: number) => void;
     spawnSkeleton: (faction: number, x: number, y: number) => void;
     spawnCorpse: (x: number, y: number) => void;
@@ -76,6 +79,7 @@ export interface GameContext {
     upgradeBurningArrows?: boolean;
     wallDragStart?: { x: number, y: number } | null;
     wallDragCurrent?: { x: number, y: number } | null;
+    dragFormationPreview?: DragFormationPreview | null;
     upgradeNavalArmor?: boolean;
     upgradeHeavyBroadsides?: boolean;
     upgradeArrowSlits?: boolean;
@@ -113,10 +117,15 @@ export interface GameContext {
     mapSpriteContainer: PIXI.Container;
     blightGraphics: PIXI.Graphics;
     blightMap: Uint8Array;
+    elevationMap?: Uint8Array;
+    getElevationAt?: (x: number, y: number) => number;
+    riverFords?: { x: number; y: number }[];
+    onResourceAlert?: (message: string, x: number, y: number) => void;
     blightNeedsRedraw: boolean;
     selectionGraphics: PIXI.Graphics;
     minimapGraphics: PIXI.Graphics;
-    minimapPings?: { x: number, y: number, life: number, maxLife: number }[];
+    minimapFilter?: 'all' | 'military' | 'economy' | 'objectives' | 'elevation';
+    minimapPings?: { x: number, y: number, life: number, maxLife: number, color?: number }[];
     particleGraphics: PIXI.Graphics;
     shadowGraphics?: PIXI.Graphics;
     nightLightGraphics?: PIXI.Graphics;
@@ -145,5 +154,8 @@ export interface GameContext {
     interactionMode?: string;
     onVeteranKill?: (entityId: number, unitType: number, faction: number, kills: number, rank: number, promoted: boolean) => void;
     onVeteranFallen?: (entityId: number) => void;
+    onUnitDamage?: (entityId: number, unitType: number, faction: number, amount: number) => void;
+    onUnitHeal?: (entityId: number, unitType: number, faction: number, amount: number) => void;
+    onUnitResourceGathered?: (entityId: number, unitType: number, faction: number, amount: number) => void;
 }
 

@@ -2,6 +2,13 @@ import type { Game } from '../../Game';
 import type { CommandDef } from '../../core/Types';
 import { AutoCastAbility, FlareCooldowns, UnitType } from '../../ecs/Components';
 import { TD_TOWER_DATABASE } from '../../td/TowerDefenseManager';
+import {
+    getCoreAbilityForUnitType,
+    isCoreAbilityAutoCast,
+    toggleCoreAbilityAutoCast,
+    triggerCoreAbility,
+    UnitAbilityState,
+} from '../../combat/UnitAbilities';
 
 export class UnitCommands {
     public static buildUnitCommands(
@@ -96,6 +103,52 @@ export class UnitCommands {
                 },
                 onClick: () => {},
                 tooltip: { title: 'Raise Dead', desc: 'Raises a Skeleton and Skeleton Archer from a nearby fresh corpse.' }
+            };
+        }
+
+        // Core Unit Tactical Active Abilities (Infantry Shield Wall, Archer Volley, Cavalry Charge)
+        const coreAbility = getCoreAbilityForUnitType(primaryType);
+        if (coreAbility && selection.length > 0) {
+            const leadId = selection[0];
+            const cd = UnitAbilityState.cooldown[leadId] || 0;
+            const act = UnitAbilityState.activeTimer[leadId] || 0;
+            const slotIdx = commandSlots[1] ? 2 : 1;
+            const autoOn = isCoreAbilityAutoCast(leadId);
+            commandSlots[slotIdx] = {
+                label: act > 0
+                    ? `${coreAbility.name} (${Math.ceil(act)}s)`
+                    : (cd > 0 ? `${coreAbility.name} [${Math.ceil(cd)}s]` : `${coreAbility.name} [${coreAbility.hotkey}]`),
+                icon: coreAbility.icon,
+                hotkey: coreAbility.hotkey,
+                isAutoCast: true,
+                autoCastActive: autoOn,
+                isActive: act > 0,
+                disabled: cd > 0 && act <= 0,
+                onClick: () => {
+                    let triggeredAny = false;
+                    for (const id of selection) {
+                        if (getCoreAbilityForUnitType(UnitType[id])?.id === coreAbility.id) {
+                            const fired = triggerCoreAbility(id);
+                            if (fired) triggeredAny = true;
+                        }
+                    }
+                    if (triggeredAny) {
+                        game.audio.playUIClick();
+                        updateUI();
+                    }
+                },
+                onRightClick: () => {
+                    for (const id of selection) {
+                        if (getCoreAbilityForUnitType(UnitType[id])?.id === coreAbility.id) {
+                            toggleCoreAbilityAutoCast(id);
+                        }
+                    }
+                    updateUI();
+                },
+                tooltip: {
+                    title: `${coreAbility.name} [${coreAbility.hotkey}]`,
+                    desc: `${coreAbility.description} (Cooldown: ${coreAbility.cooldown}s, Duration: ${coreAbility.duration}s).`
+                }
             };
         }
 

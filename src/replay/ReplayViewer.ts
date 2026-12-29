@@ -285,7 +285,7 @@ export class ReplayViewer {
         const filtered = allEvents.filter(ev => {
             if (this.eventFilter === 'all') return true;
             if (this.eventFilter === 'combat') {
-                return ev.kind === 'kill' || ev.kind === 'building_destroyed' || ev.kind === 'hero_slain' || ev.kind === 'wave_cleared';
+                return ev.kind === 'kill' || ev.kind === 'building_destroyed' || ev.kind === 'hero_slain' || ev.kind === 'wave_cleared' || ev.kind === 'objective';
             }
             if (this.eventFilter === 'formations') return ev.kind === 'formation';
             return ev.kind === 'morale_rout' || ev.kind === 'ability';
@@ -529,6 +529,7 @@ export class ReplayViewer {
             case 'formation': return '#38bdf8';
             case 'hero_slain': return '#f59e0b';
             case 'building_destroyed': return '#fb7185';
+            case 'objective': return '#fbbf24';
             case 'morale_rout': return '#a855f7';
             case 'ability': return '#34d399';
             case 'wave_cleared': return '#22c55e';
@@ -745,6 +746,24 @@ export class ReplayViewer {
 
         const totElem = this.playbackBarElem.querySelector('#rep-time-total');
         if (totElem) totElem.textContent = this.formatDuration(replay.durationSecs);
+    }
+
+    /**
+     * Launches a replay straight into a highlighted moment with a brief 3-second
+     * tactical lead-in and optional world-coordinate camera focus.
+     */
+    public startPlaybackAt(replay: ReplayData, timestampMs: number, focusX?: number, focusY?: number): void {
+        this.startPlayback(replay);
+        const leadInMs = Math.max(0, Math.min(timestampMs - 3000, this.totalReplayTimeMs));
+        if (typeof focusX === 'number' && typeof focusY === 'number' && Number.isFinite(focusX) && Number.isFinite(focusY)) {
+            this.pendingPanTarget = { x: focusX, y: focusY };
+            this.game.panCameraToWorld(focusX, focusY);
+        }
+        this.toggleInspectorDrawer(true);
+        if (leadInMs > 0) {
+            this.resumeAfterSeek = true;
+            this.seekToTimestamp(leadInMs);
+        }
     }
 
     /**
