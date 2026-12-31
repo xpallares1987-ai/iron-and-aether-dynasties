@@ -386,19 +386,19 @@ export function buildD3CombatHeatmap(
 
             inspTitle.textContent = `${prefix} · (${wx}, ${wy}) · Top Unit: ${topUnitName}`;
             inspMeta.textContent =
-                `Damage ${cell.damageDealt[localIdx].toLocaleString()} vs ${cell.damageDealt[oppIdx].toLocaleString()} · ` +
-                `Healing ${cell.healingDone[localIdx].toLocaleString()} vs ${cell.healingDone[oppIdx].toLocaleString()} · ` +
+                `Damage ${cell.damageDealt[localIdx].toLocaleString('en-US')} vs ${cell.damageDealt[oppIdx].toLocaleString('en-US')} · ` +
+                `Healing ${cell.healingDone[localIdx].toLocaleString('en-US')} vs ${cell.healingDone[oppIdx].toLocaleString('en-US')} · ` +
                 `Kills ${cell.kills[localIdx]}-${cell.kills[oppIdx]}`;
 
             if (metric === 'effectiveness') {
                 const sign = val > 0 ? '+' : '';
-                inspMetric.textContent = `${sign}${val.toLocaleString()} eff`;
+                inspMetric.textContent = `${sign}${val.toLocaleString('en-US')} eff`;
                 inspMetric.style.color = val > 0 ? COLOR_PLAYER : (val < 0 ? COLOR_OPPONENT : '#94a3b8');
             } else if (metric === 'damage') {
-                inspMetric.textContent = `${val.toLocaleString()} dmg`;
+                inspMetric.textContent = `${val.toLocaleString('en-US')} dmg`;
                 inspMetric.style.color = '#fb923c';
             } else if (metric === 'healing') {
-                inspMetric.textContent = `${val.toLocaleString()} HP`;
+                inspMetric.textContent = `${val.toLocaleString('en-US')} HP`;
                 inspMetric.style.color = '#34d399';
             } else {
                 const sign = val > 0 ? '+' : '';
@@ -466,7 +466,7 @@ export function buildD3CombatHeatmap(
 
                 const title = svgEl('title', {});
                 title.textContent = cell
-                    ? `Sector ${formatSectorCoord(col, row)} (${cell.x}, ${cell.y}) · ${metric}: ${val.toLocaleString()}`
+                    ? `Sector ${formatSectorCoord(col, row)} (${cell.x}, ${cell.y}) · ${metric}: ${val.toLocaleString('en-US')}`
                     : `Sector ${formatSectorCoord(col, row)} · No activity`;
                 rect.appendChild(title);
 

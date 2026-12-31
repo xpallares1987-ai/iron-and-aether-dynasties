@@ -217,8 +217,8 @@ export function renderPostMatchScoreboard(
     const kpis: Array<{ label: string; value: string; accent?: string }> = [
         { label: 'MATCH TIME', value: formatClock(summary.durationSec) },
         { label: 'KILLS / LOSSES', value: `${pTotals.kills} / ${pTotals.unitsLost} (${kdRatio})`, accent: '#38bdf8' },
-        { label: 'ECONOMY SCORE', value: summary.economyScore[localIdx].toLocaleString(), accent: '#fbbf24' },
-        { label: 'TOTAL SCORE', value: summary.overallScore[localIdx].toLocaleString(), accent: '#34d399' },
+        { label: 'ECONOMY SCORE', value: summary.economyScore[localIdx].toLocaleString('en-US'), accent: '#fbbf24' },
+        { label: 'TOTAL SCORE', value: summary.overallScore[localIdx].toLocaleString('en-US'), accent: '#34d399' },
     ];
     for (const kpi of kpis) {
         const card = el(
@@ -408,7 +408,7 @@ function buildMvpPlayerAndUnitStatsCard(
         mvpPlayer.isPlayer ? 'Your Command' : 'Opponent Command',
     ));
     kicker.appendChild(el('span', 'color:#475569;', '·'));
-    kicker.appendChild(el('span', 'color:#e2e8f0;', `Score ${mvpPlayer.overallScore.toLocaleString()}`));
+    kicker.appendChild(el('span', 'color:#e2e8f0;', `Score ${mvpPlayer.overallScore.toLocaleString('en-US')}`));
 
     const playerTitle = el(
         'div',
@@ -426,12 +426,12 @@ function buildMvpPlayerAndUnitStatsCard(
     const statSegments: Array<{ label: string; value: string; color: string }> = [
         { label: 'K/L', value: `${mvpPlayer.kills}/${mvpPlayer.unitsLost}`, color: '#f8fafc' },
         ...(mvpPlayer.damageDealt > 0
-            ? [{ label: 'Damage', value: mvpPlayer.damageDealt.toLocaleString(), color: '#fb923c' }]
+            ? [{ label: 'Damage', value: mvpPlayer.damageDealt.toLocaleString('en-US'), color: '#fb923c' }]
             : []),
         ...(mvpPlayer.healingDone > 0
-            ? [{ label: 'Healing', value: mvpPlayer.healingDone.toLocaleString(), color: '#34d399' }]
+            ? [{ label: 'Healing', value: mvpPlayer.healingDone.toLocaleString('en-US'), color: '#34d399' }]
             : []),
-        { label: 'Gathered', value: mvpPlayer.resourcesGathered.toLocaleString(), color: '#fbbf24' },
+        { label: 'Gathered', value: mvpPlayer.resourcesGathered.toLocaleString('en-US'), color: '#fbbf24' },
     ];
     statSegments.forEach((seg, idx) => {
         if (idx > 0) {
@@ -465,7 +465,7 @@ function buildMvpPlayerAndUnitStatsCard(
             id: 'damage',
             title: 'Top Damage Dealer',
             record: leaders.damageDealer,
-            metricValue: (r) => `${r.damageDealt.toLocaleString()} dmg`,
+            metricValue: (r) => `${r.damageDealt.toLocaleString('en-US')} dmg`,
             accent: '#fb923c',
             emptyLabel: 'No combat damage recorded',
         },
@@ -473,7 +473,7 @@ function buildMvpPlayerAndUnitStatsCard(
             id: 'healer',
             title: 'Top Healer',
             record: leaders.healer,
-            metricValue: (r) => `${r.healingDone.toLocaleString()} HP`,
+            metricValue: (r) => `${r.healingDone.toLocaleString('en-US')} HP`,
             accent: '#34d399',
             emptyLabel: 'No healing recorded',
         },
@@ -481,7 +481,7 @@ function buildMvpPlayerAndUnitStatsCard(
             id: 'gatherer',
             title: 'Top Resource Gatherer',
             record: leaders.resourceGatherer,
-            metricValue: (r) => `${r.resourcesGathered.toLocaleString()} res`,
+            metricValue: (r) => `${r.resourcesGathered.toLocaleString('en-US')} res`,
             accent: '#fbbf24',
             emptyLabel: 'No harvesting recorded',
         },
@@ -946,9 +946,9 @@ function buildLineChart(
         if (!activePin) {
             timeText.textContent = `Time ${formatClock(t)} · ${unitLabel}`;
         }
-        pRead.textContent = `${playerName}: ${pv.toLocaleString()}`;
-        oRead.textContent = `${oppName}: ${ov.toLocaleString()}`;
-        deltaRead.textContent = diff === 0 ? 'Even' : `${diff > 0 ? '+' : ''}${diff.toLocaleString()}`;
+        pRead.textContent = `${playerName}: ${pv.toLocaleString('en-US')}`;
+        oRead.textContent = `${oppName}: ${ov.toLocaleString('en-US')}`;
+        deltaRead.textContent = diff === 0 ? 'Even' : `${diff > 0 ? '+' : ''}${diff.toLocaleString('en-US')}`;
         deltaRead.style.color = diff >= 0 ? '#7dd3fc' : '#fca5a5';
         if (showCursor) {
             const cx = xOf(t);
@@ -1095,12 +1095,12 @@ function buildSummaryTable(
         tr.appendChild(el(
             'td',
             `padding:6px 8px;border-bottom:1px solid rgba(148,163,184,0.12);text-align:right;font-weight:${pLeads ? '700' : '500'};color:${pLeads ? '#f8fafc' : '#cbd5e1'};`,
-            row.pVal.toLocaleString(),
+            row.pVal.toLocaleString('en-US'),
         ));
         tr.appendChild(el(
             'td',
             `padding:6px 8px;border-bottom:1px solid rgba(148,163,184,0.12);text-align:right;font-weight:${oLeads ? '700' : '500'};color:${oLeads ? '#f8fafc' : '#cbd5e1'};`,
-            row.oVal.toLocaleString(),
+            row.oVal.toLocaleString('en-US'),
         ));
         tbody.appendChild(tr);
     }

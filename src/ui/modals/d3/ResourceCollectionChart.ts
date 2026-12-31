@@ -187,12 +187,12 @@ export function buildD3ResourceCollectionChart(
     footer.appendChild(el(
         'span',
         '',
-        `Total Gathered · ${playerName}: ${pTotalAll.toLocaleString()} (${Math.round(pTotalAll / mins)}/min)`,
+        `Total Gathered · ${playerName}: ${pTotalAll.toLocaleString('en-US')} (${Math.round(pTotalAll / mins)}/min)`,
     ));
     footer.appendChild(el(
         'span',
         'color:#94a3b8;',
-        `${oppName}: ${oTotalAll.toLocaleString()} (${Math.round(oTotalAll / mins)}/min)`,
+        `${oppName}: ${oTotalAll.toLocaleString('en-US')} (${Math.round(oTotalAll / mins)}/min)`,
     ));
     wrap.appendChild(footer);
 
@@ -292,7 +292,7 @@ export function buildD3ResourceCollectionChart(
                     style: 'cursor:pointer;transition:opacity 140ms ease;',
                 });
                 const title = svgEl('title', {});
-                title.textContent = `${row.meta.label} · ${owner}: ${val.toLocaleString()} (${Math.round(val / mins)}/min)`;
+                title.textContent = `${row.meta.label} · ${owner}: ${val.toLocaleString('en-US')} (${Math.round(val / mins)}/min)`;
                 rect.appendChild(title);
                 rect.addEventListener('pointerenter', () => {
                     for (const [k, cell] of summaryCells) {
@@ -327,12 +327,12 @@ export function buildD3ResourceCollectionChart(
             const cell = el('div', 'display:flex;flex-direction:column;gap:2px;transition:opacity 140ms ease;');
             cell.setAttribute('data-resource-summary', row.meta.key);
             const delta = row.pVal - row.oVal;
-            const deltaStr = delta === 0 ? 'Even' : `${delta > 0 ? '+' : ''}${delta.toLocaleString()}`;
+            const deltaStr = delta === 0 ? 'Even' : `${delta > 0 ? '+' : ''}${delta.toLocaleString('en-US')}`;
             cell.appendChild(el('div', `font-weight:700;color:${row.meta.color};`, row.meta.label));
             const vals = el('div', 'display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;');
-            vals.appendChild(el('span', `color:${COLOR_PLAYER};font-weight:700;`, row.pVal.toLocaleString()));
+            vals.appendChild(el('span', `color:${COLOR_PLAYER};font-weight:700;`, row.pVal.toLocaleString('en-US')));
             vals.appendChild(el('span', 'color:#475569;font-size:10px;', 'vs'));
-            vals.appendChild(el('span', `color:${COLOR_OPPONENT};font-weight:700;`, row.oVal.toLocaleString()));
+            vals.appendChild(el('span', `color:${COLOR_OPPONENT};font-weight:700;`, row.oVal.toLocaleString('en-US')));
             cell.appendChild(vals);
             cell.appendChild(el(
                 'div',
@@ -506,7 +506,7 @@ export function buildD3ResourceCollectionChart(
                 spans.push(el(
                     'span',
                     `color:${meta.color};font-weight:700;`,
-                    `${meta.label}: ${pt[meta.key].toLocaleString()}`,
+                    `${meta.label}: ${pt[meta.key].toLocaleString('en-US')}`,
                 ));
             }
             detailWrap.replaceChildren(...spans);
