@@ -1,20 +1,27 @@
 import { cosmeticRandom } from '../core/DeterministicRandom';
+import { isPlainObject, safeParseJson } from '../core/storage';
+import { downloadJsonFile } from '../ui/dom';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
 import { PRESET_MAPS } from './PresetMaps';
 import { validateImportedMapData } from './MapPathability';
 
-const STORAGE_KEY = 'rts_custom_maps_v1';
+const CUSTOM_MAPS_STORAGE_SLOT = 'rts_custom_maps_v1';
+const MAX_IMPORT_MAP_CHARS = 2 * 1024 * 1024;
 
 export class CustomMapStorage {
     public static getAllMaps(): CustomMapData[] {
         try {
-            const raw = localStorage.getItem(STORAGE_KEY);
+            const raw = localStorage.getItem(CUSTOM_MAPS_STORAGE_SLOT);
             if (!raw) {
                 // Initialize default preset maps on first load
                 this.saveAllMaps(PRESET_MAPS);
                 return [...PRESET_MAPS];
             }
-            const maps: CustomMapData[] = JSON.parse(raw);
+            const parsed = safeParseJson(raw, MAX_IMPORT_MAP_CHARS);
+            if (!Array.isArray(parsed)) return [...PRESET_MAPS];
+            const maps = parsed.filter(
+                (m): m is CustomMapData => isPlainObject(m) && typeof m.id === 'string' && Array.isArray(m.tileGrid),
+            );
             if (maps.length === 0) return [...PRESET_MAPS];
             const refreshed = this.refreshPresets(maps);
             if (refreshed !== maps) this.saveAllMaps(refreshed);
@@ -51,7 +58,7 @@ export class CustomMapStorage {
 
     public static saveAllMaps(maps: CustomMapData[]): void {
         try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(maps));
+            localStorage.setItem(CUSTOM_MAPS_STORAGE_SLOT, JSON.stringify(maps));
         } catch (e) {
             console.error('Failed to save custom maps to localStorage:', e);
         }
@@ -105,21 +112,11 @@ export class CustomMapStorage {
     }
 
     public static downloadMapFile(map: CustomMapData): void {
-        const json = this.exportMapAsJSON(map);
-        const blob = new Blob([json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        const sanitizedName = map.name.toLowerCase().replace(/[^a-z0-9]/g, '_');
-        a.download = `${sanitizedName || 'custom_map'}.rtsmap.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadJsonFile(map, map.name, 'rtsmap.json', 'custom_map');
     }
 
     public static importMapFromJSON(jsonStr: string): CustomMapData {
-        const parsed = JSON.parse(jsonStr);
+        const parsed = safeParseJson(jsonStr, MAX_IMPORT_MAP_CHARS);
         const data = validateImportedMapData(parsed);
         data.id = 'map_' + Date.now() + '_' + cosmeticRandom().toString(36).substring(2, 7);
         data.createdAt = Date.now();

@@ -1,132 +1,23 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { ACHIEVEMENT_CATALOG, ACHIEVEMENT_BY_ID } from '../AchievementCatalog';
+import {
+    ACHIEVEMENT_CATALOG,
+    ACHIEVEMENT_BY_ID,
+    resolveValorRank,
+} from '../AchievementCatalog';
+import { CAREER_STATS_STORAGE_SLOT } from '../CareerProgressStore';
 import {
     AchievementManager,
-    ACHIEVEMENTS_STORAGE_KEY,
+    ACHIEVEMENTS_STORAGE_SLOT,
     collectAchievementMetrics,
 } from '../AchievementManager';
 import { AchievementToastHUD } from '../../ui/hud/AchievementToastHUD';
 import { ALL_ICONS } from '../../ui/IconHelper';
 
-class FakeClassList {
-    private classes = new Set<string>();
-    add(...names: string[]) { names.forEach((n) => this.classes.add(n)); }
-    remove(...names: string[]) { names.forEach((n) => this.classes.delete(n)); }
-    contains(name: string) { return this.classes.has(name); }
-    toggle(name: string, force?: boolean) {
-        if (force === undefined) {
-            if (this.classes.has(name)) { this.classes.delete(name); return false; }
-            this.classes.add(name); return true;
-        }
-        if (force) this.classes.add(name); else this.classes.delete(name);
-        return force;
-    }
-    setFromString(val: string) {
-        this.classes.clear();
-        val.split(/\s+/).filter(Boolean).forEach((c) => this.classes.add(c));
-    }
-    toString() { return Array.from(this.classes).join(' '); }
-}
-
-class FakeElement {
-    tagName: string;
-    id = '';
-    title = '';
-    type = '';
-    role = '';
-    style: Record<string, string> = {};
-    children: FakeElement[] = [];
-    parentNode: FakeElement | null = null;
-    classList = new FakeClassList();
-    attrs: Record<string, string> = {};
-    listeners: Record<string, Array<(e: any) => void>> = {};
-    private _text = '';
-
-    constructor(tag: string) {
-        this.tagName = tag.toUpperCase();
-    }
-
-    get className() { return this.classList.toString(); }
-    set className(val: string) { this.classList.setFromString(val); }
-
-    get textContent(): string {
-        if (this.children.length === 0) return this._text;
-        return this._text + this.children.map((c) => c.textContent).join('');
-    }
-    set textContent(v: string) {
-        this._text = v;
-        this.children = [];
-    }
-
-    setAttribute(k: string, v: string) {
-        this.attrs[k] = v;
-        if (k === 'id') this.id = v;
-        if (k === 'class') this.className = v;
-    }
-    getAttribute(k: string) { return this.attrs[k] ?? null; }
-
-    appendChild(child: any) {
-        if (child && typeof child === 'object') {
-            child.parentNode = this;
-            this.children.push(child);
-        }
-        return child;
-    }
-    removeChild(child: FakeElement) {
-        const idx = this.children.indexOf(child);
-        if (idx >= 0) {
-            this.children.splice(idx, 1);
-            child.parentNode = null;
-        }
-        return child;
-    }
-    addEventListener(type: string, fn: (e: any) => void) {
-        if (!this.listeners[type]) this.listeners[type] = [];
-        this.listeners[type].push(fn);
-    }
-    dispatch(type: string) {
-        for (const fn of this.listeners[type] ?? []) fn({ target: this, preventDefault: () => {} });
-    }
-    click() {
-        this.dispatch('click');
-    }
-    querySelectorAll(_s: string) { return []; }
-
-    findByAttr(key: string, value: string): FakeElement | null {
-        if (this.attrs[key] === value) return this;
-        for (const c of this.children) {
-            const hit = c.findByAttr(key, value);
-            if (hit) return hit;
-        }
-        return null;
-    }
-}
-
-function makeFakeDocument() {
-    const body = new FakeElement('body');
-    return {
-        body,
-        doc: {
-            body,
-            createElement: (tag: string) => new FakeElement(tag),
-            createTextNode: (text: string) => {
-                const el = new FakeElement('#text');
-                el.textContent = text;
-                return el;
-            },
-        },
-    };
-}
-
-function makeFakeStorage() {
-    const store = new Map<string, string>();
-    return {
-        getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
-        setItem: (k: string, v: string) => { store.set(k, String(v)); },
-        removeItem: (k: string) => { store.delete(k); },
-        clear: () => { store.clear(); },
-    };
-}
+import {
+    FakeElement,
+    createFakeDocument as makeFakeDocument,
+    createFakeStorage as makeFakeStorage,
+} from '../../test-utils/fakeDom';
 
 function kebabToPascal(name: string): string {
     return name
@@ -241,7 +132,7 @@ describe('In-Game Achievement Toast Notification System', () => {
     });
 
     it('recovers cleanly from corrupt localStorage data and supports resetProgress', () => {
-        localStorage.setItem(ACHIEVEMENTS_STORAGE_KEY, '{broken_json');
+        localStorage.setItem(ACHIEVEMENTS_STORAGE_SLOT, '{broken_json');
         const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
         const mgr = new AchievementManager({ persist: true });
         expect(mgr.getProgress().unlocked).toBe(0);
@@ -251,7 +142,7 @@ describe('In-Game Achievement Toast Notification System', () => {
         expect(mgr.isUnlocked('centurion')).toBe(true);
         mgr.resetProgress();
         expect(mgr.isUnlocked('centurion')).toBe(false);
-        expect(localStorage.getItem(ACHIEVEMENTS_STORAGE_KEY)).toBeNull();
+        expect(localStorage.getItem(ACHIEVEMENTS_STORAGE_SLOT)).toBeNull();
     });
 
     it('AchievementToastHUD queues overflow, pauses on hover, supports click-to-dismiss, and auto-expires', () => {
@@ -306,6 +197,95 @@ describe('In-Game Achievement Toast Notification System', () => {
         expect(centurionCard.classList.contains('is-paused')).toBe(false);
         vi.advanceTimersByTime(3300);
         expect(hud.getActiveCount()).toBe(0);
+
+        hud.destroy();
+    });
+
+    it('tracks career peaks, Valor ranks, match results, and equippable Commander Titles across reloads', () => {
+        const mgr = new AchievementManager({ persist: true });
+
+        // Initial Valor summary starts at rank 0 (Iron Squire)
+        const initialValor = mgr.getValorSummary();
+        expect(initialValor.valorPoints).toBe(0);
+        expect(initialValor.rank.label).toBe('Iron Squire');
+        expect(initialValor.nextRank?.label).toBe('Banner Vanguard');
+        expect(initialValor.equippedTitleAchievementId).toBeNull();
+        expect(initialValor.equippedTitle).toBe('Iron Squire');
+
+        // Cannot equip a title before unlocking its achievement
+        expect(mgr.equipTitle('centurion')).toBe(false);
+
+        // Partial progress updates career peak stats without unlocking Centurion yet
+        mgr.evaluate({ killsBlue: 65, resources: 640, gameTime: 140 });
+        expect(mgr.getCareerStats().peakKills).toBe(65);
+        expect(mgr.getCareerStats().peakGold).toBe(640);
+
+        const partialList = mgr.getAchievementProgressList();
+        const centurionEntry = partialList.find((e) => e.definition.id === 'centurion')!;
+        expect(centurionEntry.unlocked).toBe(false);
+        expect(centurionEntry.currentValue).toBe(65);
+        expect(centurionEntry.targetValue).toBe(100);
+        expect(centurionEntry.percent).toBe(65);
+
+        // Unlock First Blood (10) + Battle Hardened (25) + Centurion (50) + Royal Treasury (50) = 135 Valor
+        mgr.evaluate({ killsBlue: 100, resources: 1000, gameTime: 260 });
+        const valorAfterMilestones = mgr.getValorSummary();
+        expect(valorAfterMilestones.valorPoints).toBe(135);
+        expect(valorAfterMilestones.rank.label).toBe('Banner Vanguard');
+        expect(resolveValorRank(650).current.label).toBe('Ascendant Paragon');
+
+        // Equip unlocked title and record match result
+        expect(mgr.equipTitle('centurion')).toBe(true);
+        expect(mgr.getValorSummary().equippedTitle).toBe('Centurion of Iron');
+        expect(mgr.getValorSummary().equippedTitleAchievementId).toBe('centurion');
+
+        mgr.recordMatchResult({ kills: 118, gold: 1350, victory: true });
+        const stats = mgr.getCareerStats();
+        expect(stats.matchesCompleted).toBe(1);
+        expect(stats.victories).toBe(1);
+        expect(stats.lifetimeKills).toBe(118);
+        expect(stats.peakKills).toBe(118);
+        expect(stats.peakGold).toBe(1350);
+
+        // Reload from storage preserves peaks, match counts, and equipped title
+        const reloaded = new AchievementManager({ persist: true });
+        expect(reloaded.getCareerStats().victories).toBe(1);
+        expect(reloaded.getCareerStats().peakKills).toBe(118);
+        expect(reloaded.getValorSummary().equippedTitle).toBe('Centurion of Iron');
+
+        // Reset clears both achievements and career storage
+        reloaded.resetProgress();
+        expect(localStorage.getItem(CAREER_STATS_STORAGE_SLOT)).toBeNull();
+        expect(reloaded.getCareerStats().matchesCompleted).toBe(0);
+        expect(reloaded.getValorSummary().equippedTitleAchievementId).toBeNull();
+    });
+
+    it('AchievementToastHUD supports click-to-inspect via onSelect without firing on dismiss button click', () => {
+        const { doc, body } = makeFakeDocument();
+        (globalThis as any).document = doc;
+
+        const selected: string[] = [];
+        const hud = new AchievementToastHUD({
+            mountTo: body as unknown as HTMLElement,
+            onSelect: (a) => selected.push(a.id),
+        });
+
+        const centurion = ACHIEVEMENT_BY_ID.get('centurion')!;
+        const royalTreasury = ACHIEVEMENT_BY_ID.get('royal_treasury')!;
+        hud.push(centurion);
+        hud.push(royalTreasury);
+
+        const root = hud.root as unknown as FakeElement;
+        const centurionCard = root.findByAttr('data-atoast-id', 'centurion')!;
+        expect(centurionCard.classList.contains('is-clickable')).toBe(true);
+
+        // Clicking the card fires onSelect and dismisses the toast
+        centurionCard.click();
+        expect(selected).toEqual(['centurion']);
+
+        // Clicking the dismiss button on royal_treasury does NOT fire onSelect
+        root.findByAttr('data-atoast-dismiss', 'royal_treasury')!.click();
+        expect(selected).toEqual(['centurion']);
 
         hud.destroy();
     });

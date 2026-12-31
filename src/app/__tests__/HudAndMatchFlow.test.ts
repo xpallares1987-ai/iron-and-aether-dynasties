@@ -5,138 +5,10 @@ import { TowerDefenseState, SuperweaponState } from '../../ecs/Components';
 import { CELESTIAL_EVENT_INFO } from '../../celestial/CelestialManager';
 import { WEATHER_INFO } from '../../weather/WeatherManager';
 
-class FakeClassList {
-    private classes = new Set<string>();
-    add(...names: string[]) { names.forEach((n) => this.classes.add(n)); }
-    remove(...names: string[]) { names.forEach((n) => this.classes.delete(n)); }
-    contains(name: string) { return this.classes.has(name); }
-    toggle(name: string, force?: boolean) {
-        if (force === undefined) {
-            if (this.classes.has(name)) { this.classes.delete(name); return false; }
-            this.classes.add(name); return true;
-        }
-        if (force) this.classes.add(name); else this.classes.delete(name);
-        return force;
-    }
-    setFromString(val: string) {
-        this.classes.clear();
-        val.split(/\s+/).filter(Boolean).forEach((c) => this.classes.add(c));
-    }
-    toString() { return Array.from(this.classes).join(' '); }
-}
-
-class FakeElement {
-    tagName: string;
-    id = '';
-    title = '';
-    type = '';
-    role = '';
-    disabled = false;
-    style: Record<string, string> = {};
-    children: FakeElement[] = [];
-    parentNode: FakeElement | null = null;
-    classList = new FakeClassList();
-    attrs: Record<string, string> = {};
-    listeners: Record<string, Array<(e: any) => void>> = {};
-    private _text = '';
-
-    constructor(tag: string, id = '') {
-        this.tagName = tag.toUpperCase();
-        this.id = id;
-    }
-
-    get className() { return this.classList.toString(); }
-    set className(val: string) { this.classList.setFromString(val); }
-
-    get textContent(): string {
-        if (this.children.length === 0) return this._text;
-        return this._text + this.children.map((c) => c.textContent).join('');
-    }
-    set textContent(v: string) {
-        this._text = v;
-        this.children = [];
-    }
-
-    setAttribute(k: string, v: string) {
-        this.attrs[k] = v;
-        if (k === 'id') this.id = v;
-        if (k === 'class') this.className = v;
-    }
-    getAttribute(k: string) { return this.attrs[k] ?? null; }
-
-    appendChild(child: any) {
-        if (child && typeof child === 'object') {
-            child.parentNode = this;
-            this.children.push(child);
-        }
-        return child;
-    }
-    removeChild(child: FakeElement) {
-        const idx = this.children.indexOf(child);
-        if (idx >= 0) {
-            this.children.splice(idx, 1);
-            child.parentNode = null;
-        }
-        return child;
-    }
-    remove() {
-        if (this.parentNode) {
-            this.parentNode.removeChild(this);
-        }
-    }
-    replaceChildren(...nodes: any[]) {
-        this.children.forEach((c) => { c.parentNode = null; });
-        this.children = [];
-        this._text = '';
-        for (const n of nodes) {
-            if (typeof n === 'string') {
-                const t = new FakeElement('#text');
-                t.textContent = n;
-                this.appendChild(t);
-            } else if (n) {
-                this.appendChild(n);
-            }
-        }
-    }
-    addEventListener(type: string, fn: (e: any) => void) {
-        if (!this.listeners[type]) this.listeners[type] = [];
-        this.listeners[type].push(fn);
-    }
-    click() {
-        if (this.disabled) return;
-        for (const fn of this.listeners.click ?? []) fn({ target: this, preventDefault: () => {} });
-    }
-    querySelectorAll(_s: string) { return []; }
-
-    findByAttr(key: string, value: string): FakeElement | null {
-        if (this.attrs[key] === value) return this;
-        for (const c of this.children) {
-            const hit = c.findByAttr(key, value);
-            if (hit) return hit;
-        }
-        return null;
-    }
-}
-
-function makeFakeDocument(ids: string[]) {
-    const body = new FakeElement('body');
-    const byId = new Map<string, FakeElement>();
-    for (const id of ids) {
-        const el = new FakeElement(id.endsWith('-btn') ? 'button' : 'div', id);
-        byId.set(id, el);
-    }
-    const doc = {
-        body,
-        getElementById: (id: string) => byId.get(id) ?? null,
-        createElement: (tag: string) => new FakeElement(tag),
-        createTextNode: (text: string) => {
-            const el = new FakeElement('#text');
-            el.textContent = text;
-            return el;
-        },
-    };
-    return { doc, body, byId };
-}
+import {
+    FakeElement,
+    createFakeDocument as makeFakeDocument,
+} from '../../test-utils/fakeDom';
 
 function makeFakeGame(overrides: Record<string, any> = {}): any {
     return {
@@ -435,6 +307,8 @@ describe('HudOrchestrator and MatchFlowController', () => {
         const game = makeFakeGame();
         const onRequestUiUpdate = vi.fn();
 
+        const openHallOfValorModal = vi.fn();
+
         const orch = createHudOrchestrator({
             game,
             onRequestUiUpdate,
@@ -444,6 +318,7 @@ describe('HudOrchestrator and MatchFlowController', () => {
             openDiplomacyModal: vi.fn(),
             openMarketModal: vi.fn(),
             openCastleModal: vi.fn(),
+            openHallOfValorModal,
             doc: doc as unknown as Document,
             win: { innerWidth: 1280, innerHeight: 720 },
             mountTo: body as unknown as HTMLElement,
@@ -510,6 +385,12 @@ describe('HudOrchestrator and MatchFlowController', () => {
         expect(orch.achievementManager.isUnlocked('royal_treasury')).toBe(true);
         expect(orch.huds.achievementToastHud.getActiveCount()).toBeGreaterThan(0);
         expect(game.audio.playAchievementChime).toHaveBeenCalled();
+
+        // Clicking an active achievement toast opens Hall of Valor focused on that achievement
+        const toastRoot = orch.huds.achievementToastHud.root as unknown as FakeElement;
+        const firstActiveId = orch.huds.achievementToastHud.getActiveIds()[0];
+        toastRoot.findByAttr('data-atoast-id', firstActiveId)?.click();
+        expect(openHallOfValorModal).toHaveBeenCalledWith(firstActiveId);
 
         orch.hideFloatingHuds();
         expect(orch.huds.celestialBoonHud.isVisible()).toBe(false);

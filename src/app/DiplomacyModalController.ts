@@ -3,7 +3,11 @@ import { CityStates, MajorDiplomacy } from '../ecs/Components';
 import { h, lucideIcon } from '../ui/dom';
 import { refreshIcons } from '../ui/IconHelper';
 
-export function createDiplomacyModalController(game: Game, onUpdateUI: () => void) {
+export function createDiplomacyModalController(
+    game: Game,
+    onUpdateUI: () => void,
+    bindDomListeners: boolean = true,
+) {
     const diplomacyModal = document.getElementById('diplomacy-modal') as HTMLElement | null;
     const diplomacyContentBody = document.getElementById('diplomacy-content-body') as HTMLElement | null;
     const diplomacyToggleBtn = document.getElementById('diplomacy-toggle-btn');
@@ -165,12 +169,14 @@ export function createDiplomacyModalController(game: Game, onUpdateUI: () => voi
         renderDiplomacyUI();
     }
 
-    if (diplomacyToggleBtn) diplomacyToggleBtn.addEventListener('click', openDiplomacyModal);
-    if (diplomacyModalCloseBtn) {
-        diplomacyModalCloseBtn.addEventListener('click', () => {
-            game.audio.playUIClick();
-            diplomacyModal?.classList.add('hidden');
-        });
+    if (bindDomListeners) {
+        if (diplomacyToggleBtn) diplomacyToggleBtn.addEventListener('click', openDiplomacyModal);
+        if (diplomacyModalCloseBtn) {
+            diplomacyModalCloseBtn.addEventListener('click', () => {
+                game.audio.playUIClick();
+                diplomacyModal?.classList.add('hidden');
+            });
+        }
     }
 
     return { openDiplomacyModal, renderDiplomacyUI };

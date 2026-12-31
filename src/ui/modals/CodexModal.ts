@@ -33,7 +33,7 @@ import {
     type CodexBookmarkKind,
     type CodexBookmarkRecord,
 } from '../../codex/CodexProgressStore';
-import { refreshIcons } from '../IconHelper';
+import { safeRefreshIcons } from '../IconHelper';
 import { h, lucideIcon } from '../dom';
 import { CodexAudioEngine } from '../../audio/CodexAudioEngine';
 import {
@@ -317,7 +317,7 @@ export class CodexModal {
         this.playClick();
         const muted = this.codexAudio.toggleMute(this.isOpen());
         this.syncAudioToggleButton();
-        this.safeRefreshIcons();
+        safeRefreshIcons(this.overlayEl);
         return muted;
     }
 
@@ -372,7 +372,7 @@ export class CodexModal {
         }
         renderCodexSearchBarState(this.controllerHost);
         this.renderBodyOnly();
-        this.safeRefreshIcons();
+        safeRefreshIcons(this.overlayEl);
     }
 
     public toggleKeyword(keyword: string): void {
@@ -385,7 +385,7 @@ export class CodexModal {
         }
         renderCodexSearchBarState(this.controllerHost);
         this.renderBodyOnly();
-        this.safeRefreshIcons();
+        safeRefreshIcons(this.overlayEl);
     }
 
     public setSearchScope(scope: CodexSearchScope): void {
@@ -395,7 +395,7 @@ export class CodexModal {
         renderCodexSearchBarState(this.controllerHost);
         if (this.hasActiveGlobalSearch()) {
             this.renderBodyOnly();
-            this.safeRefreshIcons();
+            safeRefreshIcons(this.overlayEl);
         }
     }
 
@@ -488,7 +488,7 @@ export class CodexModal {
         this.renderTabs(stats.discoveredArtifacts, stats.totalArtifacts, resolvedCount);
         renderCodexSearchBarState(this.controllerHost);
         this.renderBodyOnly();
-        this.safeRefreshIcons();
+        safeRefreshIcons(this.overlayEl);
     }
 
     private createControllerHost(): CodexControllerHost {
@@ -554,7 +554,7 @@ export class CodexModal {
 
             playClick: () => this.playClick(),
             render: () => this.render(),
-            safeRefreshIcons: () => this.safeRefreshIcons(),
+            safeRefreshIcons: () => safeRefreshIcons(this.overlayEl),
 
             selectTab: (tab) => this.selectTab(tab),
             selectFactionSubTab: (subTab) => this.selectFactionSubTab(subTab),
@@ -762,16 +762,6 @@ export class CodexModal {
 
     private isEntryBookmarked(kind: CodexBookmarkKind, entryId: string): boolean {
         return this.bookmarkKeySet.has(makeCodexBookmarkKey(kind, entryId));
-    }
-
-    private safeRefreshIcons(): void {
-        try {
-            if (typeof document !== 'undefined' && typeof this.overlayEl.querySelectorAll === 'function') {
-                refreshIcons(this.overlayEl);
-            }
-        } catch {
-            // Headless unit test DOM mock without SVG support
-        }
     }
 
     private renderTabs(

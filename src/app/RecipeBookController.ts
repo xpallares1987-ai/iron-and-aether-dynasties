@@ -4,7 +4,7 @@ import { ITEM_DATABASE, RECIPES } from '../items/ItemDatabase';
 import { h, lucideIcon } from '../ui/dom';
 import { refreshIcons } from '../ui/IconHelper';
 
-export function createRecipeBookController(game: Game) {
+export function createRecipeBookController(game: Game, bindDomListeners: boolean = true) {
     const recipeBookModal = document.getElementById('recipe-book-modal') as HTMLElement | null;
     const recipeBookList = document.getElementById('recipe-book-list') as HTMLElement | null;
     const recipeBookBtn = document.getElementById('recipe-book-btn') as HTMLElement | null;
@@ -107,18 +107,20 @@ export function createRecipeBookController(game: Game) {
         refreshIcons(recipeBookModal);
     }
 
-    if (recipeBookBtn) recipeBookBtn.addEventListener('click', openRecipeBookModal);
-    if (recipeModalCloseBtn) {
-        recipeModalCloseBtn.addEventListener('click', () => {
-            game.audio.playUIClick();
-            recipeBookModal?.classList.add('hidden');
-        });
-    }
-    if (recipeModalDoneBtn) {
-        recipeModalDoneBtn.addEventListener('click', () => {
-            game.audio.playUIClick();
-            recipeBookModal?.classList.add('hidden');
-        });
+    if (bindDomListeners) {
+        if (recipeBookBtn) recipeBookBtn.addEventListener('click', openRecipeBookModal);
+        if (recipeModalCloseBtn) {
+            recipeModalCloseBtn.addEventListener('click', () => {
+                game.audio.playUIClick();
+                recipeBookModal?.classList.add('hidden');
+            });
+        }
+        if (recipeModalDoneBtn) {
+            recipeModalDoneBtn.addEventListener('click', () => {
+                game.audio.playUIClick();
+                recipeBookModal?.classList.add('hidden');
+            });
+        }
     }
 
     return { openRecipeBookModal };

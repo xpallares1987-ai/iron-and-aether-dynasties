@@ -1,19 +1,11 @@
 import './style.css';
-import { closeTopOpenModal, computeCommandCardSignature, type ModalClosable } from './core/HotkeyRouter';
+import { computeCommandCardSignature } from './core/HotkeyRouter';
 import { readStoredJson, isStringArray, isNumberRecord } from './core/storage';
 import { TacticalMoraleHUD } from './ui/hud/TacticalMoraleHUD';
 import { ResourceTickerHUD, type ResourceSnapshot } from './ui/hud/ResourceTickerHUD';
-import { CastleLifeModal } from './ui/modals/CastleLifeModal';
-import { DynasticAgeModal } from './ui/modals/DynasticAgeModal';
-import { TechTreeModal } from './ui/modals/TechTreeModal';
-import { SkirmishLobbyModal } from './ui/modals/SkirmishLobbyModal';
 import { TacticalMinimapBar } from './ui/TacticalMinimapBar';
 import { QUICKSAVE_SLOT_ID } from './core/MatchSaveManager';
 import { CommanderHUD } from './ui/hud/CommanderHUD';
-import { WeatherForecastModal } from './ui/modals/WeatherForecastModal';
-import { HeroSheetModal } from './ui/modals/HeroSheetModal';
-import { StockMarketModal } from './ui/modals/StockMarketModal';
-import { CodexModal } from './ui/modals/CodexModal';
 import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Faction, Transform, VeterancyState, GlobalCelestialState } from './ecs/Components';
 import { formatVeterancySummary } from './combat/Veterancy';
 import { WEATHER_INFO } from './weather/WeatherManager';
@@ -21,30 +13,26 @@ import { WEATHER_INFO } from './weather/WeatherManager';
 import { Game } from './Game';
 import { refreshIcons } from './ui/IconHelper';
 export { refreshIcons };
-import { MapEditor } from './editor/MapEditor';
+import type { CustomMapData } from './config/CustomScenarioTypes';
+import type { MapEditor } from './editor/MapEditor';
 import { CustomMapStorage } from './editor/CustomMapStorage';
 import { h, lucideIcon } from './ui/dom';
 import { Scenarios } from './config/Scenarios';
-import { LobbyUI } from './network/LobbyUI';
-import { PeerConnection } from './network/PeerConnection';
-import { routeGamePacket } from './network/GameNetRouter';
-import { WorldCampaignUI } from './campaign/WorldCampaignUI';
+import type { LobbyUI } from './network/LobbyUI';
+import type { WorldCampaignUI } from './campaign/WorldCampaignUI';
 import { initLeaderboardUI } from './ui/LeaderboardManager';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
 import { UNIT_PORTRAITS, UNIT_NAME_PORTRAITS } from './ui/UIConstants';
 import { MacroHUD } from './ui/MacroHUD';
 import { getAIPersonalityProfile, isAIPersonalityId } from './ai/AIPersonality';
 import { installImageFallback } from './ui/imageFallback';
-import { ModalFocusTrap, attachModalFocusObservers, applyIconButtonAriaLabels } from './ui/Accessibility';
 import { formatMatchTime, unitTypeNames } from './app/UnitDisplayCatalog';
-import { createDoctrineModalController } from './app/DoctrineModalController';
-import { createDiplomacyModalController } from './app/DiplomacyModalController';
 import { createSettingsModalController } from './app/SettingsModalController';
-import { createRecipeBookController } from './app/RecipeBookController';
 import { SpectatorController } from './app/SpectatorController';
 import { TournamentController } from './app/TournamentController';
 import { createHudOrchestrator } from './app/HudOrchestrator';
 import { createMatchFlowController } from './app/MatchFlowController';
+import { createMenuAndModalController } from './app/MenuAndModalController';
 
 // Before any <img> is created: missing art shows a placeholder instead of a broken icon.
 installImageFallback();
@@ -153,6 +141,51 @@ if (seasonIndicator) {
         game.celestialManager.setSeason(next);
     };
 }
+
+if (weatherIndicator) {
+    weatherIndicator.onclick = () => menuModals.openWeatherForecastModal();
+}
+
+const DOCTRINE_SHORT_NAMES: Readonly<Record<string, string>> = {
+    ScarletCrusade: '🔥 Dawnfire Crusade',
+    KirinTor: '⚡ Aetherium Order',
+    IronHorde: '⚙️ Ironclad Foundry',
+    Shadowmoon: '🌑 Eclipse Pact',
+    CultOfTheDamned: '☣️ Plaguebinders',
+    DreadlordCovenant: '🦇 Dreadwraiths',
+    DruidicConclave: '🌿 Druids',
+    ShadowWardens: '🗡️ Wardens',
+};
+
+const SEASON_HUD_META: Readonly<Record<string, { icon: string; color: string; desc: string }>> = {
+    Spring: {
+        icon: '🌸',
+        color: '#4ade80',
+        desc: '🌸 Spring Thaw: Water liquid, flora rapid growth, +20% lumber harvesting speed.',
+    },
+    Summer: {
+        icon: '☀️',
+        color: '#f59e0b',
+        desc: '☀️ Summer Heatwave: +10% unit move speed, flammable foliage burns 2x faster.',
+    },
+    Autumn: {
+        icon: '🍂',
+        color: '#d97706',
+        desc: '🍂 Autumn Harvest: +35% gathering speed, moving through brush rustles dry leaves.',
+    },
+    Winter: {
+        icon: '❄️',
+        color: '#93c5fd',
+        desc: '❄️ Winter Frost: Rivers frozen into solid ice sheets, blizzards slow ranged shots -20%.',
+    },
+};
+
+const PRODUCTION_BUILDING_TYPES: ReadonlySet<number> = new Set([
+    5, 7, 10, 29, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 148,
+]);
+
+let lastSeasonTitle = '';
+let lastWeatherTitle = '';
 
 if (fallenHeroAlert) {
     fallenHeroAlert.onclick = () => {
@@ -271,151 +304,151 @@ const objmodalCloseBtn = document.getElementById('objmodal-close-btn');
 
 const campaignProgressSummary = document.getElementById('campaign-progress-summary');
 
-// In-Browser Map Editor Instance
-const mapEditor = new MapEditor({
-    onTestPlay: (customMap) => {
-        if (mainMenu) mainMenu.classList.add('hidden');
-        game.audio.playUIClick();
-        game.audio.startAmbientMusic();
-        game.startGame(customMap);
-    },
-    onExitToMenu: () => {
-        if (mainMenu) mainMenu.classList.remove('hidden');
-        renderCampaignScenarios();
+// Lazy-loaded In-Browser Map Editor (~78 kB chunk)
+let mapEditorInstance: MapEditor | null = null;
+let mapEditorLoading: Promise<MapEditor> | null = null;
+function openMapEditor(initialMap?: CustomMapData): void {
+    if (mapEditorInstance) {
+        mapEditorInstance.open(initialMap);
+        return;
     }
-});
-
-const openEditorBtn = document.getElementById('open-map-editor-btn');
-if (openEditorBtn) {
-    openEditorBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        if (mainMenu) mainMenu.classList.add('hidden');
-        mapEditor.open();
-    });
-}
-
-// Multiplayer P2P Match Lobby
-const lobbyUI = new LobbyUI(new PeerConnection(), {
-    onStartGame: (lobbyState, seed, isHost) => {
-        if (mainMenu) mainMenu.classList.add('hidden');
-        game.audio.playUIClick();
-        game.audio.startAmbientMusic();
-
-        game.isMultiplayer = true;
-        game.localPlayerIndex = isHost ? 0 : 1;
-        // Absolute seats on both peers: slot 0 is faction 0, slot 1 faction 1.
-        // The simulation maps faction ids to races through these two fields.
-        game.playerFaction = lobbyState.slots[0]?.faction || 'Humans';
-        game.aiFaction = lobbyState.slots[1]?.faction || 'Orcs';
-
-        game.lockstepController.initMultiplayer(lobbyUI.peerConn, game.localPlayerIndex, seed);
-        game.inGameComms.init(lobbyUI.peerConn, isHost, lobbyUI.localSlot.name, lobbyUI.localSlot.color);
-
-        game.startGame(lobbyState.customMapData || lobbyState.mapId);
-    },
-    onExitToMenu: () => {
-        if (mainMenu) mainMenu.classList.remove('hidden');
-        renderCampaignScenarios();
-    },
-    // In-match packets: lockstep turns, chat, pings, shared pause, desync.
-    onGamePacket: (packet) => {
-        routeGamePacket(packet, {
-            handleRemoteTurnPacket: (payload) => {
-                game.lockstepController.handleRemoteTurnPacket(payload);
-                // A hidden tab gets no animation frames: run the ticks this
-                // turn unblocked now, so the peer is not kept waiting.
-                game.pumpBackgroundTicks();
-            },
-            displayChatMessage: (payload) => game.inGameComms.displayChatMessage(payload),
-            displayTacticalPing: (payload) => game.inGameComms.displayTacticalPing(payload),
-            applyRemotePause: (isPaused, requestedBy) => {
-                game.setPaused(isPaused, true);
-                matchFlow.updatePauseDisplay();
-                game.inGameComms.showSystemMessage(`${requestedBy} ${isPaused ? 'paused' : 'resumed'} the game.`);
-            },
-            showRemoteDesync: (turn) => {
-                game.inGameComms.showSystemMessage(`The other player detected a desync on turn ${turn}.`);
-            }
-        });
-    },
-    onPingUpdated: (pingMs) => game.inGameComms.updatePingBadge(pingMs),
-    onGameDisconnected: (reason) => {
-        game.lockstepController.stopMultiplayer();
-        game.inGameComms.setLagModalVisible(false);
-        game.setPaused(true);
-        matchFlow.updatePauseDisplay();
-        game.inGameComms.showSystemMessage(`Disconnected: ${reason}`);
-        if (game.isPlaying && !game.isGameOver) matchFlow.pauseMenuEl?.classList.remove('hidden');
+    if (!mapEditorLoading) {
+        mapEditorLoading = import('./editor/MapEditor')
+            .then(({ MapEditor: EditorCls }) => {
+                mapEditorInstance = new EditorCls({
+                    onTestPlay: (customMap) => {
+                        if (mainMenu) mainMenu.classList.add('hidden');
+                        game.audio.playUIClick();
+                        game.audio.startAmbientMusic();
+                        game.startGame(customMap);
+                    },
+                    onExitToMenu: () => {
+                        if (mainMenu) mainMenu.classList.remove('hidden');
+                        renderCampaignScenarios();
+                    },
+                });
+                return mapEditorInstance;
+            })
+            .catch((err) => {
+                mapEditorLoading = null;
+                throw err;
+            });
     }
-});
-
-const openMultiplayerBtn = document.getElementById('open-multiplayer-btn');
-if (openMultiplayerBtn) {
-    openMultiplayerBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        if (mainMenu) mainMenu.classList.add('hidden');
-        lobbyUI.openMainMenu();
-    });
+    void mapEditorLoading.then((editor) => editor.open(initialMap));
 }
 
-const openReplaysBtn = document.getElementById('open-replays-btn');
-if (openReplaysBtn) {
-    openReplaysBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        if (mainMenu) mainMenu.classList.add('hidden');
-        game.replayViewer.openLibraryModal();
-    });
-}
-
-// World Conquest Campaign UI
-const worldCampaignUI = new WorldCampaignUI(
-    'world-conquest-screen',
-    (province, isDefending) => {
-        if (mainMenu) mainMenu.classList.add('hidden');
-        game.audio.playUIClick();
-        game.audio.startAmbientMusic();
-        game.startWorldConquestBattle(worldCampaignUI.manager, province, isDefending);
-    },
-    () => {
-        if (mainMenu) mainMenu.classList.remove('hidden');
-        renderCampaignScenarios();
+// Lazy-loaded Multiplayer P2P Match Lobby + PeerJS (~103 kB chunk)
+let lobbyUIInstance: LobbyUI | null = null;
+let lobbyUILoading: Promise<LobbyUI> | null = null;
+function openMultiplayerLobby(): void {
+    if (lobbyUIInstance) {
+        lobbyUIInstance.openMainMenu();
+        return;
     }
-);
+    if (!lobbyUILoading) {
+        lobbyUILoading = Promise.all([
+            import('./network/LobbyUI'),
+            import('./network/PeerConnection'),
+            import('./network/GameNetRouter'),
+        ])
+            .then(([{ LobbyUI: LobbyCls }, { PeerConnection: PeerCls }, { routeGamePacket }]) => {
+                const lobby = new LobbyCls(new PeerCls(), {
+                    onStartGame: (lobbyState, seed, isHost) => {
+                        if (mainMenu) mainMenu.classList.add('hidden');
+                        game.audio.playUIClick();
+                        game.audio.startAmbientMusic();
 
-const openWorldConquestBtn = document.getElementById('open-world-conquest-btn');
-if (openWorldConquestBtn) {
-    openWorldConquestBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        if (mainMenu) mainMenu.classList.add('hidden');
-        worldCampaignUI.show();
-    });
+                        game.isMultiplayer = true;
+                        game.localPlayerIndex = isHost ? 0 : 1;
+                        // Absolute seats on both peers: slot 0 is faction 0, slot 1 faction 1.
+                        // The simulation maps faction ids to races through these two fields.
+                        game.playerFaction = lobbyState.slots[0]?.faction || 'Humans';
+                        game.aiFaction = lobbyState.slots[1]?.faction || 'Orcs';
+
+                        game.lockstepController.initMultiplayer(lobby.peerConn, game.localPlayerIndex, seed);
+                        game.inGameComms.init(lobby.peerConn, isHost, lobby.localSlot.name, lobby.localSlot.color);
+
+                        game.startGame(lobbyState.customMapData || lobbyState.mapId);
+                    },
+                    onExitToMenu: () => {
+                        if (mainMenu) mainMenu.classList.remove('hidden');
+                        renderCampaignScenarios();
+                    },
+                    // In-match packets: lockstep turns, chat, pings, shared pause, desync.
+                    onGamePacket: (packet) => {
+                        routeGamePacket(packet, {
+                            handleRemoteTurnPacket: (payload) => {
+                                game.lockstepController.handleRemoteTurnPacket(payload);
+                                // A hidden tab gets no animation frames: run the ticks this
+                                // turn unblocked now, so the peer is not kept waiting.
+                                game.pumpBackgroundTicks();
+                            },
+                            displayChatMessage: (payload) => game.inGameComms.displayChatMessage(payload),
+                            displayTacticalPing: (payload) => game.inGameComms.displayTacticalPing(payload),
+                            applyRemotePause: (isPaused, requestedBy) => {
+                                game.setPaused(isPaused, true);
+                                matchFlow.updatePauseDisplay();
+                                game.inGameComms.showSystemMessage(`${requestedBy} ${isPaused ? 'paused' : 'resumed'} the game.`);
+                            },
+                            showRemoteDesync: (turn) => {
+                                game.inGameComms.showSystemMessage(`The other player detected a desync on turn ${turn}.`);
+                            },
+                        });
+                    },
+                    onPingUpdated: (pingMs) => game.inGameComms.updatePingBadge(pingMs),
+                    onGameDisconnected: (reason) => {
+                        game.lockstepController.stopMultiplayer();
+                        game.inGameComms.setLagModalVisible(false);
+                        game.setPaused(true);
+                        matchFlow.updatePauseDisplay();
+                        game.inGameComms.showSystemMessage(`Disconnected: ${reason}`);
+                        if (game.isPlaying && !game.isGameOver) matchFlow.pauseMenuEl?.classList.remove('hidden');
+                    },
+                });
+                lobbyUIInstance = lobby;
+                return lobby;
+            })
+            .catch((err) => {
+                lobbyUILoading = null;
+                throw err;
+            });
+    }
+    void lobbyUILoading.then((lobby) => lobby.openMainMenu());
 }
 
-const openSiegeBtn = document.getElementById('open-siege-btn');
-if (openSiegeBtn) {
-    openSiegeBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        openMissionBriefing('siege_citadel');
-    });
-}
-
-const openArchipelagoBtn = document.getElementById('open-archipelago-btn');
-if (openArchipelagoBtn) {
-    openArchipelagoBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        openMissionBriefing('archipelago_sirens');
-    });
-}
-
-const returnConquestBtn = document.getElementById('return-conquest-btn');
-if (returnConquestBtn) {
-    returnConquestBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        const gameOverScreen = document.getElementById('game-over-screen');
-        if (gameOverScreen) gameOverScreen.classList.add('hidden');
-        game.isPlaying = false;
-        worldCampaignUI.show();
-    });
+// Lazy-loaded World Conquest Campaign UI (~140 kB chunk)
+let worldCampaignInstance: WorldCampaignUI | null = null;
+let worldCampaignLoading: Promise<WorldCampaignUI> | null = null;
+function openWorldConquest(): void {
+    if (worldCampaignInstance) {
+        worldCampaignInstance.show();
+        return;
+    }
+    if (!worldCampaignLoading) {
+        worldCampaignLoading = import('./campaign/WorldCampaignUI')
+            .then(({ WorldCampaignUI: CampaignCls }) => {
+                const ui = new CampaignCls(
+                    'world-conquest-screen',
+                    (province, isDefending) => {
+                        if (mainMenu) mainMenu.classList.add('hidden');
+                        game.audio.playUIClick();
+                        game.audio.startAmbientMusic();
+                        game.startWorldConquestBattle(ui.manager, province, isDefending);
+                    },
+                    () => {
+                        if (mainMenu) mainMenu.classList.remove('hidden');
+                        renderCampaignScenarios();
+                    },
+                );
+                worldCampaignInstance = ui;
+                return ui;
+            })
+            .catch((err) => {
+                worldCampaignLoading = null;
+                throw err;
+            });
+    }
+    void worldCampaignLoading.then((ui) => ui.show());
 }
 
 // Roguelike Boon Draft Button Listeners
@@ -520,8 +553,6 @@ function openObjectivesModal() {
     refreshIcons(objectivesModal);
 }
 
-const { openDoctrineModal } = createDoctrineModalController(game, () => updateUI());
-
 function renderCampaignScenarios() {
     if (!scenariosContainer) return;
     scenariosContainer.replaceChildren();
@@ -536,7 +567,7 @@ function renderCampaignScenarios() {
             onClick: () => {
                 game.audio.playUIClick();
                 if (mainMenu) mainMenu.classList.add('hidden');
-                mapEditor.open();
+                openMapEditor();
             },
         },
             h('div', { style: 'font-size: 2.2rem; margin-bottom: 6px;' }, '🛠️'),
@@ -578,7 +609,7 @@ function renderCampaignScenarios() {
                             e.stopPropagation();
                             game.audio.playUIClick();
                             if (mainMenu) mainMenu.classList.add('hidden');
-                            mapEditor.open(map);
+                            openMapEditor(map);
                         },
                     }, '✏️ Edit'),
                 ),
@@ -745,97 +776,36 @@ if (objmodalCloseBtn) {
     });
 }
 
-const diplomacyModal = document.getElementById('diplomacy-modal') as HTMLElement | null;
-const { openDiplomacyModal } = createDiplomacyModalController(game, () => updateUI());
-
-// --- GRAND MERCHANT EXCHANGE & STOCK MARKET UI ---
-const stockMarketModal = new StockMarketModal(game, () => updateUI());
-// openExchangeModal delegated
-// --- HERO RPG CHARACTER SHEET & TALENT TREE UI ---
-// --- HERO RPG CHARACTER SHEET & TALENT TREE UI ---
-const heroSheetModal = new HeroSheetModal(game, () => updateUI());
-const openHeroSheetModal = (heroId?: number) => heroSheetModal.open(heroId);
-// --- BATTLEFIELD CLIMATE ALMANAC & WEATHER FORECAST MODAL ---
-const weatherForecastModal = new WeatherForecastModal(game);
-const openWeatherForecastModal = () => weatherForecastModal.open();
+// --- MENUS, MODALS & HALL OF VALOR CONTROLLER ---
+const menuModals = createMenuAndModalController({
+    game,
+    onRequestUiUpdate: () => updateUI(),
+    navigation: {
+        mainMenuEl: mainMenu,
+        openMapEditor: () => openMapEditor(),
+        openMultiplayerLobby: () => openMultiplayerLobby(),
+        openReplayLibrary: () => { void game.replayViewer.openLibraryModal(); },
+        openWorldConquest: () => openWorldConquest(),
+        openMissionBriefing,
+        hideMatchOverlays: () => matchFlow.hideMatchOverlays(),
+        getPauseMenuEl: () => matchFlow.pauseMenuEl,
+    },
+});
 // --- TACTICAL COMMANDER POWERS & TOP-BAR HUD ---
 const commanderHUD = new CommanderHUD(game);
-// --- AGE OF EMPIRES IV-STYLE DYNASTIC AGES & LANDMARKS UI ---
-const dynasticAgeModal = new DynasticAgeModal(game);
-// --- STRONGHOLD CASTLE LIFE & SCRIBE DASHBOARD ---
-const castleLifeModal = new CastleLifeModal(game, () => updateUI());
 // --- FLOATING TACTICAL HUD STRIPS & TOP-BAR WIDGETS ---
 const hudOrchestrator = createHudOrchestrator({
     game,
     onRequestUiUpdate: () => updateUI(),
-    openWeatherForecastModal,
-    openHeroSheetModal,
-    openAgeModal: () => dynasticAgeModal.open(),
-    openDiplomacyModal: () => openDiplomacyModal(),
-    openMarketModal: () => stockMarketModal.open(),
-    openCastleModal: () => castleLifeModal.open(),
+    openWeatherForecastModal: () => menuModals.openWeatherForecastModal(),
+    openHeroSheetModal: (heroId) => menuModals.openHeroSheetModal(heroId),
+    openAgeModal: () => menuModals.dynasticAgeModal.open(),
+    openDiplomacyModal: () => menuModals.openDiplomacyModal(),
+    openMarketModal: () => menuModals.stockMarketModal.open(),
+    openCastleModal: () => menuModals.castleLifeModal.open(),
+    openHallOfValorModal: (focusAchievementId) => menuModals.openHallOfValorModal(focusAchievementId),
+    achievementManager: menuModals.achievementManager,
 });
-const techTreeModal = new TechTreeModal(game, () => dynasticAgeModal.open());
-const techTreeToggleBtn = document.getElementById('tech-tree-toggle-btn');
-if (techTreeToggleBtn) {
-    techTreeToggleBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        techTreeModal.toggle();
-    });
-}
-const skirmishLobbyModal = new SkirmishLobbyModal(
-    game,
-    (config) => {
-        mainMenu?.classList.add('hidden');
-        matchFlow.hideMatchOverlays();
-        game.startGame(config);
-        updateUI();
-    },
-    (slotId) => {
-        if (game.loadSavedMatch(slotId)) {
-            mainMenu?.classList.add('hidden');
-            matchFlow.hideMatchOverlays();
-            updateUI();
-        }
-    }
-);
-const openSkirmishLobbyBtn = document.getElementById('open-skirmish-lobby-btn');
-if (openSkirmishLobbyBtn) {
-    openSkirmishLobbyBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        skirmishLobbyModal.open('skirmish');
-    });
-}
-const pauseSaveLoadBtn = document.getElementById('pause-save-load-btn');
-if (pauseSaveLoadBtn) {
-    pauseSaveLoadBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        matchFlow.pauseMenuEl?.classList.add('hidden');
-        skirmishLobbyModal.open('saves');
-    });
-}
-const codexModal = new CodexModal(game);
-const openCodexBtn = document.getElementById('open-codex-btn');
-if (openCodexBtn) {
-    openCodexBtn.addEventListener('click', () => {
-        codexModal.open();
-    });
-    openCodexBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
-const pauseCodexBtn = document.getElementById('pause-codex-btn');
-if (pauseCodexBtn) {
-    pauseCodexBtn.addEventListener('click', () => {
-        matchFlow.pauseMenuEl?.classList.add('hidden');
-        codexModal.open({
-            onClose: () => {
-                if (game.isPlaying && !game.isGameOver && game.isPaused) {
-                    matchFlow.pauseMenuEl?.classList.remove('hidden');
-                }
-            },
-        });
-    });
-    pauseCodexBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
 const tacticalMinimapBar = new TacticalMinimapBar({
     onFilterChange: (mode) => {
         game.audio.playUIClick();
@@ -868,7 +838,14 @@ const matchFlow = createMatchFlowController({
     hideFloatingHuds: () => hudOrchestrator.hideFloatingHuds(),
     onRenderCampaignScenarios: () => renderCampaignScenarios(),
 });
-game.onMatchEnded = (result) => matchFlow.showMatchResult(result);
+game.onMatchEnded = (result) => {
+    menuModals.achievementManager.recordMatchResult({
+        kills: result.kills,
+        gold: result.gold,
+        victory: result.outcome === 'Victory',
+    });
+    matchFlow.showMatchResult(result);
+};
 
 // --- Combat Alert Banner Interaction ---
 if (combatAlertBanner) {
@@ -879,24 +856,6 @@ if (combatAlertBanner) {
             game.camera.y = -game.activeAlertLocation.y * game.camera.scale + window.innerHeight / 2;
             game.mapNeedsRedraw = true;
         }
-    });
-}
-
-// --- Faction Tech Doctrine Modal Listeners ---
-const doctrineBadge = document.getElementById('doctrine-badge');
-if (doctrineBadge) {
-    doctrineBadge.addEventListener('click', () => {
-        game.audio.playUIClick();
-        openDoctrineModal();
-    });
-}
-
-const closeDoctrineModalBtn = document.getElementById('close-doctrine-modal-btn');
-if (closeDoctrineModalBtn) {
-    closeDoctrineModalBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        const modal = document.getElementById('doctrine-modal');
-        if (modal) modal.classList.add('hidden');
     });
 }
 
@@ -948,7 +907,6 @@ if (idleArmyBtn) {
 }
 
 // --- Settings (delegated to SettingsModalController) ---
-const settingsModal = document.getElementById('settings-modal') as HTMLDivElement | null;
 const settingsController = createSettingsModalController(game, fpsCounter, () => updateUI());
 const layerToggleText = document.getElementById('layer-toggle-text');
 
@@ -1069,11 +1027,13 @@ function updateCommandCard(commands: (CommandDef | null)[]) {
     refreshIcons(commandCard);
 }
 
-// Recipe Book Modal (delegated to RecipeBookController)
-const recipeBookModal = document.getElementById('recipe-book-modal') as HTMLElement | null;
-const { openRecipeBookModal } = createRecipeBookController(game);
-
-const commandBuilder = new CommandBuilder({ openHeroSheetModal, openExchangeModal: () => stockMarketModal.open(), openDoctrineModal, openRecipeBookModal, updateUI: () => updateUI() });
+const commandBuilder = new CommandBuilder({
+    openHeroSheetModal: (heroId) => menuModals.openHeroSheetModal(heroId),
+    openExchangeModal: () => menuModals.stockMarketModal.open(),
+    openDoctrineModal: () => menuModals.openDoctrineModal(),
+    openRecipeBookModal: () => menuModals.openRecipeBookModal(),
+    updateUI: () => updateUI(),
+});
 
 /**
  * Single UI render pass. Safe to call any number of times: it never schedules
@@ -1126,29 +1086,17 @@ function updateUI() {
             : `Population ${popNow}/${popCap} • ${upkeepStatus.label}`;
     }
     commanderHUD.update();
-    dynasticAgeModal.update();
-    if (techTreeModal.isOpen()) techTreeModal.render();
+    menuModals.updateOpenModals();
     tacticalMinimapBar.setVisible(game.isPlaying && !game.isGameOver && Boolean(mainMenu?.classList.contains('hidden')));
     tacticalMoraleHUD.update();
     hudOrchestrator.updateTDTopBar();
     hudOrchestrator.updateSuperweaponTopBar();
-    castleLifeModal.update();
     hudOrchestrator.updateMusicPillUI();
 
     if (cachedDocBadge && cachedDocText) {
         if (game.playerDoctrine) {
             cachedDocBadge.style.display = 'flex';
-            const shortNames: Record<string, string> = {
-                'ScarletCrusade': '🔥 Dawnfire Crusade',
-                'KirinTor': '⚡ Aetherium Order',
-                'IronHorde': '⚙️ Ironclad Foundry',
-                'Shadowmoon': '🌑 Eclipse Pact',
-                'CultOfTheDamned': '☣️ Plaguebinders',
-                'DreadlordCovenant': '🦇 Dreadwraiths',
-                'DruidicConclave': '🌿 Druids',
-                'ShadowWardens': '🗡️ Wardens'
-            };
-            cachedDocText.textContent = shortNames[game.playerDoctrine] || game.playerDoctrine;
+            cachedDocText.textContent = DOCTRINE_SHORT_NAMES[game.playerDoctrine] || game.playerDoctrine;
         } else {
             cachedDocBadge.style.display = 'none';
         }
@@ -1249,20 +1197,17 @@ function updateUI() {
     if (seasonIndicator && seasonName && seasonTimer && seasonIcon) {
         const curSeason = GlobalCelestialState.currentSeason;
         const sSecs = Math.max(0, Math.ceil(GlobalCelestialState.seasonTimer));
-        const sIcons: Record<string, string> = { Spring: '🌸', Summer: '☀️', Autumn: '🍂', Winter: '❄️' };
-        const sColors: Record<string, string> = { Spring: '#4ade80', Summer: '#f59e0b', Autumn: '#d97706', Winter: '#93c5fd' };
-        const sDescs: Record<string, string> = {
-            Spring: '🌸 Spring Thaw: Water liquid, flora rapid growth, +20% lumber harvesting speed.',
-            Summer: '☀️ Summer Heatwave: +10% unit move speed, flammable foliage burns 2x faster.',
-            Autumn: '🍂 Autumn Harvest: +35% gathering speed, moving through brush rustles dry leaves.',
-            Winter: '❄️ Winter Frost: Rivers frozen into solid ice sheets, blizzards slow ranged shots -20%.'
-        };
+        const meta = SEASON_HUD_META[curSeason] || SEASON_HUD_META.Spring;
 
-        seasonIcon.textContent = sIcons[curSeason] || '🌸';
+        seasonIcon.textContent = meta.icon;
         seasonName.textContent = curSeason;
-        seasonName.style.color = sColors[curSeason] || '#4ade80';
+        seasonName.style.color = meta.color;
         seasonTimer.textContent = `${sSecs}s`;
-        seasonIndicator.setAttribute('title', `【SEASON: ${curSeason.toUpperCase()}】\n${sDescs[curSeason] || ''}\n\nNext Season in ${sSecs}s`);
+        const nextSeasonTitle = `【SEASON: ${curSeason.toUpperCase()}】\n${meta.desc}\n\nNext Season in ${sSecs}s`;
+        if (nextSeasonTitle !== lastSeasonTitle) {
+            lastSeasonTitle = nextSeasonTitle;
+            seasonIndicator.setAttribute('title', nextSeasonTitle);
+        }
     }
 
     // Dynamic Weather Forecast Pill
@@ -1278,14 +1223,10 @@ function updateUI() {
         weatherTimer.textContent = `${secs}s`;
         if (weatherIcon) weatherIcon.style.color = info.color;
 
-        weatherIndicator.setAttribute(
-            'title',
-            `【${info.name.toUpperCase()}】\n${info.description}\n\nACTIVE MODIFIERS:\n• ${info.effects.join('\n• ')}\n\nNext Weather Front: ${nextInfo.name} (in ${secs}s)\n(Click to Open Climate Almanac)`
-        );
-        weatherIndicator.onclick = () => openWeatherForecastModal();
-
-        if (weatherForecastModal.isOpen()) {
-            weatherForecastModal.render();
+        const nextWeatherTitle = `【${info.name.toUpperCase()}】\n${info.description}\n\nACTIVE MODIFIERS:\n• ${info.effects.join('\n• ')}\n\nNext Weather Front: ${nextInfo.name} (in ${secs}s)\n(Click to Open Climate Almanac)`;
+        if (nextWeatherTitle !== lastWeatherTitle) {
+            lastWeatherTitle = nextWeatherTitle;
+            weatherIndicator.setAttribute('title', nextWeatherTitle);
         }
     }
 
@@ -1462,14 +1403,12 @@ function updateUI() {
 
     // Production Queue UI
     let selectedPlayerBuildingId = -1;
-    const prodBlds = [5, 7, 10, 29, 46, 51, 52, 68, 69, 70, 71, 72, 73, 74, 148];
     const activeCount = ActiveEntities.count;
     const activeDense = ActiveEntities.dense;
     for (let k = 0; k < activeCount; k++) {
         const i = activeDense[k];
         if ((Masks[i] & ComponentMask.Selected) !== 0 && Selected[i] === 1 && Faction[i] === game.localPlayerIndex) {
-            const u = UnitType[i];
-            if (prodBlds.includes(u)) {
+            if (PRODUCTION_BUILDING_TYPES.has(UnitType[i])) {
                 selectedPlayerBuildingId = i;
                 break;
             }
@@ -1528,61 +1467,19 @@ const HOTKEY_MAP: Record<string, number> = {
 
 let currentCommandSlots: (CommandDef | null)[] = Array(9).fill(null);
 
-function elementModalAdapter(getEl: () => HTMLElement | null, onClose?: () => void): ModalClosable {
-    return {
-        isOpen: () => {
-            const el = getEl();
-            return !!el && !el.classList.contains('hidden');
-        },
-        close: () => {
-            if (onClose) {
-                onClose();
-            } else {
-                const el = getEl();
-                if (el) el.classList.add('hidden');
-            }
-        }
-    };
-}
-
-const escapeModalStack: ModalClosable[] = [
-    codexModal,
-    elementModalAdapter(() => document.getElementById('doctrine-modal')),
-    elementModalAdapter(() => recipeBookModal),
-    elementModalAdapter(() => diplomacyModal),
-    elementModalAdapter(() => objectivesModal),
-    tournamentController.modal,
-    stockMarketModal,
-    heroSheetModal,
+const modalEscape = menuModals.attachEscapeAndFocusHandlers({
+    tournamentModal: tournamentController.modal,
     commanderHUD,
-    dynasticAgeModal,
-    techTreeModal,
-    skirmishLobbyModal,
-    castleLifeModal,
-    weatherForecastModal,
-    elementModalAdapter(() => document.getElementById('settings-modal'), () => settingsController.closeSettings())
-];
-
-const modalFocusTrap = new ModalFocusTrap();
-attachModalFocusObservers([
-    codexModal.overlayEl,
-    settingsModal,
-    diplomacyModal,
-    objectivesModal,
-    recipeBookModal,
-    matchFlow.pauseMenuEl,
-    tournamentController.modal.overlayEl,
-    document.getElementById('exchange-modal'),
-    document.getElementById('doctrine-modal'),
-], modalFocusTrap);
-applyIconButtonAriaLabels(document);
+    closeSettings: () => settingsController.closeSettings(),
+    getPauseMenuEl: () => matchFlow.pauseMenuEl,
+});
 
 // Layer 1: Modals & Escape handling (always synchronized via each modal's close() method)
 game.hotkeyRouter.register('modal', (e) => {
     if (game.keybinds.isCapturing) return false;
     if (e.key !== 'Escape') return false;
 
-    if (closeTopOpenModal(escapeModalStack)) {
+    if (modalEscape.closeTopModal()) {
         return true;
     }
     if (game.commanderManager && game.commanderManager.activeTargetingSlot) {
@@ -1714,11 +1611,11 @@ game.hotkeyRouter.register('global', (e) => {
         updateUI();
         return true;
     }
-    if (kb.matches('diplomacy', e) && game.getSelectionSummary().length === 0 && diplomacyModal) {
-        if (diplomacyModal.classList.contains('hidden')) {
-            openDiplomacyModal();
+    if (kb.matches('diplomacy', e) && game.getSelectionSummary().length === 0 && menuModals.diplomacyModalEl) {
+        if (menuModals.diplomacyModalEl.classList.contains('hidden')) {
+            menuModals.openDiplomacyModal();
         } else {
-            diplomacyModal.classList.add('hidden');
+            menuModals.diplomacyModalEl.classList.add('hidden');
         }
         return true;
     }
@@ -1731,8 +1628,8 @@ game.hotkeyRouter.register('global', (e) => {
     }
     const lower = e.key.toLowerCase();
     if (!e.repeat && (kb.matches('heroSheet', e) || lower === 'c')) {
-        if (heroSheetModal.isOpen()) heroSheetModal.close();
-        else openHeroSheetModal();
+        if (menuModals.heroSheetModal.isOpen()) menuModals.heroSheetModal.close();
+        else menuModals.openHeroSheetModal();
         return true;
     }
     return false;

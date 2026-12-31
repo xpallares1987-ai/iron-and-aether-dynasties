@@ -1,13 +1,12 @@
 import type { Game } from '../Game';
 import { h } from '../ui/dom';
-import {
-    applySpectatorVisionMode,
-    collectSpectatorComparisonSnapshot,
-    panCameraToWorld,
+import type {
     SpectatorArmyHUD,
-    type SpectatorVisionMode,
+    SpectatorVisionMode,
 } from '../ui/hud/SpectatorArmyHUD';
 import { formatMatchTime, UNIT_COLORS, unitTypeNames } from './UnitDisplayCatalog';
+
+type SpectatorHudModule = typeof import('../ui/hud/SpectatorArmyHUD');
 
 /**
  * Coordinates all AI-vs-AI Spectator HUD panels: top bar, bottom faction cards,
@@ -15,7 +14,10 @@ import { formatMatchTime, UNIT_COLORS, unitTypeNames } from './UnitDisplayCatalo
  */
 export class SpectatorController {
     private readonly game: Game;
-    public readonly comparisonHud: SpectatorArmyHUD;
+    public comparisonHud: SpectatorArmyHUD | null = null;
+    private hudModule: SpectatorHudModule | null = null;
+    private hudLoadPromise: Promise<void> | null = null;
+    private desiredComparisonVisible: boolean = false;
 
     private readonly spectatorTopBar = document.getElementById('spectator-top-bar') as HTMLElement | null;
     private readonly spectatorDashboard = document.getElementById('spectator-dashboard') as HTMLElement | null;
@@ -53,17 +55,34 @@ export class SpectatorController {
 
     constructor(game: Game) {
         this.game = game;
-        this.comparisonHud = new SpectatorArmyHUD({
-            placement: 'spectator',
-            onVisionChange: (mode: SpectatorVisionMode) => {
-                this.game.audio.playUIClick();
-                applySpectatorVisionMode(this.game, mode);
-            },
-            onJumpCamera: (pt) => {
-                this.game.audio.playUIClick();
-                panCameraToWorld(this.game, pt.x, pt.y);
-            },
-        });
+    }
+
+    private ensureComparisonHudLoaded(): void {
+        if (this.comparisonHud || this.hudLoadPromise) return;
+        this.hudLoadPromise = import('../ui/hud/SpectatorArmyHUD')
+            .then((mod) => {
+                this.hudModule = mod;
+                this.comparisonHud = new mod.SpectatorArmyHUD({
+                    placement: 'spectator',
+                    onVisionChange: (mode: SpectatorVisionMode) => {
+                        this.game.audio.playUIClick();
+                        mod.applySpectatorVisionMode(this.game, mode);
+                    },
+                    onJumpCamera: (pt) => {
+                        this.game.audio.playUIClick();
+                        mod.panCameraToWorld(this.game, pt.x, pt.y);
+                    },
+                });
+                const show = this.desiredComparisonVisible && !this.game.replayViewer?.isActive;
+                this.comparisonHud.setVisible(show);
+                if (show) {
+                    this.comparisonHud.update(mod.collectSpectatorComparisonSnapshot(this.game));
+                }
+            })
+            .catch((err) => {
+                this.hudLoadPromise = null;
+                console.error('[SpectatorController] Failed to load SpectatorArmyHUD:', err);
+            });
     }
 
     public setVisible(visible: boolean): void {
@@ -71,11 +90,21 @@ export class SpectatorController {
             this.spectatorTopBar?.classList.remove('hidden');
             this.spectatorDashboard?.classList.remove('hidden');
             // Avoid double overlay when ReplayViewer's own comparisonHud is active
-            this.comparisonHud.setVisible(!this.game.replayViewer?.isActive);
+            this.desiredComparisonVisible = !this.game.replayViewer?.isActive;
+            if (this.desiredComparisonVisible) {
+                if (this.comparisonHud) {
+                    this.comparisonHud.setVisible(true);
+                } else {
+                    this.ensureComparisonHudLoaded();
+                }
+            } else {
+                this.comparisonHud?.setVisible(false);
+            }
         } else {
+            this.desiredComparisonVisible = false;
             this.spectatorTopBar?.classList.add('hidden');
             this.spectatorDashboard?.classList.add('hidden');
-            this.comparisonHud.setVisible(false);
+            this.comparisonHud?.setVisible(false);
         }
     }
 
@@ -129,10 +158,16 @@ export class SpectatorController {
         }
 
         if (!this.game.replayViewer?.isActive) {
-            this.comparisonHud.setVisible(true);
-            this.comparisonHud.update(collectSpectatorComparisonSnapshot(this.game));
+            this.desiredComparisonVisible = true;
+            if (this.comparisonHud && this.hudModule) {
+                this.comparisonHud.setVisible(true);
+                this.comparisonHud.update(this.hudModule.collectSpectatorComparisonSnapshot(this.game));
+            } else {
+                this.ensureComparisonHudLoaded();
+            }
         } else {
-            this.comparisonHud.setVisible(false);
+            this.desiredComparisonVisible = false;
+            this.comparisonHud?.setVisible(false);
         }
     }
 

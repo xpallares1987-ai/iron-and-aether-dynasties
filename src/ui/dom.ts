@@ -78,3 +78,22 @@ export function svgNode<K extends keyof SVGElementTagNameMap>(
     if (style) el.setAttribute('style', style);
     return el;
 }
+
+/**
+ * Serializes `data` as formatted JSON and triggers a browser file download
+ * with a sanitized filename (`<sanitizedName>.<extension>`).
+ */
+export function downloadJsonFile(data: unknown, rawName: string, extension: string, fallbackName = 'export'): void {
+    const json = JSON.stringify(data, null, 2);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    const sanitized = (rawName || fallbackName).toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const ext = extension.replace(/^\.+/, '');
+    a.download = `${sanitized || fallbackName}.${ext}`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+}

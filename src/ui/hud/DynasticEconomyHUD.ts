@@ -16,6 +16,7 @@ import {
 import type { BattlefieldAlert } from '../../core/BattlefieldAlerts';
 import { h, lucideIcon } from '../dom';
 import { refreshIcons } from '../IconHelper';
+import { formatTime } from '../UIConstants';
 
 export interface DynasticEconomyGameAdapter {
     localPlayerIndex?: number;
@@ -147,13 +148,6 @@ const DEFAULT_AGE_COSTS: Record<number, { food: number; gold: number; wood: numb
 const DEFAULT_WONDER_COST = { food: 0, gold: 3000, wood: 3000, stone: 3000 };
 const TRIBUTE_CYCLE_SEC = 45;
 const ROMAN_AGES = ['I', 'II', 'III', 'IV'] as const;
-
-function formatTimerMMSS(sec: number): string {
-    const clamped = Math.max(0, Math.ceil(sec));
-    const m = Math.floor(clamped / 60);
-    const s = clamped % 60;
-    return `${m}:${s.toString().padStart(2, '0')}`;
-}
 
 function getPoolFor(game: DynasticEconomyGameAdapter, player: number) {
     if (player === 0) {
@@ -566,7 +560,7 @@ export class DynasticEconomyHUD {
                             ? (vc.ownerIsLocal ? 'Wonder Victory Defense' : 'Enemy Wonder Victory')
                             : (vc.ownerIsLocal ? 'Sacred Sites Dominance' : 'Enemy Sacred Dominance'),
                     ),
-                    h('span', { className: 'deh-banner-timer' }, formatTimerMMSS(vc.remainingSec)),
+                    h('span', { className: 'deh-banner-timer' }, formatTime(Math.max(0, Math.ceil(vc.remainingSec)), false)),
                 ),
             );
         }

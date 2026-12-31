@@ -1,4 +1,6 @@
+import { isPlainObject, readStoredJson } from '../core/storage';
 import { h } from './dom';
+import { formatDuration } from './UIConstants';
 
 export interface RunEntry {
     id: string;
@@ -13,12 +15,30 @@ export interface RunEntry {
     timestamp: number;
 }
 
-const STORAGE_KEY = 'rts_leaderboard_v2';
+const LEADERBOARD_STORAGE_SLOT = 'rts_leaderboard_v2';
+
+function isRunEntryList(v: unknown): v is RunEntry[] {
+    return (
+        Array.isArray(v) &&
+        v.every(
+            (e) =>
+                isPlainObject(e) &&
+                typeof e.id === 'string' &&
+                typeof e.name === 'string' &&
+                typeof e.mode === 'string' &&
+                (e.outcome === 'Victory' || e.outcome === 'Defeat') &&
+                typeof e.waves === 'number' && Number.isFinite(e.waves) &&
+                typeof e.kills === 'number' && Number.isFinite(e.kills) &&
+                typeof e.unitsLost === 'number' && Number.isFinite(e.unitsLost) &&
+                typeof e.goldEarned === 'number' && Number.isFinite(e.goldEarned) &&
+                typeof e.timeSurvived === 'number' && Number.isFinite(e.timeSurvived) &&
+                typeof e.timestamp === 'number' && Number.isFinite(e.timestamp),
+        )
+    );
+}
 
 function formatTime(secs: number): string {
-    const m = Math.floor(secs / 60);
-    const s = Math.floor(secs % 60);
-    return `${m}m ${s.toString().padStart(2, '0')}s`;
+    return formatDuration(secs);
 }
 
 function modeLabel(mode: string): string {
@@ -30,11 +50,7 @@ function modeLabel(mode: string): string {
 }
 
 export function loadEntries(): RunEntry[] {
-    try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return [];
-        return JSON.parse(raw) as RunEntry[];
-    } catch { return []; }
+    return readStoredJson<RunEntry[]>(LEADERBOARD_STORAGE_SLOT, [], isRunEntryList);
 }
 
 export function saveEntry(entry: Omit<RunEntry, 'id' | 'name'>): RunEntry {
@@ -50,12 +66,20 @@ export function saveEntry(entry: Omit<RunEntry, 'id' | 'name'>): RunEntry {
     entries.push(newEntry);
     entries.sort((a, b) => b.waves - a.waves || b.kills - a.kills);
     const trimmed = entries.slice(0, 10);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(trimmed));
+    try {
+        localStorage.setItem(LEADERBOARD_STORAGE_SLOT, JSON.stringify(trimmed));
+    } catch {
+        // Ignore quota/private-mode storage failures
+    }
     return newEntry;
 }
 
 export function clearEntries(): void {
-    localStorage.removeItem(STORAGE_KEY);
+    try {
+        localStorage.removeItem(LEADERBOARD_STORAGE_SLOT);
+    } catch {
+        // Ignore storage errors
+    }
 }
 
 let activeFilter = 'all';

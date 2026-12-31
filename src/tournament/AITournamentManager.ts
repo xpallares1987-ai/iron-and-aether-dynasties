@@ -1,5 +1,6 @@
 import { Scenarios, type ScenarioConfig } from '../config/Scenarios';
 import type { AIPersonalityId } from '../ai/AIPersonality';
+import { isPlainObject, safeParseJson } from '../core/storage';
 
 export type TournamentFaction = 'Humans' | 'Orcs' | 'Undead' | 'NightElves';
 export type TournamentDifficulty = 'Easy' | 'Medium' | 'Hard' | 'Brutal';
@@ -75,7 +76,7 @@ export interface TournamentState {
     championshipsWon: Partial<Record<TournamentFaction, number>>;
 }
 
-const STORAGE_KEY = 'rts_ai_tournament_v1'; // gitleaks:allow
+const TOURNAMENT_STORAGE_SLOT = 'rts_ai_tournament_v1';
 
 function mulberry32(seed: number): () => number {
     let a = seed >>> 0;
@@ -393,7 +394,7 @@ export class AITournamentManager {
         const storage = getStorage();
         if (!storage) return;
         try {
-            storage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+            storage.setItem(TOURNAMENT_STORAGE_SLOT, JSON.stringify(this.state));
         } catch {
             // Ignore quota errors
         }
@@ -403,11 +404,14 @@ export class AITournamentManager {
         const storage = getStorage();
         if (!storage) return null;
         try {
-            const raw = storage.getItem(STORAGE_KEY);
+            const raw = storage.getItem(TOURNAMENT_STORAGE_SLOT);
             if (!raw) return null;
-            const parsed = JSON.parse(raw) as TournamentState;
-            if (!parsed?.matches?.sf1 || !parsed?.matches?.sf2 || !parsed?.matches?.final) return null;
-            return parsed;
+            const parsed = safeParseJson(raw, 512 * 1024);
+            if (!isPlainObject(parsed) || !isPlainObject(parsed.matches)) return null;
+            if (!isPlainObject(parsed.matches.sf1) || !isPlainObject(parsed.matches.sf2) || !isPlainObject(parsed.matches.final)) {
+                return null;
+            }
+            return parsed as unknown as TournamentState;
         } catch {
             return null;
         }

@@ -2,7 +2,7 @@ import { Scenarios } from '../config/Scenarios';
 import { recordScenarioVictory, type MatchEndResult } from '../core/matchResult';
 import { ReplayManager } from '../replay/ReplayManager';
 import { saveEntry } from '../ui/LeaderboardManager';
-import { renderPostMatchScoreboard } from '../ui/modals/PostMatchScoreboard';
+import type { renderPostMatchScoreboard } from '../ui/modals/PostMatchScoreboard';
 import { lucideIcon } from '../ui/dom';
 import { refreshIcons } from '../ui/IconHelper';
 import { formatMatchTime } from './UnitDisplayCatalog';
@@ -63,8 +63,9 @@ export function createMatchFlowController(deps: MatchFlowControllerDeps): MatchF
     const doc = deps.doc ?? document;
     const recordVictory = deps.recordVictory ?? recordScenarioVictory;
     const saveLeaderboardEntry = deps.saveLeaderboardEntry ?? saveEntry;
-    const renderScoreboard = deps.renderScoreboard ?? renderPostMatchScoreboard;
+    const injectedRenderScoreboard = deps.renderScoreboard;
     const downloadReplayFile = deps.downloadReplayFile ?? ReplayManager.downloadReplayFile;
+    let scoreboardRenderGen = 0;
 
     const pauseMenuEl = doc.getElementById('pause-menu') as HTMLDivElement | null;
     const resumeBtn = doc.getElementById('resume-btn');
@@ -107,6 +108,7 @@ export function createMatchFlowController(deps: MatchFlowControllerDeps): MatchF
     }
 
     function hideMatchOverlays(): void {
+        scoreboardRenderGen++;
         doc.getElementById('game-over-screen')?.classList.add('hidden');
         pauseMenuEl?.classList.add('hidden');
         updatePauseDisplay();
@@ -171,18 +173,28 @@ export function createMatchFlowController(deps: MatchFlowControllerDeps): MatchF
 
         const scoreboardSlot = doc.getElementById('post-match-scoreboard');
         if (scoreboardSlot) {
+            const renderGen = ++scoreboardRenderGen;
             if (result.analytics) {
+                const analytics = result.analytics;
                 const finishedReplay = game.lastFinishedReplay;
-                renderScoreboard(scoreboardSlot, result.analytics, game.localPlayerIndex, {
+                const scoreboardOpts = {
                     replay: finishedReplay,
                     onJumpToReplay: finishedReplay
-                        ? (timestampMs, x, y) => {
+                        ? (timestampMs: number, x?: number, y?: number) => {
                             game.audio.playUIClick();
                             hideMatchOverlays();
-                            game.replayViewer.startPlaybackAt(finishedReplay, timestampMs, x, y);
+                            void game.replayViewer.startPlaybackAt(finishedReplay, timestampMs, x, y);
                         }
                         : undefined,
-                });
+                };
+                if (injectedRenderScoreboard) {
+                    injectedRenderScoreboard(scoreboardSlot, analytics, game.localPlayerIndex, scoreboardOpts);
+                } else {
+                    void import('../ui/modals/PostMatchScoreboard').then(({ renderPostMatchScoreboard }) => {
+                        if (renderGen !== scoreboardRenderGen) return;
+                        renderPostMatchScoreboard(scoreboardSlot, analytics, game.localPlayerIndex, scoreboardOpts);
+                    });
+                }
             } else {
                 scoreboardSlot.replaceChildren();
             }

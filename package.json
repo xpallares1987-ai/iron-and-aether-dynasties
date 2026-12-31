@@ -6,14 +6,17 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:analyze": "ANALYZE=true tsc && ANALYZE=true vite build",
     "lint": "tsc --noEmit && node scripts/check-innerhtml.mjs && node scripts/check-assets.mjs",
     "test": "vitest run",
     "preview": "vite preview",
     "audit:innerhtml": "node scripts/check-innerhtml.mjs",
-    "audit:assets": "node scripts/check-assets.mjs"
+    "audit:assets": "node scripts/check-assets.mjs",
+    "audit:bundle": "node scripts/check-bundle.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.188.0",
+    "rollup-plugin-visualizer": "^7.3.0",
     "typescript": "~7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"

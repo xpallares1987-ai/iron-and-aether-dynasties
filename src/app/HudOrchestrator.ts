@@ -21,6 +21,7 @@ export interface HudOrchestratorDeps {
     openDiplomacyModal: () => void;
     openMarketModal: () => void;
     openCastleModal: () => void;
+    openHallOfValorModal?: (focusAchievementId?: string) => void;
     achievementManager?: AchievementManager;
     doc?: Document;
     win?: { innerWidth: number; innerHeight: number };
@@ -367,6 +368,12 @@ export function createHudOrchestrator(deps: HudOrchestratorDeps): HudOrchestrato
         onShow: (achievement) => {
             game.audio?.playAchievementChime?.(achievement.tier);
         },
+        onSelect: deps.openHallOfValorModal
+            ? (achievement) => {
+                game.audio?.playUIClick?.();
+                deps.openHallOfValorModal?.(achievement.id);
+            }
+            : undefined,
     });
     const unsubscribeAchievements = achievementManager.onUnlock((achievement) => {
         achievementToastHud.push(achievement);

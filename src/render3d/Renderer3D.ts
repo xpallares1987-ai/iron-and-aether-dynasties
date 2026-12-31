@@ -5,9 +5,32 @@ import { buildArchetypes, buildPropGeometries, classifyUnitType, TEAM, type Arch
 import { animUniforms, createAnimatedDepthMaterial, patchAnimatedMaterial } from './AnimationShader';
 import { AnimationState, seedFor, type AnimSample, type AttackListener, type DeathListener } from './AnimationState';
 import { Effects3D, isProjectileType } from './Effects3D';
+import {
+    ProgressiveTextureCompressor,
+    detectSoftwareWebGL,
+    generateStoneDetailRgba,
+    generateTerrainDetailRgba,
+    probeGpuTextureCapabilities,
+    type GpuTextureCapabilities,
+    type ProgressiveTextureSlot,
+    type ProgressiveTextureStats,
+    type TextureQualityPreset,
+} from './ProgressiveTextureCompressor';
 import { TileType } from '../map/MapGenerator';
 import { ActiveEntities, Transform, UnitType, Flying, Velocity, Masks, ComponentMask, Combat, Faction, MAX_ENTITIES } from '../ecs/Components';
 import type { DayNightLightingState } from '../render/DayNightLighting';
+
+export interface Renderer3DInitProgress {
+    stage: 'webgl' | 'textures' | 'archetypes' | 'shaders' | 'ready';
+    percent: number;
+    label: string;
+    detail?: string;
+}
+
+export interface Renderer3DOptions {
+    textureQuality?: TextureQualityPreset;
+    onProgress?: (progress: Renderer3DInitProgress) => void;
+}
 
 /** What the 3D view needs from the shared 2D camera each frame. */
 export interface View3D {
@@ -191,29 +214,6 @@ function fbm(x: number, y: number): number {
     return valueNoise(x, y) * 0.55 + valueNoise(x * 2.1, y * 2.1) * 0.3 + valueNoise(x * 4.3, y * 4.3) * 0.15;
 }
 
-function makeDetailTexture(): THREE.CanvasTexture {
-    const size = 256;
-    const canvas = document.createElement('canvas');
-    canvas.width = size; canvas.height = size;
-    const ctx = canvas.getContext('2d')!;
-    const img = ctx.createImageData(size, size);
-    for (let y = 0; y < size; y++) {
-        for (let x = 0; x < size; x++) {
-            // Tileable noise: sample on a torus-like wrap.
-            const n = fbm((x / size) * 8, (y / size) * 8) * 0.7 + hash2(x, y) * 0.3;
-            const vv = Math.round(185 + n * 70);
-            const o = (y * size + x) * 4;
-            img.data[o] = vv; img.data[o + 1] = vv; img.data[o + 2] = vv; img.data[o + 3] = 255;
-        }
-    }
-    ctx.putImageData(img, 0, 0);
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 4;
-    return tex;
-}
-
 const WATER_VERT = /* glsl */`
 varying vec3 vWorld;
 void main() {
@@ -259,7 +259,11 @@ export class Renderer3D {
     private batches: Record<ArchetypeId, ArchetypeBatch>;
     private warmedUp = false;
     private waterMat: THREE.ShaderMaterial;
-    private detailTex: THREE.CanvasTexture;
+    private gpuCaps: GpuTextureCapabilities;
+    private textureCompressor: ProgressiveTextureCompressor;
+    private terrainDetailSlot: ProgressiveTextureSlot;
+    private stoneDetailSlot: ProgressiveTextureSlot;
+    private staticMaterialUnsubscribers: Array<() => void> = [];
     private yaw = new Float32Array(MAX_ENTITIES);
     public readonly anim = new AnimationState(MAX_ENTITIES);
     private archIds: ArchetypeId[] = [];
@@ -298,7 +302,7 @@ export class Renderer3D {
         }
     }
 
-    constructor(host: HTMLElement, before: HTMLElement) {
+    constructor(host: HTMLElement, before: HTMLElement, options: Renderer3DOptions = {}) {
         this.canvas = document.createElement('canvas');
         this.canvas.className = 'render3d-canvas';
         Object.assign(this.canvas.style, {
@@ -307,10 +311,34 @@ export class Renderer3D {
         } as Partial<CSSStyleDeclaration>);
         host.insertBefore(this.canvas, before);
 
-        this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' });
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+        // Probe software WebGL upfront so antialias & shadow cost match device capability
+        const isSoftwareProbe = (() => {
+            try {
+                const probeCanvas = document.createElement('canvas');
+                const probeGl = probeCanvas.getContext('webgl2') || probeCanvas.getContext('webgl');
+                const sw = detectSoftwareWebGL(probeGl);
+                probeGl?.getExtension?.('WEBGL_lose_context')?.loseContext?.();
+                return sw;
+            } catch {
+                return false;
+            }
+        })();
+
+        options.onProgress?.({
+            stage: 'webgl',
+            percent: 50,
+            label: 'Initializing WebGL & GPU compression',
+        });
+
+        this.renderer = new THREE.WebGLRenderer({
+            canvas: this.canvas,
+            antialias: !isSoftwareProbe,
+            powerPreference: 'high-performance',
+        });
+        this.gpuCaps = probeGpuTextureCapabilities(this.renderer);
+        this.renderer.setPixelRatio(this.gpuCaps.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
         this.renderer.setSize(window.innerWidth, window.innerHeight, false);
-        this.renderer.shadowMap.enabled = true;
+        this.renderer.shadowMap.enabled = !this.gpuCaps.isSoftwareGl;
         this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.outputColorSpace = THREE.SRGBColorSpace;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -319,6 +347,25 @@ export class Renderer3D {
 
         this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.contextLost = true; });
         this.canvas.addEventListener('webglcontextrestored', () => { this.contextLost = false; });
+
+        options.onProgress?.({
+            stage: 'textures',
+            percent: 68,
+            label: 'Compressing base 3D textures (LOD 0)',
+            detail: this.gpuCaps.formatLabel,
+        });
+
+        this.textureCompressor = new ProgressiveTextureCompressor(this.gpuCaps, options.textureQuality);
+        this.terrainDetailSlot = this.textureCompressor.createProgressiveSlot(
+            'terrain-detail',
+            generateTerrainDetailRgba,
+            THREE.SRGBColorSpace,
+        );
+        this.stoneDetailSlot = this.textureCompressor.createProgressiveSlot(
+            'stone-detail',
+            generateStoneDetailRgba,
+            THREE.SRGBColorSpace,
+        );
 
         this.effects = new Effects3D(this.scene, MAX_ENTITIES, this.camera.k);
         this.anim.onAttack = (i, x, y) => {
@@ -334,7 +381,7 @@ export class Renderer3D {
         this.hemi = new THREE.HemisphereLight(0xcfe3ff, 0x4a3b28, 1.25);
         this.scene.add(this.hemi);
         this.sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
-        this.sun.castShadow = true;
+        this.sun.castShadow = !this.gpuCaps.isSoftwareGl;
         this.sun.shadow.mapSize.set(1024, 1024);
         this.sun.shadow.bias = -0.0006;
         this.sun.shadow.normalBias = 0.6;
@@ -365,13 +412,19 @@ export class Renderer3D {
         this.scene.add(this.windowGlowMesh);
 
         this.scene.add(this.staticGroup);
-        this.detailTex = makeDetailTexture();
         this.waterMat = new THREE.ShaderMaterial({
             vertexShader: WATER_VERT,
             fragmentShader: WATER_FRAG,
             uniforms: { uTime: { value: 0 }, uFrozen: { value: 0 } },
             transparent: true,
             depthWrite: false,
+        });
+
+        options.onProgress?.({
+            stage: 'archetypes',
+            percent: 84,
+            label: 'Building procedural 3D archetypes',
+            detail: this.gpuCaps.formatLabel,
         });
 
         const specs = buildArchetypes();
@@ -381,7 +434,26 @@ export class Renderer3D {
             this.batches[id] = new ArchetypeBatch(specs[id], this.scene, cap);
         });
 
+        options.onProgress?.({
+            stage: 'ready',
+            percent: 100,
+            label: '3D battlefield ready',
+            detail: this.gpuCaps.formatLabel,
+        });
+
         window.addEventListener('resize', this.onResize);
+    }
+
+    public getGpuCapabilities(): GpuTextureCapabilities {
+        return this.gpuCaps;
+    }
+
+    public getTextureStats(): ProgressiveTextureStats {
+        return this.textureCompressor.getStats();
+    }
+
+    public setTextureQuality(preset: TextureQualityPreset): void {
+        this.textureCompressor.setQuality(preset);
     }
 
     get enabled() { return this._enabled; }
@@ -399,6 +471,8 @@ export class Renderer3D {
     /** Rebuild terrain, water and scenery for the current map. */
     public buildStatic(input: StaticMapInput) {
         this.anim.clear();
+        for (const unsub of this.staticMaterialUnsubscribers) unsub();
+        this.staticMaterialUnsubscribers = [];
         for (const child of [...this.staticGroup.children]) {
             this.staticGroup.remove(child);
             const mesh = child as THREE.Mesh;
@@ -472,9 +546,18 @@ export class Renderer3D {
         terrainGeo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
         terrainGeo.setIndex(new THREE.BufferAttribute(indices, 1));
         terrainGeo.computeVertexNormals();
-        const terrain = new THREE.Mesh(terrainGeo, new THREE.MeshLambertMaterial({
-            vertexColors: true, map: this.detailTex, side: THREE.DoubleSide,
-        }));
+        const terrainMat = new THREE.MeshLambertMaterial({
+            vertexColors: true,
+            map: this.terrainDetailSlot.currentTexture,
+            side: THREE.DoubleSide,
+        });
+        this.staticMaterialUnsubscribers.push(
+            this.terrainDetailSlot.subscribe((nextTex) => {
+                terrainMat.map = nextTex;
+                terrainMat.needsUpdate = true;
+            }),
+        );
+        const terrain = new THREE.Mesh(terrainGeo, terrainMat);
         terrain.receiveShadow = true;
         terrain.frustumCulled = false;
         this.staticGroup.add(terrain);
@@ -561,6 +644,14 @@ export class Renderer3D {
         const allStones = [...rocks.map(r => ({ ...r, cliff: true })), ...input.stoneNodes.map(sn => ({ x: sn.x, y: sn.y, cliff: false }))];
         if (allStones.length > 0) {
             const mesh = makeInst(g.rock, 0, allStones.length, true);
+            const rockMat = mesh.material as THREE.MeshLambertMaterial;
+            rockMat.map = this.stoneDetailSlot.currentTexture;
+            this.staticMaterialUnsubscribers.push(
+                this.stoneDetailSlot.subscribe((nextTex) => {
+                    rockMat.map = nextTex;
+                    rockMat.needsUpdate = true;
+                }),
+            );
             allStones.forEach((r, i) => {
                 const j = hash2(Math.floor(r.x) + 11, Math.floor(r.y) + 5);
                 q.setFromEuler(new THREE.Euler(j * 2, j * 7, j * 3));
@@ -849,6 +940,8 @@ export class Renderer3D {
     public dispose() {
         this.restore2DSprites();
         window.removeEventListener('resize', this.onResize);
+        for (const unsub of this.staticMaterialUnsubscribers) unsub();
+        this.staticMaterialUnsubscribers = [];
         for (const id in this.batches) this.batches[id as ArchetypeId].dispose();
         for (const pl of this.nightLights) this.scene.remove(pl);
         this.nightLights = [];
@@ -857,7 +950,7 @@ export class Renderer3D {
         this.windowGlowMat.dispose();
         this.windowGlowMesh.dispose();
         this.effects.dispose();
-        this.detailTex.dispose();
+        this.textureCompressor.dispose();
         this.waterMat.dispose();
         this.renderer.dispose();
         this.canvas.remove();

@@ -12,6 +12,7 @@ export interface AchievementToastHUDOptions {
     displayDurationMs?: number;
     exitDurationMs?: number;
     onShow?: (achievement: AchievementDefinition) => void;
+    onSelect?: (achievement: AchievementDefinition) => void;
     onDismiss?: (achievementId: string) => void;
 }
 
@@ -46,6 +47,7 @@ export class AchievementToastHUD {
     private readonly displayDurationMs: number;
     private readonly exitDurationMs: number;
     private readonly onShow?: (achievement: AchievementDefinition) => void;
+    private readonly onSelect?: (achievement: AchievementDefinition) => void;
     private readonly onDismiss?: (achievementId: string) => void;
 
     private readonly activeToasts: ActiveToastEntry[] = [];
@@ -57,6 +59,7 @@ export class AchievementToastHUD {
         this.displayDurationMs = Math.max(400, options.displayDurationMs ?? DEFAULT_DISPLAY_MS);
         this.exitDurationMs = Math.max(0, options.exitDurationMs ?? DEFAULT_EXIT_MS);
         this.onShow = options.onShow;
+        this.onSelect = options.onSelect;
         this.onDismiss = options.onDismiss;
 
         this.root = h('div', {
@@ -184,7 +187,10 @@ export class AchievementToastHUD {
                     'data-atoast-dismiss': achievement.id,
                     'aria-label': `Dismiss ${achievement.title} achievement notification`,
                 },
-                onClick: () => this.dismiss(achievement.id),
+                onClick: (ev: MouseEvent) => {
+                    ev?.stopPropagation?.();
+                    this.dismiss(achievement.id);
+                },
             },
             lucideIcon('x'),
         );
@@ -195,16 +201,24 @@ export class AchievementToastHUD {
             attrs: { 'aria-hidden': 'true' },
         });
 
+        const isInteractive = Boolean(this.onSelect);
         const card = h(
             'article',
             {
-                className: `atoast-card ${tierClass}`,
+                className: `atoast-card ${tierClass}${isInteractive ? ' is-clickable' : ''}`,
                 role: 'status',
+                title: isInteractive ? 'Click to view in Hall of Valor' : undefined,
                 attrs: {
                     'data-atoast-id': achievement.id,
                     'data-atoast-tier': achievement.tier,
                     'aria-atomic': 'true',
                 },
+                onClick: isInteractive
+                    ? () => {
+                          this.onSelect?.(achievement);
+                          this.dismiss(achievement.id);
+                      }
+                    : undefined,
             },
             h(
                 'div',

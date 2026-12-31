@@ -1,2 +1,5 @@
 # False positive: browser localStorage key name ('iron_aether_match_saves_v1'), not an API credential.
 4fe8a3fffd74c41978f16d460672c6f719a3c6e2:src/core/MatchSaveManager.ts:generic-api-key:29
+# False positive: browser localStorage key name ('rts_achievements_v1'), not an API credential.
+20b6a4dd6befcfb5ef1dcd70b894a33f8c2b36ae:src/achievements/AchievementManager.ts:generic-api-key:9
+

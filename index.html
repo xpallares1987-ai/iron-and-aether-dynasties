@@ -5,13 +5,46 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Iron &amp; Aether: Dynasties</title>
+    <meta name="description" content="Command legendary factions across realms of steel and mana in Iron &amp; Aether: Dynasties, a web-based real-time strategy engine with campaigns, skirmishes, multi-domain warfare, and a custom map editor." />
+    <meta property="og:title" content="Iron &amp; Aether: Dynasties" />
+    <meta property="og:description" content="Command legendary factions across realms of steel and mana in a real-time strategy engine featuring campaigns, skirmishes, naval and aerial warfare, and custom maps." />
     <style>
-      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #1a1a1a; }
+      html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background-color: #0c0f14; }
       .hidden { display: none !important; }
+      #boot-preloader {
+        position: fixed;
+        inset: 0;
+        z-index: 12000;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: radial-gradient(circle at 50% 35%, #161c26 0%, #0b0e14 72%);
+        color: #f1e5c5;
+        font-family: 'Courier New', Courier, monospace;
+        opacity: 1;
+        transition: opacity 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      #boot-preloader.preloader-exiting { opacity: 0; pointer-events: none; }
     </style>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <!-- First-Paint Boot Preloader Screen -->
+    <div id="boot-preloader" class="iad-preloader-overlay" role="progressbar" aria-label="Loading Iron and Aether: Dynasties" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5">
+      <div class="iad-preloader-card">
+        <div class="iad-preloader-kicker">Iron &amp; Aether · Dynasties</div>
+        <h2 class="iad-preloader-title">Loading Command Engine</h2>
+        <div class="iad-preloader-progress-row">
+          <span id="boot-preloader-stage" class="iad-preloader-stage">Initializing graphics canvas</span>
+          <span id="boot-preloader-percent" class="iad-preloader-percent">5%</span>
+        </div>
+        <div class="iad-preloader-track">
+          <div id="boot-preloader-bar-fill" class="iad-preloader-bar-fill" style="transform: scaleX(0.05);"></div>
+        </div>
+        <div id="boot-preloader-detail" class="iad-preloader-meta">2D tactical sprites · 3D renderer deferred until match start</div>
+      </div>
+    </div>
+
     <!-- Main Menu Overlay -->
     <div id="main-menu" class="overlay">
       <div class="menu-content main-menu-modal">
@@ -96,6 +129,13 @@
               <div class="nav-content-wrap">
                 <span class="nav-title">Codex &amp; Lore</span>
                 <span class="nav-subtitle">Factions, Units &amp; Relics</span>
+              </div>
+            </button>
+            <button id="open-hall-of-valor-btn" class="main-nav-card nav-valor" title="Track achievements, Valor rank progression, career peak records, and commander titles">
+              <div class="nav-icon-wrap"><i data-lucide="award"></i></div>
+              <div class="nav-content-wrap">
+                <span class="nav-title">Hall of Valor</span>
+                <span class="nav-subtitle">Achievements &amp; Titles</span>
               </div>
             </button>
           </div>
@@ -245,6 +285,7 @@
         <div style="display: flex; flex-direction: column; gap: 15px; margin-top: 20px;">
           <button id="resume-btn" class="primary-btn">Resume</button>
           <button id="pause-codex-btn" class="primary-btn">Codex &amp; Lore Library</button>
+          <button id="pause-hall-of-valor-btn" class="primary-btn">Hall of Valor</button>
           <button id="pause-save-load-btn" class="primary-btn" style="background: #2563eb;">Save / Load Match</button>
           <button id="pause-download-replay-btn" class="primary-btn">Download Battle Replay</button>
           <button id="pause-settings-btn" class="primary-btn">Settings</button>
@@ -295,6 +336,15 @@
                     <label>3D Graphics</label>
                     <button id="render3d-toggle" class="secondary-btn" style="width: 100px;">On</button>
                 </div>
+                <div class="settings-row">
+                    <label for="render3d-tex-quality">3D Texture Quality</label>
+                    <select id="render3d-tex-quality" class="ai-personality-select" style="width: 150px;">
+                        <option value="auto">Auto (Compressed)</option>
+                        <option value="performance">Performance (Low VRAM)</option>
+                        <option value="high">High (Sharp Mips)</option>
+                    </select>
+                </div>
+                <div id="render3d-tex-status" class="settings-tex-meta">3D engine deferred until match launch · Progressive compression ready</div>
                 <div id="keybinds-settings-panel"></div>
             </div>
             <div style="margin-top: 20px;">

@@ -26,8 +26,34 @@ export interface AchievementDefinition {
     readonly tier: AchievementTier;
     readonly icon: string;
     readonly milestoneLabel: string;
+    readonly targetValue: number;
+    readonly unitLabel: string;
+    readonly valorPoints: number;
+    readonly titleReward?: string;
+    readonly getCurrentValue: (metrics: AchievementMetricsSnapshot) => number;
     readonly check: (metrics: AchievementMetricsSnapshot) => boolean;
 }
+
+export interface ValorRankDefinition {
+    readonly id: string;
+    readonly label: string;
+    readonly minValor: number;
+    readonly icon: string;
+}
+
+export const ACHIEVEMENT_CATEGORIES: readonly AchievementCategory[] = [
+    'Combat',
+    'Economy',
+    'Empire',
+    'Celestial',
+] as const;
+
+export const ACHIEVEMENT_TIERS: readonly AchievementTier[] = [
+    'bronze',
+    'silver',
+    'gold',
+    'mythic',
+] as const;
 
 export const ACHIEVEMENT_TIER_LABELS: Readonly<Record<AchievementTier, string>> = {
     bronze: 'Bronze',
@@ -35,6 +61,49 @@ export const ACHIEVEMENT_TIER_LABELS: Readonly<Record<AchievementTier, string>> 
     gold: 'Gold',
     mythic: 'Mythic',
 };
+
+export const ACHIEVEMENT_TIER_VALOR: Readonly<Record<AchievementTier, number>> = {
+    bronze: 10,
+    silver: 25,
+    gold: 50,
+    mythic: 100,
+};
+
+export const VALOR_RANKS: readonly ValorRankDefinition[] = [
+    { id: 'squire', label: 'Iron Squire', minValor: 0, icon: 'shield' },
+    { id: 'vanguard', label: 'Banner Vanguard', minValor: 50, icon: 'sword' },
+    { id: 'marshal', label: 'Field Marshal', minValor: 150, icon: 'swords' },
+    { id: 'lord_commander', label: 'Lord Commander', minValor: 300, icon: 'award' },
+    { id: 'high_sovereign', label: 'High Sovereign', minValor: 475, icon: 'crown' },
+    { id: 'ascendant_paragon', label: 'Ascendant Paragon', minValor: 650, icon: 'sparkles' },
+] as const;
+
+export function resolveValorRank(valorPoints: number): {
+    current: ValorRankDefinition;
+    next: ValorRankDefinition | null;
+    progressPct: number;
+    pointsToNext: number;
+} {
+    let current = VALOR_RANKS[0];
+    let next: ValorRankDefinition | null = null;
+    for (let i = 0; i < VALOR_RANKS.length; i++) {
+        if (valorPoints >= VALOR_RANKS[i].minValor) {
+            current = VALOR_RANKS[i];
+            next = VALOR_RANKS[i + 1] ?? null;
+        }
+    }
+    if (!next) {
+        return { current, next: null, progressPct: 100, pointsToNext: 0 };
+    }
+    const span = Math.max(1, next.minValor - current.minValor);
+    const earnedInSpan = Math.max(0, valorPoints - current.minValor);
+    return {
+        current,
+        next,
+        progressPct: Math.min(100, Math.round((earnedInSpan / span) * 100)),
+        pointsToNext: Math.max(0, next.minValor - valorPoints),
+    };
+}
 
 export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
     // Combat milestones
@@ -46,6 +115,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'bronze',
         icon: 'sword',
         milestoneLabel: '1 Kill',
+        targetValue: 1,
+        unitLabel: 'Kills',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.bronze,
+        titleReward: 'Blooded Vanguard',
+        getCurrentValue: (m) => m.kills,
         check: (m) => m.kills >= 1,
     },
     {
@@ -56,6 +130,10 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'silver',
         icon: 'swords',
         milestoneLabel: '25 Kills',
+        targetValue: 25,
+        unitLabel: 'Kills',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.silver,
+        getCurrentValue: (m) => m.kills,
         check: (m) => m.kills >= 25,
     },
     {
@@ -66,6 +144,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'gold',
         icon: 'skull',
         milestoneLabel: '100 Kills',
+        targetValue: 100,
+        unitLabel: 'Kills',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.gold,
+        titleReward: 'Centurion of Iron',
+        getCurrentValue: (m) => m.kills,
         check: (m) => m.kills >= 100,
     },
     {
@@ -76,6 +159,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'mythic',
         icon: 'crown',
         milestoneLabel: '250 Kills',
+        targetValue: 250,
+        unitLabel: 'Kills',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.mythic,
+        titleReward: 'Warlord of Aether',
+        getCurrentValue: (m) => m.kills,
         check: (m) => m.kills >= 250,
     },
 
@@ -88,6 +176,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'gold',
         icon: 'coins',
         milestoneLabel: '1,000 Gold',
+        targetValue: 1000,
+        unitLabel: 'Gold',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.gold,
+        titleReward: 'Keeper of the Vault',
+        getCurrentValue: (m) => m.gold,
         check: (m) => m.gold >= 1000,
     },
     {
@@ -98,6 +191,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'mythic',
         icon: 'gem',
         milestoneLabel: '2,500 Gold',
+        targetValue: 2500,
+        unitLabel: 'Gold',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.mythic,
+        titleReward: 'Sovereign of Gold',
+        getCurrentValue: (m) => m.gold,
         check: (m) => m.gold >= 2500,
     },
     {
@@ -108,16 +206,24 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'silver',
         icon: 'trees',
         milestoneLabel: '1,000 Wood',
+        targetValue: 1000,
+        unitLabel: 'Wood',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.silver,
+        getCurrentValue: (m) => m.wood,
         check: (m) => m.wood >= 1000,
     },
     {
         id: 'master_mason',
         title: 'Master Mason',
-        description: 'Quarried and stored 800 Stone for grand fortifications.',
+        description: 'Quarry and store 800 Stone for grand fortifications.',
         category: 'Economy',
         tier: 'silver',
         icon: 'mountain',
         milestoneLabel: '800 Stone',
+        targetValue: 800,
+        unitLabel: 'Stone',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.silver,
+        getCurrentValue: (m) => m.stone,
         check: (m) => m.stone >= 800,
     },
     {
@@ -128,6 +234,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'gold',
         icon: 'route',
         milestoneLabel: '3 Trade Routes',
+        targetValue: 3,
+        unitLabel: 'Routes',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.gold,
+        titleReward: 'Grand Merchant',
+        getCurrentValue: (m) => m.tradeRoutes,
         check: (m) => m.tradeRoutes >= 3,
     },
 
@@ -140,6 +251,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'gold',
         icon: 'landmark',
         milestoneLabel: 'Age III',
+        targetValue: 3,
+        unitLabel: 'Age',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.gold,
+        titleReward: 'Imperial Architect',
+        getCurrentValue: (m) => m.age,
         check: (m) => m.age >= 3,
     },
     {
@@ -150,6 +266,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'silver',
         icon: 'ship',
         milestoneLabel: '5 Ships',
+        targetValue: 5,
+        unitLabel: 'Ships',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.silver,
+        titleReward: 'High Admiral',
+        getCurrentValue: (m) => m.ships,
         check: (m) => m.ships >= 5,
     },
     {
@@ -160,6 +281,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'gold',
         icon: 'wind',
         milestoneLabel: '1 Sky Citadel',
+        targetValue: 1,
+        unitLabel: 'Citadel',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.gold,
+        titleReward: 'Sky Sovereign',
+        getCurrentValue: (m) => m.skyCitadels,
         check: (m) => m.skyCitadels >= 1,
     },
     {
@@ -170,6 +296,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'silver',
         icon: 'eye-off',
         milestoneLabel: '3 Covert Ops',
+        targetValue: 3,
+        unitLabel: 'Agents',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.silver,
+        titleReward: 'Shadow Broker',
+        getCurrentValue: (m) => m.covertAgents,
         check: (m) => m.covertAgents >= 3,
     },
     {
@@ -180,6 +311,10 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'gold',
         icon: 'castle',
         milestoneLabel: '90 Popularity',
+        targetValue: 90,
+        unitLabel: 'Popularity',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.gold,
+        getCurrentValue: (m) => m.popularity,
         check: (m) => m.popularity >= 90,
     },
 
@@ -192,6 +327,10 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'silver',
         icon: 'sun',
         milestoneLabel: '300 Favor',
+        targetValue: 300,
+        unitLabel: 'Favor',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.silver,
+        getCurrentValue: (m) => m.favor,
         check: (m) => m.favor >= 300,
     },
     {
@@ -202,6 +341,11 @@ export const ACHIEVEMENT_CATALOG: readonly AchievementDefinition[] = [
         tier: 'gold',
         icon: 'sparkles',
         milestoneLabel: '3 Relic Boons',
+        targetValue: 3,
+        unitLabel: 'Boons',
+        valorPoints: ACHIEVEMENT_TIER_VALOR.gold,
+        titleReward: 'Astral Conduit',
+        getCurrentValue: (m) => m.boonStacks,
         check: (m) => m.boonStacks >= 3,
     },
 ] as const;

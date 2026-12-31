@@ -1,4 +1,8 @@
 import { cosmeticRandom } from '../core/DeterministicRandom';
+import { isPlainObject, readStoredJson, safeParseJson } from '../core/storage';
+import { isCustomMapData } from '../network/PacketGuard';
+import { isSafeColor } from '../network/sanitize';
+import { downloadJsonFile } from '../ui/dom';
 import type {
     ReplayCombatEvent,
     ReplayData,
@@ -9,7 +13,23 @@ import type { NetworkCommand } from '../network/NetworkTypes';
 import type { CustomMapData } from '../config/CustomScenarioTypes';
 import type { ScenarioConfig } from '../config/Scenarios';
 
-const REPLAY_STORAGE_KEY = 'rts_replays_v1';
+const REPLAY_STORAGE_SLOT = 'rts_replays_v1';
+const MAX_IMPORT_REPLAY_CHARS = 5 * 1024 * 1024;
+const ALLOWED_REPLAY_FACTIONS = new Set(['Humans', 'Orcs', 'Undead', 'NightElves']);
+const ALLOWED_REPLAY_DIFFICULTIES = new Set(['Easy', 'Medium', 'Hard', 'Brutal', 'Endless']);
+
+function isStoredReplayList(v: unknown): v is ReplayData[] {
+    return (
+        Array.isArray(v) &&
+        v.every(
+            (item) =>
+                isPlainObject(item) &&
+                typeof item.id === 'string' &&
+                Array.isArray(item.turns) &&
+                Array.isArray(item.players),
+        )
+    );
+}
 
 /** Bounded log caps so long skirmishes stay within browser storage & file size budgets. */
 export const MAX_MOVEMENT_SNAPSHOTS = 600;
@@ -219,27 +239,19 @@ export class ReplayManager {
     // --- REPLAY CATALOG (LOCALSTORAGE & FILES) ---
 
     public static getAllReplays(): ReplayData[] {
-        try {
-            const raw = localStorage.getItem(REPLAY_STORAGE_KEY);
-            if (!raw) return [];
-            const parsed = JSON.parse(raw);
-            return Array.isArray(parsed) ? parsed : [];
-        } catch (e) {
-            console.error('[ReplayManager] Error reading replays:', e);
-            return [];
-        }
+        return readStoredJson<ReplayData[]>(REPLAY_STORAGE_SLOT, [], isStoredReplayList);
     }
 
     public static saveAllReplays(replays: ReplayData[]): void {
         try {
-            localStorage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(replays));
+            localStorage.setItem(REPLAY_STORAGE_SLOT, JSON.stringify(replays));
         } catch (e) {
             // If storage quota is tight, trim oldest movement snapshots first before failing
             try {
                 const compact = replays.slice(0, 15).map((r, idx) =>
                     idx >= 5 ? { ...r, movementSnapshots: r.movementSnapshots?.filter((_, k) => k % 4 === 0) } : r
                 );
-                localStorage.setItem(REPLAY_STORAGE_KEY, JSON.stringify(compact));
+                localStorage.setItem(REPLAY_STORAGE_SLOT, JSON.stringify(compact));
             } catch (e2) {
                 console.error('[ReplayManager] Error saving replays:', e, e2);
             }
@@ -272,33 +284,26 @@ export class ReplayManager {
     }
 
     public static downloadReplayFile(replay: ReplayData): void {
-        const json = JSON.stringify(replay, null, 2);
-        const blob = new Blob([json], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        const sanitized = (replay.title || 'match').toLowerCase().replace(/[^a-z0-9]/g, '_');
         const datePart = Number.isFinite(replay.dateRecorded)
             ? new Date(replay.dateRecorded).toISOString().slice(0, 10)
             : new Date().toISOString().slice(0, 10);
-        a.download = `${sanitized}_${datePart}.rtsreplay.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        downloadJsonFile(replay, `${replay.title || 'match'}_${datePart}`, '.rtsreplay.json', 'match');
     }
 
     public static importReplayFromJSON(jsonStr: string): ReplayData {
+        if (typeof jsonStr !== 'string' || jsonStr.length > MAX_IMPORT_REPLAY_CHARS) {
+            throw new Error('Replay file is too large to import.');
+        }
         let data: unknown;
         try {
-            data = JSON.parse(jsonStr);
+            data = safeParseJson(jsonStr, MAX_IMPORT_REPLAY_CHARS);
         } catch {
             throw new Error('File is not valid JSON.');
         }
-        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        if (!isPlainObject(data)) {
             throw new Error('Invalid RTS replay file structure.');
         }
-        const rec = data as Record<string, unknown>;
+        const rec = data;
         if (
             typeof rec.id !== 'string' || rec.id.trim().length === 0 ||
             !Array.isArray(rec.turns) ||
@@ -312,19 +317,75 @@ export class ReplayManager {
         if (rec.combatEvents !== undefined && !Array.isArray(rec.combatEvents)) {
             throw new Error('Replay combatEvents must be an array.');
         }
+        if (rec.customMapData !== undefined && !isCustomMapData(rec.customMapData)) {
+            throw new Error('Replay contains invalid custom map data.');
+        }
+
+        const sanitizedPlayers: ReplayPlayerInfo[] = rec.players
+            .filter(isPlainObject)
+            .slice(0, 8)
+            .map((p) => {
+                const rawFaction = typeof p.faction === 'string' && ALLOWED_REPLAY_FACTIONS.has(p.faction)
+                    ? (p.faction as ReplayPlayerInfo['faction'])
+                    : 'Humans';
+                const rawColor = typeof p.color === 'string' && isSafeColor(p.color) ? p.color : '#3b82f6';
+                return {
+                    name: typeof p.name === 'string' && p.name.trim() ? p.name.trim().slice(0, 60) : 'Commander',
+                    faction: rawFaction,
+                    heroType: typeof p.heroType === 'number' && Number.isFinite(p.heroType) ? Math.floor(p.heroType) : 0,
+                    heroName: typeof p.heroName === 'string' && p.heroName.trim() ? p.heroName.trim().slice(0, 60) : 'Hero',
+                    color: rawColor,
+                    isHost: Boolean(p.isHost),
+                };
+            });
+
+        const sanitizedChatLog = Array.isArray(rec.chatLog)
+            ? rec.chatLog
+                .filter(isPlainObject)
+                .slice(0, 500)
+                .map((c) => ({
+                    timestampMs: typeof c.timestampMs === 'number' && Number.isFinite(c.timestampMs) ? Math.max(0, c.timestampMs) : 0,
+                    senderName: typeof c.senderName === 'string' ? c.senderName.slice(0, 60) : 'Player',
+                    senderColor: typeof c.senderColor === 'string' && isSafeColor(c.senderColor) ? c.senderColor : '#e2e8f0',
+                    message: typeof c.message === 'string' ? c.message.slice(0, 400) : '',
+                }))
+            : [];
+
+        const rawMapSize = isPlainObject(rec.mapSize) ? rec.mapSize : null;
+        const cols = rawMapSize && typeof rawMapSize.cols === 'number' && Number.isFinite(rawMapSize.cols)
+            ? Math.max(16, Math.min(512, Math.floor(rawMapSize.cols)))
+            : 120;
+        const rows = rawMapSize && typeof rawMapSize.rows === 'number' && Number.isFinite(rawMapSize.rows)
+            ? Math.max(16, Math.min(512, Math.floor(rawMapSize.rows)))
+            : 120;
 
         const normalized: ReplayData = {
-            ...(rec as unknown as ReplayData),
-            version: typeof rec.version === 'number' ? rec.version : REPLAY_FORMAT_VERSION,
-            title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.slice(0, 120) : 'Imported Match',
-            mapName: typeof rec.mapName === 'string' && rec.mapName.trim() ? rec.mapName.slice(0, 120) : 'Skirmish Map',
+            id: rec.id.trim().slice(0, 120),
+            version: typeof rec.version === 'number' && Number.isFinite(rec.version) ? rec.version : REPLAY_FORMAT_VERSION,
+            title: typeof rec.title === 'string' && rec.title.trim() ? rec.title.trim().slice(0, 120) : 'Imported Match',
+            mapName: typeof rec.mapName === 'string' && rec.mapName.trim() ? rec.mapName.trim().slice(0, 120) : 'Skirmish Map',
+            mapSize: { cols, rows },
+            isCustomMap: Boolean(rec.isCustomMap),
+            ...(rec.customMapData !== undefined ? { customMapData: rec.customMapData as CustomMapData } : {}),
+            ...(typeof rec.scenarioId === 'string' && rec.scenarioId.trim() ? { scenarioId: rec.scenarioId.trim().slice(0, 80) } : {}),
+            ...(isPlainObject(rec.scenarioConfig) ? { scenarioConfig: rec.scenarioConfig as unknown as ScenarioConfig } : {}),
+            ...(typeof rec.aiDifficulty === 'string' && ALLOWED_REPLAY_DIFFICULTIES.has(rec.aiDifficulty)
+                ? { aiDifficulty: rec.aiDifficulty as ReplayData['aiDifficulty'] }
+                : {}),
             randomSeed: typeof rec.randomSeed === 'number' && Number.isFinite(rec.randomSeed) ? rec.randomSeed : 1,
             dateRecorded: typeof rec.dateRecorded === 'number' && Number.isFinite(rec.dateRecorded) ? rec.dateRecorded : Date.now(),
-            durationSecs: typeof rec.durationSecs === 'number' && rec.durationSecs > 0 ? rec.durationSecs : 1,
-            chatLog: Array.isArray(rec.chatLog) ? rec.chatLog : [],
-            stats: Array.isArray(rec.stats) ? rec.stats : [],
-            movementSnapshots: Array.isArray(rec.movementSnapshots) ? rec.movementSnapshots : [],
-            combatEvents: Array.isArray(rec.combatEvents) ? rec.combatEvents : [],
+            durationSecs: typeof rec.durationSecs === 'number' && Number.isFinite(rec.durationSecs) && rec.durationSecs > 0 ? rec.durationSecs : 1,
+            ...(typeof rec.winnerFaction === 'string' && rec.winnerFaction.trim() ? { winnerFaction: rec.winnerFaction.trim().slice(0, 60) } : {}),
+            players: sanitizedPlayers,
+            turns: rec.turns as ReplayData['turns'],
+            chatLog: sanitizedChatLog,
+            stats: Array.isArray(rec.stats) ? (rec.stats as ReplayData['stats']) : [],
+            movementSnapshots: Array.isArray(rec.movementSnapshots)
+                ? (rec.movementSnapshots.slice(0, MAX_MOVEMENT_SNAPSHOTS) as ReplayData['movementSnapshots'])
+                : [],
+            combatEvents: Array.isArray(rec.combatEvents)
+                ? (rec.combatEvents.slice(0, MAX_COMBAT_EVENTS) as ReplayData['combatEvents'])
+                : [],
         };
 
         const replays = this.getAllReplays();

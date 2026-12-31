@@ -44,3 +44,17 @@ export function refreshIcons(root?: HTMLElement) {
         ...(root ? { root } : {})
     });
 }
+
+/**
+ * Safely invokes `refreshIcons` while tolerating headless test DOM mocks
+ * that omit `querySelectorAll` or SVG APIs.
+ */
+export function safeRefreshIcons(root?: HTMLElement): void {
+    try {
+        if (typeof document !== 'undefined' && (!root || typeof root.querySelectorAll === 'function')) {
+            refreshIcons(root);
+        }
+    } catch {
+        // Headless unit test DOM mock without SVG support
+    }
+}

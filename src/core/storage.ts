@@ -1,3 +1,19 @@
+const DANGEROUS_JSON_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Parses untrusted JSON with an optional character-length cap and strips
+ * prototype-polluting keys (`__proto__`, `constructor`, `prototype`).
+ */
+export function safeParseJson(raw: string, maxChars = 5 * 1024 * 1024): unknown {
+    if (typeof raw !== 'string') {
+        throw new Error('JSON input must be a string.');
+    }
+    if (raw.length > maxChars) {
+        throw new Error(`JSON payload exceeds maximum allowed size (${maxChars} chars).`);
+    }
+    return JSON.parse(raw, (key, value) => (DANGEROUS_JSON_KEYS.has(key) ? undefined : value));
+}
+
 /**
  * Reads a JSON value from localStorage without ever throwing. A missing key, a corrupt
  * value or a value of the wrong shape (checked by `isValid`) returns `fallback`, so a
@@ -12,7 +28,7 @@ export function readStoredJson<T>(key: string, fallback: T, isValid: (v: unknown
     }
     if (raw === null) return fallback;
     try {
-        const parsed: unknown = JSON.parse(raw);
+        const parsed: unknown = safeParseJson(raw);
         if (isValid(parsed)) return parsed;
     } catch {
         // fall through to the fallback

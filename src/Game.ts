@@ -58,7 +58,7 @@ import { LockstepController, LOCKSTEP_TICKS_PER_TURN } from './network/LockstepC
 import { InGameComms } from './network/InGameComms';
 import type { NetworkCommand } from './network/NetworkTypes';
 import { PRODUCTION_BUILDING_TYPES, type TrainableUnitName } from './config/TrainableUnits';
-import { ReplayViewer } from './replay/ReplayViewer';
+import { LazyReplayViewer } from './replay/LazyReplayViewer';
 import { WeatherManager } from './weather/WeatherManager';
 import { EconomyManager } from './economy/EconomyManager';
 import { CelestialManager } from './celestial/CelestialManager';
@@ -78,7 +78,7 @@ import {
 import { WaypointManager } from './core/WaypointQueue';
 import { MatchAnalytics } from './core/MatchAnalytics';
 import { GroundOrderPingStore } from './render/GroundOrderPings';
-import { NavalManager } from './managers/NavalManager';
+import { NavalManager } from './combat/NavalManager';
 import { BoonManager } from './relics/BoonManager';
 import type { UiActionArgs, UiActionName } from './network/UiActionRegistry';
 import {
@@ -305,7 +305,7 @@ export class Game {
     public nextReplayStatsSampleSec: number = 0;
     public lockstepController: LockstepController;
     public inGameComms: InGameComms;
-    public replayViewer: ReplayViewer;
+    public replayViewer: LazyReplayViewer;
     public isMultiplayer: boolean = false;
     public localPlayerIndex: number = 0;
     /** @internal */
@@ -373,7 +373,7 @@ export class Game {
             }
         });
         this.inGameComms = new InGameComms(this);
-        this.replayViewer = new ReplayViewer(this, {
+        this.replayViewer = new LazyReplayViewer(this, {
             onExitReplay: () => {
                 this.isPlaying = false;
                 const mainMenu = document.getElementById('main-menu');

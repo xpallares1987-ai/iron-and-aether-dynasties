@@ -1,7 +1,18 @@
-export function formatTime(seconds: number): string {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+export function formatTime(seconds: number, padMinutes: boolean = true): string {
+    const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+    const mins = Math.floor(safe / 60);
+    const secs = Math.floor(safe % 60);
+    const minStr = padMinutes ? mins.toString().padStart(2, '0') : mins.toString();
+    return `${minStr}:${secs.toString().padStart(2, '0')}`;
+}
+
+export const formatMatchTime = formatTime;
+
+export function formatDuration(seconds: number): string {
+    const safe = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+    const m = Math.floor(safe / 60);
+    const s = Math.floor(safe % 60);
+    return `${m}m ${s.toString().padStart(2, '0')}s`;
 }
 
 export const unitTypeNames: string[] = [
