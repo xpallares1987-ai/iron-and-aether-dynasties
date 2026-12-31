@@ -87,7 +87,6 @@ export class Renderer3DPreloaderOverlay {
     private percentEl: HTMLElement | null = null;
     private stageEl: HTMLElement | null = null;
     private detailEl: HTMLElement | null = null;
-    private fallbackBtn: HTMLButtonElement | null = null;
     private hideTimer: ReturnType<typeof setTimeout> | null = null;
     private visible = false;
     private onFallback2D: (() => void) | null = null;
@@ -175,7 +174,6 @@ export class Renderer3DPreloaderOverlay {
         this.percentEl = null;
         this.stageEl = null;
         this.detailEl = null;
-        this.fallbackBtn = null;
         this.visible = false;
     }
 
@@ -208,10 +206,12 @@ export class Renderer3DPreloaderOverlay {
             id: 'renderer3d-preloader',
             className: 'iad-preloader-overlay iad-preloader-3d hidden',
             role: 'progressbar',
-            'aria-label': 'Preparing 3D Renderer',
-            'aria-valuemin': '0',
-            'aria-valuemax': '100',
-            'aria-valuenow': '0',
+            attrs: {
+                'aria-label': 'Preparing 3D Renderer',
+                'aria-valuemin': '0',
+                'aria-valuemax': '100',
+                'aria-valuenow': '0',
+            },
         }, card);
 
         this.overlayEl = overlay;
@@ -219,7 +219,6 @@ export class Renderer3DPreloaderOverlay {
         this.percentEl = percentEl;
         this.stageEl = stageEl;
         this.detailEl = detailEl;
-        this.fallbackBtn = fallbackBtn;
         this.mountTarget.appendChild(overlay);
     }
 }

@@ -297,6 +297,21 @@ export function encodeRgbaToRgb565(rgba: Uint8Array, width: number, height: numb
     return out;
 }
 
+/** Pack RGBA8 pixels into a 16-bit RGBA5551 Uint16Array compatible with THREE.UnsignedShort5551Type. */
+function encodeRgbaToRgba5551(rgba: Uint8Array, width: number, height: number): Uint16Array {
+    const pixelCount = width * height;
+    const out = new Uint16Array(pixelCount);
+    for (let i = 0; i < pixelCount; i++) {
+        const o = i * 4;
+        const r5 = (rgba[o] * 31 + 127) / 255 | 0;
+        const g5 = (rgba[o + 1] * 31 + 127) / 255 | 0;
+        const b5 = (rgba[o + 2] * 31 + 127) / 255 | 0;
+        const a1 = rgba[o + 3] >= 128 ? 1 : 0;
+        out[i] = ((r5 & 0x1f) << 11) | ((g5 & 0x1f) << 6) | ((b5 & 0x1f) << 1) | a1;
+    }
+    return out;
+}
+
 /** Downsample an RGBA8 image by 2x using a 2x2 box filter for crisp mipmaps. */
 export function downsampleRgba2x(src: Uint8Array, width: number, height: number): { data: Uint8Array; width: number; height: number } {
     const nw = Math.max(1, width >> 1);
@@ -376,8 +391,8 @@ export function createCompressedTextureFromRgba(
     }
 
     if (caps.preferredFormat === 'rgb565') {
-        const packed = encodeRgbaToRgb565(rgba, width, height);
-        const tex = new THREE.DataTexture(packed, width, height, THREE.RGBFormat, THREE.UnsignedShort565Type);
+        const packed = encodeRgbaToRgba5551(rgba, width, height);
+        const tex = new THREE.DataTexture(packed, width, height, THREE.RGBAFormat, THREE.UnsignedShort5551Type);
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.RepeatWrapping;
         tex.colorSpace = colorSpace;
