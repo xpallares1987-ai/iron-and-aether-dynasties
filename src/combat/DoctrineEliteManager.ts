@@ -138,6 +138,7 @@ export class DoctrineEliteManager {
 
         if (faction === 0) this.game.favor -= 100;
         else this.game.aiFavor -= 100;
+        this.game.emitResourceDelta?.(faction, 'favor', -100);
 
         // Apply +20% damage, +5 armor, +10 HP/s to all faction units for 30s
         const dense = ActiveEntities.dense;
@@ -152,8 +153,29 @@ export class DoctrineEliteManager {
 
         const bMsg = '✨ DIVINE BLESSING INVOKED (+20% Dmg, +5 Armor, +10 HP/s for 30s)';
         const bCol = faction === 0 ? 0xfbbf24 : 0xef4444;
-        this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, bMsg, false, bCol);
-        this.game.audio.playSpatial('heal', 0, 0, 0, 0);
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+        const scale = this.game.camera?.scale || 1;
+        this.game.renderManager?.spawnDamageText?.(
+            (-(this.game.camera?.x ?? 0) + vw / 2) / scale,
+            (-(this.game.camera?.y ?? 0) + vh / 2) / scale - 80,
+            bMsg,
+            false,
+            bCol,
+        );
+        this.game.audio?.playSpatial?.('heal', 0, 0, 0, 0);
+        if (faction === (this.game.localPlayerIndex ?? 0)) {
+            const basePos = this.game.mapManager?.playerBase ?? { x: 240, y: 240 };
+            (this.game as any).alerts?.push?.({
+                category: 'upgrade',
+                priority: 'high',
+                title: 'Divine Blessing Active',
+                detail: '+20% damage, +5 armor, +10 HP/s across your army for 30s',
+                x: basePos.x,
+                y: basePos.y,
+                gameTimeSec: this.game.gameTime || 0,
+            });
+        }
         return true;
     }
 
@@ -163,24 +185,37 @@ export class DoctrineEliteManager {
 
         if (faction === 0) this.game.favor -= 250;
         else this.game.aiFavor -= 250;
+        this.game.emitResourceDelta?.(faction, 'favor', -250);
 
         const facName = faction === 0 ? this.game.playerFaction : this.game.aiFaction;
         const col = facName === 'Orcs' ? 0xdc2626 : (facName === 'Undead' ? 0x38bdf8 : (facName === 'NightElves' ? 0xc084fc : 0xfbbf24));
 
-        this.game.effectManager.addBeam(x, y - 500, x, y, col, 0xffffff, 1.2, 50);
-        this.game.effectManager.addShockwave(x, y, 160, col, 0.6, 6, 0.4);
+        this.game.effectManager?.addBeam?.(x, y - 500, x, y, col, 0xffffff, 1.2, 50);
+        this.game.effectManager?.addShockwave?.(x, y, 160, col, 0.6, 6, 0.4);
         this.game.cameraShake = 20;
 
         // AoE damage 550
-        const victims = this.game.grid.query(x, y, 160);
+        const victims = this.game.grid?.query?.(x, y, 160) ?? [];
         for (const v of victims) {
             if (Faction[v] !== faction && (Masks[v] & ComponentMask.Combat) !== 0 && Combat.hp[v] > 0) {
                 Combat.hp[v] -= 550;
                 HitFlashTimer[v] = 0.2;
-                this.game.renderManager.spawnDamageText(Transform.x[v], Transform.y[v], '-550 CELESTIAL WRATH', false, col);
+                this.game.renderManager?.spawnDamageText?.(Transform.x[v], Transform.y[v], '-550 CELESTIAL WRATH', false, col);
             }
         }
-        this.game.audio.playSpatial('hit', x, y, 0, 0);
+        this.game.audio?.playSpatial?.('hit', x, y, 0, 0);
+        if (faction === (this.game.localPlayerIndex ?? 0)) {
+            (this.game as any).alerts?.push?.({
+                category: 'attack',
+                priority: 'high',
+                title: 'Celestial Wrath Impact',
+                detail: 'Orbital beam dealt 550 AoE damage at target sector',
+                x,
+                y,
+                gameTimeSec: this.game.gameTime || 0,
+            });
+            this.game.renderManager?.addMinimapPing?.(x, y, col, 2.4);
+        }
         return true;
     }
 

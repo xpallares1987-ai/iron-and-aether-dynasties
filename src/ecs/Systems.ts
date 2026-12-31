@@ -137,6 +137,7 @@ export interface GameContext {
     audio: AudioManager;
     effectManager?: EffectManager;
     currentWeather?: 'Clear' | 'Rain' | 'Blizzard' | 'Sandstorm' | 'Thunderstorm';
+    isWaterFrozen?: boolean;
     lightningFlashAlpha?: number;
     brushMap?: Uint8Array;
     isInBrush?: (x: number, y: number) => boolean;

@@ -1,5 +1,6 @@
 import { readStoredJson, isStringArray, isNumberRecord } from './storage';
 import type { MatchAnalyticsSummary } from './MatchAnalytics';
+import { syncCampaignCodexUnlocks } from '../codex/CodexProgressStore';
 
 /**
  * What a finished match hands to the UI. Game computes it and stays free of
@@ -62,4 +63,5 @@ export function recordScenarioVictory(scenarioId: string, stars: number): void {
     } catch (err) {
         console.warn('[matchResult] Could not save scenario progress:', err);
     }
+    syncCampaignCodexUnlocks(completed);
 }

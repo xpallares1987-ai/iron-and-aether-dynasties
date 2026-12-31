@@ -67,6 +67,15 @@ export const WEATHER_INFO: Record<WeatherType, WeatherModifierInfo> = {
     }
 };
 
+export interface ForecastTimelineSlot {
+    slot: 'now' | 'next' | 'outlook';
+    weather: WeatherType;
+    info: WeatherModifierInfo;
+    durationSecs: number;
+    etaSecs: number;
+    progressPct: number;
+}
+
 export class WeatherManager {
     public game: Game;
     public currentWeather: WeatherType = 'Clear';
@@ -76,6 +85,8 @@ export class WeatherManager {
     public isThawWarning: boolean = false;
     public lightningTimer: number = 8;
     public lightningFlashAlpha: number = 0;
+    /** Upcoming weather queue: [0] = next front, [1] = outlook front. */
+    public forecastQueue: Array<{ weather: WeatherType; durationSecs: number }> = [];
 
     constructor(game: Game) {
         this.game = game;
@@ -83,16 +94,41 @@ export class WeatherManager {
 
     public init() {
         this.currentWeather = 'Clear';
-        this.nextWeather = this.pickRandomWeather(['Rain', 'Blizzard', 'Sandstorm', 'Thunderstorm']);
         this.durationRemaining = 60;
         this.weatherTimer = 60;
         this.isThawWarning = false;
+        this.forecastQueue = [];
+        const first = this.pickRandomWeather(['Rain', 'Blizzard', 'Sandstorm', 'Thunderstorm'], 'Clear');
+        const second = this.pickRandomWeather(undefined, first);
+        this.forecastQueue.push(
+            { weather: first, durationSecs: this.rollDuration() },
+            { weather: second, durationSecs: this.rollDuration() },
+        );
+        this.nextWeather = first;
     }
 
-    private pickRandomWeather(pool?: WeatherType[]): WeatherType {
+    private rollDuration(): number {
+        return Math.floor(simulationRandom() * 30 + 60); // 60-90s
+    }
+
+    private pickRandomWeather(pool?: WeatherType[], exclude?: WeatherType): WeatherType {
         const choices: WeatherType[] = pool || ['Clear', 'Rain', 'Blizzard', 'Sandstorm', 'Thunderstorm'];
-        const filtered = choices.filter(w => w !== this.currentWeather);
+        const avoid = exclude ?? this.currentWeather;
+        const filtered = choices.filter(w => w !== avoid);
         return filtered[Math.floor(simulationRandom() * filtered.length)] || 'Clear';
+    }
+
+    private ensureForecastQueue(): void {
+        while (this.forecastQueue.length < 2) {
+            const prev = this.forecastQueue.length > 0
+                ? this.forecastQueue[this.forecastQueue.length - 1].weather
+                : this.currentWeather;
+            this.forecastQueue.push({
+                weather: this.pickRandomWeather(undefined, prev),
+                durationSecs: this.rollDuration(),
+            });
+        }
+        this.nextWeather = this.forecastQueue[0].weather;
     }
 
     public setWeather(weather: WeatherType, duration: number = 75) {
@@ -104,25 +140,73 @@ export class WeatherManager {
 
         // Manage Water Freezing / Thawing
         if (prev === 'Blizzard' && weather !== 'Blizzard') {
-            this.game.mapManager.setWaterFrozen(false);
-            this.game.renderManager.spawnDamageText(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y - 40, '☀️ Waterways Thawed to Liquid!', false, 0x38bdf8);
+            this.game.mapManager?.setWaterFrozen(false);
+            this.game.renderManager?.spawnDamageText(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y - 40, '☀️ Waterways Thawed to Liquid!', false, 0x38bdf8);
         } else if (weather === 'Blizzard') {
-            this.game.mapManager.setWaterFrozen(true);
-            this.game.renderManager.spawnDamageText(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y - 40, '❄️ BLIZZARD: Rivers Frozen into Passable Ice!', true, 0x93c5fd);
-            this.game.audio.playSpatial('hit', this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y, 0, 0);
+            this.game.mapManager?.setWaterFrozen(true);
+            this.game.renderManager?.spawnDamageText(this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y - 40, '❄️ BLIZZARD: Rivers Frozen into Passable Ice!', true, 0x93c5fd);
+            this.game.audio?.playSpatial('hit', this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y, 0, 0);
         }
 
-        this.nextWeather = this.pickRandomWeather();
+        // Advance queue if the newly set weather matches the head, otherwise rebuild cleanly
+        if (this.forecastQueue.length > 0 && this.forecastQueue[0].weather === weather) {
+            this.forecastQueue.shift();
+        } else {
+            this.forecastQueue = [];
+        }
+        this.ensureForecastQueue();
         this.game.mapNeedsRedraw = true;
+    }
+
+    /**
+     * Returns the live 3-front weather forecast timeline (Now -> Next -> Outlook)
+     * with exact ETAs and normalized progress for HUD strips and the Climate Almanac.
+     */
+    public getForecastTimeline(): [ForecastTimelineSlot, ForecastTimelineSlot, ForecastTimelineSlot] {
+        this.ensureForecastQueue();
+        const remSecs = Math.max(0, Math.ceil(this.durationRemaining));
+        const total = Math.max(1, this.weatherTimer);
+        const progressPct = Math.max(0, Math.min(100, ((total - Math.max(0, this.durationRemaining)) / total) * 100));
+
+        const nextSlot = this.forecastQueue[0];
+        const outlookSlot = this.forecastQueue[1];
+
+        return [
+            {
+                slot: 'now',
+                weather: this.currentWeather,
+                info: WEATHER_INFO[this.currentWeather],
+                durationSecs: remSecs,
+                etaSecs: 0,
+                progressPct,
+            },
+            {
+                slot: 'next',
+                weather: nextSlot.weather,
+                info: WEATHER_INFO[nextSlot.weather],
+                durationSecs: nextSlot.durationSecs,
+                etaSecs: remSecs,
+                progressPct: 0,
+            },
+            {
+                slot: 'outlook',
+                weather: outlookSlot.weather,
+                info: WEATHER_INFO[outlookSlot.weather],
+                durationSecs: outlookSlot.durationSecs,
+                etaSecs: remSecs + nextSlot.durationSecs,
+                progressPct: 0,
+            },
+        ];
     }
 
     public getForecastAlmanac(): {
         current: WeatherModifierInfo & { id: WeatherType; timeRemaining: number };
         next: WeatherModifierInfo & { id: WeatherType };
+        outlook: WeatherModifierInfo & { id: WeatherType; etaSecs: number };
         isThawWarning: boolean;
     } {
+        const [, nextSlot, outlookSlot] = this.getForecastTimeline();
         const curInfo = WEATHER_INFO[this.currentWeather];
-        const nextInfo = WEATHER_INFO[this.nextWeather];
         return {
             current: {
                 ...curInfo,
@@ -130,8 +214,13 @@ export class WeatherManager {
                 timeRemaining: Math.max(0, Math.ceil(this.durationRemaining))
             },
             next: {
-                ...nextInfo,
-                id: this.nextWeather
+                ...nextSlot.info,
+                id: nextSlot.weather
+            },
+            outlook: {
+                ...outlookSlot.info,
+                id: outlookSlot.weather,
+                etaSecs: outlookSlot.etaSecs,
             },
             isThawWarning: this.isThawWarning
         };
@@ -144,21 +233,22 @@ export class WeatherManager {
         if (this.currentWeather === 'Blizzard') {
             if (this.durationRemaining <= 5 && !this.isThawWarning) {
                 this.isThawWarning = true;
-                this.game.renderManager.spawnDamageText(
+                this.game.renderManager?.spawnDamageText(
                     this.game.mapManager.playerBase.x,
                     this.game.mapManager.playerBase.y - 60,
                     '⚠️ THAW WARNING: Ice bridges melting in 5s! Retreat to shore!',
                     true,
                     0xf59e0b
                 );
-                this.game.audio.playSpatial('hit', this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y, 0, 0);
+                this.game.audio?.playSpatial('hit', this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y, 0, 0);
             }
         }
 
         // 2. Weather Cycle Progression
         if (this.durationRemaining <= 0) {
-            const next = this.nextWeather;
-            this.setWeather(next, Math.floor(simulationRandom() * 30 + 60)); // 60-90s duration
+            this.ensureForecastQueue();
+            const upcoming = this.forecastQueue[0];
+            this.setWeather(upcoming.weather, upcoming.durationSecs);
         }
 
         // 3. Heavy Rain Elemental Effects (Extinguish Fire)

@@ -32,6 +32,8 @@ import {
 import { isBuildingType, isStaticStructure } from '../../structureTypes';
 import { acquireQueryBuffer, releaseQueryBuffer } from '../../EntityPool';
 import { queryCombatAlliesInRadius } from '../passes/CombatSpatialQueries';
+import { TileType } from '../../../map/MapGenerator';
+import { WEATHER_BASE_MODIFIERS } from '../../../weather/WeatherModifiers';
 
 export const GREEN_CREEP_DROPS = ['potion_health', 'potion_speed', 'claws_attack_6', 'ring_protection'] as const;
 export const ORANGE_CREEP_DROPS = ['potion_invuln', 'boots_speed', 'mask_vampirism', 'cloak_shadows', 'circlet_nobility', 'orb_frost', 'orb_fire', 'scroll_healing'] as const;
@@ -128,6 +130,8 @@ export function createCombatRuntime(ctx: GameContext): CombatRuntime {
     pooledDamageCtx.aiFaction = (ctx as any).aiFaction;
     pooledDamageCtx.getElevation = ctx.getElevationAt;
     pooledDamageCtx.globalDamageMult = ctx.globalDamageMult ?? 1.0;
+    pooledDamageCtx.currentWeather = ctx.currentWeather;
+    pooledDamageCtx.isWaterFrozen = ctx.isWaterFrozen;
 
     const isNightNow = ctx.darkness > 0.25;
     const mapCols = ctx.tileGrid ? ctx.tileGrid.length : 0;
@@ -232,6 +236,17 @@ export function createCombatRuntime(ctx: GameContext): CombatRuntime {
         isAoE: boolean = false,
     ) => {
         pooledDamageCtx.isAoE = isAoE;
+        if (targetId !== undefined && ctx.tileGrid && mapCols > 0) {
+            const tx = Transform.x[targetId];
+            const ty = Transform.y[targetId];
+            const tc = Math.max(0, Math.min(mapCols - 1, Math.floor(tx / 20)));
+            const tr = Math.max(0, Math.min((ctx.tileGrid[0]?.length ?? 1) - 1, Math.floor(ty / 20)));
+            pooledDamageCtx.targetTile = (ctx.tileGrid[tc]?.[tr] ?? TileType.Grass) as TileType;
+            pooledDamageCtx.targetElevation = ctx.getElevationAt ? ctx.getElevationAt(tx, ty) : 1;
+        } else {
+            pooledDamageCtx.targetTile = undefined;
+            pooledDamageCtx.targetElevation = undefined;
+        }
         let out = calcDamageModular(dmg, dType, aType, targetId, attackerId, pooledDamageCtx);
         if (targetId !== undefined) {
             out *= getVeterancyDamageTakenScale(targetId);
@@ -441,13 +456,11 @@ export function createCombatRuntime(ctx: GameContext): CombatRuntime {
             ctx.tacticalCoverManager.applySuppression(idToDamage, suppAmount);
         }
 
-        // Tactical Weather Combat Modifiers
-        if (ctx.currentWeather === 'Sandstorm' && simulationRandom() < 0.15) {
+        // Tactical Weather Evasion (Sandstorm 15% projectile miss; ranged/magic damage multipliers live in DamageCalculator)
+        const weatherMod = ctx.currentWeather ? WEATHER_BASE_MODIFIERS[ctx.currentWeather] : null;
+        if (weatherMod && weatherMod.evasionChance > 0 && simulationRandom() < weatherMod.evasionChance) {
             ctx.spawnDamageText(Transform.x[idToDamage], Transform.y[idToDamage] - 15, 'Miss! (Sandstorm)', false, 0xd97706);
             return;
-        }
-        if (ctx.currentWeather === 'Rain') {
-            damageAmount *= 0.75;
         }
 
         damageAmount *= 0.66; // Global pacing adjustment (slower kills)

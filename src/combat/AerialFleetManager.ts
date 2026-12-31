@@ -3,9 +3,22 @@ import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
-    Masks, ComponentMask, Transform, Render, Combat, Faction,
+    ActiveEntities, Masks, ComponentMask, Transform, Render, Combat, Faction,
     UnitType, Selected, UnitLayer, Flying, AerialState, HitFlashTimer
 } from '../ecs/Components';
+
+export interface AerialFleetSummary {
+    skyCitadelCount: number;
+    readyBroadsideCitadels: number;
+    readyParatrooperCitadels: number;
+    primaryCitadelId: number;
+    primaryCitadelPos: { x: number; y: number } | null;
+    carpetBomberCount: number;
+    activeBombingRuns: number;
+    primaryBomberId: number;
+    primaryBomberPos: { x: number; y: number } | null;
+    flakCannonCount: number;
+}
 
 export class AerialFleetManager {
     private game: Game;
@@ -127,5 +140,96 @@ export class AerialFleetManager {
         Combat.damageType[towerId] = 2; // Shrapnel
         Render.color[towerId] = 0x64748b;
         this.game.renderManager.spawnDamageText(Transform.x[towerId], Transform.y[towerId] - 25, '🛡️ FLAK CANNON UPGRADED', false, 0x38bdf8);
+    }
+
+    /** Collects live aerial fleet readiness telemetry for a faction. */
+    public getAerialSummary(faction: number): AerialFleetSummary {
+        let skyCitadelCount = 0;
+        let readyBroadsideCitadels = 0;
+        let readyParatrooperCitadels = 0;
+        let primaryCitadelId = -1;
+        let primaryCitadelPos: { x: number; y: number } | null = null;
+        let carpetBomberCount = 0;
+        let activeBombingRuns = 0;
+        let primaryBomberId = -1;
+        let primaryBomberPos: { x: number; y: number } | null = null;
+        let flakCannonCount = 0;
+
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || Combat.hp[i] <= 0) continue;
+            const uType = UnitType[i];
+            if (uType === 139) {
+                skyCitadelCount++;
+                if ((AerialState.broadsideCooldown[i] || 0) <= 0) readyBroadsideCitadels++;
+                if ((AerialState.paratrooperCooldown[i] || 0) <= 0) readyParatrooperCitadels++;
+                if (primaryCitadelId === -1) {
+                    primaryCitadelId = i;
+                    primaryCitadelPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            } else if (uType === 140) {
+                carpetBomberCount++;
+                if (AerialState.isBombingRun[i] === 1) activeBombingRuns++;
+                if (primaryBomberId === -1) {
+                    primaryBomberId = i;
+                    primaryBomberPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            } else if (uType === 141) {
+                flakCannonCount++;
+            }
+        }
+
+        return {
+            skyCitadelCount,
+            readyBroadsideCitadels,
+            readyParatrooperCitadels,
+            primaryCitadelId,
+            primaryCitadelPos,
+            carpetBomberCount,
+            activeBombingRuns,
+            primaryBomberId,
+            primaryBomberPos,
+            flakCannonCount,
+        };
+    }
+
+    /** Fires Sky Citadel Broadside Volley on every ready citadel of `faction`. */
+    public fireAllReadyBroadsides(faction: number): number {
+        let fired = 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || UnitType[i] !== 139 || Combat.hp[i] <= 0) continue;
+            if ((AerialState.broadsideCooldown[i] || 0) <= 0) {
+                this.fireBroadsideVolley(i);
+                fired++;
+            }
+        }
+        return fired;
+    }
+
+    /** Launches paratrooper drops from every ready Sky Citadel of `faction`. */
+    public launchReadyParatrooperDrops(faction: number, targetX?: number, targetY?: number): number {
+        let launched = 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        const readyIds: number[] = [];
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || UnitType[i] !== 139 || Combat.hp[i] <= 0) continue;
+            if ((AerialState.paratrooperCooldown[i] || 0) <= 0) {
+                readyIds.push(i);
+            }
+        }
+        for (const cid of readyIds) {
+            const tx = typeof targetX === 'number' && Number.isFinite(targetX) ? targetX : Transform.x[cid];
+            const ty = typeof targetY === 'number' && Number.isFinite(targetY) ? targetY : Transform.y[cid];
+            this.launchParatrooperDrop(cid, tx, ty);
+            launched++;
+        }
+        return launched;
     }
 }

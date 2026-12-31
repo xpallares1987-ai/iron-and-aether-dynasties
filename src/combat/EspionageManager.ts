@@ -3,10 +3,58 @@ import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import { GameConfig } from '../config/GameConfig';
 import {
-    Masks, ComponentMask, Transform, Combat, Faction, UnitType, Render, Selected,
+    ActiveEntities, Masks, ComponentMask, Transform, Combat, Faction, UnitType, Render, Selected,
     HitFlashTimer, StatusEffects, EspionageState, ActiveSatchelCharges,
     PoisonedBuildings, GlobalEspionageTech, UnitLayer
 } from '../ecs/Components';
+
+export type EspionageTechId = 'deepCover' | 'shrapnelSatchels' | 'nightshadeToxins' | 'spyNetwork';
+
+export interface EspionageTechMeta {
+    id: EspionageTechId;
+    label: string;
+    shortDesc: string;
+}
+
+export const ESPIONAGE_TECH_META: readonly EspionageTechMeta[] = [
+    { id: 'deepCover', label: 'Deep Cover', shortDesc: '+15 disguised speed & stealth' },
+    { id: 'shrapnelSatchels', label: 'Shrapnel', shortDesc: '800 satchel dmg & 130px blast' },
+    { id: 'nightshadeToxins', label: 'Nightshade', shortDesc: '24 DPS poisoned wells' },
+    { id: 'spyNetwork', label: 'Spy Network', shortDesc: 'Expanded covert intel & detection' },
+] as const;
+
+export interface CovertOpsSummary {
+    shadowGuildCount: number;
+    primaryGuildPos: { x: number; y: number } | null;
+    infiltratorCount: number;
+    disguisedCount: number;
+    unmaskedCount: number;
+    firstUnmaskedId: number;
+    firstUnmaskedPos: { x: number; y: number } | null;
+    primaryInfiltratorId: number;
+    primaryInfiltratorPos: { x: number; y: number } | null;
+    saboteurCount: number;
+    primarySaboteurId: number;
+    primarySaboteurPos: { x: number; y: number } | null;
+    readySiphonCount: number;
+    readyPoisonCount: number;
+    readySatchelCount: number;
+    readySabotageCount: number;
+    readyBribeCount: number;
+    activeFriendlySatchels: number;
+    nextFriendlySatchelTimer: number;
+    incomingEnemySatchels: number;
+    nearestEnemySatchelTimer: number;
+    nearestEnemySatchelPos: { x: number; y: number } | null;
+    activePoisonedBuildings: number;
+    researchedTechs: {
+        deepCover: boolean;
+        shrapnelSatchels: boolean;
+        nightshadeToxins: boolean;
+        spyNetwork: boolean;
+    };
+    researchedCount: number;
+}
 
 export class EspionageManager {
     private game: Game;
@@ -229,7 +277,7 @@ export class EspionageManager {
         this.game.renderManager.spawnDamageText(tx, ty - 25, '💰 TURNCOAT DEFECTED TO YOUR ARMY!', true, 0x10b981);
     }
 
-    public researchEspionageTech(techId: 'deepCover' | 'shrapnelSatchels' | 'nightshadeToxins' | 'spyNetwork', faction: number): boolean {
+    public researchEspionageTech(techId: EspionageTechId, faction: number): boolean {
         const state = faction === 0 ? GlobalEspionageTech.player : GlobalEspionageTech.ai;
         if (state[techId]) return false;
 
@@ -254,7 +302,12 @@ export class EspionageManager {
 
         state[techId] = true;
         this.game.audio.playSpatial('build', 0, 0, 0, 0);
-        this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 80, `🔬 Espionage Researched: ${techId.toUpperCase()}`, false, 0xa855f7);
+        const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const winH = typeof window !== 'undefined' ? window.innerHeight : 720;
+        const scale = Math.max(0.1, this.game.camera?.scale || 1);
+        const camX = this.game.camera?.x || 0;
+        const camY = this.game.camera?.y || 0;
+        this.game.renderManager.spawnDamageText((-camX + winW / 2) / scale, (-camY + winH / 2) / scale - 80, `🔬 Espionage Researched: ${techId.toUpperCase()}`, false, 0xa855f7);
         return true;
     }
 
@@ -280,5 +333,219 @@ export class EspionageManager {
 
     public getSaboteurBriberyCooldown(id: number): number {
         return EspionageState.briberyCooldown[id] || 0;
+    }
+
+    /** Collects live espionage, sabotage, counter-intel, and doctrine telemetry for a faction. */
+    public getCovertOpsSummary(faction: number): CovertOpsSummary {
+        let shadowGuildCount = 0;
+        let primaryGuildPos: { x: number; y: number } | null = null;
+        let infiltratorCount = 0;
+        let disguisedCount = 0;
+        let unmaskedCount = 0;
+        let firstUnmaskedId = -1;
+        let firstUnmaskedPos: { x: number; y: number } | null = null;
+        let primaryInfiltratorId = -1;
+        let primaryInfiltratorPos: { x: number; y: number } | null = null;
+        let saboteurCount = 0;
+        let primarySaboteurId = -1;
+        let primarySaboteurPos: { x: number; y: number } | null = null;
+        let readySiphonCount = 0;
+        let readyPoisonCount = 0;
+        let readySatchelCount = 0;
+        let readySabotageCount = 0;
+        let readyBribeCount = 0;
+
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || Combat.hp[i] <= 0) continue;
+            const uType = UnitType[i];
+            if (uType === 148) {
+                shadowGuildCount++;
+                if (!primaryGuildPos) {
+                    primaryGuildPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            } else if (uType === 146) {
+                infiltratorCount++;
+                if (EspionageState.isDisguised[i] === 1) disguisedCount++;
+                if (EspionageState.isUnmasked[i] === 1) {
+                    unmaskedCount++;
+                    if (firstUnmaskedId === -1) {
+                        firstUnmaskedId = i;
+                        firstUnmaskedPos = { x: Transform.x[i], y: Transform.y[i] };
+                    }
+                }
+                if ((EspionageState.goldSiphonCooldown[i] || 0) <= 0) readySiphonCount++;
+                if ((EspionageState.poisonWellCooldown[i] || 0) <= 0) readyPoisonCount++;
+                if (primaryInfiltratorId === -1) {
+                    primaryInfiltratorId = i;
+                    primaryInfiltratorPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            } else if (uType === 147) {
+                saboteurCount++;
+                if ((EspionageState.satchelCooldown[i] || 0) <= 0) readySatchelCount++;
+                if ((EspionageState.sabotageQueueCooldown[i] || 0) <= 0) readySabotageCount++;
+                if ((EspionageState.briberyCooldown[i] || 0) <= 0) readyBribeCount++;
+                if (primarySaboteurId === -1) {
+                    primarySaboteurId = i;
+                    primarySaboteurPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            }
+        }
+
+        let activeFriendlySatchels = 0;
+        let nextFriendlySatchelTimer = 0;
+        let incomingEnemySatchels = 0;
+        let nearestEnemySatchelTimer = 0;
+        let nearestEnemySatchelPos: { x: number; y: number } | null = null;
+
+        for (const charge of ActiveSatchelCharges) {
+            if (charge.faction === faction) {
+                activeFriendlySatchels++;
+                if (nextFriendlySatchelTimer === 0 || charge.timer < nextFriendlySatchelTimer) {
+                    nextFriendlySatchelTimer = charge.timer;
+                }
+            } else {
+                incomingEnemySatchels++;
+                if (nearestEnemySatchelTimer === 0 || charge.timer < nearestEnemySatchelTimer) {
+                    nearestEnemySatchelTimer = charge.timer;
+                    nearestEnemySatchelPos = { x: charge.x, y: charge.y };
+                }
+            }
+        }
+
+        let activePoisonedBuildings = 0;
+        for (const pb of PoisonedBuildings) {
+            if (pb.faction === faction && pb.timer > 0) {
+                activePoisonedBuildings++;
+            }
+        }
+
+        const techState = faction === 0 ? GlobalEspionageTech.player : GlobalEspionageTech.ai;
+        const researchedTechs = {
+            deepCover: Boolean(techState.deepCover),
+            shrapnelSatchels: Boolean(techState.shrapnelSatchels),
+            nightshadeToxins: Boolean(techState.nightshadeToxins),
+            spyNetwork: Boolean(techState.spyNetwork),
+        };
+        const researchedCount =
+            (researchedTechs.deepCover ? 1 : 0) +
+            (researchedTechs.shrapnelSatchels ? 1 : 0) +
+            (researchedTechs.nightshadeToxins ? 1 : 0) +
+            (researchedTechs.spyNetwork ? 1 : 0);
+
+        return {
+            shadowGuildCount,
+            primaryGuildPos,
+            infiltratorCount,
+            disguisedCount,
+            unmaskedCount,
+            firstUnmaskedId,
+            firstUnmaskedPos,
+            primaryInfiltratorId,
+            primaryInfiltratorPos,
+            saboteurCount,
+            primarySaboteurId,
+            primarySaboteurPos,
+            readySiphonCount,
+            readyPoisonCount,
+            readySatchelCount,
+            readySabotageCount,
+            readyBribeCount,
+            activeFriendlySatchels,
+            nextFriendlySatchelTimer,
+            incomingEnemySatchels,
+            nearestEnemySatchelTimer,
+            nearestEnemySatchelPos,
+            activePoisonedBuildings,
+            researchedTechs,
+            researchedCount,
+        };
+    }
+
+    /** Masks or drops worker disguise on all living Shadow Infiltrators of `faction`. */
+    public setAllDisguised(faction: number, disguised: boolean): number {
+        let changed = 0;
+        const targetFlag = disguised ? 1 : 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || UnitType[i] !== 146 || Combat.hp[i] <= 0) continue;
+            if (EspionageState.isDisguised[i] !== targetFlag) {
+                this.toggleWorkerDisguise(i);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /**
+     * Orders in-range Shadow Infiltrators and Master Saboteurs of `faction` to immediately
+     * execute their highest-priority ready covert action on nearby enemy structures.
+     */
+    public executeOpportunisticOps(faction: number): number {
+        let executed = 0;
+        const enemyBuildings: number[] = [];
+        const infiltrators: number[] = [];
+        const saboteurs: number[] = [];
+
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Combat.hp[i] <= 0) continue;
+            const fac = Faction[i];
+            const uType = UnitType[i];
+            if (fac === faction) {
+                if (uType === 146) infiltrators.push(i);
+                else if (uType === 147) saboteurs.push(i);
+            } else if (fac === 0 || fac === 1) {
+                if (isBuildingType(uType) || uType === 141 || uType === 145 || uType === 148) {
+                    enemyBuildings.push(i);
+                }
+            }
+        }
+
+        const findNearestEnemyBuilding = (ax: number, ay: number, maxRange: number): number => {
+            let bestId = -1;
+            let bestDistSq = maxRange * maxRange;
+            for (const bId of enemyBuildings) {
+                if (Masks[bId] === 0 || Combat.hp[bId] <= 0) continue;
+                const dSq = (Transform.x[bId] - ax) ** 2 + (Transform.y[bId] - ay) ** 2;
+                if (dSq <= bestDistSq) {
+                    bestDistSq = dSq;
+                    bestId = bId;
+                }
+            }
+            return bestId;
+        };
+
+        for (const infId of infiltrators) {
+            const targetId = findNearestEnemyBuilding(Transform.x[infId], Transform.y[infId], 90);
+            if (targetId === -1) continue;
+            if ((EspionageState.goldSiphonCooldown[infId] || 0) <= 0) {
+                this.siphonGoldVault(infId, targetId);
+                executed++;
+            } else if ((EspionageState.poisonWellCooldown[infId] || 0) <= 0) {
+                this.poisonWell(infId, targetId);
+                executed++;
+            }
+        }
+
+        for (const sabId of saboteurs) {
+            const targetId = findNearestEnemyBuilding(Transform.x[sabId], Transform.y[sabId], 85);
+            if (targetId === -1) continue;
+            if ((EspionageState.satchelCooldown[sabId] || 0) <= 0) {
+                this.plantSatchelCharge(sabId, targetId);
+                executed++;
+            } else if ((EspionageState.sabotageQueueCooldown[sabId] || 0) <= 0) {
+                this.sabotageProductionQueue(sabId, targetId);
+                executed++;
+            }
+        }
+
+        return executed;
     }
 }

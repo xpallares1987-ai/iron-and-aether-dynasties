@@ -13,8 +13,8 @@ import { CommanderHUD } from './ui/hud/CommanderHUD';
 import { WeatherForecastModal } from './ui/modals/WeatherForecastModal';
 import { HeroSheetModal } from './ui/modals/HeroSheetModal';
 import { StockMarketModal } from './ui/modals/StockMarketModal';
-import { renderPostMatchScoreboard } from './ui/modals/PostMatchScoreboard';
-import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Faction, Transform, VeterancyState, GlobalCelestialState, TowerDefenseState, SuperweaponState } from './ecs/Components';
+import { CodexModal } from './ui/modals/CodexModal';
+import { ActiveEntities, Masks, ComponentMask, UnitType, Selected, Faction, Transform, VeterancyState, GlobalCelestialState } from './ecs/Components';
 import { formatVeterancySummary } from './combat/Veterancy';
 import { WEATHER_INFO } from './weather/WeatherManager';
 
@@ -29,9 +29,7 @@ import { LobbyUI } from './network/LobbyUI';
 import { PeerConnection } from './network/PeerConnection';
 import { routeGamePacket } from './network/GameNetRouter';
 import { WorldCampaignUI } from './campaign/WorldCampaignUI';
-import { initLeaderboardUI, saveEntry } from './ui/LeaderboardManager';
-import { recordScenarioVictory, type MatchEndResult } from './core/matchResult';
-import { ReplayManager } from './replay/ReplayManager';
+import { initLeaderboardUI } from './ui/LeaderboardManager';
 import { CommandBuilder } from './ui/commands/CommandBuilder';
 import { UNIT_PORTRAITS, UNIT_NAME_PORTRAITS } from './ui/UIConstants';
 import { MacroHUD } from './ui/MacroHUD';
@@ -45,6 +43,8 @@ import { createSettingsModalController } from './app/SettingsModalController';
 import { createRecipeBookController } from './app/RecipeBookController';
 import { SpectatorController } from './app/SpectatorController';
 import { TournamentController } from './app/TournamentController';
+import { createHudOrchestrator } from './app/HudOrchestrator';
+import { createMatchFlowController } from './app/MatchFlowController';
 
 // Before any <img> is created: missing art shows a placeholder instead of a broken icon.
 installImageFallback();
@@ -178,11 +178,6 @@ const selectionDetails = document.getElementById('selection-details')!;
 const selectionPortrait = document.getElementById('selection-portrait') as HTMLImageElement;
 const commandCard = document.getElementById('command-card')!;
 
-// Spectator Shared Transport Buttons
-const spectatorPauseBtn = document.getElementById('spectator-pause-btn')!;
-const spectatorSpeedBtn = document.getElementById('spectator-speed-btn')!;
-const spectatorMenuBtn = document.getElementById('spectator-menu-btn');
-
 // Phase 3 HUD Elements
 const combatAlertBanner = document.getElementById('combat-alert-banner')!;
 const selectionTray = document.getElementById('selection-tray')!;
@@ -274,8 +269,6 @@ const objmodalSubtitle = document.getElementById('objmodal-subtitle');
 const objmodalList = document.getElementById('objmodal-list');
 const objmodalCloseBtn = document.getElementById('objmodal-close-btn');
 
-const nextChapterBtn = document.getElementById('next-chapter-btn');
-const returnMenuBtn = document.getElementById('return-menu-btn');
 const campaignProgressSummary = document.getElementById('campaign-progress-summary');
 
 // In-Browser Map Editor Instance
@@ -337,7 +330,7 @@ const lobbyUI = new LobbyUI(new PeerConnection(), {
             displayTacticalPing: (payload) => game.inGameComms.displayTacticalPing(payload),
             applyRemotePause: (isPaused, requestedBy) => {
                 game.setPaused(isPaused, true);
-                updatePauseDisplay();
+                matchFlow.updatePauseDisplay();
                 game.inGameComms.showSystemMessage(`${requestedBy} ${isPaused ? 'paused' : 'resumed'} the game.`);
             },
             showRemoteDesync: (turn) => {
@@ -350,9 +343,9 @@ const lobbyUI = new LobbyUI(new PeerConnection(), {
         game.lockstepController.stopMultiplayer();
         game.inGameComms.setLagModalVisible(false);
         game.setPaused(true);
-        updatePauseDisplay();
+        matchFlow.updatePauseDisplay();
         game.inGameComms.showSystemMessage(`Disconnected: ${reason}`);
-        if (game.isPlaying && !game.isGameOver) pauseMenu.classList.remove('hidden');
+        if (game.isPlaying && !game.isGameOver) matchFlow.pauseMenuEl?.classList.remove('hidden');
     }
 });
 
@@ -769,6 +762,19 @@ const openWeatherForecastModal = () => weatherForecastModal.open();
 const commanderHUD = new CommanderHUD(game);
 // --- AGE OF EMPIRES IV-STYLE DYNASTIC AGES & LANDMARKS UI ---
 const dynasticAgeModal = new DynasticAgeModal(game);
+// --- STRONGHOLD CASTLE LIFE & SCRIBE DASHBOARD ---
+const castleLifeModal = new CastleLifeModal(game, () => updateUI());
+// --- FLOATING TACTICAL HUD STRIPS & TOP-BAR WIDGETS ---
+const hudOrchestrator = createHudOrchestrator({
+    game,
+    onRequestUiUpdate: () => updateUI(),
+    openWeatherForecastModal,
+    openHeroSheetModal,
+    openAgeModal: () => dynasticAgeModal.open(),
+    openDiplomacyModal: () => openDiplomacyModal(),
+    openMarketModal: () => stockMarketModal.open(),
+    openCastleModal: () => castleLifeModal.open(),
+});
 const techTreeModal = new TechTreeModal(game, () => dynasticAgeModal.open());
 const techTreeToggleBtn = document.getElementById('tech-tree-toggle-btn');
 if (techTreeToggleBtn) {
@@ -781,16 +787,14 @@ const skirmishLobbyModal = new SkirmishLobbyModal(
     game,
     (config) => {
         mainMenu?.classList.add('hidden');
-        pauseMenu?.classList.add('hidden');
-        document.getElementById('game-over-screen')?.classList.add('hidden');
+        matchFlow.hideMatchOverlays();
         game.startGame(config);
         updateUI();
     },
     (slotId) => {
         if (game.loadSavedMatch(slotId)) {
             mainMenu?.classList.add('hidden');
-            pauseMenu?.classList.add('hidden');
-            document.getElementById('game-over-screen')?.classList.add('hidden');
+            matchFlow.hideMatchOverlays();
             updateUI();
         }
     }
@@ -806,9 +810,31 @@ const pauseSaveLoadBtn = document.getElementById('pause-save-load-btn');
 if (pauseSaveLoadBtn) {
     pauseSaveLoadBtn.addEventListener('click', () => {
         game.audio.playUIClick();
-        pauseMenu.classList.add('hidden');
+        matchFlow.pauseMenuEl?.classList.add('hidden');
         skirmishLobbyModal.open('saves');
     });
+}
+const codexModal = new CodexModal(game);
+const openCodexBtn = document.getElementById('open-codex-btn');
+if (openCodexBtn) {
+    openCodexBtn.addEventListener('click', () => {
+        codexModal.open();
+    });
+    openCodexBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
+}
+const pauseCodexBtn = document.getElementById('pause-codex-btn');
+if (pauseCodexBtn) {
+    pauseCodexBtn.addEventListener('click', () => {
+        matchFlow.pauseMenuEl?.classList.add('hidden');
+        codexModal.open({
+            onClose: () => {
+                if (game.isPlaying && !game.isGameOver && game.isPaused) {
+                    matchFlow.pauseMenuEl?.classList.remove('hidden');
+                }
+            },
+        });
+    });
+    pauseCodexBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
 }
 const tacticalMinimapBar = new TacticalMinimapBar({
     onFilterChange: (mode) => {
@@ -826,482 +852,23 @@ const tacticalMinimapBar = new TacticalMinimapBar({
 game.renderManager.onMinimapPingDisarmed = () => {
     tacticalMinimapBar.setPingArmed(false);
 };
-// --- STRONGHOLD CASTLE LIFE & SCRIBE DASHBOARD ---
-const castleLifeModal = new CastleLifeModal(game, () => updateUI());
-// ==========================================
-// 🎵 DYNAMIC PROCEDURAL MUSIC ENGINE UI
-// ==========================================
-const musicIntensityPill = document.getElementById('music-intensity-pill');
-const musicPillIcon = document.getElementById('music-pill-icon');
-const musicPillText = document.getElementById('music-pill-text');
-const musicPillBars = document.getElementById('music-pill-bars');
-
-function updateMusicPillUI() {
-    if (!musicIntensityPill) return;
-    const audio = game.audio;
-    const isMuted = audio.isMusicMuted;
-    const level = audio.currentIntensityLevel;
-
-    if (isMuted) {
-        if (musicPillIcon) musicPillIcon.textContent = '🔇';
-        if (musicPillText) {
-            musicPillText.textContent = 'Muted';
-            musicPillText.style.color = '#94a3b8';
-        }
-        musicIntensityPill.style.borderColor = '#475569';
-        if (musicPillBars) musicPillBars.style.display = 'none';
-        return;
-    }
-
-    if (musicPillBars) {
-        musicPillBars.style.display = 'flex';
-        // Subtle animated visualizer bars
-        const now = performance.now() * 0.008;
-        const spans = musicPillBars.querySelectorAll('span');
-        if (spans.length >= 3) {
-            const h1 = 4 + Math.sin(now) * 3 + (level !== 'Calm' ? 3 : 0);
-            const h2 = 6 + Math.cos(now * 1.3) * 4 + (level === 'War' || level === 'Crisis' ? 4 : 0);
-            const h3 = 5 + Math.sin(now * 0.9) * 3 + (level === 'Crisis' ? 5 : 0);
-            spans[0].style.height = `${Math.max(2, Math.min(12, h1))}px`;
-            spans[1].style.height = `${Math.max(2, Math.min(12, h2))}px`;
-            spans[2].style.height = `${Math.max(2, Math.min(12, h3))}px`;
-
-            const barColor = level === 'Crisis' ? '#ef4444' : level === 'War' ? '#f97316' : level === 'Skirmish' ? '#facc15' : '#38bdf8';
-            spans[0].style.backgroundColor = barColor;
-            spans[1].style.backgroundColor = barColor;
-            spans[2].style.backgroundColor = barColor;
-        }
-    }
-
-    if (level === 'Crisis') {
-        if (musicPillIcon) musicPillIcon.textContent = '🚨';
-        if (musicPillText) {
-            musicPillText.textContent = 'Crisis!';
-            musicPillText.style.color = '#ef4444';
-        }
-        musicIntensityPill.style.borderColor = '#ef4444';
-    } else if (level === 'War') {
-        if (musicPillIcon) musicPillIcon.textContent = '🔥';
-        if (musicPillText) {
-            musicPillText.textContent = 'War Clash';
-            musicPillText.style.color = '#f97316';
-        }
-        musicIntensityPill.style.borderColor = '#f97316';
-    } else if (level === 'Skirmish') {
-        if (musicPillIcon) musicPillIcon.textContent = '⚔️';
-        if (musicPillText) {
-            musicPillText.textContent = 'Skirmish';
-            musicPillText.style.color = '#facc15';
-        }
-        musicIntensityPill.style.borderColor = '#facc15';
-    } else {
-        if (musicPillIcon) musicPillIcon.textContent = '🎵';
-        if (musicPillText) {
-            musicPillText.textContent = 'Calm';
-            musicPillText.style.color = '#38bdf8';
-        }
-        musicIntensityPill.style.borderColor = '#38bdf8';
-    }
-}
-
-if (musicIntensityPill) {
-    musicIntensityPill.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.audio.toggleMusicMute();
-        updateMusicPillUI();
-    });
-}
-
 // --- TOTAL WAR-STYLE TACTICAL FORMATIONS & OFFICER MORALE UI ---
 const tacticalMoraleHUD = new TacticalMoraleHUD(game);
-// --- CUSTOM ARCADE TOWER DEFENSE UI ---
-import { TD_WAVES } from './td/TowerDefenseManager';
 
-const tdArcadeTopbar = document.getElementById('td-arcade-topbar');
-const tdWaveNum = document.getElementById('td-wave-num');
-const tdLivesNum = document.getElementById('td-lives-num');
-const tdTimerNum = document.getElementById('td-timer-num');
-const tdNextType = document.getElementById('td-next-type');
-const tdSendEarlyBtn = document.getElementById('td-send-early-btn');
-
-if (tdSendEarlyBtn) {
-    tdSendEarlyBtn.addEventListener('click', () => {
-        game.tdManager.sendNextWaveEarly();
-    });
-}
-
-function updateTDTopBar() {
-    if (!tdArcadeTopbar) return;
-
-    if (TowerDefenseState.isTDMode) {
-        tdArcadeTopbar.classList.remove('hidden');
-        if (tdWaveNum) tdWaveNum.textContent = `${TowerDefenseState.currentWave}/${TowerDefenseState.maxWaves}`;
-        if (tdLivesNum) tdLivesNum.textContent = `${TowerDefenseState.lives}/${TowerDefenseState.maxLives}`;
-        if (tdTimerNum) tdTimerNum.textContent = `${Math.ceil(TowerDefenseState.waveTimer)}s`;
-        
-        if (tdNextType) {
-            const nextIdx = TowerDefenseState.currentWave;
-            if (nextIdx < TD_WAVES.length) {
-                const nw = TD_WAVES[nextIdx];
-                tdNextType.textContent = nw.name;
-            } else {
-                tdNextType.textContent = 'Final Victory!';
-            }
-        }
-    } else {
-        tdArcadeTopbar.classList.add('hidden');
-    }
-}
-
-// --- COMMAND & CONQUER-STYLE SUPERWEAPON HUD UI ---
-import { SUPERWEAPON_DATABASE } from './superweapons/SuperweaponManager';
-
-const superweaponTopbarWidget = document.getElementById('superweapon-topbar-widget');
-const superweaponHudTitle = document.getElementById('superweapon-hud-title');
-const superweaponHudTimer = document.getElementById('superweapon-hud-timer');
-const superweaponLaunchBtn = document.getElementById('superweapon-launch-btn') as HTMLButtonElement | null;
-
-if (superweaponLaunchBtn) {
-    superweaponLaunchBtn.addEventListener('click', () => {
-        game.superweaponManager.startTargeting(game.localPlayerIndex);
-    });
-}
-
-function updateSuperweaponTopBar() {
-    if (!superweaponTopbarWidget) return;
-
-    const sid = SuperweaponState.structureEntityId[game.localPlayerIndex];
-    if (sid !== -1) {
-        superweaponTopbarWidget.classList.remove('hidden');
-        const sType = SuperweaponState.superweaponType[game.localPlayerIndex];
-        const def = SUPERWEAPON_DATABASE[sType];
-
-        if (superweaponHudTitle && def) {
-            superweaponHudTitle.textContent = `☢️ ${def.name.toUpperCase()}`;
-        }
-
-        if (SuperweaponState.isReady[game.localPlayerIndex] === 1) {
-            if (superweaponHudTimer) superweaponHudTimer.textContent = 'READY TO LAUNCH!';
-            if (superweaponLaunchBtn) {
-                superweaponLaunchBtn.disabled = false;
-                superweaponLaunchBtn.style.background = '#dc2626';
-                superweaponLaunchBtn.style.borderColor = '#f87171';
-                superweaponLaunchBtn.style.cursor = 'pointer';
-            }
-        } else {
-            const timer = SuperweaponState.chargeTimer[game.localPlayerIndex];
-            const mins = Math.floor(timer / 60);
-            const secs = Math.floor(timer % 60);
-            if (superweaponHudTimer) superweaponHudTimer.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-            if (superweaponLaunchBtn) {
-                superweaponLaunchBtn.disabled = true;
-                superweaponLaunchBtn.style.background = '#450a0a';
-                superweaponLaunchBtn.style.borderColor = '#7f1d1d';
-                superweaponLaunchBtn.style.cursor = 'not-allowed';
-            }
-        }
-    } else {
-        superweaponTopbarWidget.classList.add('hidden');
-    }
-}
-
-// --- Match end, restart and quit (no page reloads) ---
-
-function hideMatchOverlays() {
-    document.getElementById('game-over-screen')?.classList.add('hidden');
-    document.getElementById('pause-menu')?.classList.add('hidden');
-    updatePauseDisplay();
-}
-
+// --- Match end, restart, quit, and pause/speed controls ---
 const tournamentController = new TournamentController(game, {
     mainMenuEl: mainMenu,
-    hideMatchOverlays,
+    hideMatchOverlays: () => matchFlow.hideMatchOverlays(),
 });
 
-/** Shows the result screen and saves progress; Game only reports the result. */
-function showMatchResult(result: MatchEndResult) {
-    const tournamentOutcome = tournamentController.handleMatchEnded(result);
-    const conquestBtn = document.getElementById('return-conquest-btn');
-    if (conquestBtn) conquestBtn.style.display = result.isWorldConquestBattle ? 'block' : 'none';
-    const menuBtn = document.getElementById('return-menu-btn');
-    if (menuBtn) menuBtn.style.display = result.isWorldConquestBattle ? 'none' : 'block';
-
-    const title = document.getElementById('game-over-title');
-    const subtitle = document.getElementById('game-over-subtitle');
-    if (tournamentOutcome.wasTournamentMatch) {
-        if (title) {
-            title.innerText = tournamentOutcome.headline || 'MATCH COMPLETE';
-            title.style.color = '#c4b5fd';
-        }
-        if (subtitle) {
-            const detailEl = document.createElement('div');
-            detailEl.style.cssText = 'font-weight: bold; color: #e9d5ff;';
-            detailEl.textContent = tournamentOutcome.detail || '';
-            const statsEl = document.createElement('div');
-            statsEl.style.cssText = 'font-size: 0.9rem; color: #cbd5e1; margin-top: 4px;';
-            statsEl.textContent = `Duration: ${formatMatchTime(result.gameTime)} · Blue Kills: ${game.killsBlue} · Red Kills: ${game.killsRed}`;
-            subtitle.replaceChildren(detailEl, statsEl);
-        }
-    } else if (result.outcome === 'Defeat') {
-        if (title) { title.innerText = 'DEFEAT'; title.style.color = '#ef4444'; }
-        if (subtitle) {
-            const reasonEl = document.createElement('div');
-            reasonEl.style.cssText = 'font-weight: bold; color: #fca5a5;';
-            reasonEl.textContent = result.endReason || 'Your forces were overwhelmed.';
-            const detailEl = document.createElement('div');
-            detailEl.style.cssText = 'font-size: 0.86rem; color: #cbd5e1; margin-top: 4px;';
-            detailEl.textContent = result.scenarioSubtitle || '';
-            subtitle.replaceChildren(reasonEl, ...(result.scenarioSubtitle ? [detailEl] : []));
-        }
-    } else {
-        if (title) { title.innerText = 'VICTORY'; title.style.color = '#3b82f6'; }
-        if (subtitle) {
-            const starsEl = document.createElement('div');
-            starsEl.style.cssText = 'font-size: 1.5rem; color: #fbbf24; margin-bottom: 6px;';
-            starsEl.textContent = '⭐'.repeat(result.stars);
-            const nameEl = document.createElement('div');
-            nameEl.style.cssText = 'font-weight: bold; color: #93c5fd;';
-            nameEl.textContent = result.endReason || result.scenarioSubtitle || 'Objective Completed';
-            const statsEl = document.createElement('div');
-            statsEl.style.cssText = 'font-size: 0.9rem; color: #d1d5db; margin-top: 4px;';
-            statsEl.textContent = `Time: ${Math.floor(result.gameTime / 60)}m ${Math.floor(result.gameTime % 60)}s | Kills: ${result.kills} | Losses: ${result.losses}`;
-            subtitle.replaceChildren(starsEl, nameEl, statsEl);
-        }
-        if (result.scenarioId) recordScenarioVictory(result.scenarioId, result.stars);
-    }
-    const scoreboardSlot = document.getElementById('post-match-scoreboard');
-    if (scoreboardSlot) {
-        if (result.analytics) {
-            const finishedReplay = game.lastFinishedReplay;
-            renderPostMatchScoreboard(scoreboardSlot, result.analytics, game.localPlayerIndex, {
-                replay: finishedReplay,
-                onJumpToReplay: finishedReplay
-                    ? (timestampMs, x, y) => {
-                        game.audio.playUIClick();
-                        hideMatchOverlays();
-                        game.replayViewer.startPlaybackAt(finishedReplay, timestampMs, x, y);
-                    }
-                    : undefined,
-            });
-        } else {
-            scoreboardSlot.replaceChildren();
-        }
-    }
-    const watchReplayBtn = document.getElementById('watch-replay-btn');
-    const downloadReplayBtn = document.getElementById('download-replay-btn');
-    const restartGameBtn = document.getElementById('restart-game-btn');
-    const hasReplay = Boolean(result.replayId || game.lastFinishedReplay);
-    if (watchReplayBtn) watchReplayBtn.style.display = hasReplay ? 'inline-flex' : 'none';
-    if (downloadReplayBtn) downloadReplayBtn.style.display = hasReplay ? 'inline-flex' : 'none';
-    if (restartGameBtn) {
-        const isSkirmish = !game.currentScenario || game.currentScenario.campaign === 'Skirmish';
-        restartGameBtn.textContent = isSkirmish ? 'Rematch' : 'Restart Mission';
-    }
-
-    document.getElementById('game-over-screen')?.classList.remove('hidden');
-
-    try {
-        saveEntry({
-            mode: result.scenarioId || 'Sandbox',
-            outcome: result.outcome,
-            waves: result.wave,
-            kills: result.kills,
-            unitsLost: result.losses,
-            goldEarned: result.gold,
-            timeSurvived: Math.floor(result.gameTime),
-            timestamp: Date.now()
-        });
-    } catch (err) {
-        console.warn('Failed to record leaderboard entry:', err);
-    }
-}
-game.onMatchEnded = showMatchResult;
-
-/** Back to the main menu in-app; the next startGame resets the world. */
-function quitToMainMenu() {
-    tournamentController.handleQuitToMenu();
-    game.quitToMenu();
-    hideMatchOverlays();
-    if (mainMenu) mainMenu.classList.remove('hidden');
-    renderCampaignScenarios(); // refresh completed marks and stars
-}
-
-/**
- * Restarts the current scenario in-app. A multiplayer restart is not
- * coordinated between peers, so there it falls back to the menu.
- */
-function restartCurrentScenario() {
-    const curScenario = game.currentScenario;
-    const curId = curScenario?.id;
-    if (!curId || game.isMultiplayer || game.lockstepController.isMultiplayerActive) {
-        quitToMainMenu();
-        return;
-    }
-    const isBuiltIn = Boolean(Scenarios[curId]);
-    const customClone = isBuiltIn ? null : structuredClone(curScenario);
-    game.quitToMenu();
-    hideMatchOverlays();
-    if (customClone) {
-        game.startGame(customClone);
-    } else {
-        game.startGame(curId);
-    }
-}
-
-const restartBtn = document.getElementById('restart-game-btn');
-if (restartBtn) restartBtn.addEventListener('click', () => {
-    game.audio.playUIClick();
-    restartCurrentScenario();
+const matchFlow = createMatchFlowController({
+    game,
+    tournamentController,
+    mainMenuEl: mainMenu,
+    hideFloatingHuds: () => hudOrchestrator.hideFloatingHuds(),
+    onRenderCampaignScenarios: () => renderCampaignScenarios(),
 });
-
-if (nextChapterBtn) {
-    nextChapterBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        const nextId = game.currentScenario?.unlocks?.[0];
-        if (nextId && Scenarios[nextId]) {
-            hideMatchOverlays();
-            game.startGame(nextId);
-        } else {
-            quitToMainMenu();
-        }
-    });
-}
-
-if (returnMenuBtn) {
-    returnMenuBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        quitToMainMenu();
-    });
-}
-
-const watchReplayBtn = document.getElementById('watch-replay-btn');
-if (watchReplayBtn) {
-    watchReplayBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        const rep = game.lastFinishedReplay;
-        if (rep) {
-            hideMatchOverlays();
-            game.replayViewer.startPlayback(rep);
-        }
-    });
-}
-
-const downloadReplayBtn = document.getElementById('download-replay-btn');
-if (downloadReplayBtn) {
-    downloadReplayBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        const rep = game.lastFinishedReplay;
-        if (rep) {
-            ReplayManager.downloadReplayFile(rep);
-            downloadReplayBtn.textContent = 'Replay Downloaded';
-            setTimeout(() => { downloadReplayBtn.textContent = 'Download Replay'; }, 2000);
-        }
-    });
-}
-
-const pauseMenu = document.getElementById('pause-menu') as HTMLDivElement;
-const resumeBtn = document.getElementById('resume-btn');
-const pauseDownloadReplayBtn = document.getElementById('pause-download-replay-btn');
-const restartLevelBtn = document.getElementById('restart-level-btn');
-const quitMenuBtn = document.getElementById('quit-menu-btn');
-if (resumeBtn) {
-    resumeBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        game.setPaused(false);
-        pauseMenu.classList.add('hidden');
-    });
-    resumeBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
-if (pauseDownloadReplayBtn) {
-    pauseDownloadReplayBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        const snap = game.replayManager.createLiveSnapshot(game.gameTime);
-        if (snap) {
-            ReplayManager.downloadReplayFile(snap);
-            pauseDownloadReplayBtn.textContent = 'Replay Downloaded';
-            setTimeout(() => { pauseDownloadReplayBtn.textContent = 'Download Battle Replay'; }, 2000);
-        }
-    });
-    pauseDownloadReplayBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
-if (restartLevelBtn) {
-    restartLevelBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        restartCurrentScenario();
-    });
-    restartLevelBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
-if (quitMenuBtn) {
-    quitMenuBtn.addEventListener('click', () => {
-        game.audio.playUIClick();
-        quitToMainMenu();
-    });
-    quitMenuBtn.addEventListener('mouseenter', () => game.audio.playUIHover());
-}
-
-const menuBtn = document.getElementById('menu-btn');
-
-function togglePauseMenu() {
-    if (game.isPlaying && !game.isGameOver) {
-        game.audio.playUIClick();
-        game.setPaused(!game.isPaused);
-        if (game.isPaused) {
-            pauseMenu.classList.remove('hidden');
-        } else {
-            pauseMenu.classList.add('hidden');
-        }
-        updatePauseDisplay();
-    }
-}
-
-if (menuBtn) menuBtn.addEventListener('click', togglePauseMenu);
-if (spectatorMenuBtn) spectatorMenuBtn.addEventListener('click', togglePauseMenu);
-
-// --- Speed Controls ---
-const pausePlayBtn = document.getElementById('pause-btn');
-const speedBtn = document.getElementById('speed-btn');
-const speedLevels = [1, 2, 4];
-const speedLabels = ['▶ 1x', '▶▶ 2x', '▶▶▶ 4x'];
-let currentSpeedIdx = 0;
-
-function updateSpeedDisplay() {
-    if (speedBtn) speedBtn.textContent = speedLabels[currentSpeedIdx];
-    if (spectatorSpeedBtn) spectatorSpeedBtn.textContent = speedLabels[currentSpeedIdx];
-}
-
-function updatePauseDisplay() {
-    const title = game.isPaused ? 'Play (Space)' : 'Pause (Space)';
-    const iconName = game.isPaused ? 'play' : 'pause';
-    if (pausePlayBtn) {
-        pausePlayBtn.title = title;
-        pausePlayBtn.replaceChildren(lucideIcon(iconName));
-        refreshIcons(pausePlayBtn);
-    }
-    if (spectatorPauseBtn) {
-        spectatorPauseBtn.title = title;
-        spectatorPauseBtn.replaceChildren(lucideIcon(iconName));
-        refreshIcons(spectatorPauseBtn);
-    }
-}
-
-function togglePause() {
-    game.audio.playUIClick();
-    game.setPaused(!game.isPaused);
-    updatePauseDisplay();
-}
-
-function cycleSpeed() {
-    game.audio.playUIClick();
-    currentSpeedIdx = (currentSpeedIdx + 1) % speedLevels.length;
-    game.gameSpeed = speedLevels[currentSpeedIdx];
-    updateSpeedDisplay();
-}
-
-if (pausePlayBtn) pausePlayBtn.addEventListener('click', togglePause);
-if (spectatorPauseBtn) spectatorPauseBtn.addEventListener('click', togglePause);
-
-if (speedBtn) speedBtn.addEventListener('click', cycleSpeed);
-if (spectatorSpeedBtn) spectatorSpeedBtn.addEventListener('click', cycleSpeed);
+game.onMatchEnded = (result) => matchFlow.showMatchResult(result);
 
 // --- Combat Alert Banner Interaction ---
 if (combatAlertBanner) {
@@ -1563,10 +1130,10 @@ function updateUI() {
     if (techTreeModal.isOpen()) techTreeModal.render();
     tacticalMinimapBar.setVisible(game.isPlaying && !game.isGameOver && Boolean(mainMenu?.classList.contains('hidden')));
     tacticalMoraleHUD.update();
-    updateTDTopBar();
-    updateSuperweaponTopBar();
+    hudOrchestrator.updateTDTopBar();
+    hudOrchestrator.updateSuperweaponTopBar();
     castleLifeModal.update();
-    updateMusicPillUI();
+    hudOrchestrator.updateMusicPillUI();
 
     if (cachedDocBadge && cachedDocText) {
         if (game.playerDoctrine) {
@@ -1721,6 +1288,9 @@ function updateUI() {
             weatherForecastModal.render();
         }
     }
+
+    const showActiveMatchHuds = game.isPlaying && !game.isGameOver && !game.isAIVsAI && !game.replayViewer.isActive;
+    hudOrchestrator.updateFloatingHuds(showActiveMatchHuds);
 
     // Layer Toggle HUD indicator
     if (layerToggleText) {
@@ -1976,6 +1546,7 @@ function elementModalAdapter(getEl: () => HTMLElement | null, onClose?: () => vo
 }
 
 const escapeModalStack: ModalClosable[] = [
+    codexModal,
     elementModalAdapter(() => document.getElementById('doctrine-modal')),
     elementModalAdapter(() => recipeBookModal),
     elementModalAdapter(() => diplomacyModal),
@@ -1994,11 +1565,12 @@ const escapeModalStack: ModalClosable[] = [
 
 const modalFocusTrap = new ModalFocusTrap();
 attachModalFocusObservers([
+    codexModal.overlayEl,
     settingsModal,
     diplomacyModal,
     objectivesModal,
     recipeBookModal,
-    pauseMenu,
+    matchFlow.pauseMenuEl,
     tournamentController.modal.overlayEl,
     document.getElementById('exchange-modal'),
     document.getElementById('doctrine-modal'),
@@ -2021,15 +1593,13 @@ game.hotkeyRouter.register('modal', (e) => {
         game.superweaponManager.cancelTargeting();
         return true;
     }
+    if (game.interactionMode === 'InvokeCelestialWrath') {
+        game.interactionMode = 'Select';
+        updateUI();
+        return true;
+    }
     if (game.isPlaying && !game.isGameOver) {
-        game.audio.playUIClick();
-        game.setPaused(!game.isPaused);
-        if (game.isPaused) {
-            pauseMenu.classList.remove('hidden');
-        } else {
-            pauseMenu.classList.add('hidden');
-        }
-        updatePauseDisplay();
+        matchFlow.togglePauseMenu();
         return true;
     }
     return false;
@@ -2049,8 +1619,7 @@ game.hotkeyRouter.register('global', (e) => {
         e.preventDefault();
         if (game.loadSavedMatch(QUICKSAVE_SLOT_ID)) {
             mainMenu?.classList.add('hidden');
-            pauseMenu?.classList.add('hidden');
-            document.getElementById('game-over-screen')?.classList.add('hidden');
+            matchFlow.hideMatchOverlays();
             updateUI();
         }
         return true;
@@ -2119,9 +1688,7 @@ game.hotkeyRouter.register('global', (e) => {
     const kb = game.keybinds;
     if (kb.matches('pause', e)) {
         e.preventDefault();
-        game.audio.playUIClick();
-        game.setPaused(!game.isPaused);
-        updatePauseDisplay();
+        matchFlow.togglePause();
         return true;
     }
     if (kb.matches('objectives', e) && objectivesModal) {
@@ -2133,17 +1700,11 @@ game.hotkeyRouter.register('global', (e) => {
         return true;
     }
     if (kb.matches('speedUp', e)) {
-        game.audio.playUIClick();
-        currentSpeedIdx = Math.min(currentSpeedIdx + 1, speedLevels.length - 1);
-        game.gameSpeed = speedLevels[currentSpeedIdx];
-        updateSpeedDisplay();
+        matchFlow.stepSpeed(1);
         return true;
     }
     if (kb.matches('speedDown', e)) {
-        game.audio.playUIClick();
-        currentSpeedIdx = Math.max(currentSpeedIdx - 1, 0);
-        game.gameSpeed = speedLevels[currentSpeedIdx];
-        updateSpeedDisplay();
+        matchFlow.stepSpeed(-1);
         return true;
     }
     if ((e.code === 'Tab' || kb.matches('toggleLayer', e)) && game.getSelectionSummary().length === 0) {

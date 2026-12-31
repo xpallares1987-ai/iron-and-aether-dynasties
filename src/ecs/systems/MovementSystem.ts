@@ -1,6 +1,6 @@
 import { simulationRandom } from '../../core/DeterministicRandom';
 import type { GameContext } from '../Systems';
-import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities, MaterializeTimer, MoraleState } from '../Components';
+import { Masks, ComponentMask, Transform, Velocity, Faction, UnitType, WorkerState, Squad, UnitStance, Patrol, Combat, MAX_ENTITIES, SquadTargetX, SquadTargetY, FormationOffsetX, FormationOffsetY, BuffType, BuffTimer, StatusEffects, WorkerTargetEntity, GarrisonedIn, TradeCaravanState, PetCompanionState, EspionageState, GlobalEspionageTech, TunnelBorerState, CityStates, WorldBossSlayerBuff, TacticalMicroState, TacticalCoverState, ActiveEntities, MaterializeTimer, MoraleState, GlobalCelestialState } from '../Components';
 import { isStaticStructure, isFlyingType } from '../structureTypes';
 import { acquireDistSqBuffer, acquireQueryBuffer, queryGridCircleInto, releaseDistSqBuffer, releaseQueryBuffer } from '../EntityPool';
 import { getFormationSpeedMultiplier } from '../../morale/Formations';
@@ -8,6 +8,9 @@ import { computeColumnToLineFanOut, type Vec2 } from './SteeringHelpers';
 import { getCoreAbilitySpeedMultiplier } from '../../combat/UnitAbilities';
 import { computeAsymmetricSpeedMultiplier, type AsymmetricMovementContext } from '../../combat/FactionAsymmetry';
 import { TileType } from '../../map/MapGenerator';
+import { computeEnvironmentGroundSpeedMultiplier } from '../../weather/WeatherModifiers';
+import { computeTerrainTileModifiers } from '../../map/TerrainTactics';
+import type { WeatherType } from '../../weather/WeatherManager';
 
 // Reusable per-tick squad aggregation buffers (zero allocations per tick).
 const SQUAD_COM_X = new Float32Array(20);
@@ -79,9 +82,14 @@ const getUnitSpeed = (i: number, t: number, darkness: number, factionId: number,
         baseSpeed *= (1 + (darkness / 0.6) * 0.4);
     }
     
-    // Blizzard Weather Slow (-20% for ground non-naval units)
-    if (weather === 'Blizzard' && t !== 24 && t !== 25 && t !== 50 && t !== 47 && t !== 48 && t !== 49 && t !== 56 && t !== 57 && t !== 58 && t !== 59 && t !== 60 && t !== 61 && t !== 62 && t !== 63 && t !== 64 && t !== 65 && t !== 66 && t !== 67) {
-        baseSpeed *= 0.8;
+    // Dynamic Weather & Season ground speed multiplier (non-flying, non-naval units)
+    const isAirOrNaval = isFlyingType(t) || t === 24 || t === 25 || t === 50 || t === 47 || t === 48 || t === 49 || (t >= 56 && t <= 67);
+    if (!isAirOrNaval) {
+        const envSpeedMult = computeEnvironmentGroundSpeedMultiplier(
+            (weather as WeatherType | undefined) ?? 'Clear',
+            GlobalCelestialState.currentSeason,
+        );
+        baseSpeed *= envSpeedMult;
     }
 
     if (StatusEffects.slowTimer[i] > 0) {
@@ -741,20 +749,36 @@ export function movementSystem(ctx: GameContext) {
                 if (speed > 5) {
                     const facName = myFac === 0 ? ctx.playerFaction : (myFac === 1 ? ctx.aiFaction : '');
                     let asymSpeedMult = 1.0;
-                    if (facName && ctx.tileGrid) {
-                        const tc = Math.floor(myX / 20);
-                        const tr = Math.floor(myY / 20);
-                        const tile = (ctx.tileGrid[tc]?.[tr] ?? TileType.Grass) as TileType;
+                    let terrainSpeedMult = 1.0;
+                    if (ctx.tileGrid && ctx.tileGrid.length > 0) {
                         const mapCols = ctx.tileGrid.length;
+                        const mapRows = ctx.tileGrid[0]?.length ?? 1;
+                        const tc = Math.max(0, Math.min(mapCols - 1, Math.floor(myX / 20)));
+                        const tr = Math.max(0, Math.min(mapRows - 1, Math.floor(myY / 20)));
+                        const tile = (ctx.tileGrid[tc]?.[tr] ?? TileType.Grass) as TileType;
                         const bIdx = tr * mapCols + tc;
                         const onBlight = Boolean(ctx.blightMap && bIdx >= 0 && bIdx < ctx.blightMap.length && ctx.blightMap[bIdx] === 1);
-                        ASYM_MOVE_CTX.factionName = facName;
-                        ASYM_MOVE_CTX.tile = tile;
-                        ASYM_MOVE_CTX.onBlight = onBlight;
-                        ASYM_MOVE_CTX.isNight = ctx.darkness > 0.25;
-                        asymSpeedMult = computeAsymmetricSpeedMultiplier(ASYM_MOVE_CTX);
+                        if (facName) {
+                            ASYM_MOVE_CTX.factionName = facName;
+                            ASYM_MOVE_CTX.tile = tile;
+                            ASYM_MOVE_CTX.onBlight = onBlight;
+                            ASYM_MOVE_CTX.isNight = ctx.darkness > 0.25;
+                            asymSpeedMult = computeAsymmetricSpeedMultiplier(ASYM_MOVE_CTX);
+                        }
+                        const isAirOrNavalUnit = isFlyingType(t) || t === 24 || t === 25 || t === 50 || t === 47 || t === 48 || t === 49 || (t >= 56 && t <= 67);
+                        if (!isAirOrNavalUnit) {
+                            const elev = ctx.getElevationAt ? ctx.getElevationAt(myX, myY) : 1;
+                            // Avoid double-stacking Blight speed if faction asymmetry already accounted for it
+                            const effTile = (tile === TileType.Blight && onBlight && facName === 'Undead') ? TileType.Grass : tile;
+                            terrainSpeedMult = computeTerrainTileModifiers(
+                                effTile,
+                                elev,
+                                Boolean(ctx.isWaterFrozen),
+                                facName || undefined,
+                            ).speedMultiplier;
+                        }
                     }
-                    const stepSpeed = unitSpeed * asymSpeedMult;
+                    const stepSpeed = unitSpeed * Math.max(0.55, Math.min(1.45, asymSpeedMult * terrainSpeedMult));
                     Transform.x[i] += (vx / speed) * stepSpeed * ctx.dt;
                     Transform.y[i] += (vy / speed) * stepSpeed * ctx.dt;
                     

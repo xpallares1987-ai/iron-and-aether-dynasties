@@ -1,7 +1,7 @@
 import type { Game } from '../Game';
 import { 
     ActiveEntities, DynasticAgeState, SacredSiteState, Masks, ComponentMask, Transform, 
-    Combat, Faction 
+    Combat, Faction, Render, UnitType 
 } from '../ecs/Components';
 import { SKIRMISH_OBJECTIVES, getFactionObjectiveBonuses } from '../world/SkirmishObjectives';
 
@@ -258,7 +258,120 @@ export class DynasticManager {
         );
     }
 
-    public completeAgeUp(faction: number, targetAge: number, landmarkType: number) {
+    public getActiveLandmarks(faction: number): LandmarkDef[] {
+        const list: LandmarkDef[] = [];
+        const ids = [
+            DynasticAgeState.landmarkChoice1[faction],
+            DynasticAgeState.landmarkChoice2[faction],
+            DynasticAgeState.landmarkChoice3[faction],
+        ];
+        for (const id of ids) {
+            if (id && LANDMARK_DATABASE[id]) list.push(LANDMARK_DATABASE[id]);
+        }
+        return list;
+    }
+
+    /** Returns market/caravan trade profit bonus fraction (e.g. 0.15 for Chamber of Commerce). */
+    public getTradeMarginBonus(faction: number): number {
+        return DynasticAgeState.landmarkChoice1[faction] === 170 ? 0.15 : 0;
+    }
+
+    /**
+     * Lockstep-safe Age Advancement with an Asymmetrical Landmark.
+     * Validates cost, spawns the Landmark structure near the faction's base,
+     * records replay/alert telemetry, and completes the Age transition.
+     */
+    public advanceAgeWithLandmark(faction: number, landmarkType: number): boolean {
+        const currentAge = DynasticAgeState.currentAge[faction] || 1;
+        if (currentAge >= 4) return false;
+        const targetAge = currentAge + 1;
+        const lDef = LANDMARK_DATABASE[landmarkType];
+        if (!lDef || lDef.toAge !== targetAge) return false;
+
+        const cost = this.getAgeUpCost(targetAge);
+        if (!this.game.spendFor(faction, { food: cost.food, gold: cost.gold })) return false;
+
+        const basePos = faction === 0
+            ? this.game.mapManager?.playerBase ?? { x: 240, y: 240 }
+            : this.game.mapManager?.enemyBase ?? { x: 1800, y: 1200 };
+        const lx = basePos.x + (targetAge === 2 ? -90 : (targetAge === 3 ? 90 : 0));
+        const ly = basePos.y + (targetAge === 4 ? 90 : -70);
+
+        const lid = this.game.ecs.createEntity(
+            ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
+        );
+        if (lid !== -1) {
+            Transform.x[lid] = lx;
+            Transform.y[lid] = ly;
+            Transform.prevX[lid] = lx;
+            Transform.prevY[lid] = ly;
+            Faction[lid] = faction;
+            Render.radius[lid] = 30;
+            Render.color[lid] = lDef.color || 0xfbbf24;
+            UnitType[lid] = lDef.unitType;
+            Combat.hp[lid] = 2500;
+            Combat.maxHp[lid] = 2500;
+        }
+
+        this.completeAgeUp(faction, targetAge, landmarkType, lx, ly);
+        return true;
+    }
+
+    /**
+     * Lockstep-safe Monumental Wonder construction in Age IV.
+     */
+    public constructWonder(faction: number): boolean {
+        const currentAge = DynasticAgeState.currentAge[faction] || 1;
+        if (currentAge < 4) return false;
+        const existingId = DynasticAgeState.wonderEntityId[faction];
+        if (existingId !== -1 && Masks[existingId] !== 0 && Combat.hp[existingId] > 0) return false;
+
+        const cost = this.getWonderCost();
+        if (!this.game.spendFor(faction, { gold: cost.gold, wood: cost.wood, stone: cost.stone })) return false;
+
+        const basePos = faction === 0
+            ? this.game.mapManager?.playerBase ?? { x: 240, y: 240 }
+            : this.game.mapManager?.enemyBase ?? { x: 1800, y: 1200 };
+        const wx = basePos.x + (faction === 0 ? 120 : -120);
+        const wy = basePos.y;
+
+        const wid = this.game.ecs.createEntity(
+            ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
+        );
+        if (wid === -1) return false;
+
+        Transform.x[wid] = wx;
+        Transform.y[wid] = wy;
+        Transform.prevX[wid] = wx;
+        Transform.prevY[wid] = wy;
+        Faction[wid] = faction;
+        Render.radius[wid] = 45;
+        Render.color[wid] = 0xf59e0b;
+        UnitType[wid] = 194;
+        Combat.hp[wid] = 6000;
+        Combat.maxHp[wid] = 6000;
+        DynasticAgeState.wonderEntityId[faction] = wid;
+
+        this.game.audio?.playSpatial?.('build', wx, wy, 0, 0);
+        const isLocal = faction === (this.game.localPlayerIndex ?? 0);
+        if ((this.game as any).alerts?.push) {
+            (this.game as any).alerts.push({
+                category: 'objective',
+                priority: 'critical',
+                title: isLocal ? 'Monumental Wonder Constructed!' : 'Enemy Constructed a Wonder!',
+                detail: isLocal
+                    ? 'Defend your Wonder for 10:00 to claim Dynastic Victory'
+                    : 'Destroy the enemy Wonder before the 10:00 countdown ends',
+                x: wx,
+                y: wy,
+                gameTimeSec: this.game.gameTime || 0,
+            });
+            this.game.renderManager?.addMinimapPing?.(wx, wy, 0xf59e0b, 3.0);
+        }
+        return true;
+    }
+
+    public completeAgeUp(faction: number, targetAge: number, landmarkType: number, lx?: number, ly?: number) {
         DynasticAgeState.currentAge[faction] = targetAge;
         DynasticAgeState.ageUpInProgress[faction] = 0;
         DynasticAgeState.ageUpProgress[faction] = 0;
@@ -269,13 +382,42 @@ export class DynasticManager {
 
         const lDef = LANDMARK_DATABASE[landmarkType];
         const lName = lDef ? lDef.name : 'Great Landmark';
+        const px = lx ?? this.game.camera?.x ?? 0;
+        const py = ly ?? this.game.camera?.y ?? 0;
 
-        this.game.renderManager.spawnDamageText(
-            this.game.camera.x, this.game.camera.y - 40, 
-            `🌟 ADVANCED TO ${this.getAgeName(targetAge).toUpperCase()}! (${lName})`, 
+        this.game.renderManager?.spawnDamageText?.(
+            px, py - 40,
+            `🌟 ADVANCED TO ${this.getAgeName(targetAge).toUpperCase()}! (${lName})`,
             false, 0xfbbf24
         );
-        this.game.audio.playAgeUpFanfare();
+        this.game.audio?.playAgeUpFanfare?.();
+
+        const isLocal = faction === (this.game.localPlayerIndex ?? 0);
+        if ((this.game as any).alerts?.push) {
+            (this.game as any).alerts.push({
+                category: 'upgrade',
+                priority: 'high',
+                title: isLocal
+                    ? `Advanced to ${this.getAgeName(targetAge)}`
+                    : `Rival Reached ${this.getAgeName(targetAge)}`,
+                detail: lDef ? `${lDef.name}: ${lDef.perkSummary}` : lName,
+                x: px,
+                y: py,
+                gameTimeSec: this.game.gameTime || 0,
+            });
+            this.game.renderManager?.addMinimapPing?.(px, py, 0xfbbf24, 2.4);
+        }
+
+        this.game.replayManager?.recordCombatEvent?.({
+            timestampMs: Math.round((this.game.gameTime || 0) * 1000),
+            turn: this.game.lockstepController?.currentTurn ?? 0,
+            kind: 'objective',
+            faction,
+            x: px,
+            y: py,
+            summary: `${faction === 0 ? 'Player' : 'Enemy'} reached ${this.getAgeName(targetAge)}`,
+            detail: lDef ? `${lDef.name} (${lDef.perkSummary})` : lName,
+        });
     }
 
     public update(dt: number) {

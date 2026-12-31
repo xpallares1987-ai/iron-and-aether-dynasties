@@ -184,3 +184,110 @@ export function computeHighGroundModifiers(
         isUphillPenalty: false,
     };
 }
+
+export interface TerrainTacticalModifiers {
+    name: string;
+    shortBadge: string;
+    tone: 'buff' | 'debuff' | 'alert' | 'neutral';
+    speedMultiplier: number;
+    /** Damage taken multiplier (>1 = exposed, <1 = defensive cover). */
+    damageTakenMultiplier: number;
+    visionMultiplier: number;
+    summary: string;
+}
+
+/**
+ * Computes tile + elevation tactical footing modifiers for ground units and HUD inspection.
+ */
+export function computeTerrainTileModifiers(
+    tile: TileType,
+    elevation: number,
+    isWaterFrozen: boolean = false,
+    factionName?: string,
+): TerrainTacticalModifiers {
+    if (tile === TileType.Water && isWaterFrozen) {
+        return {
+            name: 'Frozen Ice Bridge',
+            shortBadge: 'Ice ⚠+12% Dmg',
+            tone: 'alert',
+            speedMultiplier: 0.92,
+            damageTakenMultiplier: 1.12,
+            visionMultiplier: 1.0,
+            summary: 'Passable frozen river: exposed footing (+12% damage taken, melts when Blizzard ends).',
+        };
+    }
+
+    if (elevation >= ELEVATION_HIGH || tile === TileType.Rock) {
+        return {
+            name: 'High Ground Ridge',
+            shortBadge: 'Ridge ▲+18% Dmg',
+            tone: 'buff',
+            speedMultiplier: 0.96,
+            damageTakenMultiplier: 0.92,
+            visionMultiplier: 1.25,
+            summary: 'Elevated ridge: +18% downhill ranged damage, +25% vision radius, -8% incoming damage.',
+        };
+    }
+
+    if (tile === TileType.Blight) {
+        const isUndead = factionName === 'Undead';
+        return {
+            name: 'Blighted Soil',
+            shortBadge: isUndead ? 'Blight ▲+15% Spd' : 'Blight ▼-8% Spd',
+            tone: isUndead ? 'buff' : 'debuff',
+            speedMultiplier: isUndead ? 1.15 : 0.92,
+            damageTakenMultiplier: isUndead ? 0.92 : 1.0,
+            visionMultiplier: 1.0,
+            summary: isUndead
+                ? 'Unholy ground empowers Pale Dominion forces (+15% speed, -8% damage taken).'
+                : 'Corrupted ground slows living troops (-8% march speed).',
+        };
+    }
+
+    if (tile === TileType.Dirt) {
+        return {
+            name: 'Marching Road',
+            shortBadge: 'Road ▲+8% Spd',
+            tone: 'buff',
+            speedMultiplier: 1.08,
+            damageTakenMultiplier: 1.0,
+            visionMultiplier: 1.0,
+            summary: 'Hard-packed road grants +8% ground movement speed.',
+        };
+    }
+
+    if (tile === TileType.Sand) {
+        return {
+            name: 'Sand / River Ford',
+            shortBadge: 'Ford ▼Exposed',
+            tone: 'debuff',
+            speedMultiplier: 0.92,
+            damageTakenMultiplier: 1.08,
+            visionMultiplier: 1.0,
+            summary: 'Loose sand & shallow ford: -8% speed and +8% incoming damage.',
+        };
+    }
+
+    if (tile === TileType.Snow) {
+        return {
+            name: 'Deep Snow',
+            shortBadge: 'Snow ▼-10% Spd',
+            tone: 'debuff',
+            speedMultiplier: 0.9,
+            damageTakenMultiplier: 1.0,
+            visionMultiplier: 1.0,
+            summary: 'Snowdrifts slow ground infantry and siege (-10% march speed).',
+        };
+    }
+
+    return {
+        name: 'Open Plains',
+        shortBadge: 'Plains',
+        tone: 'neutral',
+        speedMultiplier: 1.0,
+        damageTakenMultiplier: 1.0,
+        visionMultiplier: 1.0,
+        summary: 'Standard level footing with no terrain penalties.',
+    };
+}
+

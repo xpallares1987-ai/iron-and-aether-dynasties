@@ -1,6 +1,7 @@
 import type { Game } from '../../Game';
 import { GlobalCelestialState } from '../../ecs/Components';
 import { WEATHER_INFO, type WeatherType } from '../../weather/WeatherManager';
+import { computeEnvironmentModifiers } from '../../weather/WeatherModifiers';
 import { refreshIcons } from '../IconHelper';
 import { h, lucideIcon } from '../dom';
 
@@ -14,7 +15,9 @@ export class WeatherForecastModal {
         this.game = game;
         this.modal = document.getElementById('weather-forecast-modal');
         this.contentBody = document.getElementById('weather-forecast-content-body');
-        this.closeBtn = document.getElementById('weather-forecast-modal-close');
+        this.closeBtn =
+            document.getElementById('weather-forecast-modal-close-btn') ||
+            document.getElementById('weather-forecast-modal-close');
 
         if (this.closeBtn) {
             this.closeBtn.addEventListener('click', () => {
@@ -46,8 +49,21 @@ export class WeatherForecastModal {
         const almanac = this.game.weatherManager.getForecastAlmanac();
         const cur = almanac.current;
         const next = almanac.next;
+        const outlook = almanac.outlook;
         const curSeason = GlobalCelestialState.currentSeason;
         const isFrozen = this.game.mapManager.isWaterFrozen;
+        const env = computeEnvironmentModifiers({
+            weather: cur.id,
+            timeOfDay: GlobalCelestialState.timeOfDay,
+            dayCount: GlobalCelestialState.dayCount,
+            isDay: GlobalCelestialState.isDay,
+            season: curSeason,
+            celestialEvent: GlobalCelestialState.currentEvent,
+            darkness: this.game.darkness ?? 0,
+            isWaterFrozen: isFrozen,
+            isThawWarning: almanac.isThawWarning,
+            playerFaction: this.game.playerFaction,
+        });
 
         const weatherTypes: WeatherType[] = ['Clear', 'Rain', 'Blizzard', 'Sandstorm', 'Thunderstorm'];
         const seasons = ['Spring', 'Summer', 'Autumn', 'Winter'];
@@ -82,7 +98,7 @@ export class WeatherForecastModal {
                                 {
                                     style: `background: ${cur.color}33; color: ${cur.color}; border: 1px solid ${cur.color}; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold;`,
                                 },
-                                'ACTIVE FRONT',
+                                `DAY ${env.dayCount} · ${env.phaseLabel.toUpperCase()}`,
                             ),
                             isFrozen &&
                                 h(
@@ -90,7 +106,7 @@ export class WeatherForecastModal {
                                     {
                                         style: 'background: #0284c7; color: #fff; padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; font-weight: bold;',
                                     },
-                                    'RIVERS FROZEN',
+                                    almanac.isThawWarning ? 'THAW IN 5s!' : 'RIVERS FROZEN',
                                 ),
                         ),
                         h('p', { style: 'margin: 4px 0 0 0; color: #94a3b8; font-size: 0.95rem;' }, cur.description),
@@ -107,6 +123,36 @@ export class WeatherForecastModal {
                         },
                         `${cur.timeRemaining}s`,
                     ),
+                ),
+            ),
+            h(
+                'div',
+                {
+                    style: 'display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px;',
+                },
+                h(
+                    'div',
+                    { style: 'background: rgba(15,23,42,0.85); border: 1px solid #334155; border-radius: 6px; padding: 8px 10px;' },
+                    h('div', { style: 'font-size: 0.7rem; color: #94a3b8; text-transform: uppercase;' }, 'FoW Vision'),
+                    h('div', { style: 'font-size: 1.05rem; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums;' }, `${Math.round(env.visionMultiplier * 100)}%`),
+                ),
+                h(
+                    'div',
+                    { style: 'background: rgba(15,23,42,0.85); border: 1px solid #334155; border-radius: 6px; padding: 8px 10px;' },
+                    h('div', { style: 'font-size: 0.7rem; color: #94a3b8; text-transform: uppercase;' }, 'Ranged Dmg'),
+                    h('div', { style: 'font-size: 1.05rem; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums;' }, `${Math.round(env.rangedDamageMultiplier * 100)}%`),
+                ),
+                h(
+                    'div',
+                    { style: 'background: rgba(15,23,42,0.85); border: 1px solid #334155; border-radius: 6px; padding: 8px 10px;' },
+                    h('div', { style: 'font-size: 0.7rem; color: #94a3b8; text-transform: uppercase;' }, 'Magic Dmg'),
+                    h('div', { style: 'font-size: 1.05rem; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums;' }, `${Math.round(env.magicDamageMultiplier * 100)}%`),
+                ),
+                h(
+                    'div',
+                    { style: 'background: rgba(15,23,42,0.85); border: 1px solid #334155; border-radius: 6px; padding: 8px 10px;' },
+                    h('div', { style: 'font-size: 0.7rem; color: #94a3b8; text-transform: uppercase;' }, 'March Speed'),
+                    h('div', { style: 'font-size: 1.05rem; font-weight: 700; color: #f8fafc; font-variant-numeric: tabular-nums;' }, `${Math.round(env.groundSpeedMultiplier * 100)}%`),
                 ),
             ),
             h(
@@ -144,7 +190,7 @@ export class WeatherForecastModal {
                     'div',
                     { style: 'display: flex; align-items: center; gap: 8px; margin-bottom: 8px;' },
                     lucideIcon('compass', 'color: #38bdf8; width: 18px; height: 18px;'),
-                    h('strong', { style: 'color: #f8fafc; font-size: 0.95rem;' }, 'Incoming Weather Front'),
+                    h('strong', { style: 'color: #f8fafc; font-size: 0.95rem;' }, '3-Front Forecast Queue'),
                 ),
                 h(
                     'div',
@@ -153,15 +199,26 @@ export class WeatherForecastModal {
                     h(
                         'div',
                         null,
-                        h('div', { style: `color: ${next.color}; font-weight: bold; font-size: 1rem;` }, next.name),
+                        h('div', { style: `color: ${next.color}; font-weight: bold; font-size: 1rem;` }, `Next: ${next.name}`),
                         h(
                             'div',
                             { style: 'color: #94a3b8; font-size: 0.8rem; font-variant-numeric: tabular-nums;' },
-                            `Est. Arrival: in ${cur.timeRemaining} seconds`,
+                            `Arrives in ${cur.timeRemaining}s`,
                         ),
                     ),
                 ),
-                h('div', { style: 'color: #cbd5e1; font-size: 0.8rem; line-height: 1.4;' }, next.description),
+                h(
+                    'div',
+                    { style: 'display: flex; align-items: center; gap: 8px; padding-top: 8px; border-top: 1px solid rgba(148,163,184,0.2);' },
+                    lucideIcon(outlook.icon, `width: 18px; height: 18px; color: ${outlook.color};`),
+                    h(
+                        'div',
+                        { style: 'font-size: 0.8rem; color: #cbd5e1; font-variant-numeric: tabular-nums;' },
+                        `Outlook: `,
+                        h('strong', { style: `color: ${outlook.color};` }, outlook.name),
+                        ` (in ~${outlook.etaSecs}s)`,
+                    ),
+                ),
             ),
             h(
                 'div',
@@ -170,7 +227,7 @@ export class WeatherForecastModal {
                     'div',
                     { style: 'display: flex; align-items: center; gap: 8px; margin-bottom: 8px;' },
                     lucideIcon('sun', 'color: #4ade80; width: 18px; height: 18px;'),
-                    h('strong', { style: 'color: #f8fafc; font-size: 0.95rem;' }, '4-Season Planetary Cycle'),
+                    h('strong', { style: 'color: #f8fafc; font-size: 0.95rem;' }, '4-Season & Terrain Physics'),
                 ),
                 h(
                     'div',
@@ -178,7 +235,7 @@ export class WeatherForecastModal {
                     h(
                         'span',
                         { style: 'font-size: 0.9rem; color: #e2e8f0;' },
-                        'Current Season: ',
+                        'Season: ',
                         h('strong', { style: 'color: #4ade80;' }, curSeason),
                     ),
                     h(
@@ -189,17 +246,20 @@ export class WeatherForecastModal {
                 ),
                 h(
                     'div',
-                    { style: 'display: flex; gap: 6px;' },
+                    { style: 'display: flex; gap: 6px; margin-bottom: 8px;' },
                     ...seasons.map((s) => {
                         const isCur = s === curSeason;
                         return h(
                             'div',
                             {
-                                style: `flex: 1; text-align: center; padding: 6px; border-radius: 4px; background: ${isCur ? '#15803d' : 'rgba(15,23,42,0.8)'}; border: 1px solid ${isCur ? '#4ade80' : '#334155'};`,
+                                style: `flex: 1; text-align: center; padding: 5px; border-radius: 4px; background: ${isCur ? '#15803d' : 'rgba(15,23,42,0.8)'}; border: 1px solid ${isCur ? '#4ade80' : '#334155'};`,
                             },
                             h('div', { style: `font-size: 0.75rem; font-weight: bold; color: ${isCur ? '#fff' : '#94a3b8'};` }, s),
                         );
                     }),
+                ),
+                h('div', { style: 'color: #94a3b8; font-size: 0.74rem; line-height: 1.35;' },
+                    'Terrain: High Ground (+18% ranged dmg, +25% vision) · Roads (+8% spd) · Fords/Snow (-8 to -10% spd).',
                 ),
             ),
         );

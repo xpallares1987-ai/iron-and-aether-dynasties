@@ -12,6 +12,84 @@ export const CITY_STATE_FORCE_HP_FRACTION = 0.25;
 /** The conqueror must have a living combat unit this close to force it. */
 export const CITY_STATE_FORCE_RANGE = 300;
 
+export interface CityStatePerkMeta {
+    shortName: string;
+    perkTitle: string;
+    perkShort: string;
+    tributeGold: number;
+    tributeWood: number;
+    accentColor: string;
+    icon: string;
+}
+
+export const CITY_STATE_PERK_META: Record<CityStateData['type'], CityStatePerkMeta> = {
+    centaur: {
+        shortName: 'Centaur Steppes',
+        perkTitle: 'Plains Strider',
+        perkShort: '+15% Move Speed',
+        tributeGold: 50,
+        tributeWood: 30,
+        accentColor: '#f59e0b',
+        icon: 'wind',
+    },
+    goblin: {
+        shortName: 'Brassport',
+        perkTitle: 'Trade Monopoly',
+        perkShort: '+25g/m & -20% Market',
+        tributeGold: 75,
+        tributeWood: 30,
+        accentColor: '#38bdf8',
+        icon: 'coins',
+    },
+    troll: {
+        shortName: 'Dun Algaz',
+        perkTitle: 'Glacial Ward',
+        perkShort: '+20% Frost Ward',
+        tributeGold: 50,
+        tributeWood: 30,
+        accentColor: '#60a5fa',
+        icon: 'snowflake',
+    },
+};
+
+export function getFactionSuzeraintySummary(faction: number): {
+    suzerainCount: number;
+    hasSpeedPerk: boolean;
+    hasTradeMonopoly: boolean;
+    hasGlacialWard: boolean;
+    tributeGoldPerCycle: number;
+    tributeWoodPerCycle: number;
+} {
+    let suzerainCount = 0;
+    let hasSpeedPerk = false;
+    let hasTradeMonopoly = false;
+    let hasGlacialWard = false;
+    let tributeGoldPerCycle = 0;
+    let tributeWoodPerCycle = 0;
+
+    for (const cs of CityStates) {
+        if (cs.isRazed || cs.suzerain !== faction) continue;
+        suzerainCount++;
+        const meta = CITY_STATE_PERK_META[cs.type];
+        if (meta) {
+            tributeGoldPerCycle += meta.tributeGold;
+            tributeWoodPerCycle += meta.tributeWood;
+        }
+        if (cs.type === 'centaur') hasSpeedPerk = true;
+        else if (cs.type === 'goblin') hasTradeMonopoly = true;
+        else if (cs.type === 'troll') hasGlacialWard = true;
+    }
+
+    return {
+        suzerainCount,
+        hasSpeedPerk,
+        hasTradeMonopoly,
+        hasGlacialWard,
+        tributeGoldPerCycle,
+        tributeWoodPerCycle,
+    };
+}
+
 export class CityStateManager {
     private game: Game;
     private combatManager: CombatManager;
@@ -183,10 +261,37 @@ export class CityStateManager {
         }
 
         if (cs.suzerain !== prevSuzerain) {
-            const title = cs.suzerain === 0 ? '👑 YOU ARE NOW SUZERAIN OF ' : (cs.suzerain === 1 ? '⚠️ ENEMY AI BECAME SUZERAIN OF ' : '🕊️ LOST SUZERAINTY OVER ');
-            const col = cs.suzerain === 0 ? 0x10b981 : (cs.suzerain === 1 ? 0xef4444 : 0x94a3b8);
-            this.game.renderManager.spawnDamageText((-this.game.camera.x + window.innerWidth / 2) / this.game.camera.scale, (-this.game.camera.y + window.innerHeight / 2) / this.game.camera.scale - 90, `${title}${cs.name.toUpperCase()}`, false, col);
-            this.game.audio.playSpatial('alert', cs.x, cs.y, 0, 0);
+            const localIdx = this.game.localPlayerIndex ?? 0;
+            const title = cs.suzerain === localIdx ? '👑 YOU ARE NOW SUZERAIN OF ' : (cs.suzerain === 1 - localIdx ? '⚠️ ENEMY AI BECAME SUZERAIN OF ' : '🕊️ LOST SUZERAINTY OVER ');
+            const col = cs.suzerain === localIdx ? 0x10b981 : (cs.suzerain === 1 - localIdx ? 0xef4444 : 0x94a3b8);
+            const camScale = this.game.camera?.scale || 1;
+            const camX = this.game.camera?.x || 0;
+            const camY = this.game.camera?.y || 0;
+            const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const winH = typeof window !== 'undefined' ? window.innerHeight : 720;
+            this.game.renderManager?.spawnDamageText?.((-camX + winW / 2) / camScale, (-camY + winH / 2) / camScale - 90, `${title}${cs.name.toUpperCase()}`, false, col);
+            this.game.audio?.playSpatial?.('alert', cs.x, cs.y, 0, 0);
+
+            const meta = CITY_STATE_PERK_META[cs.type];
+            const alerts = (this.game as any).alerts;
+            if (alerts?.push) {
+                alerts.push({
+                    category: 'objective',
+                    priority: cs.suzerain === 1 - localIdx ? 'critical' : 'high',
+                    title: cs.suzerain === localIdx
+                        ? `Suzerain: ${meta?.shortName || cs.name}`
+                        : (cs.suzerain === 1 - localIdx
+                            ? `Rival Suzerain: ${meta?.shortName || cs.name}`
+                            : `Suzerainty Contested: ${meta?.shortName || cs.name}`),
+                    detail: meta
+                        ? `${meta.perkTitle} (${meta.perkShort}) · Tribute +${meta.tributeGold}g/+${meta.tributeWood}w`
+                        : 'Click to inspect City-State stronghold',
+                    x: cs.x,
+                    y: cs.y,
+                    gameTimeSec: this.game.gameTime || 0,
+                });
+            }
+            this.game.renderManager?.addMinimapPing?.(cs.x, cs.y, col, 2.4);
         }
     }
 
@@ -225,9 +330,21 @@ export class CityStateManager {
             timer: 90
         });
 
-        this.game.effectManager.addShockwave(cs.x, cs.y, 100, 0xfacc15, 0.8, 6, 0.4);
-        this.game.renderManager.spawnDamageText(cs.x, cs.y - 30, `⚔️ ${cs.name.toUpperCase()} CALLED TO ARMS! (4 Troops Marching)`, true, 0xfacc15);
-        this.game.audio.playSpatial('alert', cs.x, cs.y, 0, 0);
+        this.game.effectManager?.addShockwave?.(cs.x, cs.y, 100, 0xfacc15, 0.8, 6, 0.4);
+        this.game.renderManager?.spawnDamageText?.(cs.x, cs.y - 30, `⚔️ ${cs.name.toUpperCase()} CALLED TO ARMS! (4 Troops Marching)`, true, 0xfacc15);
+        this.game.audio?.playSpatial?.('alert', cs.x, cs.y, 0, 0);
+        if (faction === (this.game.localPlayerIndex ?? 0) && (this.game as any).alerts?.push) {
+            (this.game as any).alerts.push({
+                category: 'unit',
+                priority: 'high',
+                title: `${CITY_STATE_PERK_META[cs.type]?.shortName || cs.name} Levy Marching`,
+                detail: '4 allied City-State troops marching on the enemy stronghold',
+                x: cs.x,
+                y: cs.y,
+                gameTimeSec: this.game.gameTime || 0,
+            });
+            this.game.renderManager?.addMinimapPing?.(cs.x, cs.y, 0xfacc15, 2.2);
+        }
         return true;
     }
 

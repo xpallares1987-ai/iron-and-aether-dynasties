@@ -1,14 +1,41 @@
-import { cosmeticRandom } from '../../core/DeterministicRandom';
-import { IDENTITY_RIG, isIdentityRig, screenToWorld, uprightMatrix, viewBounds, worldToScreen } from '../../core/CameraView';
+import { IDENTITY_RIG, isIdentityRig, uprightMatrix, viewBounds } from '../../core/CameraView';
 import type { GameContext } from '../Systems';
-import { constructionStage } from '../../economy/ConstructionRules';
 import { materializeFraction } from '../../economy/Materialize';
-import { Masks, ComponentMask, Transform, Velocity, Render, Combat, Faction, UnitType, WorkerState, Selected, HitFlashTimer, VeterancyState, BuffType, BuffTimer, StatusEffects, ConstructionProgress, MaterializeTimer, UnitStance, HeroProgression, GroundItems, Garrison, GarrisonedIn, CreepState, FortificationState, NavalCombatState, OutpostState, TradeCaravanState, HeroRunes, PetCompanionState, StealthState, ObeliskState, RelicVaultState, UnitLayer, AvatarState, SiegeTowerState, DestructibleTerrainState, ActiveFlakClouds, AerialState, Flying, GlobalCelestialState, ActiveSeismicFissures, EspionageState, ActiveSatchelCharges, PoisonedBuildings, CityStates, WorldBossState, ActiveHazardAuras, MoraleState, SuperweaponState, TacticalCoverState, ActiveEntities, RadarState, ActiveRadarBlips, ActiveSatelliteScans, FortificationTrapState, ActivePitchInfernos, GeneratorState, PowerGridState, GhostMemory, FlareCooldowns } from '../Components';
-import { getVeterancyXpProgress } from '../../combat/Veterancy';
-import { computeHeroXpBarSpec, computeHitFlashVisual, computeVeterancyHudSpec, getChevronOffsets } from '../../render/CombatVisuals';
-import { getCoreAbilityRingVisual } from '../../combat/UnitAbilities';
+import {
+    ActiveEntities,
+    BuffTimer,
+    BuffType,
+    CityStates,
+    Combat,
+    ComponentMask,
+    ConstructionProgress,
+    DestructibleTerrainState,
+    EspionageState,
+    Faction,
+    FlareCooldowns,
+    FortificationState,
+    GarrisonedIn,
+    GlobalCelestialState,
+    HeroProgression,
+    HitFlashTimer,
+    Masks,
+    MaterializeTimer,
+    ObeliskState,
+    OutpostState,
+    Selected,
+    StatusEffects,
+    Transform,
+    UnitLayer,
+    UnitStance,
+    UnitType,
+    Velocity,
+    VeterancyState,
+    WorkerState,
+    WorldBossState,
+} from '../Components';
+import { computeHitFlashVisual } from '../../render/CombatVisuals';
 import { computeDayNightLighting } from '../../render/DayNightLighting';
-import { isStaticStructure } from '../structureTypes';
+import { computeVisionMultiplier } from '../../weather/WeatherModifiers';
 import {
     acquireDistSqBuffer,
     acquireQueryBuffer,
@@ -27,15 +54,12 @@ import {
     drawNightLightPools,
 } from './render/RenderLightingAndShadows';
 import {
-    drawConstructionSite,
     drawDragFormationPreview,
     drawGroundOrderPings,
-    drawMaterializeBar,
     drawSelectedFormationGuides,
     drawSelectedRangePreviews,
     drawStrategicNatoIcons,
     drawTacticalWaypointsAndRallies,
-    STAGE_TINT,
 } from './render/RenderTacticalOverlays';
 import {
     drawEnvironmentalAndWeatherEffects,
@@ -43,6 +67,22 @@ import {
     drawWorldObjectivesAndResources,
     redrawBlightAndStaticMap,
 } from './render/RenderMapAndMinimap';
+import {
+    drawEntityStatusOverlays,
+    drawMinimapEntityDot,
+    updateGhostMemoryOverlay,
+} from './render/RenderEntityOverlays';
+import {
+    drawGroundItemDrops,
+    drawHeroSpellVfx,
+    drawWorldBossTelegraphsAndHazards,
+} from './render/RenderBossTelegraphsAndVfx';
+import {
+    drawBattlefieldHazardDecals,
+    drawRadarAndFortificationOverlays,
+    drawSelectionBoxAndWallPreview,
+    drawWorldEntityAurasAndMechanics,
+} from './render/RenderWorldEntitiesAndStructures';
 
 export { getEntityVisionRadius, computeMaxVisionRadiusForFaction, isPointVisibleInFow };
 
@@ -121,8 +161,12 @@ export function renderSystem(gameCtx: GameContext) {
     const activeCount = ActiveEntities.count;
     const dense = ActiveEntities.dense;
 
-    // Precompute per-frame FOW vision bounds and borrow zero-alloc scratch buffers once outside the entity loop
-    const fowNightPenalty = 1 - (gameCtx.darkness / 0.6) * 0.4;
+    // Precompute per-frame FOW vision bounds combining day/night darkness, active weather, and celestial events
+    const fowNightPenalty = computeVisionMultiplier(
+        gameCtx.darkness,
+        gameCtx.currentWeather ?? 'Clear',
+        GlobalCelestialState.currentEvent,
+    );
     const fowAllyVision = Boolean(gameCtx.allyVisionEnabled);
     const fowMaxVisionRadius = gameCtx.fowEnabled
         ? computeMaxVisionRadiusForFaction(visionFaction, fowAllyVision, mask, fowNightPenalty)
@@ -198,6 +242,7 @@ export function renderSystem(gameCtx: GameContext) {
             const curVetXp = VeterancyState.xp[i];
             const curHeroLevel = HeroProgression.level[i];
             const curHeroXp = HeroProgression.xp[i];
+            const curHeroSkillPoints = HeroProgression.skillPoints[i];
             const isFlashing = HitFlashTimer[i] > 0;
 
             const isFighter = UnitType[i] === 0;
@@ -316,6 +361,7 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastVetXp !== curVetXp ||
                 g.lastHeroLevel !== curHeroLevel ||
                 g.lastHeroXp !== curHeroXp ||
+                g.lastHeroSkillPoints !== curHeroSkillPoints ||
                 isFlashing ||
                 Math.abs(g.displayedHp - curHp) > 0) {
                 g.ui.clear();
@@ -1200,336 +1246,36 @@ export function renderSystem(gameCtx: GameContext) {
                     g.sprite.width = 16; g.sprite.height = 16;
                 }
 
-                // World Boss Overhead Phase & Telegraph Banners
-                if (WorldBossState.isWorldBoss[i] === 1 && curHp > 0) {
-                    const bossPhase = WorldBossState.phase[i];
-                    const isEnraged = WorldBossState.isEnraged[i] === 1;
-                    const isTrans = WorldBossState.transitionTimer[i] > 0;
-                    const bMaxHp = Combat.maxHp[i] || 1;
-                
-                    // Draw Large Boss Health Bar
-                    g.ui.rect(-35, -45, 70, 7).fill({ color: 0x1e293b });
-                    const hpRatio = Math.max(0, curHp / bMaxHp);
-                    const barCol = isEnraged ? 0xdc2626 : (bossPhase === 2 ? 0xf59e0b : 0xef4444);
-                    g.ui.rect(-34, -44, 68 * hpRatio, 5).fill({ color: barCol });
-                    g.ui.rect(-35, -45, 70, 7).stroke({ color: 0xfbbf24, width: 1.5 });
+                const isBigRing = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isRootedGoldMine || isAltar || isTavern || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan || isFountainOfHealth || isFountainOfMana || isGearlingMerchant || curType === 148;
+                const isMediumRing = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isCaskwarden || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isRimeDrake || isTwinmaw || isWraithRaider || isRaiderSkiff || isStoneshrike || isAshwingRider || isAetherSkiff || isThornwingRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isFleshhulkMarauder || isSeaGiant;
 
-                    // Phase Markers
-                    g.ui.rect(-35 + 68 * 0.33, -45, 1, 7).fill({ color: 0xffffff });
-                    g.ui.rect(-35 + 68 * 0.66, -45, 1, 7).fill({ color: 0xffffff });
+                drawEntityStatusOverlays(g, i, {
+                    curFac,
+                    playerColor,
+                    curHp,
+                    curSel,
+                    curType,
+                    curBuff,
+                    curDType,
+                    curAType,
+                    curConst,
+                    curMat,
+                    curHeroLevel,
+                    curHeroXp,
+                    isPoisoned,
+                    isBurned,
+                    isSlowed,
+                    isStunned,
+                    isRegen,
+                    isProjectile,
+                    isWorker,
+                    isBigRing,
+                    isMediumRing,
+                    isTier2Fortress: isKeep || isStronghold || isHallsOfTheDead || isTreeOfAges,
+                    isTier3Fortress: isCastle || isFortress || isBlackCitadel || isTreeOfEternity,
+                    dt: gameCtx.dt,
+                });
 
-                    if (isTrans) {
-                        g.ui.roundRect(-30, -58, 60, 10, 3).fill({ color: 0x3b82f6 }).stroke({ color: 0xffffff, width: 1 });
-                    } else if (isEnraged) {
-                        const pulse = (Math.sin(Date.now() * 0.01) + 1) * 0.5;
-                        g.ui.circle(0, -52, 6 + pulse * 2).fill({ color: 0xef4444 });
-                    }
-                }
-
-                // Tactical Stealth & True Sight Visibility
-                if (StealthState.isStealthed[i] === 1) {
-                    if (curFac === 0) {
-                        g.sprite.alpha = 0.45;
-                    } else {
-                        if (StealthState.isDetected[i] === 1) {
-                            g.sprite.visible = true;
-                            g.sprite.alpha = 0.80;
-                        } else {
-                            g.sprite.visible = false;
-                            g.ui.visible = false;
-                        }
-                    }
-                } else {
-                    if (curFac !== 0) g.sprite.visible = true;
-                    g.sprite.alpha = 1.0;
-                }
-
-                if (curSel === 1) {
-                    const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isRootedGoldMine || isAltar || isTavern || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan || isFountainOfHealth || isFountainOfMana || isGearlingMerchant || curType === 148;
-                    const isMedium = isTower || isGuardTower || isCoastalCannon || isSunkenShipwreck || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isCaskwarden || isDarkRanger || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isRimeDrake || isTwinmaw || isWraithRaider || isRaiderSkiff || isStoneshrike || isAshwingRider || isAetherSkiff || isThornwingRider || isOgreMage || isRockGolem || isFrostWolf || isDragonWhelp || isFleshhulkMarauder || isSeaGiant;
-                    const radiusX = isBig ? 45 : (isMedium ? 25 : 16);
-                    const radiusY = radiusX * 0.6;
-                    const color = curFac === 0 ? playerColor : (curFac === 2 ? 0xf59e0b : (curFac === 3 ? 0x10b981 : 0xef4444));
-                    g.ui.ellipse(0, radiusY * 0.5, radiusX, radiusY).stroke({ width: 2, color: color });
-                }
-
-                if (curBuff > 0) {
-                    const isBig = isBase || isCastle || isSiegeWorkshop || isLumberMill || isGoldMine || isRootedGoldMine || isShipyard || isOrcShipyard || isCursedDock || isElvenAnchorage || isAviary || isBestiary || isBoneyard || isAncientOfWind || isKeep || isStronghold || isFortress || isHallsOfTheDead || isBlackCitadel || isTreeOfAges || isTreeOfEternity || isMountainTitan || isDragonBroodmother || isSeaLeviathan;
-                    const isMedium = isTower || isGuardTower || isCoastalCannon || isCavalry || isBarracks || isBlacksmith || isKing || isWall || isGate || isGiantZombie || isCannonTower || isMagicTower || isBattleship || isFrigate || isTransportShip || isAirTransport || isBoneGalleon || isOrcJuggernaut || isDragonTurtle || isGlaiveClipper || isRimeDrake || isTwinmaw || isOgreMage || isRockGolem || isFleshhulkMarauder || isSeaGiant;
-                    const radiusX = isBig ? 48 : (isMedium ? 28 : 19);
-                    const radiusY = radiusX * 0.6;
-                    let buffColor = 0xffffff;
-                    if (curBuff === 1) buffColor = 0x8888ff; // Shield Wall
-                    else if (curBuff === 2) buffColor = 0xff4444; // Frenzy
-                    else if (curBuff === 3) buffColor = 0xff8888; // Bloodlust
-                    else if (curBuff === 4) buffColor = 0x888888; // Stunned
-                    g.ui.ellipse(0, radiusY * 0.5, radiusX, radiusY).stroke({ width: 2, color: buffColor, alpha: 0.7 });
-                }
-
-                // Garrison passenger badges
-                if (Garrison.has(i)) {
-                    const passengers = Garrison.get(i)!;
-                    if (passengers.length > 0) {
-                        for (let p = 0; p < passengers.length; p++) {
-                            const pipX = -((passengers.length - 1) * 3) + p * 6;
-                            g.ui.circle(pipX, -30, 2.5).fill({ color: 0x38bdf8 }).stroke({ color: 0xffffff, width: 0.5 });
-                        }
-                    }
-                }
-
-                const hasHealthBar = (curHp < Combat.maxHp[i] || curSel === 1) && !isProjectile;
-                const isHero = (Masks[i] & ComponentMask.Hero) !== 0;
-                if (isHero) {
-                    g.ui.ellipse(0, 8, 18, 10).stroke({ width: 1.5, color: 0xfbbf24, alpha: 0.8 });
-                    const hLevel = curHeroLevel || 1;
-                    const heroXpSpec = computeHeroXpBarSpec(
-                        hLevel,
-                        curHeroXp,
-                        HeroProgression.maxXp[i] || 100,
-                        hasHealthBar,
-                    );
-                    if (heroXpSpec.showXpBar) {
-                        g.ui.rect(heroXpSpec.xpBarX, heroXpSpec.xpBarY, heroXpSpec.xpBarWidth, heroXpSpec.xpBarHeight)
-                            .fill({ color: 0x0f172a, alpha: 0.9 })
-                            .stroke({ width: 0.6, color: 0x475569, alpha: 0.85 });
-                        const fillW = heroXpSpec.xpBarWidth * heroXpSpec.xpFillRatio;
-                        if (fillW > 0.4) {
-                            g.ui.rect(heroXpSpec.xpBarX, heroXpSpec.xpBarY, fillW, heroXpSpec.xpBarHeight)
-                                .fill({ color: heroXpSpec.xpFillColor });
-                            g.ui.rect(heroXpSpec.xpBarX, heroXpSpec.xpBarY, fillW, 0.9)
-                                .fill({ color: heroXpSpec.xpHighlightColor, alpha: 0.7 });
-                        }
-                    }
-                    g.ui.circle(0, heroXpSpec.badgeCenterY, 4.0)
-                        .fill({ color: heroXpSpec.badgeColor })
-                        .stroke({ color: 0xffffff, width: 1.1 });
-                }
-
-                // Unit Veterancy XP Progression Bar & Heraldic Chevron Badge (Rank 1=Bronze, 2=Silver, 3=Gold)
-                if (!isHero && !isProjectile && curHp > 0) {
-                    const vetProg = getVeterancyXpProgress(i);
-                    const vetHud = computeVeterancyHudSpec(
-                        vetProg.rank,
-                        vetProg.progress,
-                        vetProg.hasCombatXp,
-                        hasHealthBar,
-                    );
-                    if (vetHud) {
-                        if (vetHud.hasLegendAura) {
-                            g.ui.ellipse(0, 8, 16, 8.5).stroke({ width: 1.4, color: vetHud.chevronColor, alpha: 0.65 });
-                        }
-                        if (vetHud.showXpBar) {
-                            g.ui.rect(vetHud.xpBarX, vetHud.xpBarY, vetHud.xpBarWidth, vetHud.xpBarHeight)
-                                .fill({ color: vetHud.xpTrackColor, alpha: 0.9 })
-                                .stroke({ width: 0.6, color: 0x334155, alpha: 0.9 });
-                            const fillW = vetHud.xpBarWidth * vetHud.xpFillRatio;
-                            if (fillW > 0.4) {
-                                g.ui.rect(vetHud.xpBarX, vetHud.xpBarY, fillW, vetHud.xpBarHeight)
-                                    .fill({ color: vetHud.xpFillColor });
-                                g.ui.rect(vetHud.xpBarX, vetHud.xpBarY, fillW, 0.85)
-                                    .fill({ color: vetHud.xpHighlightColor, alpha: 0.72 });
-                            }
-                        }
-                        if (vetHud.showChevronBadge) {
-                            const bw = vetHud.badgeWidth;
-                            const bh = vetHud.badgeHeight;
-                            const bx = vetHud.badgeCenterX - bw / 2;
-                            const by = vetHud.badgeCenterY - bh / 2;
-                            g.ui.roundRect(bx, by, bw, bh, 2.5)
-                                .fill({ color: vetHud.badgeBgColor, alpha: 0.92 })
-                                .stroke({ width: 1.1, color: vetHud.badgeBorderColor, alpha: 0.95 });
-                            const offsets = getChevronOffsets(vetHud.chevronCount, vetHud.badgeCenterY + 0.4);
-                            for (let c = 0; c < offsets.length; c++) {
-                                const cx = offsets[c].x;
-                                const cy = offsets[c].y;
-                                g.ui.moveTo(cx - 2.3, cy + 1.4).lineTo(cx, cy - 1.9).lineTo(cx + 2.3, cy + 1.4)
-                                    .stroke({ width: 1.5, color: vetHud.chevronColor, alpha: 1.0 });
-                            }
-                            if (vetHud.hasCrownPip) {
-                                const py = by - 2.2;
-                                g.ui.poly([0, py - 2.2, 2.2, py, 0, py + 2.2, -2.2, py])
-                                    .fill({ color: vetHud.chevronColor })
-                                    .stroke({ width: 0.7, color: 0x0f172a, alpha: 0.9 });
-                            }
-                        }
-                    }
-                }
-
-                // Core Unit Tactical Active Ability Cooldown Ring & Active Aura (Shield Wall / Volley / Charge)
-                if (!isProjectile && curHp > 0) {
-                    const abRing = getCoreAbilityRingVisual(i);
-                    if (abRing) {
-                        if (abRing.activeRatio > 0) {
-                            const startAng = -Math.PI / 2;
-                            g.ui.arc(0, 4, 17, startAng, startAng + abRing.activeRatio * Math.PI * 2)
-                                .stroke({ width: 2.2, color: abRing.color, alpha: 0.92 });
-                            g.ui.circle(0, 4, 16).fill({ color: abRing.color, alpha: 0.14 });
-                        } else if (abRing.cooldownRatio > 0) {
-                            // Subtle compact recharging arc below right shoulder
-                            const rx = 14;
-                            const ry = -14;
-                            g.ui.circle(rx, ry, 4.2).fill({ color: 0x0f172a, alpha: 0.85 });
-                            g.ui.arc(rx, ry, 4.2, -Math.PI / 2, -Math.PI / 2 + (1 - abRing.cooldownRatio) * Math.PI * 2)
-                                .stroke({ width: 1.5, color: abRing.color, alpha: 0.9 });
-                        }
-                    }
-
-                    // Dedicated Unit Class Silhouette Insignia & Faction Pennants (readability in big brawls)
-                    const bannerCol = curFac === 0 ? 0x38bdf8 : (curFac === 1 ? 0xef4444 : 0x94a3b8);
-                    if (curType === 2 || curType === 16 || curType === 42) {
-                        // Infantry / Pikeman shield crest
-                        g.ui.poly([-13, -4, -9, -4, -9, 1, -11, 4, -13, 1]).fill({ color: bannerCol, alpha: 0.9 }).stroke({ width: 0.8, color: 0x0f172a });
-                    } else if (curType === 4 || curType === 17 || curType === 23 || curType === 38 || curType === 43) {
-                        // Ranged bow arc crest
-                        g.ui.arc(-11, -2, 4.5, -Math.PI * 0.65, Math.PI * 0.65).stroke({ width: 1.4, color: bannerCol, alpha: 0.9 });
-                    } else if (curType === 8 || curType === 24 || curType === 31 || curType === 39 || curType === 152) {
-                        // Cavalry lance pennant fluttering above shoulder
-                        g.ui.moveTo(11, 2).lineTo(11, -14).stroke({ width: 1.4, color: 0xe2e8f0, alpha: 0.9 });
-                        g.ui.poly([11, -14, 18, -11, 11, -8]).fill({ color: bannerCol, alpha: 0.95 });
-                    } else if (curType === 13 || curType === 26 || curType === 27 || curType === 44) {
-                        // Siege wheel & reinforcement emblem
-                        g.ui.circle(-14, 6, 4.5).stroke({ width: 1.6, color: 0xd97706, alpha: 0.9 });
-                        g.ui.circle(14, 6, 4.5).stroke({ width: 1.6, color: 0xd97706, alpha: 0.9 });
-                    }
-
-                    // Visual Tier II / Tier III Fortress Silhouettes (Keep battlements & Citadel crown spires)
-                    if (isKeep || isStronghold || isHallsOfTheDead || isTreeOfAges) {
-                        g.ui.rect(-24, -26, 8, 6).fill({ color: bannerCol, alpha: 0.9 }).stroke({ width: 1, color: 0xf8fafc });
-                        g.ui.rect(16, -26, 8, 6).fill({ color: bannerCol, alpha: 0.9 }).stroke({ width: 1, color: 0xf8fafc });
-                    } else if (isCastle || isFortress || isBlackCitadel || isTreeOfEternity) {
-                        g.ui.rect(-26, -28, 9, 7).fill({ color: bannerCol, alpha: 0.95 }).stroke({ width: 1, color: 0xfbbf24 });
-                        g.ui.rect(17, -28, 9, 7).fill({ color: bannerCol, alpha: 0.95 }).stroke({ width: 1, color: 0xfbbf24 });
-                        g.ui.poly([0, -35, 6, -26, -6, -26]).fill({ color: 0xfbbf24, alpha: 0.95 }).stroke({ width: 1, color: 0x0f172a });
-                    }
-                }
-
-                if (isMountainTitan || isDragonBroodmother || isSeaLeviathan) {
-                    const bossAuraColor = isMountainTitan ? 0xd97706 : (isDragonBroodmother ? 0xb91c1c : 0x0f766e);
-                    g.ui.ellipse(0, 14, 40, 20).stroke({ width: 2.5, color: bossAuraColor, alpha: 0.8 });
-                }
-
-                if (isCoastalCannon) {
-                    // Heavy shore cannon muzzle & heated shot flame ring
-                    g.ui.circle(0, -8, 7).stroke({ width: 2, color: 0x475569 });
-                    g.ui.circle(0, -8, 3.5).fill({ color: 0xf97316 });
-                }
-
-                if (isSunkenShipwreck) {
-                    // Sunken treasure shimmer & bubbles
-                    g.ui.ellipse(0, 0, 18, 10).stroke({ width: 1.5, color: 0x38bdf8, alpha: 0.6 });
-                    g.ui.circle(0, -4, 4).fill({ color: 0xfbbf24, alpha: 0.9 });
-                }
-
-                if (CreepState.isSleeping[i] === 1) {
-                    g.ui.circle(0, -26, 3.0).fill({ color: 0x93c5fd });
-                }
-                
-                if ((curHp < Combat.maxHp[i] || curSel === 1) && !isProjectile) {
-                    const actualPct = Math.max(0, curHp / Combat.maxHp[i]);
-                    const dispPct = Math.max(0, g.displayedHp / Combat.maxHp[i]);
-                    
-                    // Black background
-                    g.ui.rect(-12, -22, 24, 4).fill({color: 0x000000});
-                    
-                    // Red/White damage trail behind the green bar
-                    if (dispPct > actualPct) {
-                        g.ui.rect(-12, -22, 24 * dispPct, 4).fill({color: 0xffffff}); // White flash trail
-                    }
-                    
-                    // Green current health
-                    g.ui.rect(-12, -22, 24 * actualPct, 4).fill({color: 0x22c55e});
-                    
-                    if (Combat.maxHp[i] > 1 && !isWorker) { 
-                        let dColor = 0xcccccc; // Normal
-                        if (curDType === 1) dColor = 0xffff00; // Piercing
-                        if (curDType === 2) dColor = 0x9933ff; // Magic
-                        if (curDType === 3) dColor = 0xff6600; // Siege
-                        
-                        let aColor = 0x88ff88; // Light
-                        if (curAType === 1) aColor = 0x888888; // Heavy
-                        if (curAType === 2) aColor = 0xaa5500; // Fortified
-                        
-                        g.ui.circle(-16, -20, 2.5).fill({color: dColor});
-                        g.ui.circle(16, -20, 2.5).fill({color: aColor});
-
-                        // Overhead Morale Bar (Total War-Style Cyan/Yellow/Red)
-                        const mVal = MoraleState.morale[i];
-                        const mPct = Math.max(0, Math.min(1, mVal / 100));
-                        const mCol = mVal >= 80 ? 0x06b6d4 : (mVal >= 40 ? 0x22c55e : (mVal >= 15 ? 0xfacc15 : 0xef4444));
-                        
-                        g.ui.rect(-12, -17, 24, 2.5).fill({ color: 0x000000 });
-                        g.ui.rect(-12, -17, 24 * mPct, 2.5).fill({ color: mCol });
-
-                        // Company of Heroes-Style Directional Cover Shield Badges (🟢 Heavy, 🟡 Light, 🔵 Crater, 🔴 Exposed)
-                        const cType = TacticalCoverState.coverType[i];
-                        if (cType > 0) {
-                            const cColor = cType === 2 ? 0x22c55e : (cType === 1 ? 0xeab308 : (cType === 3 ? 0x38bdf8 : 0xef4444));
-                            g.ui.circle(0, -22, 3.5).fill({ color: cColor });
-                            g.ui.circle(0, -22, 3.5).stroke({ width: 1, color: 0xffffff, alpha: 0.9 });
-                        }
-
-                        // Suppression Bar (0-100) & Pinned Badge
-                        const suppVal = TacticalCoverState.suppression[i];
-                        if (suppVal > 0) {
-                            const sPct = Math.min(1, suppVal / 100);
-                            const sCol = suppVal >= 100 ? 0xef4444 : 0xf59e0b;
-                            g.ui.rect(-12, -19.5, 24, 1.8).fill({ color: 0x000000 });
-                            g.ui.rect(-12, -19.5, 24 * sPct, 1.8).fill({ color: sCol });
-
-                            if (TacticalCoverState.isPinned[i] === 1) {
-                                g.ui.rect(-8, -26, 16, 3).fill({ color: 0xef4444, alpha: 0.85 });
-                            }
-                        }
-
-                        // Animated Routing White Flag
-                        if (MoraleState.isRouting[i] === 1) {
-                            const wave = Math.sin(Date.now() * 0.01) * 2;
-                            g.ui.rect(-2, -32 + wave, 6, 4).fill({ color: 0xffffff });
-                            g.ui.rect(-3, -34, 1.5, 8).fill({ color: 0x64748b });
-                        }
-                    }
-                    
-                    if (curConst > 0) {
-                        g.ui.rect(-12, -28, 24, 4).fill({color: 0x000000}); // Black background for construction bar
-                        g.ui.rect(-12, -28, 24 * (curConst / 100), 4).fill({color: 0x88ccff}); // Blue construction bar
-                    }
-                }
-                
-                drawConstructionSite(g, i, curConst);
-                if (curMat > 0) drawMaterializeBar(g, i);
-
-                if (HitFlashTimer[i] > 0) {
-                    const flashVis = computeHitFlashVisual(HitFlashTimer[i]);
-                    HitFlashTimer[i] -= gameCtx.dt;
-                    if (HitFlashTimer[i] <= 0) {
-                        HitFlashTimer[i] = 0;
-                        g.sprite.blendMode = 'normal';
-                        g.isDrawn = false; // Force next-frame redraw to restore faction tint
-                    } else {
-                        g.sprite.tint = 0xfffbeb;
-                        g.sprite.blendMode = flashVis.useAdditive ? 'add' : 'normal';
-                        g.sprite.alpha = 1.0;
-                        if (!isProjectile) {
-                            const hitRad = Math.max(10, Render.radius[i] || 12) * (1 + (1 - flashVis.intensity) * 0.35);
-                            g.ui.circle(0, 0, hitRad).stroke({ width: 2, color: 0xffffff, alpha: flashVis.intensity * 0.72 });
-                        }
-                    }
-                } else {
-                    if (curConst > 0) {
-                        g.sprite.tint = STAGE_TINT[constructionStage(curConst)];
-                    }
-                    else if (isStunned) g.sprite.tint = 0x888888;
-                    else if (isBurned) g.sprite.tint = 0xff7700;
-                    else if (isPoisoned) g.sprite.tint = 0x00ff00;
-                    else if (isSlowed) g.sprite.tint = 0x00aaff;
-                    else if (isRegen) g.sprite.tint = 0xffff00;
-                }
-                if (curMat > 0) {
-                    // A forming unit fades in from a pale silhouette.
-                    g.sprite.alpha = 0.25 + 0.65 * materializeFraction(i);
-                    g.sprite.tint = 0xb8d8ff;
-                }
-                
                 g.isDrawn = HitFlashTimer[i] <= 0;
                 g.lastHp = curHp;
                 g.lastState = curState;
@@ -1539,12 +1285,18 @@ export function renderSystem(gameCtx: GameContext) {
                 g.lastBuff = curBuff;
                 g.lastDType = curDType;
                 g.lastAType = curAType;
+                g.lastPoison = isPoisoned;
+                g.lastBurn = isBurned;
+                g.lastSlow = isSlowed;
+                g.lastStun = isStunned;
+                g.lastRegen = isRegen;
                 g.lastConst = curConst;
                 g.lastMat = curMat;
                 g.lastVetRank = curVetRank;
                 g.lastVetXp = curVetXp;
                 g.lastHeroLevel = curHeroLevel;
                 g.lastHeroXp = curHeroXp;
+                g.lastHeroSkillPoints = curHeroSkillPoints;
             }
 
             const bs = baseSpriteScale(g.sprite);
@@ -1624,39 +1376,8 @@ export function renderSystem(gameCtx: GameContext) {
                 }
             }
 
-            // ── Ghost Memory Update: track last-seen position of enemy BUILDINGS ──────
-            const isBuilding = (curFac !== 0) && (
-                curType === 4 || curType === 5 || curType === 7 || curType === 9 ||
-                curType === 10 || curType === 11 || curType === 22 || curType === 23 ||
-                curType === 29 || curType === 30 || curType === 31 || curType === 32 ||
-                curType === 45 || curType === 46 || curType === 51 || curType === 52 ||
-                curType === 68 || curType === 69 || curType === 70 || curType === 71 ||
-                curType === 72 || curType === 73 || curType === 74 || curType === 75 ||
-                curType === 76 || curType === 77 || curType === 78 || curType === 79 ||
-                curType === 80 || curType === 81 || curType === 148 || curType === 168 ||
-                curType === 240 || curType === 241 || (curType >= 200 && curType <= 239) ||
-                (curType >= 260 && curType <= 263)
-            );
-            if (gameCtx.fowEnabled && isBuilding) {
-                if (isVisibleInFow) {
-                    // Update ghost memory with current position
-                    GhostMemory.hasBeenSeen[i] = 1;
-                    GhostMemory.lastSeenX[i] = x;
-                    GhostMemory.lastSeenY[i] = y;
-                    GhostMemory.lastSeenUnitType[i] = curType;
-                    GhostMemory.lastSeenFaction[i] = curFac;
-                } else if (GhostMemory.hasBeenSeen[i] === 1) {
-                    // Draw ghost outline in grey-fog memory layer
-                    const gx = GhostMemory.lastSeenX[i];
-                    const gy = GhostMemory.lastSeenY[i];
-                    const ghostSize = (curType === 5 || curType === 10 || curType === 75 || curType === 76 || curType === 77 || curType === 78 || curType === 79 || curType === 80 || curType === 81) ? 26
-                        : (curType === 4 || curType === 22 || curType === 23 || curType === 45) ? 16
-                        : (curType === 11) ? 10
-                        : 18;
-                    gameCtx.ghostMemoryGraphics.rect(gx - ghostSize, gy - ghostSize, ghostSize * 2, ghostSize * 2)
-                        .stroke({ width: 1.5, color: 0x8899aa, alpha: 0.35 });
-                }
-            }
+            // Ghost Memory Update: track last-seen position of enemy buildings
+            updateGhostMemoryOverlay(gameCtx, i, curFac, curType, x, y, isVisibleInFow);
 
             // Frustum Culling & FOW Hiding
             if (!isVisibleInFow || g.x < viewLeft - padding || g.x > viewRight + padding || g.y < viewTop - padding || g.y > viewBottom + padding) {
@@ -1665,57 +1386,9 @@ export function renderSystem(gameCtx: GameContext) {
                 g.visible = true;
             }
 
-            
             // Draw on minimap if visible in FOW (filtered by tactical minimap mode)
             if (gameCtx.minimapNeedsUpdate && isVisibleInFow) {
-                const mmFilter = gameCtx.minimapFilter ?? 'all';
-                const isStruct = isStaticStructure(curType);
-                const isWorkerUnit = curType === 1;
-                const isHeroDot = curType === 15 || curType === 21 || curType === 28 || curType === 34 || curType === 36 || curType === 37 || curType === 40 || curType === 53 || curType === 54;
-                let showOnMinimap = true;
-                let color = curFac === 0 ? playerColor : 0xf87171;
-                let markerSize = isHeroDot ? 7 : (isStruct ? 6 : 4);
-                let markerAlpha = 1;
-
-                if (mmFilter === 'military') {
-                    if (isWorkerUnit || curFac === 3) showOnMinimap = false;
-                    else if (isStruct) markerAlpha = 0.35;
-                    else markerSize = isHeroDot ? 9 : 6;
-                } else if (mmFilter === 'economy') {
-                    if (isWorkerUnit) {
-                        color = curFac === 0 ? 0x22d3ee : 0xfb923c;
-                        markerSize = 6;
-                    } else if (isStruct) {
-                        markerAlpha = 0.45;
-                    } else {
-                        showOnMinimap = false;
-                    }
-                } else if (mmFilter === 'objectives' || mmFilter === 'elevation') {
-                    markerAlpha = isStruct ? 0.35 : 0.6;
-                    markerSize = isHeroDot ? 6 : 3;
-                }
-
-                if (showOnMinimap) {
-                    if (curFac === 2) {
-                        if (isMountainTitan || isDragonBroodmother || isSeaLeviathan) {
-                            color = 0xfacc15; // Yellow/Gold World Boss Skull
-                            markerSize = 6;
-                        } else if (isDragonWhelp || isFleshhulkMarauder || isSeaGiant) {
-                            color = 0xef4444; // Red Hard Camp
-                        } else if (isOgreMage || isRockGolem || isFrostWolf) {
-                            color = 0xf59e0b; // Orange Medium Camp
-                        } else {
-                            color = 0x22c55e; // Green Easy Camp
-                        }
-                    } else if (curFac === 3) {
-                        color = isFountainOfHealth ? 0x22c55e : (isFountainOfMana ? 0x38bdf8 : 0xfbbf24);
-                        markerSize = 5;
-                    }
-                    gameCtx.minimapGraphics.rect(x - markerSize / 2, y - markerSize / 2, markerSize, markerSize).fill({ color, alpha: markerAlpha });
-                    if (isHeroDot && (mmFilter === 'all' || mmFilter === 'military')) {
-                        gameCtx.minimapGraphics.circle(x, y, 8).stroke({ color: 0xfbbf24, width: 2, alpha: 0.9 });
-                    }
-                }
+                drawMinimapEntityDot(gameCtx, curFac, curType, playerColor, x, y);
             }
         } else {
             if (entityGraphics[i]) {
@@ -1730,52 +1403,19 @@ export function renderSystem(gameCtx: GameContext) {
         }
     }
 
-    // Draw In-World Ground Item Drops
-    if (GroundItems.length > 0) {
-        for (const gItem of GroundItems) {
-            if (gItem.x >= viewLeft - 30 && gItem.x <= viewRight + 30 && gItem.y >= viewTop - 30 && gItem.y <= viewBottom + 30) {
-                const py = gItem.y + gItem.bounceOffset;
-                gameCtx.particleGraphics.ellipse(gItem.x, gItem.y + 6, 8, 4).fill({ color: 0x000000, alpha: 0.35 });
-                gameCtx.particleGraphics.circle(gItem.x, py, 6).fill({ color: 0xfbbf24, alpha: 0.9 }).stroke({ color: 0xffffff, width: 1.5 });
-                gameCtx.particleGraphics.circle(gItem.x, py, 2.5).fill({ color: 0xffffff, alpha: 1.0 });
-            }
-        }
-    }
-
-    // Draw Active World Boss Telegraph Circles & Persistent Hazard Zones
-    const bossDense = ActiveEntities.dense;
-    const bossCount = ActiveEntities.count;
-    for (let idx = 0; idx < bossCount; idx++) {
-        const b = bossDense[idx];
-        if (WorldBossState.isWorldBoss[b] === 1 && WorldBossState.telegraphTimer[b] > 0) {
-            const tx = WorldBossState.telegraphX[b];
-            const ty = WorldBossState.telegraphY[b];
-            const trad = WorldBossState.telegraphRadius[b];
-            const tType = WorldBossState.telegraphType[b];
-            const tPct = 1 - (WorldBossState.telegraphTimer[b] / 2.0);
-            const tColor = tType === 1 ? 0xef4444 : (tType === 2 ? 0x06b6d4 : 0xa855f7);
-
-            // Telegraph Warning Decal
-            gameCtx.particleGraphics.circle(tx, ty, trad).stroke({ color: tColor, width: 2, alpha: 0.8 });
-            gameCtx.particleGraphics.circle(tx, ty, trad * tPct).fill({ color: tColor, alpha: 0.35 });
-        }
-    }
-
-    if (ActiveHazardAuras.length > 0) {
-        for (const aura of ActiveHazardAuras) {
-            if (aura.x >= viewLeft - aura.radius && aura.x <= viewRight + aura.radius && aura.y >= viewTop - aura.radius && aura.y <= viewBottom + aura.radius) {
-                const aCol = aura.type === 'magma' ? 0xef4444 : (aura.type === 'whirlpool' ? 0x06b6d4 : 0xa855f7);
-                const pulse = (Math.sin(Date.now() * 0.006 + aura.x) + 1) * 0.5;
-                gameCtx.particleGraphics.circle(aura.x, aura.y, aura.radius + pulse * 4).fill({ color: aCol, alpha: 0.35 });
-                gameCtx.particleGraphics.circle(aura.x, aura.y, aura.radius).stroke({ color: 0xffffff, width: 1.5, alpha: 0.6 });
-            }
-        }
-    }
-    
-    // Draw Hero VFX & Spells
-    if (gameCtx.effectManager) {
-        gameCtx.effectManager.render(gameCtx.particleGraphics, viewLeft, viewTop, viewRight, viewBottom);
-    }
+    // Draw Ground Item Drops, World Boss Telegraphs & Hazards, and Hero Spell VFX
+    drawGroundItemDrops(gameCtx.particleGraphics, viewLeft, viewRight, viewTop, viewBottom);
+    drawWorldBossTelegraphsAndHazards(
+        gameCtx.particleGraphics,
+        activeCount,
+        dense,
+        viewLeft,
+        viewRight,
+        viewTop,
+        viewBottom,
+        gameCtx.currentViewLayer || 0,
+    );
+    drawHeroSpellVfx(gameCtx, viewLeft, viewTop, viewRight, viewBottom);
     
     drawMinimapTacticalOverlays(gameCtx);
 
@@ -1801,949 +1441,17 @@ export function renderSystem(gameCtx: GameContext) {
         if (gameCtx.worldFowSprite) gameCtx.worldFowSprite.visible = false;
     }
 
-    // Selection Box
+    // Selection Box, Wall Drag Preview, World Entity Auras & Battlefield Hazards
     selectionGraphics.clear();
-    if (gameCtx.selectionBox.active) {
-        const box = gameCtx.selectionBox;
-        if (isIdentityRig(camRig)) {
-            selectionGraphics.rect(box.startX, box.startY, box.endX - box.startX, box.endY - box.startY);
-        } else {
-            // The drag is a screen rectangle; draw its ground footprint (a parallelogram).
-            const vw = window.innerWidth, vh = window.innerHeight;
-            const a = worldToScreen(gameCtx.camera, camRig, box.startX, box.startY, vw, vh);
-            const b = worldToScreen(gameCtx.camera, camRig, box.endX, box.endY, vw, vh);
-            const c1 = screenToWorld(gameCtx.camera, camRig, b.x, a.y, vw, vh);
-            const c2 = screenToWorld(gameCtx.camera, camRig, a.x, b.y, vw, vh);
-            selectionGraphics.poly([box.startX, box.startY, c1.x, c1.y, box.endX, box.endY, c2.x, c2.y], true);
-        }
-        selectionGraphics.fill({ color: 0x00ff00, alpha: 0.2 });
-        selectionGraphics.stroke({ width: 1, color: 0x00ff00 });
-    }
-
-    // Wall Drag-to-Build Preview
-    const wStart = (gameCtx as any).wallDragStart;
-    const wCur = (gameCtx as any).wallDragCurrent;
-    if (wStart && wCur) {
-        const startCol = Math.floor(wStart.x / 20);
-        const startRow = Math.floor(wStart.y / 20);
-        const endCol = Math.floor(wCur.x / 20);
-        const endRow = Math.floor(wCur.y / 20);
-
-        const dx = Math.abs(endCol - startCol);
-        const dy = Math.abs(endRow - startRow);
-        const sx = startCol < endCol ? 1 : -1;
-        const sy = startRow < endRow ? 1 : -1;
-        let err = dx - dy;
-
-        let curCol = startCol;
-        let curRow = startRow;
-        while (true) {
-            selectionGraphics.rect(curCol * 20, curRow * 20, 20, 20).fill({ color: 0x38bdf8, alpha: 0.4 }).stroke({ width: 1.5, color: 0x60a5fa });
-            if (curCol === endCol && curRow === endRow) break;
-            const e2 = 2 * err;
-            if (e2 > -dy) { err -= dy; curCol += sx; }
-            if (e2 < dx) { err += dx; curRow += sy; }
-        }
-    }
-
-    // Grappling Tether Ropes & Sonar Radar Pings
-    for (let k = 0; k < activeCount; k++) {
-        const i = dense[k];
-        if ((Masks[i] & ComponentMask.Transform) !== 0 && Combat.hp[i] > 0) {
-            const gTarg = NavalCombatState.grappleTarget[i];
-            if (gTarg !== -1 && gTarg > i && (Masks[gTarg] & ComponentMask.Transform) !== 0 && Combat.hp[gTarg] > 0) {
-                selectionGraphics.moveTo(Transform.x[i], Transform.y[i]);
-                selectionGraphics.lineTo(Transform.x[gTarg], Transform.y[gTarg]);
-                selectionGraphics.stroke({ width: 3, color: 0x78350f }); // Heavy hemp boarding rope
-            }
-            if (NavalCombatState.sonarActive[i] === 1) {
-                const sonarPct = ((Date.now() * 0.002) % 1);
-                selectionGraphics.circle(Transform.x[i], Transform.y[i], 350 * sonarPct).stroke({ width: 2, color: 0x38bdf8, alpha: 1 - sonarPct });
-            }
-            if (UnitType[i] === 106) { // Capturable Outpost Zone & Progress Ring
-                const ox = Transform.x[i];
-                const oy = Transform.y[i];
-                const ctrl = OutpostState.controllingFaction[i];
-                const zoneColor = ctrl === 0 ? 0x3b82f6 : (ctrl === 1 ? 0xef4444 : 0xfbbf24);
-
-                // 90px capture radius boundary
-                selectionGraphics.circle(ox, oy, 90).stroke({ width: 1.5, color: zoneColor, alpha: 0.35 });
-
-                // Active capture progress ring
-                const prog = OutpostState.captureProgress[i];
-                if (prog > 0) {
-                    const capFac = OutpostState.capturingFaction[i];
-                    const ringColor = capFac === 0 ? 0x38bdf8 : 0xef4444;
-                    const pct = prog / 8.0;
-                    const startAngle = -Math.PI / 2;
-                    const endAngle = startAngle + pct * Math.PI * 2;
-                    selectionGraphics.arc(ox, oy, 42, startAngle, endAngle).stroke({ width: 4, color: ringColor, alpha: 0.9 });
-                }
-            }
-            if (UnitType[i] === 108 && Selected[i] === 1 && TradeCaravanState.hasRoute[i] === 1) { // Trade Route Line
-                selectionGraphics.moveTo(TradeCaravanState.homeX[i], TradeCaravanState.homeY[i]);
-                selectionGraphics.lineTo(TradeCaravanState.targetX[i], TradeCaravanState.targetY[i]);
-                selectionGraphics.stroke({ width: 2, color: 0xfbbf24, alpha: 0.75 });
-            }
-
-            // Hero Socketed Elemental Aura Halos
-            if ((Masks[i] & ComponentMask.Hero) !== 0 && Combat.hp[i] > 0) {
-                const wRune = HeroRunes.weaponRune[i];
-                const aRune = HeroRunes.armorRune[i];
-                if (wRune > 0 || aRune > 0) {
-                    const runeColors = [0xffffff, 0xef4444, 0x38bdf8, 0xfacc15, 0xa855f7, 0x22c55e];
-                    const hx = Transform.x[i];
-                    const hy = Transform.y[i];
-                    const auraColor = runeColors[wRune || aRune] || 0xffffff;
-                    const pulse = 18 + Math.sin(Date.now() * 0.005) * 3;
-                    selectionGraphics.circle(hx, hy, pulse).stroke({ width: 2, color: auraColor, alpha: 0.65 });
-                    if (cosmeticRandom() < 0.05) {
-                        gameCtx.spawnParticle(hx, hy, auraColor, 2, 0.4, (cosmeticRandom() - 0.5) * 20, -15);
-                    }
-                }
-            }
-
-            // Ascended Hero Double Crest Aura
-            if ((Masks[i] & ComponentMask.Hero) !== 0 && Combat.hp[i] > 0 && HeroProgression.ascendancyPath[i] > 0) {
-                const asc = HeroProgression.ascendancyPath[i];
-                const hx = Transform.x[i];
-                const hy = Transform.y[i];
-                const ascColor = asc === 1 ? 0xfbbf24 : 0xa855f7;
-                const rot = Date.now() * 0.003;
-                selectionGraphics.circle(hx, hy, 22).stroke({ width: 2, color: ascColor, alpha: 0.75 });
-                selectionGraphics.circle(hx, hy, 26).stroke({ width: 1.5, color: ascColor, alpha: 0.45 });
-                // Small rotating orbital crest blips
-                const ox1 = hx + Math.cos(rot) * 24;
-                const oy1 = hy + Math.sin(rot) * 24;
-                const ox2 = hx - Math.cos(rot) * 24;
-                const oy2 = hy - Math.sin(rot) * 24;
-                selectionGraphics.circle(ox1, oy1, 3).fill({ color: ascColor, alpha: 0.9 });
-                selectionGraphics.circle(ox2, oy2, 3).fill({ color: ascColor, alpha: 0.9 });
-                if (cosmeticRandom() < 0.06) {
-                    gameCtx.spawnParticle(hx, hy, ascColor, 2, 0.5, (cosmeticRandom() - 0.5) * 15, -25);
-                }
-            }
-
-            // Mounted Hero Golden Ring & Shield VFX
-            if ((Masks[i] & ComponentMask.Hero) !== 0 && Combat.hp[i] > 0 && PetCompanionState.isMounted[i] === 1) {
-                const hx = Transform.x[i];
-                const hy = Transform.y[i];
-                selectionGraphics.circle(hx, hy, 28).stroke({ width: 3, color: 0xfbbf24, alpha: 0.85 });
-                if (cosmeticRandom() < 0.08) {
-                    gameCtx.spawnParticle(hx, hy, 0xfbbf24, 2.5, 0.35, (cosmeticRandom() - 0.5) * 30, -20);
-                }
-            }
-
-            // Pet Companion Tether Line (when selected)
-            if (PetCompanionState.bondedHeroId[i] !== -1 && Selected[i] === 1) {
-                const heroId = PetCompanionState.bondedHeroId[i];
-                if (Masks[heroId] !== 0 && Combat.hp[heroId] > 0) {
-                    selectionGraphics.moveTo(Transform.x[i], Transform.y[i]);
-                    selectionGraphics.lineTo(Transform.x[heroId], Transform.y[heroId]);
-                    selectionGraphics.stroke({ width: 1.5, color: 0x22c55e, alpha: 0.6 });
-                }
-            }
-
-            // Sentry Ward (115) True Sight Radius & Duration Ring
-            if (UnitType[i] === 115) {
-                const wx = Transform.x[i];
-                const wy = Transform.y[i];
-                selectionGraphics.circle(wx, wy, 250).stroke({ width: 1.5, color: 0x38bdf8, alpha: 0.35 });
-                const remainingPct = Math.max(0, StealthState.wardTimer[i] / 120.0);
-                const startAngle = -Math.PI / 2;
-                const endAngle = startAngle + remainingPct * Math.PI * 2;
-                selectionGraphics.arc(wx, wy, 14, startAngle, endAngle).stroke({ width: 2.5, color: 0x38bdf8, alpha: 0.85 });
-            }
-
-            // Ancient Obelisk (116) Sacred Circle, Channeling & Charge Ring
-            if (UnitType[i] === 116) {
-                const ox = Transform.x[i];
-                const oy = Transform.y[i];
-                const ctrl = ObeliskState.controllingFaction[i];
-                const oType = ObeliskState.obeliskType[i];
-                const oColors = [0xffffff, 0xf59e0b, 0x818cf8, 0x06b6d4, 0x10b981];
-                const ringColor = ctrl === 0 ? 0x22c55e : (ctrl === 1 ? 0xef4444 : 0xffffff);
-
-                // 120px Sacred Circle Ground Glyph
-                selectionGraphics.circle(ox, oy, 120).stroke({ width: 2, color: ringColor, alpha: 0.45 });
-                selectionGraphics.circle(ox, oy, 110).stroke({ width: 1, color: oColors[oType], alpha: 0.25 });
-
-                // Channeling Progress Arc (0 to 10s)
-                if (ObeliskState.channelProgress[i] > 0) {
-                    const cPct = Math.min(1.0, ObeliskState.channelProgress[i] / 10.0);
-                    const chanColor = ObeliskState.channelingFaction[i] === 0 ? 0x22c55e : 0xef4444;
-                    selectionGraphics.arc(ox, oy, 125, -Math.PI / 2, -Math.PI / 2 + cPct * Math.PI * 2).stroke({ width: 4, color: chanColor, alpha: 0.9 });
-                }
-
-                // Charge Progress Circle Bar (0 to 90s)
-                const chargePct = Math.min(1.0, ObeliskState.chargeTimer[i] / 90.0);
-                selectionGraphics.arc(ox, oy, 24, -Math.PI / 2, -Math.PI / 2 + chargePct * Math.PI * 2).stroke({ width: 3, color: oColors[oType], alpha: 0.85 });
-
-                // Pulsating Divine Crown if Ready
-                if (ObeliskState.isReady[i] === 1) {
-                    const pulse = 32 + Math.sin(Date.now() * 0.006) * 4;
-                    selectionGraphics.circle(ox, oy, pulse).stroke({ width: 2.5, color: oColors[oType], alpha: 0.9 });
-                    if (cosmeticRandom() < 0.08) {
-                        gameCtx.spawnParticle(ox, oy, oColors[oType], 3, 0.6, (cosmeticRandom() - 0.5) * 30, -35);
-                    }
-                }
-
-                // Active Miracle Ground Reticle
-                if (ObeliskState.activeMiracleTimer[i] > 0) {
-                    const tx = ObeliskState.miracleTargetX[i];
-                    const ty = ObeliskState.miracleTargetY[i];
-                    selectionGraphics.circle(tx, ty, 220).stroke({ width: 2.5, color: oColors[oType], alpha: 0.75 });
-                    selectionGraphics.circle(tx, ty, 100).stroke({ width: 1.5, color: 0xffffff, alpha: 0.5 });
-                }
-            }
-
-            // Faction Relic Vault (117) 3-Pedestal Mystical Aura & Floating Relics
-            if (UnitType[i] === 117 && Combat.hp[i] > 0) {
-                const vx = Transform.x[i];
-                const vy = Transform.y[i];
-                const r1 = RelicVaultState.pedestal1[i];
-                const r2 = RelicVaultState.pedestal2[i];
-                const r3 = RelicVaultState.pedestal3[i];
-                const rColors = [0x475569, 0xef4444, 0xf97316, 0x06b6d4, 0xf59e0b];
-
-                // Sanctuary ground ring
-                selectionGraphics.circle(vx, vy, 42).stroke({ width: 2, color: 0xfef08a, alpha: 0.5 });
-
-                // 3 Floating Pedestals above the Vault (-22px, 0px, +22px offset)
-                const pOffsets = [{ x: -22, y: -26 }, { x: 0, y: -36 }, { x: 22, y: -26 }];
-                const pRelics = [r1, r2, r3];
-
-                for (let p = 0; p < 3; p++) {
-                    const r = pRelics[p];
-                    const px = vx + pOffsets[p].x;
-                    const py = vy + pOffsets[p].y + Math.sin(Date.now() * 0.004 + p * 1.5) * 3;
-                    const col = rColors[r];
-
-                    selectionGraphics.circle(px, py, 6).fill({ color: col, alpha: r > 0 ? 0.9 : 0.4 });
-                    selectionGraphics.circle(px, py, 8).stroke({ width: 1.5, color: col, alpha: r > 0 ? 1.0 : 0.5 });
-
-                    if (r > 0 && cosmeticRandom() < 0.05) {
-                        gameCtx.spawnParticle(px, py, col, 2, 0.4, (cosmeticRandom() - 0.5) * 15, -15);
-                    }
-                }
-            }
-
-            // Cave Entrance & Tunnel Shaft Portal Vortex (118, 119)
-            if ((UnitType[i] === 118 || UnitType[i] === 119) && Combat.hp[i] > 0) {
-                const px = Transform.x[i];
-                const py = Transform.y[i];
-                const isShaft = UnitType[i] === 119;
-                const pColor = isShaft ? 0xd97706 : 0x8b5cf6;
-                const angle = (Date.now() * 0.003) % (Math.PI * 2);
-
-                selectionGraphics.circle(px, py, isShaft ? 22 : 28).stroke({ width: 2, color: pColor, alpha: 0.8 });
-                selectionGraphics.circle(px, py, isShaft ? 14 : 18).stroke({ width: 1.5, color: 0xffffff, alpha: 0.5 });
-
-                if (cosmeticRandom() < 0.08) {
-                    const rDist = cosmeticRandom() * 20;
-                    gameCtx.spawnParticle(px + Math.cos(angle) * rDist, py + Math.sin(angle) * rDist, pColor, 2, 0.4, -Math.sin(angle) * 20, Math.cos(angle) * 20);
-                }
-            }
-
-            // Glow-Crystal Mineral Node Shimmer (120)
-            if (UnitType[i] === 120 && Combat.hp[i] > 0) {
-                const gx = Transform.x[i];
-                const gy = Transform.y[i];
-                selectionGraphics.circle(gx, gy, 18).stroke({ width: 1.5, color: 0x22d3ee, alpha: 0.6 });
-                if (cosmeticRandom() < 0.05) {
-                    gameCtx.spawnParticle(gx + (cosmeticRandom() - 0.5) * 25, gy + (cosmeticRandom() - 0.5) * 25, 0x22d3ee, 2, 0.5, 0, -10);
-                }
-            }
-
-            // Magma Wurm Infernal Circle (123)
-            if (UnitType[i] === 123 && Combat.hp[i] > 0) {
-                const mx = Transform.x[i];
-                const my = Transform.y[i];
-                selectionGraphics.circle(mx, my, 40).stroke({ width: 2.5, color: 0xef4444, alpha: 0.7 });
-                if (cosmeticRandom() < 0.1) {
-                    gameCtx.spawnParticle(mx + (cosmeticRandom() - 0.5) * 40, my + (cosmeticRandom() - 0.5) * 40, 0xf97316, 3, 0.5, 0, -20);
-                }
-            }
-
-            // Divine Avatar Mythic Auras & 90s Manifestation Arc (124..127)
-            if (UnitType[i] >= 124 && UnitType[i] <= 127 && Combat.hp[i] > 0) {
-                const ax = Transform.x[i];
-                const ay = Transform.y[i];
-                const aType = UnitType[i];
-                const aCol = aType === 125 ? 0xdc2626 : (aType === 126 ? 0x38bdf8 : (aType === 127 ? 0xc084fc : 0xfef08a));
-                const dur = AvatarState.durationRemaining[i];
-                const durPct = Math.max(0, dur / 90.0);
-
-                // Celestial Ground Halo Ring
-                selectionGraphics.circle(ax, ay, 36).stroke({ width: 2.5, color: aCol, alpha: 0.85 });
-                selectionGraphics.circle(ax, ay, 24).stroke({ width: 1.5, color: 0xffffff, alpha: 0.5 });
-
-                // Manifestation Duration Arc above unit head
-                const barW = 40;
-                const barH = 4;
-                selectionGraphics.rect(ax - barW / 2, ay - 42, barW, barH).fill({ color: 0x000000, alpha: 0.6 });
-                selectionGraphics.rect(ax - barW / 2, ay - 42, barW * durPct, barH).fill({ color: aCol, alpha: 0.9 });
-
-                if (cosmeticRandom() < 0.1) {
-                    gameCtx.spawnParticle(ax + (cosmeticRandom() - 0.5) * 30, ay + (cosmeticRandom() - 0.5) * 30, aCol, 2, 0.4, (cosmeticRandom() - 0.5) * 15, -25);
-                }
-            }
-
-            // Siege Tower Lowered Assault Ramp (128)
-            if (UnitType[i] === 128 && SiegeTowerState.isDocked[i] === 1 && Combat.hp[i] > 0) {
-                const sx = Transform.x[i];
-                const sy = Transform.y[i];
-                const wId = SiegeTowerState.dockedWallId[i];
-                if (wId !== -1 && Masks[wId] !== 0) {
-                    const wx = Transform.x[wId];
-                    const wy = Transform.y[wId];
-                    selectionGraphics.moveTo(sx, sy);
-                    selectionGraphics.lineTo(wx, wy);
-                    selectionGraphics.stroke({ width: 6, color: 0x78716c, alpha: 0.9 });
-                    selectionGraphics.moveTo(sx, sy);
-                    selectionGraphics.lineTo(wx, wy);
-                    selectionGraphics.stroke({ width: 2, color: 0xfbbf24, alpha: 0.8 });
-                }
-            }
-
-            // Trade Caravan Glowing Route Lines & Connection Overlays (UnitType 108)
-            if (UnitType[i] === 108 && TradeCaravanState.hasRoute[i] === 1 && Combat.hp[i] > 0) {
-                const hx = TradeCaravanState.homeX[i];
-                const hy = TradeCaravanState.homeY[i];
-                const tx = TradeCaravanState.targetX[i];
-                const ty = TradeCaravanState.targetY[i];
-                const tier = TradeCaravanState.caravanTier[i] || 1;
-                const rCol = tier === 3 ? 0x7c3aed : (tier === 2 ? 0x38bdf8 : 0xf59e0b);
-
-                selectionGraphics.moveTo(hx, hy);
-                selectionGraphics.lineTo(tx, ty);
-                selectionGraphics.stroke({ width: 2.5, color: rCol, alpha: 0.35 });
-
-                const cx = Transform.x[i];
-                const cy = Transform.y[i];
-                selectionGraphics.circle(cx, cy, 14).stroke({ width: 1.5, color: rCol, alpha: 0.65 });
-            }
-
-            // Plundered Cargo Chest Shimmer & Loot Glow (UnitType 161)
-            if (UnitType[i] === 161) {
-                const px = Transform.x[i];
-                const py = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.005) * 3;
-                selectionGraphics.rect(px - 10, py - 8, 20, 16).fill({ color: 0x78350f, alpha: 0.95 });
-                selectionGraphics.rect(px - 10, py - 8, 20, 16).stroke({ width: 2, color: 0xfbbf24, alpha: 0.9 });
-                selectionGraphics.circle(px, py, 14 + pulse).stroke({ width: 1.5, color: 0xfbbf24, alpha: 0.6 });
-            }
-
-            // Mythic Ascended Demigod Celestial Halo Aura
-            if (HeroProgression.isMythicAscended[i] === 1 && Combat.hp[i] > 0) {
-                const hx = Transform.x[i];
-                const hy = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.006) * 4;
-                selectionGraphics.circle(hx, hy, 22 + pulse).stroke({ width: 2.5, color: 0xffd700, alpha: 0.85 });
-                selectionGraphics.circle(hx, hy, 28 + pulse * 1.5).stroke({ width: 1.2, color: 0xfef08a, alpha: 0.6 });
-                const angle = Date.now() * 0.003;
-                for (let s = 0; s < 4; s++) {
-                    const sa = angle + (s * Math.PI) / 2;
-                    const spx = hx + Math.cos(sa) * (25 + pulse);
-                    const spy = hy + Math.sin(sa) * (25 + pulse);
-                    selectionGraphics.circle(spx, spy, 2.5).fill({ color: 0xffffff, alpha: 0.9 });
-                }
-            }
-
-            // Celestial Ascension Shrine Decals (UnitType 162)
-            if (UnitType[i] === 162) {
-                const sx = Transform.x[i];
-                const sy = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.004) * 3;
-                selectionGraphics.circle(sx, sy, 32 + pulse).stroke({ width: 2.5, color: 0x38bdf8, alpha: 0.85 });
-                selectionGraphics.circle(sx, sy, 20).fill({ color: 0x0284c7, alpha: 0.4 });
-                selectionGraphics.circle(sx, sy, 8).fill({ color: 0x38bdf8, alpha: 0.9 });
-            }
-
-            // D.3.A.T.H. Heavy Gatling Turret (UnitType 164)
-            if (UnitType[i] === 164) {
-                const tx = Transform.x[i];
-                const ty = Transform.y[i];
-                selectionGraphics.circle(tx, ty, 16).fill({ color: 0x78350f, alpha: 0.9 });
-                selectionGraphics.circle(tx, ty, 16).stroke({ width: 2, color: 0xd97706, alpha: 0.9 });
-                selectionGraphics.circle(tx, ty, 6).fill({ color: 0xf59e0b, alpha: 1.0 });
-            }
-
-            // Megaton Scrap Golem (UnitType 165)
-            if (UnitType[i] === 165) {
-                const gx = Transform.x[i];
-                const gy = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.005) * 2;
-                selectionGraphics.rect(gx - 20, gy - 20, 40, 40).fill({ color: 0x451a03, alpha: 0.9 });
-                selectionGraphics.rect(gx - 20, gy - 20, 40, 40).stroke({ width: 2.5, color: 0xb45309, alpha: 0.9 });
-                selectionGraphics.circle(gx - 10, gy + 15, 5 + pulse).fill({ color: 0xf97316, alpha: 0.8 });
-                selectionGraphics.circle(gx + 10, gy + 15, 5 + pulse).fill({ color: 0xf97316, alpha: 0.8 });
-            }
-
-            // Bio-Leviathan Bio-Dreadnought (UnitType 166)
-            if (UnitType[i] === 166) {
-                const lx = Transform.x[i];
-                const ly = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.004) * 4;
-                selectionGraphics.ellipse(lx, ly, 30 + pulse, 18).fill({ color: 0x14532d, alpha: 0.9 });
-                selectionGraphics.ellipse(lx, ly, 30 + pulse, 18).stroke({ width: 2, color: 0x4ade80, alpha: 0.9 });
-                selectionGraphics.circle(lx + 15, ly, 5).fill({ color: 0x86efac, alpha: 1.0 });
-            }
-
-            // Ley Line Power Shrine (UnitType 167)
-            if (UnitType[i] === 167) {
-                const kx = Transform.x[i];
-                const ky = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.005) * 3;
-                selectionGraphics.circle(kx, ky, 24 + pulse).stroke({ width: 2, color: 0xa855f7, alpha: 0.85 });
-                selectionGraphics.circle(kx, ky, 12).fill({ color: 0x9333ea, alpha: 0.7 });
-            }
-
-            // Dynastic Landmark Buildings (UnitType 170-193)
-            if (UnitType[i] >= 170 && UnitType[i] <= 193) {
-                const lx = Transform.x[i];
-                const ly = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.003) * 2;
-                selectionGraphics.circle(lx, ly, 34 + pulse).stroke({ width: 2.5, color: 0xfbbf24, alpha: 0.85 });
-                selectionGraphics.rect(lx - 24, ly - 24, 48, 48).stroke({ width: 1.5, color: 0xfef08a, alpha: 0.6 });
-            }
-
-            // Monumental Wonder of the World (UnitType 194)
-            if (UnitType[i] === 194) {
-                const wx = Transform.x[i];
-                const wy = Transform.y[i];
-                const pulse = Math.sin(Date.now() * 0.004) * 4;
-                selectionGraphics.circle(wx, wy, 48 + pulse).stroke({ width: 3.5, color: 0xf59e0b, alpha: 0.9 });
-                selectionGraphics.circle(wx, wy, 60).fill({ color: 0xfef08a, alpha: 0.15 });
-            }
-
-            // Custom Arcade Tower Defense Elemental Spires (UnitType 200-210)
-            if (UnitType[i] >= 200 && UnitType[i] <= 210) {
-                const tx = Transform.x[i];
-                const ty = Transform.y[i];
-                const ut = UnitType[i];
-                const pulse = Math.sin(Date.now() * 0.005 + i) * 2;
-
-                selectionGraphics.circle(tx, ty, 22).fill({ color: 0x1e293b });
-                selectionGraphics.circle(tx, ty, 22).stroke({ width: 2, color: Render.color[i] || 0x38bdf8, alpha: 0.9 });
-
-                const coreColor = Render.color[i] || 0x38bdf8;
-                selectionGraphics.circle(tx, ty, 9 + pulse).fill({ color: coreColor, alpha: 0.9 });
-                selectionGraphics.circle(tx, ty, 14 + pulse * 1.5).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 });
-
-                if (ut === 210) {
-                    const rot = Date.now() * 0.003;
-                    for (let arm = 0; arm < 3; arm++) {
-                        const a = rot + arm * (Math.PI * 2 / 3);
-                        const ax = tx + Math.cos(a) * 26;
-                        const ay = ty + Math.sin(a) * 26;
-                        selectionGraphics.circle(ax, ay, 4).fill({ color: 0xec4899, alpha: 0.8 });
-                    }
-                }
-            }
-
-            // Command & Conquer-Style Superweapons (UnitType 222-225) & Refinery (220)
-            if (UnitType[i] >= 220 && UnitType[i] <= 225) {
-                const sx = Transform.x[i];
-                const sy = Transform.y[i];
-                const ut = UnitType[i];
-                const pulse = Math.sin(Date.now() * 0.004) * 3;
-
-                // Outer Foundation
-                selectionGraphics.circle(sx, sy, 38).fill({ color: 0x0f172a });
-                selectionGraphics.circle(sx, sy, 38).stroke({ width: 2.5, color: Render.color[i] || 0xef4444, alpha: 0.9 });
-
-                // Superweapon Core Dome
-                const coreCol = ut === 222 ? 0x38bdf8 : (ut === 223 ? 0xf59e0b : (ut === 224 ? 0xa855f7 : 0xec4899));
-                selectionGraphics.circle(sx, sy, 18 + pulse).fill({ color: coreCol, alpha: 0.85 });
-                selectionGraphics.circle(sx, sy, 26 + pulse).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 });
-            }
-
-            // Iron Curtain Magnetic Invulnerability Dome
-            if (SuperweaponState.ironCurtainTimer[i] > 0) {
-                const ix = Transform.x[i];
-                const iy = Transform.y[i];
-                const rad = Render.radius[i] || 16;
-                const wave = Math.sin(Date.now() * 0.01) * 3;
-                selectionGraphics.circle(ix, iy, rad + 8 + wave).fill({ color: 0xf59e0b, alpha: 0.3 });
-                selectionGraphics.circle(ix, iy, rad + 8 + wave).stroke({ width: 2.5, color: 0xfef08a, alpha: 0.9 });
-            }
-
-            // Command & Conquer-Style Power Grid Energy Generators (UnitType 260-263)
-            if (UnitType[i] >= 260 && UnitType[i] <= 263) {
-                const gx = Transform.x[i];
-                const gy = Transform.y[i];
-                const ut = UnitType[i];
-                const fac = Faction[i];
-                const isDisabled = GeneratorState.disabledTimer[i] > 0;
-                const baseCol = fac === 0 ? 0x0284c7 : (fac === 1 ? 0xb91c1c : 0xd97706);
-
-                if (ut === 260) { // T1 Steam Turbine (+35 MW)
-                    selectionGraphics.circle(gx, gy, 22).fill({ color: 0x334155 }).stroke({ width: 2.5, color: baseCol });
-                    selectionGraphics.circle(gx, gy, 15).fill({ color: 0x1e293b }).stroke({ width: 1.5, color: 0x64748b });
-                    const spin = isDisabled ? 0 : Date.now() * 0.005;
-                    for (let b = 0; b < 6; b++) {
-                        const ang = spin + (b * Math.PI / 3);
-                        selectionGraphics.moveTo(gx, gy);
-                        selectionGraphics.lineTo(gx + Math.cos(ang) * 14, gy + Math.sin(ang) * 14);
-                        selectionGraphics.stroke({ width: 2.2, color: 0x94a3b8 });
-                    }
-                    selectionGraphics.circle(gx, gy, 4).fill({ color: 0xd97706 });
-                    if (!isDisabled) {
-                        const puffPhase = (Date.now() * 0.003 + i) % 1;
-                        selectionGraphics.circle(gx + 12, gy - 12, 3 + puffPhase * 5).fill({ color: 0xf8fafc, alpha: (1 - puffPhase) * 0.4 });
-                    }
-                } else if (ut === 261) { // T2 Arcane Dynamo (+85 MW)
-                    selectionGraphics.circle(gx, gy, 26).fill({ color: 0x1e1b4b }).stroke({ width: 2.5, color: 0x6366f1 });
-                    for (let p = 0; p < 4; p++) {
-                        const pAng = (p * Math.PI / 2) + Math.PI / 4;
-                        const px = gx + Math.cos(pAng) * 20;
-                        const py = gy + Math.sin(pAng) * 20;
-                        selectionGraphics.circle(px, py, 4).fill({ color: 0x4338ca }).stroke({ width: 1.5, color: 0x818cf8 });
-                    }
-                    const dPulse = isDisabled ? 0 : Math.sin(Date.now() * 0.008) * 3;
-                    selectionGraphics.circle(gx, gy, 12 + dPulse).fill({ color: isDisabled ? 0x374151 : 0x818cf8, alpha: 0.85 });
-                    selectionGraphics.circle(gx, gy, 18 + dPulse).stroke({ width: 1.5, color: isDisabled ? 0x4b5563 : 0xc7d2fe, alpha: 0.6 });
-                    if (!isDisabled && cosmeticRandom() < 0.3) {
-                        const rAng = cosmeticRandom() * Math.PI * 2;
-                        selectionGraphics.moveTo(gx, gy);
-                        selectionGraphics.lineTo(gx + Math.cos(rAng) * 24, gy + Math.sin(rAng) * 24);
-                        selectionGraphics.stroke({ width: 1.5, color: 0xa5b4fc, alpha: 0.8 });
-                    }
-                } else if (ut === 262) { // T3 Aetherium Fusion Core (+220 MW)
-                    selectionGraphics.circle(gx, gy, 32).fill({ color: 0x0f172a }).stroke({ width: 3, color: 0x06b6d4 });
-                    const r1 = isDisabled ? 0 : Date.now() * 0.003;
-                    const r2 = isDisabled ? 0 : -Date.now() * 0.004;
-                    selectionGraphics.circle(gx, gy, 26).stroke({ width: 2, color: 0x0891b2, alpha: 0.7 });
-                    for (let a = 0; a < 3; a++) {
-                        const ang = r1 + (a * Math.PI * 2 / 3);
-                        selectionGraphics.circle(gx + Math.cos(ang) * 26, gy + Math.sin(ang) * 26, 3).fill({ color: 0x22d3ee });
-                    }
-                    selectionGraphics.circle(gx, gy, 19).stroke({ width: 2, color: 0x06b6d4, alpha: 0.8 });
-                    for (let a = 0; a < 3; a++) {
-                        const ang = r2 + (a * Math.PI * 2 / 3);
-                        selectionGraphics.circle(gx + Math.cos(ang) * 19, gy + Math.sin(ang) * 19, 3).fill({ color: 0x67e8f9 });
-                    }
-                    const starPulse = isDisabled ? 0 : Math.sin(Date.now() * 0.01) * 2.5;
-                    const starCol = isDisabled ? 0x475569 : 0xecfeff;
-                    selectionGraphics.circle(gx, gy, 10 + starPulse).fill({ color: starCol, alpha: 0.95 });
-                    selectionGraphics.circle(gx, gy, 14 + starPulse).stroke({ width: 2, color: 0x22d3ee, alpha: 0.8 });
-                } else if (ut === 263) { // Emergency Capacitor Battery Bank
-                    selectionGraphics.rect(gx - 20, gy - 16, 40, 32).fill({ color: 0x18181b }).stroke({ width: 2, color: 0x10b981 });
-                    const capRatio = Math.max(0, Math.min(1, (PowerGridState.batteryCharge[fac] || 0) / (PowerGridState.maxBatteryCapacity[fac] || 1)));
-                    const cellColor = capRatio > 0.4 ? 0x10b981 : (capRatio > 0.15 ? 0xf59e0b : 0xef4444);
-                    for (let c = 0; c < 4; c++) {
-                        const cx = gx - 14 + c * 9;
-                        selectionGraphics.rect(cx - 2, gy - 10, 6, 20).fill({ color: 0x27272a }).stroke({ width: 1, color: 0x52525b });
-                        const fillH = 18 * capRatio;
-                        if (fillH > 1) {
-                            selectionGraphics.rect(cx - 1, gy + 9 - fillH, 4, fillH).fill({ color: cellColor });
-                        }
-                    }
-                }
-
-                if (isDisabled) {
-                    const sparkX = gx + (cosmeticRandom() - 0.5) * 28;
-                    const sparkY = gy + (cosmeticRandom() - 0.5) * 28;
-                    selectionGraphics.circle(sparkX, sparkY, 2).fill({ color: 0xef4444, alpha: 0.9 });
-                    selectionGraphics.moveTo(gx, gy);
-                    selectionGraphics.lineTo(sparkX, sparkY);
-                    selectionGraphics.stroke({ width: 1.5, color: 0xf43f5e, alpha: 0.85 });
-                    selectionGraphics.circle(gx, gy - 30, 7).fill({ color: 0xef4444 }).stroke({ width: 1.5, color: 0xffffff });
-                    selectionGraphics.moveTo(gx, gy - 33); selectionGraphics.lineTo(gx, gy - 29);
-                    selectionGraphics.stroke({ width: 1.5, color: 0xffffff });
-                    selectionGraphics.circle(gx, gy - 26, 1).fill({ color: 0xffffff });
-                }
-            }
-
-            // Short-circuit / Sparking on Powered Structures during Blackout
-            const isPowerDrainStructure = UnitType[i] === 152 || (UnitType[i] >= 200 && UnitType[i] <= 210) || (UnitType[i] >= 215 && UnitType[i] <= 225) || UnitType[i] === 240 || UnitType[i] === 241;
-            if (isPowerDrainStructure && PowerGridState.status[Faction[i]] === 'Blackout') {
-                const px = Transform.x[i];
-                const py = Transform.y[i];
-                if ((Date.now() + i * 73) % 400 < 120) {
-                    const sx = px + (cosmeticRandom() - 0.5) * 36;
-                    const sy = py + (cosmeticRandom() - 0.5) * 36;
-                    selectionGraphics.moveTo(px, py);
-                    selectionGraphics.lineTo(sx, sy);
-                    selectionGraphics.stroke({ width: 1.8, color: 0x38bdf8, alpha: 0.9 });
-                    selectionGraphics.circle(sx, sy, 3).fill({ color: 0xffffff });
-                }
-                selectionGraphics.circle(px, py - 32, 6).fill({ color: 0x000000, alpha: 0.85 }).stroke({ width: 1.2, color: 0xef4444 });
-                selectionGraphics.moveTo(px - 3, py - 35); selectionGraphics.lineTo(px + 3, py - 29);
-                selectionGraphics.moveTo(px + 3, py - 35); selectionGraphics.lineTo(px - 3, py - 29);
-                selectionGraphics.stroke({ width: 1.5, color: 0xef4444 });
-            }
-
-            // Company of Heroes-Style 2-Man Crew Weapons & Abandoned Kits (UnitType 230-233)
-            if (UnitType[i] >= 230 && UnitType[i] <= 233) {
-                const wx = Transform.x[i];
-                const wy = Transform.y[i];
-                const ut = UnitType[i];
-
-                if (ut === 233) { // Abandoned Weapon Kit
-                    const pulse = Math.sin(Date.now() * 0.006 + i) * 2;
-                    selectionGraphics.rect(wx - 8, wy - 6, 16, 12).fill({ color: 0x475569 });
-                    selectionGraphics.rect(wx - 8, wy - 6, 16, 12).stroke({ width: 1.5, color: 0xfbbf24, alpha: 0.9 });
-                    selectionGraphics.circle(wx, wy, 14 + pulse).stroke({ width: 1, color: 0xfbbf24, alpha: 0.7 });
-                } else if (ut === 230) { // Heavy Mortar Team
-                    selectionGraphics.circle(wx, wy, 14).fill({ color: 0x334155 });
-                    selectionGraphics.rect(wx - 3, wy - 14, 6, 14).fill({ color: 0x64748b }); // Mortar barrel
-                    selectionGraphics.circle(wx + 8, wy + 4, 5).fill({ color: 0x94a3b8 }); // Operator 1
-                    selectionGraphics.circle(wx - 8, wy + 4, 5).fill({ color: 0x94a3b8 }); // Operator 2
-                } else if (ut === 231) { // Gatling HMG Team
-                    selectionGraphics.circle(wx, wy, 14).fill({ color: 0x451a03 });
-                    selectionGraphics.rect(wx - 2, wy - 16, 4, 16).fill({ color: 0xd97706 }); // Rotary barrels
-                    selectionGraphics.circle(wx + 7, wy + 6, 5).fill({ color: 0xb45309 });
-                    selectionGraphics.circle(wx - 7, wy + 6, 5).fill({ color: 0xb45309 });
-                } else if (ut === 232) { // Anti-Armor Cannon Team
-                    selectionGraphics.circle(wx, wy, 16).fill({ color: 0x1e293b });
-                    selectionGraphics.rect(wx - 2.5, wy - 22, 5, 22).fill({ color: 0x94a3b8 }); // Long cannon barrel
-                    selectionGraphics.circle(wx - 10, wy - 2, 4).fill({ color: 0x475569 }); // Wheel left
-                    selectionGraphics.circle(wx + 10, wy - 2, 4).fill({ color: 0x475569 }); // Wheel right
-                }
-            }
-
-            // High-Altitude Dynamic Ground Shadow & Thruster Glow
-            if (Flying[i] === 1 && Combat.hp[i] > 0) {
-                const alt = AerialState.altitude[i] || 35;
-                const sx = Transform.x[i] + alt * 0.4;
-                const sy = Transform.y[i] + alt * 0.6;
-                const sRad = UnitType[i] === 139 ? 28 : (UnitType[i] === 140 ? 18 : 12);
-                selectionGraphics.ellipse(sx, sy, sRad * 1.2, sRad * 0.7).fill({ color: 0x000000, alpha: 0.35 });
-
-                // Floating Sky Citadel (139) Thruster Glow
-                if (UnitType[i] === 139) {
-                    const cx = Transform.x[i]; const cy = Transform.y[i];
-                    selectionGraphics.circle(cx - 18, cy + 24, 4).fill({ color: 0x38bdf8, alpha: 0.8 });
-                    selectionGraphics.circle(cx + 18, cy + 24, 4).fill({ color: 0x38bdf8, alpha: 0.8 });
-                }
-            }
-
-            // Human Watch Tower Conical Searchlights at Night
-            if (!GlobalCelestialState.isDay && (UnitType[i] === 4 || UnitType[i] === 45) && Combat.hp[i] > 0) {
-                const tx = Transform.x[i]; const ty = Transform.y[i];
-                const angle = (Date.now() * 0.001 + i * 1.5) % (Math.PI * 2);
-                const sLen = 140;
-                const p1x = tx + Math.cos(angle - 0.25) * sLen;
-                const p1y = ty + Math.sin(angle - 0.25) * sLen;
-                const p2x = tx + Math.cos(angle + 0.25) * sLen;
-                const p2y = ty + Math.sin(angle + 0.25) * sLen;
-
-                selectionGraphics.poly([tx, ty, p1x, p1y, p2x, p2y]).fill({ color: 0xfef08a, alpha: 0.18 });
-            }
-        }
-    }
-
-    // Lingering Anti-Air Flak Shrapnel Smoke Clouds
-    for (const cloud of ActiveFlakClouds) {
-        const alpha = Math.min(0.7, (cloud.life / cloud.maxLife) * 0.7);
-        selectionGraphics.circle(cloud.x, cloud.y, cloud.radius).fill({ color: 0x1e293b, alpha: alpha * 0.7 });
-        selectionGraphics.circle(cloud.x + 8, cloud.y - 6, cloud.radius * 0.65).fill({ color: 0x0f172a, alpha: alpha * 0.85 });
-        selectionGraphics.circle(cloud.x - 10, cloud.y + 8, cloud.radius * 0.5).fill({ color: 0x334155, alpha: alpha * 0.6 });
-    }
-
-    // Active Seismic Earthquake Ground Fissure Decals
-    for (const fissure of ActiveSeismicFissures) {
-        const fAlpha = (fissure.life / fissure.maxLife) * 0.8;
-        const rad = fissure.radius;
-        // Central magma fissure circle
-        selectionGraphics.circle(fissure.x, fissure.y, 16).fill({ color: 0xd97706, alpha: fAlpha });
-        selectionGraphics.circle(fissure.x, fissure.y, 8).fill({ color: 0xef4444, alpha: fAlpha * 0.9 });
-        // Jagged radiating crack lines
-        for (let a = 0; a < 6; a++) {
-            const angle = fissure.angle + (a / 6) * Math.PI * 2;
-            const dist1 = rad * 0.45;
-            const dist2 = rad * 0.85;
-            const p1x = fissure.x + Math.cos(angle) * dist1 + (Math.sin(a * 3) * 15);
-            const p1y = fissure.y + Math.sin(angle) * dist1 + (Math.cos(a * 3) * 15);
-            const p2x = fissure.x + Math.cos(angle) * dist2;
-            const p2y = fissure.y + Math.sin(angle) * dist2;
-
-            selectionGraphics.moveTo(fissure.x, fissure.y);
-            selectionGraphics.lineTo(p1x, p1y);
-            selectionGraphics.lineTo(p2x, p2y);
-            selectionGraphics.stroke({ width: 3.5, color: 0xd97706, alpha: fAlpha });
-
-            selectionGraphics.moveTo(fissure.x, fissure.y);
-            selectionGraphics.lineTo(p1x, p1y);
-            selectionGraphics.stroke({ width: 1.5, color: 0xfef08a, alpha: fAlpha * 0.85 });
-        }
-    }
-
-    // Active Satchel Charges Decals & Countdown Radial Bar
-    for (const charge of ActiveSatchelCharges) {
-        const cx = charge.x; const cy = charge.y;
-        const pulse = (Math.sin(Date.now() * 0.015) + 1) * 0.5;
-        selectionGraphics.circle(cx, cy - 25, 7 + pulse * 2).fill({ color: 0xef4444, alpha: 0.9 });
-        selectionGraphics.circle(cx, cy - 25, 4).fill({ color: 0xfef08a, alpha: 0.95 });
-
-        const progress = Math.max(0, charge.timer / charge.maxTimer);
-        selectionGraphics.arc(cx, cy - 25, 12, -Math.PI / 2, -Math.PI / 2 + progress * Math.PI * 2).stroke({ width: 3, color: charge.isBeingDefused ? 0x38bdf8 : 0xf97316 });
-
-        if (charge.isBeingDefused) {
-            selectionGraphics.circle(cx, cy - 25, 16).stroke({ width: 2, color: 0x38bdf8, alpha: 0.85 });
-        }
-    }
-
-    // Poisoned Buildings Green Toxic Vapor Clouds
-    for (const pb of PoisonedBuildings) {
-        if (pb.entityId !== -1 && Masks[pb.entityId] !== 0) {
-            const bx = Transform.x[pb.entityId]; const by = Transform.y[pb.entityId];
-            const pTime = Date.now() * 0.003;
-            for (let v = 0; v < 3; v++) {
-                const vx = bx + Math.sin(pTime + v * 2) * 16;
-                const vy = by - 15 - (v * 10) + Math.cos(pTime * 0.8 + v) * 5;
-                selectionGraphics.circle(vx, vy, 10 + v * 3).fill({ color: 0x22c55e, alpha: 0.25 });
-            }
-        }
-    }
-
-    // Commander Tactical Field Effects & Targeting Reticles
-    if (gameCtx.commanderManager) {
-        const cm = gameCtx.commanderManager;
-
-        for (const gs of cm.activeGuardianShields) {
-            const pulse = Math.sin(Date.now() * 0.006) * 4;
-            selectionGraphics.circle(gs.x, gs.y, gs.radius + pulse).fill({ color: 0x60a5fa, alpha: 0.15 });
-            selectionGraphics.circle(gs.x, gs.y, gs.radius + pulse).stroke({ width: 2, color: 0x93c5fd, alpha: 0.8 });
-        }
-
-        for (const tw of cm.activeTimeWarps) {
-            const rot = Date.now() * 0.002;
-            selectionGraphics.circle(tw.x, tw.y, tw.radius).fill({ color: 0xa855f7, alpha: 0.15 });
-            selectionGraphics.circle(tw.x, tw.y, tw.radius).stroke({ width: 2.5, color: 0xc084fc, alpha: 0.85 });
-            for (let s = 0; s < 4; s++) {
-                const sa = rot + (s * Math.PI) / 2;
-                const spx = tw.x + Math.cos(sa) * (tw.radius * 0.7);
-                const spy = tw.y + Math.sin(sa) * (tw.radius * 0.7);
-                selectionGraphics.circle(spx, spy, 3).fill({ color: 0xffffff, alpha: 0.9 });
-            }
-        }
-
-        for (const tc of cm.activeToxicClouds) {
-            selectionGraphics.circle(tc.x, tc.y, tc.radius).fill({ color: 0x22c55e, alpha: 0.2 });
-            selectionGraphics.circle(tc.x, tc.y, tc.radius).stroke({ width: 1.5, color: 0x4ade80, alpha: 0.6 });
-        }
-
-        for (const nuke of cm.activeNukes) {
-            const pulse = (Math.sin(Date.now() * 0.02) + 1) * 0.5;
-            selectionGraphics.circle(nuke.targetX, nuke.targetY, 260).stroke({ width: 2.5, color: 0xef4444, alpha: 0.8 + pulse * 0.2 });
-            selectionGraphics.circle(nuke.targetX, nuke.targetY, 15 + pulse * 8).fill({ color: 0xef4444, alpha: 0.9 });
-            selectionGraphics.circle(nuke.targetX, nuke.targetY, 260).fill({ color: 0xef4444, alpha: 0.1 });
-        }
-
-        if (cm.activeTargetingSlot && cm.activeTargetingSlot.faction === 0 && (window as any).__lastWorldMouse) {
-            const m = (window as any).__lastWorldMouse;
-            const prof = cm.getProfile(0);
-            const pDef = prof.powers[cm.activeTargetingSlot.slot - 1];
-            const rad = pDef.radius || 100;
-            const pulse = Math.sin(Date.now() * 0.008) * 3;
-
-            selectionGraphics.circle(m.x, m.y, rad + pulse).stroke({ width: 2, color: pDef.color, alpha: 0.85 });
-            selectionGraphics.circle(m.x, m.y, rad + pulse).fill({ color: pDef.color, alpha: 0.12 });
-            selectionGraphics.circle(m.x, m.y, 6).fill({ color: pDef.color, alpha: 0.9 });
-            selectionGraphics.moveTo(m.x - 15, m.y); selectionGraphics.lineTo(m.x + 15, m.y); selectionGraphics.stroke({ width: 1.5, color: pDef.color });
-            selectionGraphics.moveTo(m.x, m.y - 15); selectionGraphics.lineTo(m.x, m.y + 15); selectionGraphics.stroke({ width: 1.5, color: pDef.color });
-        }
-    }
+    drawSelectionBoxAndWallPreview(selectionGraphics, gameCtx, camRig);
+    drawWorldEntityAurasAndMechanics(selectionGraphics, gameCtx, activeCount, dense);
+    drawBattlefieldHazardDecals(selectionGraphics, gameCtx);
 
     drawWorldObjectivesAndResources(selectionGraphics, gameCtx, viewLeft, viewRight, viewTop, viewBottom, camScale);
     drawEnvironmentalAndWeatherEffects(selectionGraphics, gameCtx, viewLeft, viewRight, viewTop, viewBottom);
 
-    // ==========================================
-    // 📡 RADAR SENSOR NETWORKS & EW JAMMING
-    // ==========================================
-    for (let k = 0; k < activeCount; k++) {
-        const i = dense[k];
-        if ((Masks[i] & ComponentMask.Transform) === 0 || Combat.hp[i] <= 0) continue;
-
-        const rad = RadarState.radarRadius[i];
-        if (rad > 0) {
-            const rx = Transform.x[i];
-            const ry = Transform.y[i];
-            const angle = RadarState.sweepAngle[i];
-            const isJammer = RadarState.isJammer[i] === 1;
-            const ringColor = isJammer ? 0xa855f7 : 0x06b6d4;
-
-            // Faint detection boundary ring
-            selectionGraphics.circle(rx, ry, rad).stroke({ width: 1.5, color: ringColor, alpha: 0.3 });
-
-            // Rotating radar beam line
-            const bx = rx + Math.cos(angle) * rad;
-            const by = ry + Math.sin(angle) * rad;
-            selectionGraphics.moveTo(rx, ry);
-            selectionGraphics.lineTo(bx, by);
-            selectionGraphics.stroke({ width: 2, color: ringColor, alpha: 0.75 });
-
-            // Rotating translucent radar sweep wedge cone (25 degrees)
-            const wedge = 0.45;
-            const p1x = rx + Math.cos(angle - wedge) * rad;
-            const p1y = ry + Math.sin(angle - wedge) * rad;
-            selectionGraphics.poly([rx, ry, p1x, p1y, bx, by]).fill({ color: ringColor, alpha: 0.12 });
-
-            // Jammer static pulse aura
-            if (isJammer) {
-                const jPulse = (Math.sin(Date.now() * 0.008 + i) + 1) * 0.5;
-                selectionGraphics.circle(rx, ry, 250).stroke({ width: 2, color: 0x8b5cf6, alpha: 0.4 + jPulse * 0.4 });
-            }
-        }
-
-        // Dedicated Structure Models for Radar Tower (240) and Mobile Radar Jammer (241)
-        if (UnitType[i] === 240) { // Radar Sensor Tower
-            const rx = Transform.x[i]; const ry = Transform.y[i];
-            const sAngle = RadarState.sweepAngle[i];
-            selectionGraphics.circle(rx, ry, 20).fill({ color: 0x0f172a });
-            selectionGraphics.circle(rx, ry, 20).stroke({ width: 2, color: 0x06b6d4 });
-            selectionGraphics.rect(rx - 5, ry - 5, 10, 10).fill({ color: 0x0284c7 });
-            // Parabolic Antenna Dish
-            const dishX = rx + Math.cos(sAngle) * 12;
-            const dishY = ry + Math.sin(sAngle) * 12;
-            selectionGraphics.arc(dishX, dishY, 10, sAngle - Math.PI/2, sAngle + Math.PI/2).stroke({ width: 3, color: 0x38bdf8 });
-        } else if (UnitType[i] === 241) { // Mobile Radar Jammer Vehicle
-            const jx = Transform.x[i]; const jy = Transform.y[i];
-            selectionGraphics.rect(jx - 12, jy - 8, 24, 16).fill({ color: 0x3b0764 });
-            selectionGraphics.rect(jx - 12, jy - 8, 24, 16).stroke({ width: 2, color: 0xa855f7 });
-            // Dual Jamming Emitters
-            const emitPulse = Math.sin(Date.now() * 0.01) * 3;
-            selectionGraphics.circle(jx - 6, jy, 4 + emitPulse).stroke({ width: 1.5, color: 0xd8b4fe, alpha: 0.8 });
-            selectionGraphics.circle(jx + 6, jy, 4 + emitPulse).stroke({ width: 1.5, color: 0xd8b4fe, alpha: 0.8 });
-        }
-    }
-
-    // ==========================================
-    // 🔴 FOG-OF-WAR RADAR BLIPS (SONAR ECHOES)
-    // ==========================================
-    for (const blip of ActiveRadarBlips.blips) {
-        const pct = blip.life / blip.maxLife;
-        const bRad = (1 - pct) * 45;
-        const bColor = blip.faction === 1 ? 0xef4444 : 0xa855f7;
-
-        // Central blip diamond
-        selectionGraphics.poly([
-            blip.x, blip.y - 5,
-            blip.x + 5, blip.y,
-            blip.x, blip.y + 5,
-            blip.x - 5, blip.y
-        ]).fill({ color: bColor, alpha: pct });
-
-        // Expanding sonar radar ping wave
-        selectionGraphics.circle(blip.x, blip.y, bRad).stroke({ width: 2, color: bColor, alpha: pct * 0.85 });
-    }
-
-    // ==========================================
-    // 🛰️ OMNI-SATELLITE SENSOR BEAMS
-    // ==========================================
-    for (const scan of ActiveSatelliteScans.scans) {
-        const sPct = ((Date.now() * 0.002) % 1);
-        selectionGraphics.circle(scan.x, scan.y, scan.radius).fill({ color: 0x38bdf8, alpha: 0.12 });
-        selectionGraphics.circle(scan.x, scan.y, scan.radius).stroke({ width: 2.5, color: 0x38bdf8, alpha: 0.85 });
-        selectionGraphics.circle(scan.x, scan.y, scan.radius * sPct).stroke({ width: 1.5, color: 0x0284c7, alpha: 1 - sPct });
-        
-        // Orbital Reticle Crosshairs
-        selectionGraphics.moveTo(scan.x - 25, scan.y); selectionGraphics.lineTo(scan.x + 25, scan.y);
-        selectionGraphics.moveTo(scan.x, scan.y - 25); selectionGraphics.lineTo(scan.x, scan.y + 25);
-        selectionGraphics.stroke({ width: 2, color: 0x38bdf8, alpha: 0.9 });
-    }
-
-    // ==========================================
-    // 🏰 STRONGHOLD CASTLE FORTIFICATIONS & TRAPS
-    // ==========================================
-    for (let k = 0; k < activeCount; k++) {
-        const i = dense[k];
-        if ((Masks[i] & ComponentMask.Transform) === 0 || Combat.hp[i] <= 0) continue;
-        const ut = UnitType[i];
-        const tx = Transform.x[i];
-        const ty = Transform.y[i];
-
-        if (ut === 255) { // Water Moat Tile
-            // Animated water surface
-            const wave = Math.sin(Date.now() * 0.003 + i) * 2;
-            selectionGraphics.rect(tx - 10, ty - 10, 20, 20).fill({ color: 0x0284c7, alpha: 0.85 });
-            selectionGraphics.rect(tx - 10, ty - 10, 20, 20).stroke({ width: 1.5, color: 0x0369a1, alpha: 0.7 });
-            selectionGraphics.moveTo(tx - 6, ty + wave); selectionGraphics.lineTo(tx + 6, ty - wave);
-            selectionGraphics.stroke({ width: 1.2, color: 0xbae6fd, alpha: 0.6 });
-        } else if (ut === 253) { // Working Drawbridge
-            const isRaised = FortificationTrapState.isDrawbridgeRaised[i] === 1;
-            if (isRaised) {
-                // Raised Heavy Wooden Wall Barrier
-                selectionGraphics.rect(tx - 16, ty - 8, 32, 16).fill({ color: 0x451a03 }).stroke({ width: 2, color: 0x78350f });
-                // Iron Portcullis Spikes & Chains
-                selectionGraphics.moveTo(tx - 14, ty - 8); selectionGraphics.lineTo(tx - 14, ty - 18);
-                selectionGraphics.moveTo(tx + 14, ty - 8); selectionGraphics.lineTo(tx + 14, ty - 18);
-                selectionGraphics.stroke({ width: 2, color: 0x94a3b8 });
-            } else {
-                // Lowered Wooden Plank Deck
-                selectionGraphics.rect(tx - 18, ty - 12, 36, 24).fill({ color: 0x92400e }).stroke({ width: 1.5, color: 0xb45309 });
-                for (let p = -12; p <= 12; p += 6) {
-                    selectionGraphics.moveTo(tx + p, ty - 12); selectionGraphics.lineTo(tx + p, ty + 12);
-                    selectionGraphics.stroke({ width: 1, color: 0x78350f, alpha: 0.7 });
-                }
-            }
-        } else if (ut === 254) { // Camouflaged Pitch Tar Trap
-            // Dark glistening oily puddle
-            const pPulse = (Math.sin(Date.now() * 0.002 + i) + 1) * 0.5;
-            selectionGraphics.ellipse(tx, ty, 14, 9).fill({ color: 0x09090b, alpha: 0.75 + pPulse * 0.2 });
-            selectionGraphics.ellipse(tx + 2, ty - 1, 6, 3).fill({ color: 0x27272a, alpha: 0.6 });
-        } else if (ut === 252) { // Boiling Oil Cauldron Pot
-            selectionGraphics.circle(tx, ty, 14).fill({ color: 0x292524 }).stroke({ width: 2, color: 0xf97316 });
-            // Molten bubbling tar surface
-            const bPhase = (Date.now() * 0.005 + i) % (Math.PI * 2);
-            selectionGraphics.circle(tx + Math.cos(bPhase) * 4, ty + Math.sin(bPhase) * 4, 3).fill({ color: 0xf97316, alpha: 0.8 });
-        } else if (ut === 245) { // Granary
-            selectionGraphics.rect(tx - 24, ty - 18, 48, 36).fill({ color: 0x78350f }).stroke({ width: 2, color: 0xd97706 });
-            // Grain sacks & barrel roof
-            selectionGraphics.poly([tx - 24, ty - 18, tx, ty - 30, tx + 24, ty - 18]).fill({ color: 0xb45309 });
-            selectionGraphics.circle(tx - 10, ty + 4, 5).fill({ color: 0xfde047 });
-            selectionGraphics.circle(tx + 10, ty + 4, 5).fill({ color: 0xfde047 });
-        } else if (ut === 247) { // Bakery
-            selectionGraphics.rect(tx - 18, ty - 16, 36, 32).fill({ color: 0x854d0e }).stroke({ width: 2, color: 0xf59e0b });
-            // Stone oven chimney with rising heat smoke
-            selectionGraphics.rect(tx + 8, ty - 22, 6, 10).fill({ color: 0x475569 });
-            selectionGraphics.circle(tx, ty + 2, 7).fill({ color: 0xef4444, alpha: 0.8 }); // Oven glow
-        } else if (ut === 248) { // Apple Orchard
-            selectionGraphics.circle(tx - 10, ty - 6, 12).fill({ color: 0x15803d });
-            selectionGraphics.circle(tx + 10, ty + 6, 12).fill({ color: 0x16a34a });
-            // Red apples on trees
-            selectionGraphics.circle(tx - 8, ty - 8, 2.5).fill({ color: 0xef4444 });
-            selectionGraphics.circle(tx - 12, ty - 2, 2.5).fill({ color: 0xef4444 });
-            selectionGraphics.circle(tx + 8, ty + 4, 2.5).fill({ color: 0xef4444 });
-            selectionGraphics.circle(tx + 12, ty + 8, 2.5).fill({ color: 0xef4444 });
-        } else if (ut === 250) { // Brewery
-            selectionGraphics.rect(tx - 20, ty - 16, 40, 32).fill({ color: 0x713f12 }).stroke({ width: 2, color: 0xca8a04 });
-            // Ale Fermentation Vats
-            selectionGraphics.circle(tx - 8, ty + 2, 6).fill({ color: 0xca8a04 });
-            selectionGraphics.circle(tx + 8, ty + 2, 6).fill({ color: 0xca8a04 });
-        } else if (ut === 251) { // Pitch Rig
-            selectionGraphics.rect(tx - 16, ty - 14, 32, 28).fill({ color: 0x0f172a }).stroke({ width: 2, color: 0x475569 });
-            // Rocking Tar Pump Arm
-            const pAngle = Math.sin(Date.now() * 0.004 + i) * 0.4;
-            selectionGraphics.moveTo(tx - 12, ty + 6);
-            selectionGraphics.lineTo(tx + Math.cos(pAngle) * 16, ty - 12 + Math.sin(pAngle) * 16);
-            selectionGraphics.stroke({ width: 3, color: 0x38bdf8 });
-        }
-    }
-
-    // ==========================================
-    // 🔥 RAGING PITCH INFERNO TRAP PLUMES
-    // ==========================================
-    for (const inferno of ActivePitchInfernos.infernos) {
-        const infPct = inferno.duration / inferno.maxDuration;
-        const iRad = inferno.radius;
-        // Central roaring fire pool
-        selectionGraphics.circle(inferno.x, inferno.y, iRad).fill({ color: 0xf97316, alpha: 0.35 * infPct });
-        selectionGraphics.circle(inferno.x, inferno.y, iRad * 0.7).fill({ color: 0xef4444, alpha: 0.55 * infPct });
-        selectionGraphics.circle(inferno.x, inferno.y, iRad * 0.4).fill({ color: 0xfde047, alpha: 0.75 * infPct });
-
-        // Billowing black pitch smoke particles
-        for (let s = 0; s < 6; s++) {
-            const smkAngle = (Date.now() * 0.002 + s * 1.2) % (Math.PI * 2);
-            const smkDist = (Date.now() * 0.02 + s * 18) % iRad;
-            const smkX = inferno.x + Math.cos(smkAngle) * smkDist;
-            const smkY = inferno.y + Math.sin(smkAngle) * smkDist - 12;
-            selectionGraphics.circle(smkX, smkY, 8 + (s % 4)).fill({ color: 0x1e293b, alpha: 0.45 * infPct });
-        }
-    }
+    // Radar Sensor Networks, EW Jamming, Stronghold Fortifications & Pitch Infernos
+    drawRadarAndFortificationOverlays(selectionGraphics, activeCount, dense);
 
     drawStrategicNatoIcons(selectionGraphics, gameCtx, activeCount, dense);
 

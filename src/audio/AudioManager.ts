@@ -284,6 +284,27 @@ export class AudioManager {
             zzfx(...params);
         }
     }
+
+    public playAchievementChime(tier: 'bronze' | 'silver' | 'gold' | 'mythic' = 'gold') {
+        const vol = this.masterVolume * this.sfxVolume;
+        if (vol < 0.01) return;
+        try {
+            if (zzfxX.state === 'suspended') zzfxX.resume();
+            const baseFreq = tier === 'mythic' ? 587 : tier === 'gold' ? 523 : tier === 'silver' ? 466 : 440;
+            // Two-note rising crystalline chord for crisp milestone feedback
+            zzfx(0.75 * vol, 0.02, baseFreq, 0.02, 0.14, 0.22, 0, 0.4, 0, 0, 0, 0, 0.05, 0, 0, 0, 0, 0.9, 0.04, 0);
+            setTimeout(() => {
+                try {
+                    const topFreq = Math.round(baseFreq * 1.5);
+                    zzfx(0.85 * vol, 0.02, topFreq, 0.02, 0.22, 0.34, 0, 0.35, 0, 0, 0, 0, 0.08, 0, 0, 0, 0, 0.92, 0.06, 0);
+                } catch {
+                    // Ignore audio failure in headless environments
+                }
+            }, 95);
+        } catch {
+            // Ignore audio failure in headless environments
+        }
+    }
     
     public playUIClick() {
         if (zzfxX.state === 'suspended') zzfxX.resume();

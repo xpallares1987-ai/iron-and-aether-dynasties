@@ -25,6 +25,18 @@ export function updateDiplomacyAndAurasPass(ctx: GameContext) {
                 const goldBonus = cs.type === 'goblin' ? 75 : 50;
                 ctx.addResource(goldBonus, 30);
                 ctx.spawnDamageText(cs.x, cs.y - 25, `📦 ${cs.name.split(' ')[0]} Tribute (+${goldBonus}g, +30w)`, true, 0xfacc15);
+                const alerts = (ctx as any).alerts;
+                if (alerts?.push) {
+                    alerts.push({
+                        category: 'economy',
+                        priority: 'normal',
+                        title: `${cs.name.split(' ')[0]} Tribute Arrived`,
+                        detail: `+${goldBonus} Gold, +30 Wood delivered by vassal City-State`,
+                        x: cs.x,
+                        y: cs.y,
+                        gameTimeSec: (ctx as any).gameTime || 0,
+                    });
+                }
             } else if (cs.suzerain === 1) {
                 const goldBonus = cs.type === 'goblin' ? 75 : 50;
                 ctx.addResourceAI(goldBonus, 30);
@@ -43,7 +55,20 @@ export function updateDiplomacyAndAurasPass(ctx: GameContext) {
         MajorDiplomacy.napTimer -= ctx.dt;
         if (MajorDiplomacy.napTimer <= 0) {
             MajorDiplomacy.napTimer = 0;
-            ctx.spawnDamageText((-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale - 80, '⚔️ NON-AGGRESSION PACT EXPIRED (Hostilities Resumed)', false, 0xef4444);
+            const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const winH = typeof window !== 'undefined' ? window.innerHeight : 720;
+            const cx = (-ctx.camera.x + winW / 2) / (ctx.camera.scale || 1);
+            const cy = (-ctx.camera.y + winH / 2) / (ctx.camera.scale || 1);
+            ctx.spawnDamageText(cx, cy - 80, '⚔️ NON-AGGRESSION PACT EXPIRED (Hostilities Resumed)', false, 0xef4444);
+            (ctx as any).alerts?.push?.({
+                category: 'objective',
+                priority: 'critical',
+                title: 'Non-Aggression Pact Expired',
+                detail: 'Hostilities with rival dynasty have resumed',
+                x: cx,
+                y: cy,
+                gameTimeSec: (ctx as any).gameTime || 0,
+            });
         }
     }
     if (MajorDiplomacy.napCooldown > 0) MajorDiplomacy.napCooldown -= ctx.dt;
@@ -56,7 +81,20 @@ export function updateDiplomacyAndAurasPass(ctx: GameContext) {
             MajorDiplomacy.tributeDemanded = 0;
             MajorDiplomacy.napTimer = 0;
             MajorDiplomacy.aiRelation = -100;
-            ctx.spawnDamageText((-ctx.camera.x + window.innerWidth / 2) / ctx.camera.scale, (-ctx.camera.y + window.innerHeight / 2) / ctx.camera.scale - 80, '⚠️ TRIBUTE DEADLINE EXPIRED! ENEMY ATTACK IMMINENT!', false, 0xef4444);
+            const winW = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const winH = typeof window !== 'undefined' ? window.innerHeight : 720;
+            const cx = (-ctx.camera.x + winW / 2) / (ctx.camera.scale || 1);
+            const cy = (-ctx.camera.y + winH / 2) / (ctx.camera.scale || 1);
+            ctx.spawnDamageText(cx, cy - 80, '⚠️ TRIBUTE DEADLINE EXPIRED! ENEMY ATTACK IMMINENT!', false, 0xef4444);
+            (ctx as any).alerts?.push?.({
+                category: 'attack',
+                priority: 'critical',
+                title: 'Tribute Deadline Expired!',
+                detail: 'Enemy dynasty launching punitive offensive',
+                x: cx,
+                y: cy,
+                gameTimeSec: (ctx as any).gameTime || 0,
+            });
         }
     }
 

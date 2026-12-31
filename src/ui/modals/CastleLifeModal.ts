@@ -74,7 +74,11 @@ export class CastleLifeModal {
         if (this.rationSlider) {
             this.rationSlider.addEventListener('input', (e) => {
                 const val = parseInt((e.target as HTMLInputElement).value);
-                this.game.castleManager.setRationLevel(this.game.localPlayerIndex, val);
+                if (typeof this.game.requestUiAction === 'function') {
+                    this.game.requestUiAction('setCastleRations', { value: val });
+                } else {
+                    this.game.castleManager.setRationLevel(this.game.localPlayerIndex, val);
+                }
                 this.renderModal();
                 if (this.onUpdateCallback) this.onUpdateCallback();
             });
@@ -83,7 +87,11 @@ export class CastleLifeModal {
         if (this.taxSlider) {
             this.taxSlider.addEventListener('input', (e) => {
                 const val = parseInt((e.target as HTMLInputElement).value);
-                this.game.castleManager.setTaxRate(this.game.localPlayerIndex, val);
+                if (typeof this.game.requestUiAction === 'function') {
+                    this.game.requestUiAction('setCastleTaxRate', { value: val });
+                } else {
+                    this.game.castleManager.setTaxRate(this.game.localPlayerIndex, val);
+                }
                 this.renderModal();
                 if (this.onUpdateCallback) this.onUpdateCallback();
             });
@@ -92,11 +100,22 @@ export class CastleLifeModal {
         if (this.aleSlider) {
             this.aleSlider.addEventListener('input', (e) => {
                 const val = parseInt((e.target as HTMLInputElement).value);
-                this.game.castleManager.setAleConsumption(this.game.localPlayerIndex, val);
+                if (typeof this.game.requestUiAction === 'function') {
+                    this.game.requestUiAction('setCastleAle', { value: val });
+                } else {
+                    this.game.castleManager.setAleConsumption(this.game.localPlayerIndex, val);
+                }
                 this.renderModal();
                 if (this.onUpdateCallback) this.onUpdateCallback();
             });
         }
+    }
+
+    public open(): void {
+        if (!this.modal) return;
+        this.game.audio?.playUIClick?.();
+        this.modal.classList.remove('hidden');
+        this.renderModal();
     }
 
     public close(): void {

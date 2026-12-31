@@ -10,7 +10,10 @@ import {
     getFormationCombatModifiers,
     getPhalanxAntiCavalryMultiplier,
 } from '../morale/Formations';
-import { computeHighGroundModifiers } from '../map/TerrainTactics';
+import { computeHighGroundModifiers, computeTerrainTileModifiers } from '../map/TerrainTactics';
+import { TileType } from '../map/MapGenerator';
+import { WEATHER_BASE_MODIFIERS } from '../weather/WeatherModifiers';
+import type { WeatherType } from '../weather/WeatherManager';
 import { getCoreAbilityDamageMultiplier, getCoreAbilityDamageTakenScale } from './UnitAbilities';
 import { getFactionObjectiveBonuses } from '../world/SkirmishObjectives';
 
@@ -42,6 +45,10 @@ export interface DamageContext {
     getAsymmetricAttackMult?: (attackerId: number, targetId: number) => number;
     getAsymmetricDefenseMult?: (targetId: number) => number;
     globalDamageMult?: number;
+    currentWeather?: WeatherType;
+    targetTile?: TileType;
+    targetElevation?: number;
+    isWaterFrozen?: boolean;
 }
 
 export function calculateDamage(
@@ -108,6 +115,18 @@ export function calculateDamage(
         mult *= 1.25;
     }
 
+    // Dynamic Weather Combat Modifiers (Rain -25% ranged, Blizzard -20% ranged, Thunderstorm +20% magic)
+    if (ctx?.currentWeather) {
+        const wMod = WEATHER_BASE_MODIFIERS[ctx.currentWeather];
+        if (wMod) {
+            if (clampedD === 1 && wMod.rangedDamageMultiplier !== 1.0) {
+                mult *= wMod.rangedDamageMultiplier;
+            } else if (clampedD === 2 && wMod.magicDamageMultiplier !== 1.0) {
+                mult *= wMod.magicDamageMultiplier;
+            }
+        }
+    }
+
     // Orc Solar & Blood Frenzy: +25% damage during Blood Moon or Midday Noon
     if (attackerId !== undefined && ctx) {
         const fac = Faction[attackerId];
@@ -169,6 +188,21 @@ export function calculateDamage(
         const rangedOrArtillery = isRangedOrTowerType(atkType) || clampedD === 1 || clampedD === 3;
         const elevMod = computeHighGroundModifiers(atkElev, defElev, rangedOrArtillery);
         mult *= elevMod.damageMultiplier;
+    }
+
+    // Terrain Footing defense modifiers (Frozen Ice Bridge +12% vulnerability, Sand/Ford +8%, Ridge -8%, Undead Blight -8%)
+    if (ctx?.targetTile !== undefined && targetId !== undefined && !isBuildingType(UnitType[targetId])) {
+        const tFac = Faction[targetId];
+        const tFacName = tFac === 0 ? ctx.playerFaction : (tFac === 1 ? ctx.aiFaction : undefined);
+        const terrainMod = computeTerrainTileModifiers(
+            ctx.targetTile,
+            ctx.targetElevation ?? 1,
+            Boolean(ctx.isWaterFrozen),
+            tFacName,
+        );
+        if (terrainMod.damageTakenMultiplier !== 1.0) {
+            mult *= terrainMod.damageTakenMultiplier;
+        }
     }
 
     // Core unit tactical active abilities (Shield Wall, Volley, Cavalry Charge)

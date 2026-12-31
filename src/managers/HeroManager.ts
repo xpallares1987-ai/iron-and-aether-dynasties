@@ -7,6 +7,7 @@ import {
 } from '../ecs/Components';
 import type { GroundItem, InventorySlot } from '../ecs/Components';
 import { ITEM_DATABASE, checkAndPerformItemSynthesis } from '../items/ItemDatabase';
+import { recordHeroItemDiscovery } from '../codex/CodexProgressStore';
 
 export interface FallenHeroData {
     id: string;
@@ -817,6 +818,14 @@ export class HeroManager {
                 inv[i] = { itemId, charges: 1, cooldownTimer: 0 };
                 this.recalculateHeroStats(heroId);
                 checkAndPerformItemSynthesis(heroId, this.game);
+                const localFaction = this.game.localPlayerIndex ?? 0;
+                if (Faction[heroId] === localFaction) {
+                    recordHeroItemDiscovery(itemId);
+                    for (let s = 0; s < inv.length; s++) {
+                        const slot = inv[s];
+                        if (slot) recordHeroItemDiscovery(slot.itemId);
+                    }
+                }
                 return true;
             }
         }

@@ -97,6 +97,47 @@ export class SuperweaponManager {
         ];
     }
 
+    public getSuperweaponSummary(faction: number): {
+        entityId: number;
+        unitType: number;
+        def: SuperweaponDef | null;
+        chargeRemaining: number;
+        maxChargeTime: number;
+        chargePct: number;
+        isReady: boolean;
+        isUnderConstruction: boolean;
+        isFrozenByPower: boolean;
+        isAcceleratedByOverdrive: boolean;
+        x: number;
+        y: number;
+    } | null {
+        const sid = SuperweaponState.structureEntityId[faction];
+        if (sid === -1 || Masks[sid] === 0 || Combat.hp[sid] <= 0) return null;
+        const unitType = SuperweaponState.superweaponType[faction];
+        const maxChargeTime = Math.max(1, SuperweaponState.maxChargeTime[faction] || 300);
+        const chargeRemaining = Math.max(0, SuperweaponState.chargeTimer[faction] || 0);
+        const isReady = SuperweaponState.isReady[faction] === 1;
+        const isUnderConstruction = (ConstructionProgress[sid] || 0) > 0;
+        const isFrozenByPower = this.game.powerManager?.isSuperweaponFrozen?.(faction) ?? false;
+        const isAcceleratedByOverdrive = !isFrozenByPower && (this.game.powerManager?.isOverdriveActive?.(faction) ?? false);
+        const chargePct = isReady ? 100 : Math.max(0, Math.min(100, ((maxChargeTime - chargeRemaining) / maxChargeTime) * 100));
+
+        return {
+            entityId: sid,
+            unitType,
+            def: SUPERWEAPON_DATABASE[unitType] || null,
+            chargeRemaining,
+            maxChargeTime,
+            chargePct,
+            isReady,
+            isUnderConstruction,
+            isFrozenByPower,
+            isAcceleratedByOverdrive,
+            x: Transform.x[sid] || 0,
+            y: Transform.y[sid] || 0,
+        };
+    }
+
     public registerSuperweaponBuilt(faction: number, entityId: number, unitType: number) {
         SuperweaponState.structureEntityId[faction] = entityId;
         SuperweaponState.superweaponType[faction] = unitType;
@@ -105,17 +146,33 @@ export class SuperweaponManager {
 
         const def = SUPERWEAPON_DATABASE[unitType];
         const sName = def ? def.name : 'Superweapon';
-        this.game.renderManager.spawnDamageText(
-            Transform.x[entityId], Transform.y[entityId] - 40,
+        const sx = Transform.x[entityId];
+        const sy = Transform.y[entityId];
+        this.game.renderManager?.spawnDamageText?.(
+            sx, sy - 40,
             `☢️ ${sName.toUpperCase()} ONLINE! (5:00)`, false, 0xef4444
         );
-        this.game.audio.playSpatial('alert', Transform.x[entityId], Transform.y[entityId], 0, 0);
+        this.game.audio?.playSpatial?.('alert', sx, sy, 0, 0);
+
+        const isLocal = faction === (this.game.localPlayerIndex ?? 0);
+        (this.game as any).alerts?.push?.({
+            category: 'objective',
+            priority: isLocal ? 'high' : 'critical',
+            title: isLocal ? `${sName} Online` : `Enemy ${sName} Detected!`,
+            detail: isLocal
+                ? '5:00 strategic charge sequence initiated — protect power grid'
+                : 'Destroy enemy silo before the 5:00 countdown finishes',
+            x: sx,
+            y: sy,
+            gameTimeSec: this.game.gameTime || 0,
+        });
+        this.game.renderManager?.addMinimapPing?.(sx, sy, isLocal ? (def?.color ?? 0x38bdf8) : 0xef4444, 2.8);
     }
 
     public startTargeting(faction: number) {
         if (SuperweaponState.isReady[faction] !== 1) return;
         this.activeTargetingFaction = faction;
-        this.game.audio.playUIClick();
+        this.game.audio?.playUIClick?.();
     }
 
     public cancelTargeting() {
@@ -126,6 +183,7 @@ export class SuperweaponManager {
         if (SuperweaponState.isReady[faction] !== 1) return false;
 
         const sType = SuperweaponState.superweaponType[faction];
+        const def = SUPERWEAPON_DATABASE[sType];
         if (sType === 222) {
             this.launchIonCannon(faction, targetX, targetY);
         } else if (sType === 223) {
@@ -136,6 +194,29 @@ export class SuperweaponManager {
             this.launchVoidRift(faction, targetX, targetY);
         }
 
+        const isLocal = faction === (this.game.localPlayerIndex ?? 0);
+        const strikeName = def?.strikeName ?? 'Superweapon Strike';
+        (this.game as any).alerts?.push?.({
+            category: isLocal ? 'objective' : 'attack',
+            priority: 'critical',
+            title: isLocal ? `${strikeName} Deployed!` : `Enemy ${strikeName}!`,
+            detail: def?.strikeEffectSummary ?? 'Strategic weapon impact detected',
+            x: targetX,
+            y: targetY,
+            gameTimeSec: this.game.gameTime || 0,
+        });
+        this.game.renderManager?.addMinimapPing?.(targetX, targetY, def?.color ?? 0xef4444, 3.2);
+        this.game.replayManager?.recordCombatEvent?.({
+            timestampMs: Math.round((this.game.gameTime || 0) * 1000),
+            turn: this.game.lockstepController?.currentTurn ?? 0,
+            kind: 'objective',
+            faction,
+            x: targetX,
+            y: targetY,
+            summary: `${faction === 0 ? 'Player' : 'Enemy'} fired ${strikeName}`,
+            detail: def?.strikeEffectSummary ?? 'Strategic weapon impact',
+        });
+
         // Reset Charge Timer
         SuperweaponState.chargeTimer[faction] = SuperweaponState.maxChargeTime[faction];
         SuperweaponState.isReady[faction] = 0;
@@ -145,9 +226,9 @@ export class SuperweaponManager {
 
     private launchIonCannon(_faction: number, targetX: number, targetY: number) {
         // Visual Orbital Particle Beam & Shockwave
-        this.game.renderManager.cameraShake = 18;
-        this.game.renderManager.spawnDamageText(targetX, targetY - 50, '⚡ ORBITAL ION CANNON STRIKE! (2,500 DMG)', false, 0x38bdf8);
-        this.game.audio.playSuperweaponSound('ion_cannon', targetX, targetY);
+        if (this.game.renderManager) this.game.renderManager.cameraShake = 18;
+        this.game.renderManager?.spawnDamageText?.(targetX, targetY - 50, '⚡ ORBITAL ION CANNON STRIKE! (2,500 DMG)', false, 0x38bdf8);
+        this.game.audio?.playSuperweaponSound?.('ion_cannon', targetX, targetY);
 
         // Apply 2,500 AoE Damage in 180px
         for (const i of snapshotActiveEntities()) {
@@ -158,14 +239,14 @@ export class SuperweaponManager {
             if (dist <= 180) {
                 const dmg = 2500 * (1 - dist / 220);
                 Combat.hp[i] -= dmg;
-                this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], `-${Math.round(dmg)}`, Faction[i] === 0, 0x38bdf8);
+                this.game.renderManager?.spawnDamageText?.(Transform.x[i], Transform.y[i], `-${Math.round(dmg)}`, Faction[i] === 0, 0x38bdf8);
             }
         }
     }
 
     private launchIronCurtain(faction: number, targetX: number, targetY: number) {
-        this.game.renderManager.spawnDamageText(targetX, targetY - 40, '🛡️ IRON CURTAIN INVULNERABILITY (20s)!', false, 0xf59e0b);
-        this.game.audio.playSuperweaponSound('iron_curtain', targetX, targetY);
+        this.game.renderManager?.spawnDamageText?.(targetX, targetY - 40, '🛡️ IRON CURTAIN INVULNERABILITY (20s)!', false, 0xf59e0b);
+        this.game.audio?.playSuperweaponSound?.('iron_curtain', targetX, targetY);
 
         let shielded = 0;
         for (const i of snapshotActiveEntities()) {
@@ -176,14 +257,14 @@ export class SuperweaponManager {
             if (dist <= 140 && shielded < 9) {
                 SuperweaponState.ironCurtainTimer[i] = 20.0; // 20s Invulnerable
                 shielded++;
-                this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i] - 20, '✨ INVULNERABLE', false, 0xf59e0b);
+                this.game.renderManager?.spawnDamageText?.(Transform.x[i], Transform.y[i] - 20, '✨ INVULNERABLE', false, 0xf59e0b);
             }
         }
     }
 
     private launchChronosphere(faction: number, targetX: number, targetY: number) {
-        this.game.renderManager.spawnDamageText(targetX, targetY - 40, '🌀 CHRONO-TELEPORTATION!', false, 0xa855f7);
-        this.game.audio.playSuperweaponSound('chronosphere', targetX, targetY);
+        this.game.renderManager?.spawnDamageText?.(targetX, targetY - 40, '🌀 CHRONO-TELEPORTATION!', false, 0xa855f7);
+        this.game.audio?.playSuperweaponSound?.('chronosphere', targetX, targetY);
 
         let warped = 0;
         for (const i of snapshotActiveEntities()) {
@@ -193,7 +274,7 @@ export class SuperweaponManager {
                     const oy = (simulationRandom() - 0.5) * 60;
                     Transform.x[i] = targetX + ox;
                     Transform.y[i] = targetY + oy;
-                    this.game.renderManager.spawnDamageText(targetX + ox, targetY + oy, '⚡ WARPED', false, 0xa855f7);
+                    this.game.renderManager?.spawnDamageText?.(targetX + ox, targetY + oy, '⚡ WARPED', false, 0xa855f7);
                     warped++;
                 }
             }
@@ -201,9 +282,9 @@ export class SuperweaponManager {
     }
 
     private launchVoidRift(_faction: number, targetX: number, targetY: number) {
-        this.game.renderManager.cameraShake = 12;
-        this.game.renderManager.spawnDamageText(targetX, targetY - 50, '🌌 COSMIC VOID SINGULARITY! (1,800 DMG)', false, 0xec4899);
-        this.game.audio.playSuperweaponSound('void_rift', targetX, targetY);
+        if (this.game.renderManager) this.game.renderManager.cameraShake = 12;
+        this.game.renderManager?.spawnDamageText?.(targetX, targetY - 50, '🌌 COSMIC VOID SINGULARITY! (1,800 DMG)', false, 0xec4899);
+        this.game.audio?.playSuperweaponSound?.('void_rift', targetX, targetY);
 
         for (const i of snapshotActiveEntities()) {
             if ((Masks[i] & ComponentMask.Transform) === 0 || (Masks[i] & ComponentMask.Combat) === 0 || Combat.hp[i] <= 0) continue;
@@ -214,7 +295,7 @@ export class SuperweaponManager {
                 const dmg = 1800 * (1 - dist / 240);
                 Combat.hp[i] -= dmg;
                 StatusEffects.slowTimer[i] = 4.0;
-                this.game.renderManager.spawnDamageText(Transform.x[i], Transform.y[i], `-${Math.round(dmg)} Void!`, Faction[i] === 0, 0xec4899);
+                this.game.renderManager?.spawnDamageText?.(Transform.x[i], Transform.y[i], `-${Math.round(dmg)} Void!`, Faction[i] === 0, 0xec4899);
             }
         }
     }
@@ -234,17 +315,38 @@ export class SuperweaponManager {
                 if (ConstructionProgress[sid] > 0) continue;
 
                 if (SuperweaponState.chargeTimer[f] > 0) {
-                    if (!this.game.powerManager.isSuperweaponFrozen(f)) {
-                        SuperweaponState.chargeTimer[f] -= dt;
+                    const chargeRate = this.game.powerManager?.getSuperweaponChargeRate
+                        ? this.game.powerManager.getSuperweaponChargeRate(f)
+                        : (this.game.powerManager?.isSuperweaponFrozen?.(f) ? 0 : 1.0);
+                    if (chargeRate > 0) {
+                        SuperweaponState.chargeTimer[f] -= dt * chargeRate;
                     }
                     if (SuperweaponState.chargeTimer[f] <= 0) {
                         SuperweaponState.chargeTimer[f] = 0;
                         SuperweaponState.isReady[f] = 1;
-                        this.game.audio.playSuperweaponSound('siren', this.game.mapManager.playerBase.x, this.game.mapManager.playerBase.y);
-                        this.game.renderManager.spawnDamageText(
-                            Transform.x[sid], Transform.y[sid] - 40,
+                        const def = SUPERWEAPON_DATABASE[SuperweaponState.superweaponType[f]];
+                        const sName = def?.name ?? 'Superweapon';
+                        const sx = Transform.x[sid];
+                        const sy = Transform.y[sid];
+                        const basePos = this.game.mapManager?.playerBase ?? { x: sx, y: sy };
+                        this.game.audio?.playSuperweaponSound?.('siren', basePos.x, basePos.y);
+                        this.game.renderManager?.spawnDamageText?.(
+                            sx, sy - 40,
                             '🚨 SUPERWEAPON LAUNCH READY!', false, 0xef4444
                         );
+                        const isLocal = f === (this.game.localPlayerIndex ?? 0);
+                        (this.game as any).alerts?.push?.({
+                            category: 'objective',
+                            priority: 'critical',
+                            title: isLocal ? `${sName} Launch Ready!` : `Enemy ${sName} Armed!`,
+                            detail: isLocal
+                                ? 'Click ARM STRIKE in Strategic Ops HUD to fire'
+                                : 'Imminent enemy superweapon strike warning',
+                            x: sx,
+                            y: sy,
+                            gameTimeSec: this.game.gameTime || 0,
+                        });
+                        this.game.renderManager?.addMinimapPing?.(sx, sy, isLocal ? (def?.color ?? 0x38bdf8) : 0xef4444, 3.0);
                     }
                 }
             }

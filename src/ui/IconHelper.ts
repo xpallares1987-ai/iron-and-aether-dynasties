@@ -3,13 +3,16 @@ import {
     Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain,
     Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake,
     CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass,
-    Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX,
+    Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, Volume2, VolumeX,
     Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen,
-    Eye, Trophy, RotateCw, TrendingUp, CloudSun,
+    Eye, Trophy, Award, RotateCw, TrendingUp, CloudSun,
     Activity, Bone, Bug, Cloud, CloudFog, Cpu, Cross, Dog, DoorClosed, Download, Droplet,
     EyeOff, Factory, Feather, FlaskRound, Gem, Ghost, GitBranch, Hourglass, Link, Microchip,
     PawPrint, Radio, RotateCcw, Route, Satellite, Sliders, Sprout, Square, Star,
-    TreePine, Truck, User, Wrench
+    TreePine, Truck, User, Wrench, Search, X, Check, ScrollText,
+    Bookmark, BookmarkCheck, Trash2,
+    AlertTriangle, BatteryCharging, Castle, ChevronDown, ChevronUp, Landmark, LockOpen,
+    Radar, Ship, Layers, Bomb
 } from 'lucide';
 
 /**
@@ -22,13 +25,16 @@ export const ALL_ICONS = {
     Menu, Pickaxe, Sword, Shield, Home, Target, Move, MousePointer2, Mountain,
     Zap, Hammer, Trees, Crown, Megaphone, Flame, Sun, Moon, Heart, Snowflake,
     CloudRain, Wheat, Clock, Skull, Swords, Plus, Sparkles, BookOpen, Compass,
-    Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, VolumeX,
+    Footprints, ShoppingBag, Beer, Loader, XCircle, HeartHandshake, Volume2, VolumeX,
     Crosshair, Lock, Map, Anchor, Wind, LogOut, Axe, Lasso, ShieldHalf, DoorOpen,
-    Eye, Trophy, RotateCw, TrendingUp, CloudSun,
+    Eye, Trophy, Award, RotateCw, TrendingUp, CloudSun,
     Activity, Bone, Bug, Cloud, CloudFog, Cpu, Cross, Dog, DoorClosed, Download, Droplet,
     EyeOff, Factory, Feather, FlaskRound, Gem, Ghost, GitBranch, Hourglass, Link, Microchip,
     PawPrint, Radio, RotateCcw, Route, Satellite, Sliders, Sprout, Square, Star,
-    TreePine, Truck, User, Wrench
+    TreePine, Truck, User, Wrench, Search, X, Check, ScrollText,
+    Bookmark, BookmarkCheck, Trash2,
+    AlertTriangle, BatteryCharging, Castle, ChevronDown, ChevronUp, Landmark, LockOpen,
+    Radar, Ship, Layers, Bomb
 };
 
 export function refreshIcons(root?: HTMLElement) {

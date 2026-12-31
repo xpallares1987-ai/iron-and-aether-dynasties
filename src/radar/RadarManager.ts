@@ -5,9 +5,22 @@ import {
     Transform, Combat, Faction, UnitType, EspionageState, ActiveEntities 
 } from '../ecs/Components';
 
+export interface RadarNetworkSummary {
+    radarCount: number;
+    jammerCount: number;
+    isOffline: boolean;
+    isFlickering: boolean;
+    activeBlips: number;
+    cloakedContacts: number;
+    readyRadarId: number;
+    bestSatelliteCooldown: number;
+    activeScanRemaining: number;
+}
+
 export class RadarManager {
     public game: Game;
     private scanTimer: number = 0;
+    private lastInfiltratorAlertSec: number = -999;
 
     constructor(game: Game) {
         this.game = game;
@@ -27,6 +40,43 @@ export class RadarManager {
         return false;
     }
 
+    /** Finds the lowest-id operational radar tower for `faction` with satellite sweep off cooldown. */
+    public findReadySatelliteRadar(faction: number): number {
+        let bestId = -1;
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Transform) === 0 || Faction[i] !== faction || Combat.hp[i] <= 0) continue;
+            if (RadarState.radarRadius[i] <= 0 || RadarState.isJammer[i] === 1) continue;
+            if (RadarState.satelliteSweepTimer[i] <= 0) {
+                if (bestId === -1 || i < bestId) bestId = i;
+            }
+        }
+        return bestId;
+    }
+
+    /** Lockstep-safe Satellite Sweep dispatched from the faction's first ready Radar Tower. */
+    public triggerFactionSatelliteScan(faction: number, targetX: number, targetY: number): boolean {
+        if (this.game.powerManager?.isRadarOffline?.(faction)) return false;
+        const radarId = this.findReadySatelliteRadar(faction);
+        if (radarId === -1) return false;
+        const ok = this.triggerSatelliteScan(radarId, targetX, targetY);
+        if (ok && faction === (this.game.localPlayerIndex ?? 0)) {
+            (this.game as any).alerts?.push?.({
+                category: 'objective',
+                priority: 'high',
+                title: 'Omni-Satellite Sweep Active',
+                detail: '500px orbital reconnaissance active for 12s',
+                x: targetX,
+                y: targetY,
+                gameTimeSec: this.game.gameTime || 0,
+            });
+            this.game.renderManager?.addMinimapPing?.(targetX, targetY, 0x38bdf8, 2.4);
+        }
+        return ok;
+    }
+
     public triggerSatelliteScan(sourceUnitId: number, targetX: number, targetY: number): boolean {
         if (RadarState.satelliteSweepTimer[sourceUnitId] > 0) return false;
         RadarState.satelliteSweepTimer[sourceUnitId] = 45.0; // 45s cooldown
@@ -38,9 +88,61 @@ export class RadarManager {
             duration: 12.0
         });
 
-        this.game.renderManager.spawnDamageText(targetX, targetY - 40, '🛰️ OMNI-SATELLITE SWEEP ACTIVE!', false, 0x38bdf8);
-        this.game.audio.playSpatial('alert', targetX, targetY, 0, 0);
+        this.game.renderManager?.spawnDamageText?.(targetX, targetY - 40, '🛰️ OMNI-SATELLITE SWEEP ACTIVE!', false, 0x38bdf8);
+        this.game.audio?.playSpatial?.('alert', targetX, targetY, 0, 0);
         return true;
+    }
+
+    public getRadarSummary(faction: number): RadarNetworkSummary {
+        let radarCount = 0;
+        let jammerCount = 0;
+        let readyRadarId = -1;
+        let bestSatelliteCooldown = Infinity;
+
+        const count = ActiveEntities.count;
+        const dense = ActiveEntities.dense;
+        for (let k = 0; k < count; k++) {
+            const i = dense[k];
+            if ((Masks[i] & ComponentMask.Transform) === 0 || Faction[i] !== faction || Combat.hp[i] <= 0) continue;
+            if (RadarState.isJammer[i] === 1) {
+                jammerCount++;
+            } else if (RadarState.radarRadius[i] > 0) {
+                radarCount++;
+                const cd = Math.max(0, RadarState.satelliteSweepTimer[i] || 0);
+                if (cd < bestSatelliteCooldown) bestSatelliteCooldown = cd;
+                if (cd <= 0 && (readyRadarId === -1 || i < readyRadarId)) {
+                    readyRadarId = i;
+                }
+            }
+        }
+
+        let cloakedContacts = 0;
+        for (let k = 0; k < count; k++) {
+            const e = dense[k];
+            if ((Masks[e] & ComponentMask.Transform) === 0 || Faction[e] === faction || Combat.hp[e] <= 0) continue;
+            if (EspionageState.isDisguised[e] === 1) {
+                if (ActiveRadarBlips.blips.some((b) => Math.hypot(b.x - Transform.x[e], b.y - Transform.y[e]) < 45)) {
+                    cloakedContacts++;
+                }
+            }
+        }
+
+        let activeScanRemaining = 0;
+        for (const scan of ActiveSatelliteScans.scans) {
+            if (scan.duration > activeScanRemaining) activeScanRemaining = scan.duration;
+        }
+
+        return {
+            radarCount,
+            jammerCount,
+            isOffline: this.game.powerManager?.isRadarOffline?.(faction) ?? false,
+            isFlickering: this.game.powerManager?.isRadarFlickering?.(faction) ?? false,
+            activeBlips: ActiveRadarBlips.blips.length,
+            cloakedContacts,
+            readyRadarId,
+            bestSatelliteCooldown: Number.isFinite(bestSatelliteCooldown) ? bestSatelliteCooldown : 0,
+            activeScanRemaining,
+        };
     }
 
     public isPointInSatelliteScan(x: number, y: number): boolean {
@@ -79,7 +181,7 @@ export class RadarManager {
             if ((Masks[i] & ComponentMask.Transform) === 0 || Combat.hp[i] <= 0) continue;
 
             if (RadarState.radarRadius[i] > 0) {
-                if (!this.game.powerManager.isRadarOffline(Faction[i])) {
+                if (!this.game.powerManager?.isRadarOffline?.(Faction[i])) {
                     RadarState.sweepAngle[i] = (RadarState.sweepAngle[i] + 1.57 * dt) % (Math.PI * 2);
                 }
             }
@@ -97,16 +199,17 @@ export class RadarManager {
     }
 
     private performRadarScan() {
-        if (this.game.powerManager.isRadarOffline(0)) return;
-        const isFlicker = this.game.powerManager.isRadarFlickering(0);
+        const localIdx = this.game.localPlayerIndex ?? 0;
+        if (this.game.powerManager?.isRadarOffline?.(localIdx)) return;
+        const isFlicker = this.game.powerManager?.isRadarFlickering?.(localIdx) ?? false;
 
         const count = ActiveEntities.count;
         const dense = ActiveEntities.dense;
 
-        // For player radar sources (Faction 0)
+        // For local player radar sources
         for (let k = 0; k < count; k++) {
             const rId = dense[k];
-            if ((Masks[rId] & ComponentMask.Transform) === 0 || Faction[rId] !== 0 || Combat.hp[rId] <= 0) continue;
+            if ((Masks[rId] & ComponentMask.Transform) === 0 || Faction[rId] !== localIdx || Combat.hp[rId] <= 0) continue;
 
             if (isFlicker && cosmeticRandom() < 0.45) continue; // Radar sonar blips sputter during brownout (local presentation: must not consume the lockstep PRNG stream)
 
@@ -119,7 +222,7 @@ export class RadarManager {
             // Scan for enemy units within radar radius
             for (let j = 0; j < count; j++) {
                 const eId = dense[j];
-                if ((Masks[eId] & ComponentMask.Transform) === 0 || Faction[eId] === 0 || Combat.hp[eId] <= 0) continue;
+                if ((Masks[eId] & ComponentMask.Transform) === 0 || Faction[eId] === localIdx || Combat.hp[eId] <= 0) continue;
 
                 const ex = Transform.x[eId];
                 const ey = Transform.y[eId];
@@ -143,9 +246,23 @@ export class RadarManager {
                             maxLife: 2.5
                         });
 
-                        // Cloaked warning
+                        // Cloaked infiltrator warning + clickable battlefield alert
                         if (EspionageState.isDisguised[eId] === 1) {
-                            this.game.renderManager.spawnDamageText(ex, ey - 30, '🚨 RADAR: CLOAKED INFILTRATOR!', false, 0xef4444);
+                            this.game.renderManager?.spawnDamageText?.(ex, ey - 30, '🚨 RADAR: CLOAKED INFILTRATOR!', false, 0xef4444);
+                            const nowSec = this.game.gameTime || 0;
+                            if (nowSec - this.lastInfiltratorAlertSec >= 8) {
+                                this.lastInfiltratorAlertSec = nowSec;
+                                (this.game as any).alerts?.push?.({
+                                    category: 'attack',
+                                    priority: 'critical',
+                                    title: 'Radar: Cloaked Infiltrator!',
+                                    detail: 'Disguised enemy operative detected inside sensor perimeter',
+                                    x: ex,
+                                    y: ey,
+                                    gameTimeSec: nowSec,
+                                });
+                                this.game.renderManager?.addMinimapPing?.(ex, ey, 0xef4444, 2.4);
+                            }
                         }
                     }
                 }

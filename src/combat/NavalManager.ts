@@ -17,6 +17,40 @@ export interface MaelstromHazard {
     dps: number;
 }
 
+export interface NavalWorldPoint {
+    x: number;
+    y: number;
+}
+
+export interface NavalFleetSummary {
+    totalShips: number;
+    flagshipCount: number;
+    flagshipReadyCount: number;
+    primaryFlagshipId: number;
+    primaryFlagshipPos: NavalWorldPoint | null;
+    primaryFlagshipCd: number;
+    warGalleonCount: number;
+    bombardGalleassCount: number;
+    readyBombardCount: number;
+    transportCount: number;
+    embarkedTroopsCount: number;
+    pendingLandingsCount: number;
+    loadedTransportId: number;
+    loadedTransportPos: NavalWorldPoint | null;
+    scoutSkiffCount: number;
+    readyBroadsideCount: number;
+    activeSonarCount: number;
+    readySonarCount: number;
+    seaMineCount: number;
+    dockCount: number;
+    avgSailIntegrityPct: number;
+    salvageableWreckCount: number;
+    nearestWreckPos: NavalWorldPoint | null;
+    maelstromCount: number;
+    primaryFleetId: number;
+    primaryFleetPos: NavalWorldPoint | null;
+}
+
 export class NavalManager {
     public game: Game;
     public cm?: CombatManager;
@@ -875,5 +909,179 @@ export class NavalManager {
         } finally {
             releaseEntityBuffer();
         }
+    }
+
+    /** Collects live naval fleet telemetry, amphibious transport loads, and salvage wrecks for a faction. */
+    public getNavalSummary(faction: number): NavalFleetSummary {
+        let totalShips = 0;
+        let flagshipCount = 0;
+        let flagshipReadyCount = 0;
+        let primaryFlagshipId = -1;
+        let primaryFlagshipPos: NavalWorldPoint | null = null;
+        let primaryFlagshipCd = 0;
+        let warGalleonCount = 0;
+        let bombardGalleassCount = 0;
+        let readyBombardCount = 0;
+        let transportCount = 0;
+        let embarkedTroopsCount = 0;
+        let pendingLandingsCount = 0;
+        let loadedTransportId = -1;
+        let loadedTransportPos: NavalWorldPoint | null = null;
+        let scoutSkiffCount = 0;
+        let readyBroadsideCount = 0;
+        let activeSonarCount = 0;
+        let readySonarCount = 0;
+        let seaMineCount = 0;
+        let dockCount = 0;
+        let sailSum = 0;
+        let salvageableWreckCount = 0;
+        let nearestWreckPos: NavalWorldPoint | null = null;
+        let primaryFleetId = -1;
+        let primaryFleetPos: NavalWorldPoint | null = null;
+
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Combat.hp[i] <= 0) continue;
+            const uType = UnitType[i];
+            if (uType === 169) {
+                salvageableWreckCount++;
+                if (!nearestWreckPos) {
+                    nearestWreckPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+                continue;
+            }
+            if (Faction[i] !== faction) continue;
+
+            if (uType === 46 || uType === 72 || uType === 73 || uType === 74) {
+                dockCount++;
+                continue;
+            }
+            if (uType === 98) {
+                seaMineCount++;
+                continue;
+            }
+            if (NavalCombatState.isShip[i] !== 1) continue;
+
+            totalShips++;
+            sailSum += NavalCombatState.sailIntegrity[i] || 100;
+            if (primaryFleetId === -1) {
+                primaryFleetId = i;
+                primaryFleetPos = { x: Transform.x[i], y: Transform.y[i] };
+            }
+
+            if (NavalCombatState.sonarActive[i] === 1 && NavalCombatState.sonarTimer[i] > 0) {
+                activeSonarCount++;
+            } else {
+                readySonarCount++;
+            }
+
+            const tier = NavalCombatState.shipTier[i];
+            if (tier === 4 || uType === 160) {
+                flagshipCount++;
+                const cd = NavalCombatState.flagshipAbilityCd[i] || 0;
+                if (cd <= 0) flagshipReadyCount++;
+                if (primaryFlagshipId === -1) {
+                    primaryFlagshipId = i;
+                    primaryFlagshipPos = { x: Transform.x[i], y: Transform.y[i] };
+                    primaryFlagshipCd = cd;
+                }
+                if ((NavalCombatState.broadsidePortCd[i] || 0) <= 0 || (NavalCombatState.broadsideStarboardCd[i] || 0) <= 0) {
+                    readyBroadsideCount++;
+                }
+            } else if (uType === 47) {
+                warGalleonCount++;
+                if ((NavalCombatState.broadsidePortCd[i] || 0) <= 0 || (NavalCombatState.broadsideStarboardCd[i] || 0) <= 0) {
+                    readyBroadsideCount++;
+                }
+            } else if (uType === 48) {
+                bombardGalleassCount++;
+                if ((NavalCombatState.shoreBombardCooldown[i] || 0) <= 0) {
+                    readyBombardCount++;
+                }
+            } else if (uType === 49) {
+                transportCount++;
+                const load = Garrison.get(i)?.length || 0;
+                embarkedTroopsCount += load;
+                if (NavalCombatState.landingPending[i] === 1) pendingLandingsCount++;
+                if (load > 0 && loadedTransportId === -1) {
+                    loadedTransportId = i;
+                    loadedTransportPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            } else if (uType === 59 || tier === 1) {
+                scoutSkiffCount++;
+            }
+        }
+
+        return {
+            totalShips,
+            flagshipCount,
+            flagshipReadyCount,
+            primaryFlagshipId,
+            primaryFlagshipPos,
+            primaryFlagshipCd,
+            warGalleonCount,
+            bombardGalleassCount,
+            readyBombardCount,
+            transportCount,
+            embarkedTroopsCount,
+            pendingLandingsCount,
+            loadedTransportId,
+            loadedTransportPos,
+            scoutSkiffCount,
+            readyBroadsideCount,
+            activeSonarCount,
+            readySonarCount,
+            seaMineCount,
+            dockCount,
+            avgSailIntegrityPct: totalShips > 0 ? Math.round(sailSum / totalShips) : 100,
+            salvageableWreckCount,
+            nearestWreckPos,
+            maelstromCount: this.maelstroms.length,
+            primaryFleetId,
+            primaryFleetPos,
+        };
+    }
+
+    /** Orders all ready War Galleons and Flagships of `faction` to fire a synchronized broadside salvo. */
+    public executeFleetBroadside(faction: number): number {
+        let fired = 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        const candidates: number[] = [];
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || Combat.hp[i] <= 0) continue;
+            if (NavalCombatState.isShip[i] !== 1) continue;
+            const uType = UnitType[i];
+            if (uType !== 47 && uType !== 160 && NavalCombatState.shipTier[i] !== 4) continue;
+            if ((NavalCombatState.broadsidePortCd[i] || 0) <= 0 || (NavalCombatState.broadsideStarboardCd[i] || 0) <= 0) {
+                candidates.push(i);
+            }
+        }
+        for (const shipId of candidates) {
+            if (this.fireBroadside(shipId, 'auto')) {
+                fired++;
+            }
+        }
+        return fired;
+    }
+
+    /** Triggers Sonar Ping across all living ships of `faction` not currently pinging. */
+    public executeFleetSonarSweep(faction: number): number {
+        let pinged = 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || Combat.hp[i] <= 0) continue;
+            if (NavalCombatState.isShip[i] !== 1) continue;
+            if (NavalCombatState.sonarActive[i] === 1 && NavalCombatState.sonarTimer[i] > 0) continue;
+            if (this.triggerSonarPing(i)) {
+                pinged++;
+            }
+        }
+        return pinged;
     }
 }

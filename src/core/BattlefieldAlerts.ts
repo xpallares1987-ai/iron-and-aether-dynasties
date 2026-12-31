@@ -185,7 +185,7 @@ export class BattlefieldAlertFeed {
         if (input.category === 'economy') {
             for (let i = 0; i < this.alerts.length; i++) {
                 const existing = this.alerts[i];
-                if (existing.category !== 'economy') continue;
+                if (existing.category !== 'economy' || existing.title !== input.title) continue;
                 const dx = existing.x - input.x;
                 const dy = existing.y - input.y;
                 if (dx * dx + dy * dy <= ECONOMY_MERGE_RADIUS_SQ && (now - existing.createdAtSec) < ECONOMY_THROTTLE_SEC) {

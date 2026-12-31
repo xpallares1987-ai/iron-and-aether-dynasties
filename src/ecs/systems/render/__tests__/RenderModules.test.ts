@@ -34,8 +34,34 @@ import {
     drawStrategicNatoIcons,
 } from '../RenderTacticalOverlays';
 import { drawMinimapTacticalOverlays, drawWorldObjectivesAndResources } from '../RenderMapAndMinimap';
+import {
+    drawGroundItemDrops,
+    drawWorldBossTelegraphsAndHazards,
+} from '../RenderBossTelegraphsAndVfx';
+import {
+    drawBattlefieldHazardDecals,
+    drawRadarAndFortificationOverlays,
+    drawSelectionBoxAndWallPreview,
+    drawWorldEntityAurasAndMechanics,
+} from '../RenderWorldEntitiesAndStructures';
+import {
+    drawEntityStatusOverlays,
+    drawMinimapEntityDot,
+    updateGhostMemoryOverlay,
+} from '../RenderEntityOverlays';
 import { GroundOrderPingStore } from '../../../../render/GroundOrderPings';
 import { computeDayNightLighting } from '../../../../render/DayNightLighting';
+import { IDENTITY_RIG } from '../../../../core/CameraView';
+import {
+    ActiveHazardAuras,
+    ActivePitchInfernos,
+    ActiveSeismicFissures,
+    GhostMemory,
+    GroundItems,
+    HeroProgression,
+    RadarState,
+    WorldBossState,
+} from '../../../Components';
 
 function createMockGraphics() {
     const calls: string[] = [];
@@ -60,10 +86,22 @@ function createMockGraphics() {
 describe('Decomposed RenderSystem Modules', () => {
     beforeEach(() => {
         while (ActiveEntities.count > 0) {
-            ActiveEntities.remove(ActiveEntities.dense[ActiveEntities.count - 1]);
+            const id = ActiveEntities.dense[ActiveEntities.count - 1];
+            WorldBossState.isWorldBoss[id] = 0;
+            WorldBossState.telegraphTimer[id] = 0;
+            WorldBossState.transitionTimer[id] = 0;
+            WorldBossState.isEnraged[id] = 0;
+            RadarState.radarRadius[id] = 0;
+            HeroProgression.skillPoints[id] = 0;
+            GhostMemory.hasBeenSeen[id] = 0;
+            ActiveEntities.remove(id);
         }
         ActiveObserverWards.wards.length = 0;
         ActiveFlareReveals.flares.length = 0;
+        ActiveHazardAuras.length = 0;
+        ActiveSeismicFissures.length = 0;
+        ActivePitchInfernos.infernos.length = 0;
+        GroundItems.length = 0;
         SacredSiteState.x.fill(0);
         SacredSiteState.y.fill(0);
         SacredSiteState.controllingFaction.fill(-1);
@@ -218,5 +256,119 @@ describe('Decomposed RenderSystem Modules', () => {
         );
         expect(worldGfx.calls).toContain('poly');
         expect(worldGfx.calls).toContain('arc');
+    });
+
+    it('RenderBossTelegraphsAndVfx draws ground drops, boss telegraphs, enraged auras, and hazard pools', () => {
+        const bossId = 40;
+        ActiveEntities.add(bossId);
+        Masks[bossId] = ComponentMask.Transform | ComponentMask.Combat;
+        UnitType[bossId] = 155;
+        UnitLayer[bossId] = 0;
+        Transform.x[bossId] = 300;
+        Transform.y[bossId] = 300;
+        Combat.hp[bossId] = 1200;
+        WorldBossState.isWorldBoss[bossId] = 1;
+        WorldBossState.isEnraged[bossId] = 1;
+        WorldBossState.telegraphTimer[bossId] = 0.4;
+        WorldBossState.telegraphX[bossId] = 360;
+        WorldBossState.telegraphY[bossId] = 320;
+        WorldBossState.telegraphRadius[bossId] = 138;
+
+        GroundItems.push({ id: 1, itemId: 'potion_health', x: 200, y: 200, bounceOffset: -2, life: 30, maxLife: 60 });
+        ActiveHazardAuras.push({ x: 360, y: 320, radius: 120, dps: 35, life: 6, maxLife: 10, type: 'magma' });
+
+        const gfx = createMockGraphics();
+        drawGroundItemDrops(gfx, 0, 600, 0, 600);
+        drawWorldBossTelegraphsAndHazards(gfx, ActiveEntities.count, ActiveEntities.dense, 0, 600, 0, 600, 0, 1000);
+        expect(gfx.calls).toContain('circle');
+        expect(gfx.calls).toContain('moveTo');
+        expect(gfx.calls).toContain('stroke');
+    });
+
+    it('RenderEntityOverlays draws hero unspent-SP crests, enemy ghost memory, and minimap dots', () => {
+        const heroId = 45;
+        ActiveEntities.add(heroId);
+        Masks[heroId] = ComponentMask.Transform | ComponentMask.Combat | ComponentMask.Hero;
+        UnitType[heroId] = 21;
+        Faction[heroId] = 0;
+        Combat.hp[heroId] = 500;
+        Combat.maxHp[heroId] = 600;
+        HeroProgression.level[heroId] = 4;
+        HeroProgression.xp[heroId] = 250;
+        HeroProgression.maxXp[heroId] = 900;
+        HeroProgression.skillPoints[heroId] = 1;
+
+        const ui = createMockGraphics();
+        const g: any = { sprite: { visible: true, alpha: 1, tint: 0xffffff, blendMode: 'normal' }, ui, displayedHp: 550 };
+        drawEntityStatusOverlays(g, heroId, {
+            curFac: 0,
+            playerColor: 0x3b82f6,
+            curHp: 500,
+            curSel: 1,
+            curType: 21,
+            curBuff: 0,
+            curDType: 0,
+            curAType: 1,
+            curConst: 0,
+            curMat: 0,
+            curHeroLevel: 4,
+            curHeroXp: 250,
+            isPoisoned: false,
+            isBurned: false,
+            isSlowed: false,
+            isStunned: false,
+            isRegen: false,
+            isProjectile: false,
+            isWorker: false,
+            isBigRing: false,
+            isMediumRing: false,
+            isTier2Fortress: false,
+            isTier3Fortress: false,
+            dt: 0.016,
+            nowMs: 1000,
+        });
+        expect(ui.calls).toContain('ellipse');
+        expect(ui.calls).toContain('circle');
+        expect(ui.calls).toContain('rect');
+
+        // Ghost memory remembers and draws enemy barracks when hidden in fog
+        const ghostGfx = createMockGraphics();
+        const bldgId = 46;
+        updateGhostMemoryOverlay({ fowEnabled: true, ghostMemoryGraphics: ghostGfx } as any, bldgId, 1, 7, 420, 420, true);
+        expect(GhostMemory.hasBeenSeen[bldgId]).toBe(1);
+        updateGhostMemoryOverlay({ fowEnabled: true, ghostMemoryGraphics: ghostGfx } as any, bldgId, 1, 7, 420, 420, false);
+        expect(ghostGfx.calls).toContain('rect');
+
+        // Minimap dot for hero adds gold highlight ring
+        const mmGfx = createMockGraphics();
+        drawMinimapEntityDot({ minimapFilter: 'all', minimapGraphics: mmGfx } as any, 0, 21, 0x3b82f6, 300, 300);
+        expect(mmGfx.calls).toContain('rect');
+        expect(mmGfx.calls).toContain('circle');
+    });
+
+    it('RenderWorldEntitiesAndStructures draws selection box, radar sweeps, fissures, and pitch infernos', () => {
+        const radarId = 50;
+        ActiveEntities.add(radarId);
+        Masks[radarId] = ComponentMask.Transform | ComponentMask.Combat;
+        UnitType[radarId] = 240;
+        Combat.hp[radarId] = 400;
+        Transform.x[radarId] = 250;
+        Transform.y[radarId] = 250;
+        RadarState.radarRadius[radarId] = 300;
+        RadarState.sweepAngle[radarId] = 0.5;
+
+        ActiveSeismicFissures.push({ x: 300, y: 300, radius: 100, angle: 0, life: 2, maxLife: 4 });
+        ActivePitchInfernos.infernos.push({ x: 350, y: 350, radius: 60, duration: 4, maxDuration: 8, damagePerSec: 45 });
+
+        const gfx = createMockGraphics();
+        drawSelectionBoxAndWallPreview(gfx, { selectionBox: { active: true, startX: 10, startY: 10, endX: 80, endY: 80 } } as any, IDENTITY_RIG);
+        drawWorldEntityAurasAndMechanics(gfx, { spawnParticle: () => {} } as any, ActiveEntities.count, ActiveEntities.dense, 1000);
+        drawBattlefieldHazardDecals(gfx, {} as any, 1000);
+        drawRadarAndFortificationOverlays(gfx, ActiveEntities.count, ActiveEntities.dense, 1000);
+
+        expect(gfx.calls).toContain('rect');
+        expect(gfx.calls).toContain('poly');
+        expect(gfx.calls).toContain('arc');
+        expect(gfx.calls).toContain('circle');
     });
 });

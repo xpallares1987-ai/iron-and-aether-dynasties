@@ -169,6 +169,11 @@ export class HeroCommands {
         const r3 = Math.max(1, HeroProgression.skill3Rank[selectedHeroId]);
         const rUlt = HeroProgression.ultimateRank[selectedHeroId];
 
+        const learnSkillAction = (skillIdx: 1 | 2 | 3 | 4) => {
+            game.requestUiAction('learnHeroSkill', { actor: selectedHeroId, value: skillIdx });
+            updateUI();
+        };
+
         // Hero Specific Command Cards
         if (primaryType === 15) { // King
             setSelectionTitle(selectionName, 'crown', `King (Lv ${hLevel})`);
@@ -179,10 +184,10 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Meteor Swarm${formatCd(cd.meteorSwarm)}` : `Ult (Lv 6 Required)`, icon: 'flame', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.meteorSwarm <= 0) game.requestHeroAbility('MeteorSwarm'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Upgrade Cry', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Upgrade Reinforce', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 3)) commandSlots[6] = { label: '+ Upgrade Meteor', icon: 'plus', hotkey: 'I', onClick: () => game.heroManager.learnSkill(selectedHeroId, 3) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ LEARN ULTIMATE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Upgrade Cry', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Upgrade Reinforce', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 3)) commandSlots[6] = { label: '+ Upgrade Meteor', icon: 'plus', hotkey: 'I', onClick: () => learnSkillAction(3) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ LEARN ULTIMATE', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 21) { // Paladin
             setSelectionTitle(selectionName, 'shield', `Paladin (Lv ${hLevel})`);
@@ -211,9 +216,9 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Resurrection${formatCd(cd.resurrection)}` : `Ult (Lv 6 Required)`, icon: 'cross', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.resurrection <= 0) game.requestHeroAbility('Resurrection'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Holy Light', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Smite', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ RESURRECTION', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Holy Light', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Smite', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ RESURRECTION', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 28) { // Mage
             setSelectionTitle(selectionName, 'zap', `Aethermage (Lv ${hLevel})`);
@@ -242,9 +247,9 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Mass Teleport${formatCd(cd.massTeleport)}` : `Ult (Lv 6 Required)`, icon: 'compass', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.massTeleport <= 0) game.requestHeroAbility('MassTeleport'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Fireball', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Blizzard', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ MASS TELEPORT', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Fireball', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Blizzard', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ MASS TELEPORT', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 34) { // Stormseer
             setSelectionTitle(selectionName, 'zap', `Stormseer (Lv ${hLevel})`);
@@ -273,9 +278,9 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Earthquake${formatCd(cd.earthquake)}` : `Ult (Lv 6 Required)`, icon: 'mountain', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.earthquake <= 0) game.requestHeroAbility('Earthquake'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Chain Lght', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Feral Spirit', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ EARTHQUAKE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Chain Lght', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Feral Spirit', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ EARTHQUAKE', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 36) { // Grave Knight
             setSelectionTitle(selectionName, 'skull', `Grave Knight (Lv ${hLevel})`);
@@ -304,9 +309,9 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Animate Dead${formatCd(cd.animateDead)}` : `Ult (Lv 6 Required)`, icon: 'ghost', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.animateDead <= 0) game.requestHeroAbility('AnimateDead'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Death Coil', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Death Pact', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ ANIMATE DEAD', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Death Coil', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Death Pact', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ ANIMATE DEAD', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 37) { // Rimecaller
             setSelectionTitle(selectionName, 'moon', `Rimecaller (Lv ${hLevel})`);
@@ -335,9 +340,9 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Death & Decay${formatCd(cd.deathAndDecay)}` : `Ult (Lv 6 Required)`, icon: 'flame', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.deathAndDecay <= 0) game.requestHeroAbility('DeathAndDecay'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Frost Nova', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Frost Armor', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ DEATH & DECAY', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Frost Nova', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Frost Armor', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ DEATH & DECAY', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 40) { // Forest Avatar
             setSelectionTitle(selectionName, 'tree-pine', `Forest Avatar (Lv ${hLevel})`);
@@ -366,9 +371,9 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Starfall${formatCd(cd.starfall)}` : `Ult (Lv 6 Required)`, icon: 'star', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.starfall <= 0) game.requestHeroAbility('Starfall'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Roots', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Overgrowth', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STARFALL', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Roots', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Overgrowth', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STARFALL', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 53) { // Ironpaw Caskwarden
             setSelectionTitle(selectionName, 'flame', `Caskwarden (Lv ${hLevel})`);
@@ -397,9 +402,9 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Storm/Earth/Fire${formatCd(cd.stormEarthFire)}` : `Ult (Lv 6 Required)`, icon: 'zap', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.stormEarthFire <= 0) game.requestHeroAbility('StormEarthFire'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Breath Fire', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Drunken Haze', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STORM/EARTH/FIRE', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Breath Fire', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Drunken Haze', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ STORM/EARTH/FIRE', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         } else if (primaryType === 54) { // Shadow Ranger
             setSelectionTitle(selectionName, 'skull', `Shadow Ranger (Lv ${hLevel})`);
@@ -428,10 +433,10 @@ export class HeroCommands {
             commandSlots[3] = { label: rUlt > 0 ? `Charm${formatCd(cd.charm)}` : `Ult (Lv 6 Required)`, icon: 'heart-handshake', hotkey: 'R', disabled: rUlt === 0, onClick: () => { if(rUlt > 0 && cd.charm <= 0) game.requestHeroAbility('Charm'); } };
 
             if (hPts > 0) {
-                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Black Arrow', icon: 'plus', hotkey: 'Z', onClick: () => game.heroManager.learnSkill(selectedHeroId, 1) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Silence', icon: 'plus', hotkey: 'U', onClick: () => game.heroManager.learnSkill(selectedHeroId, 2) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 3)) commandSlots[6] = { label: '+ Life Drain', icon: 'plus', hotkey: 'I', onClick: () => game.heroManager.learnSkill(selectedHeroId, 3) };
-                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ CHARM', icon: 'crown', hotkey: 'O', onClick: () => game.heroManager.learnSkill(selectedHeroId, 4) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 1)) commandSlots[4] = { label: '+ Black Arrow', icon: 'plus', hotkey: 'Z', onClick: () => learnSkillAction(1) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 2)) commandSlots[5] = { label: '+ Silence', icon: 'plus', hotkey: 'U', onClick: () => learnSkillAction(2) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 3)) commandSlots[6] = { label: '+ Life Drain', icon: 'plus', hotkey: 'I', onClick: () => learnSkillAction(3) };
+                if (game.heroManager.canLearnSkill(selectedHeroId, 4)) commandSlots[6] = { label: '+ CHARM', icon: 'crown', hotkey: 'O', onClick: () => learnSkillAction(4) };
             }
         }
 

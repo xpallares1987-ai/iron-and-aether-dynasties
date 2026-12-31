@@ -3,8 +3,10 @@ import type { Game } from '../Game';
 import { refreshIcons } from '../ui/IconHelper';
 import { h, lucideIcon } from '../ui/dom';
 import { Masks, ComponentMask, Faction, Combat, ActiveEntities, UnitType } from '../ecs/Components';
+import { recordBoonDiscovery } from '../codex/CodexProgressStore';
 
 export type BoonRarity = 'common' | 'rare' | 'legendary';
+export type BoonSynergyTier = 'None' | 'Resonant' | 'Ascendant' | 'Mythic';
 
 export interface BoonDefinition {
     id: string;
@@ -13,6 +15,25 @@ export interface BoonDefinition {
     rarity: BoonRarity;
     icon: string;
     applyImmediate?: (game: Game, stack: number) => void;
+}
+
+export interface ActiveBoonEntry {
+    id: string;
+    name: string;
+    rarity: BoonRarity;
+    icon: string;
+    stacks: number;
+    description: string;
+}
+
+export interface BoonSummary {
+    totalStacks: number;
+    uniqueCount: number;
+    synergyTier: BoonSynergyTier;
+    favorRegenPerSec: number;
+    rerollsRemaining: number;
+    isDraftOpen: boolean;
+    activeList: ActiveBoonEntry[];
 }
 
 export const ALL_BOONS: BoonDefinition[] = [
@@ -118,8 +139,10 @@ export class BoonManager {
         this.isDraftOpen = false;
         this.avatarWrathCooldown = 0;
         this.refreshActiveBoonsTray();
-        const modal = document.getElementById('boon-draft-modal');
-        if (modal) modal.classList.add('hidden');
+        if (typeof document !== 'undefined') {
+            const modal = document.getElementById('boon-draft-modal');
+            if (modal) modal.classList.add('hidden');
+        }
     }
 
     public getStack(boonId: string): number {
@@ -128,6 +151,47 @@ export class BoonManager {
 
     public hasBoon(boonId: string): boolean {
         return (this.activeBoons.get(boonId) || 0) > 0;
+    }
+
+    public getBoonSummary(): BoonSummary {
+        let totalStacks = 0;
+        const activeList: ActiveBoonEntry[] = [];
+        this.activeBoons.forEach((stacks, boonId) => {
+            if (stacks <= 0) return;
+            totalStacks += stacks;
+            const def = ALL_BOONS.find((b) => b.id === boonId);
+            if (def) {
+                activeList.push({
+                    id: def.id,
+                    name: def.name,
+                    rarity: def.rarity,
+                    icon: def.icon,
+                    stacks,
+                    description: def.description,
+                });
+            }
+        });
+
+        const synergyTier: BoonSynergyTier =
+            totalStacks >= 5
+                ? 'Mythic'
+                : totalStacks >= 3
+                    ? 'Ascendant'
+                    : totalStacks >= 1
+                        ? 'Resonant'
+                        : 'None';
+
+        const favorRegenPerSec = Math.min(4.0, totalStacks * 0.5);
+
+        return {
+            totalStacks,
+            uniqueCount: activeList.length,
+            synergyTier,
+            favorRegenPerSec,
+            rerollsRemaining: this.rerollsRemaining,
+            isDraftOpen: this.isDraftOpen,
+            activeList,
+        };
     }
 
     /** Rolls a weighted random rarity: Common 60%, Rare 30%, Legendary 10% */
@@ -163,9 +227,11 @@ export class BoonManager {
         this.isDraftOpen = true;
         this.generateDraft();
         this.renderDraftModal();
-        const modal = document.getElementById('boon-draft-modal');
-        if (modal) {
-            modal.classList.remove('hidden');
+        if (typeof document !== 'undefined') {
+            const modal = document.getElementById('boon-draft-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+            }
         }
         if (!this.game.isPaused) {
             this.game.isPaused = true;
@@ -174,9 +240,11 @@ export class BoonManager {
 
     public closeDraft(): void {
         this.isDraftOpen = false;
-        const modal = document.getElementById('boon-draft-modal');
-        if (modal) {
-            modal.classList.add('hidden');
+        if (typeof document !== 'undefined') {
+            const modal = document.getElementById('boon-draft-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
         }
         if (this.game.isPaused) {
             this.game.isPaused = false;
@@ -189,33 +257,54 @@ export class BoonManager {
 
         const currentStack = (this.activeBoons.get(boonId) || 0) + 1;
         this.activeBoons.set(boonId, currentStack);
+        recordBoonDiscovery(boonId);
 
         if (boon.applyImmediate) {
             boon.applyImmediate(this.game, currentStack);
         }
 
-        this.game.audio.playUIClick();
+        this.game.audio?.playUIClick?.();
         this.refreshActiveBoonsTray();
         this.closeDraft();
 
-        this.game.audio.playSpatial('alert', -this.game.camera.x + window.innerWidth / 2, -this.game.camera.y + window.innerHeight / 2, -this.game.camera.x + window.innerWidth / 2, -this.game.camera.y + window.innerHeight / 2);
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+        const camX = -(this.game.camera?.x ?? 0) + vw / 2;
+        const camY = -(this.game.camera?.y ?? 0) + vh / 2;
+        this.game.audio?.playSpatial?.('alert', camX, camY, camX, camY);
+
+        const basePos = this.game.mapManager?.playerBase ?? { x: 240, y: 240 };
+        (this.game as any).alerts?.push?.({
+            category: 'upgrade',
+            priority: 'normal',
+            title: `Relic Boon: ${boon.name} (Rank ${currentStack})`,
+            detail: boon.description,
+            x: basePos.x,
+            y: basePos.y,
+            gameTimeSec: this.game.gameTime || 0,
+        });
     }
 
     public rerollDraft(): void {
         if (this.rerollsRemaining <= 0) return;
         this.rerollsRemaining--;
-        this.game.audio.playUIClick();
+        this.game.audio?.playUIClick?.();
         this.generateDraft();
         this.renderDraftModal();
     }
 
     public skipDraft(): void {
         this.game.resources += 100;
-        this.game.audio.playSpatial('deposit', -this.game.camera.x + window.innerWidth / 2, -this.game.camera.y + window.innerHeight / 2, -this.game.camera.x + window.innerWidth / 2, -this.game.camera.y + window.innerHeight / 2);
+        const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+        const vh = typeof window !== 'undefined' ? window.innerHeight : 720;
+        const camX = -(this.game.camera?.x ?? 0) + vw / 2;
+        const camY = -(this.game.camera?.y ?? 0) + vh / 2;
+        this.game.audio?.playSpatial?.('deposit', camX, camY, camX, camY);
         this.closeDraft();
     }
 
     private renderDraftModal(): void {
+        if (typeof document === 'undefined') return;
         const grid = document.getElementById('boon-cards-grid');
         const rerollBtn = document.getElementById('boon-reroll-btn') as HTMLButtonElement | null;
         const rerollLabel = document.getElementById('boon-reroll-label');
@@ -332,6 +421,7 @@ export class BoonManager {
     }
 
     public refreshActiveBoonsTray(): void {
+        if (typeof document === 'undefined') return;
         const tray = document.getElementById('active-boons-tray');
         if (!tray) return;
 
@@ -379,6 +469,16 @@ export class BoonManager {
     public update(dt: number): void {
         if (this.avatarWrathCooldown > 0) {
             this.avatarWrathCooldown -= dt;
+        }
+
+        // Relic Synergy: each claimed boon stack channels +0.5 Favor/s (up to +4.0/s)
+        let totalStacks = 0;
+        this.activeBoons.forEach((stacks) => {
+            totalStacks += stacks;
+        });
+        if (totalStacks > 0) {
+            const favorGain = Math.min(4.0, totalStacks * 0.5) * dt;
+            this.game.addFavor?.(favorGain);
         }
 
         // Periodic Wall & Gate Auto-Repair (Siege Fortification Boon)

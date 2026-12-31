@@ -2,11 +2,26 @@ import { simulationRandom } from '../core/DeterministicRandom';
 import type { Game } from '../Game';
 import type { CombatManager } from '../managers/CombatManager';
 import {
-    Masks, ComponentMask, Transform, Render, Combat, Faction,
+    ActiveEntities, Masks, ComponentMask, Transform, Render, Combat, Faction,
     UnitType, Selected, UnitLayer, TunnelBorerState, TransitTubeGarrison,
     EarthShakerState, ActiveSeismicFissures, StealthState, HitFlashTimer,
     StatusEffects
 } from '../ecs/Components';
+
+export interface SubterraneanSummary {
+    borerCount: number;
+    burrowedBorerCount: number;
+    primaryBorerId: number;
+    primaryBorerPos: { x: number; y: number } | null;
+    earthShakerCount: number;
+    readyFissureCount: number;
+    primaryShakerId: number;
+    primaryShakerPos: { x: number; y: number } | null;
+    transitTubeCount: number;
+    garrisonedTroopsCount: number;
+    loadedTubeId: number;
+    loadedTubePos: { x: number; y: number } | null;
+}
 
 export class SubterraneanManager {
     private game: Game;
@@ -188,5 +203,120 @@ export class SubterraneanManager {
         this.game.effectManager.addShockwave(dx, dy, 70, 0x38bdf8, 0.4, 4, 0.2);
         this.game.audio.playSpatial('build', dx, dy, 0, 0);
         this.game.renderManager.spawnDamageText(dx, dy - 25, '🚇 Strike Squad Emerged!', false, 0x10b981);
+    }
+
+    /** Collects live subterranean force telemetry for a faction. */
+    public getSubterraneanSummary(faction: number): SubterraneanSummary {
+        let borerCount = 0;
+        let burrowedBorerCount = 0;
+        let primaryBorerId = -1;
+        let primaryBorerPos: { x: number; y: number } | null = null;
+        let earthShakerCount = 0;
+        let readyFissureCount = 0;
+        let primaryShakerId = -1;
+        let primaryShakerPos: { x: number; y: number } | null = null;
+        let transitTubeCount = 0;
+        let garrisonedTroopsCount = 0;
+        let loadedTubeId = -1;
+        let loadedTubePos: { x: number; y: number } | null = null;
+
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || Combat.hp[i] <= 0) continue;
+            const uType = UnitType[i];
+            if (uType === 143) {
+                borerCount++;
+                if (TunnelBorerState.isBurrowed[i] === 1) burrowedBorerCount++;
+                if (primaryBorerId === -1) {
+                    primaryBorerId = i;
+                    primaryBorerPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            } else if (uType === 144) {
+                earthShakerCount++;
+                if ((EarthShakerState.fissureCooldown[i] || 0) <= 0) readyFissureCount++;
+                if (primaryShakerId === -1) {
+                    primaryShakerId = i;
+                    primaryShakerPos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            } else if (uType === 145) {
+                transitTubeCount++;
+                const load = TransitTubeGarrison[i]?.length || 0;
+                garrisonedTroopsCount += load;
+                if (load > 0 && loadedTubeId === -1) {
+                    loadedTubeId = i;
+                    loadedTubePos = { x: Transform.x[i], y: Transform.y[i] };
+                }
+            }
+        }
+
+        return {
+            borerCount,
+            burrowedBorerCount,
+            primaryBorerId,
+            primaryBorerPos,
+            earthShakerCount,
+            readyFissureCount,
+            primaryShakerId,
+            primaryShakerPos,
+            transitTubeCount,
+            garrisonedTroopsCount,
+            loadedTubeId,
+            loadedTubePos,
+        };
+    }
+
+    /** Switches all living Tunnel Borers of `faction` to burrowed or surfaced stance. */
+    public setAllBorersBurrowed(faction: number, burrowed: boolean): number {
+        let changed = 0;
+        const targetFlag = burrowed ? 1 : 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || UnitType[i] !== 143 || Combat.hp[i] <= 0) continue;
+            if (TunnelBorerState.isBurrowed[i] !== targetFlag) {
+                this.toggleBorerBurrow(i);
+                changed++;
+            }
+        }
+        return changed;
+    }
+
+    /** Triggers Seismic Fissure on every ready Earth Shaker of `faction`. */
+    public triggerReadyFissures(faction: number): number {
+        let triggered = 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || UnitType[i] !== 144 || Combat.hp[i] <= 0) continue;
+            if ((EarthShakerState.fissureCooldown[i] || 0) <= 0) {
+                this.triggerSeismicFissure(i);
+                triggered++;
+            }
+        }
+        return triggered;
+    }
+
+    /** Emerges all garrisoned strike squads across a faction's Transit Tube network. */
+    public emergeAllTubes(faction: number): number {
+        let emergedTubes = 0;
+        const dense = ActiveEntities.dense;
+        const count = ActiveEntities.count;
+        const loadedIds: number[] = [];
+        for (let idx = 0; idx < count; idx++) {
+            const i = dense[idx];
+            if (Masks[i] === 0 || Faction[i] !== faction || UnitType[i] !== 145 || Combat.hp[i] <= 0) continue;
+            if ((TransitTubeGarrison[i]?.length || 0) > 0) {
+                loadedIds.push(i);
+            }
+        }
+        for (const tid of loadedIds) {
+            this.emergeFromTube(tid);
+            emergedTubes++;
+        }
+        return emergedTubes;
     }
 }

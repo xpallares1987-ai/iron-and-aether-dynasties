@@ -3,6 +3,7 @@ import type { Game } from '../Game';
 import { ActiveEntities, AutoCastAbility, ComponentMask, Faction, Masks, MAX_ENTITIES, Transform, UnitType } from '../ecs/Components';
 import type { CommodityType } from '../economy/EconomyManager';
 import { ITEM_DATABASE } from '../items/ItemDatabase';
+import { LANDMARK_DATABASE } from '../dynastic/DynasticManager';
 
 /**
  * Closed registry of the command-card actions that are not plain unit orders
@@ -148,10 +149,58 @@ export const UI_ACTIONS = {
     },
     toggleDrawbridge: own(c => c.game.castleManager.toggleDrawbridge(c.actor)),
     ignitePitchTrap: own(c => c.game.castleManager.ignitePitchTrap(c.actor)),
+    setCastleRations: {
+        actor: 'none', values: [0, 1, 2, 3, 4],
+        run: c => { c.game.castleManager.setRationLevel(c.player, c.value); },
+    },
+    setCastleTaxRate: {
+        actor: 'none', values: [-4, -2, 0, 2, 4, 6, 8],
+        run: c => { c.game.castleManager.setTaxRate(c.player, c.value); },
+    },
+    setCastleAle: {
+        actor: 'none', values: [0, 1, 2, 3],
+        run: c => { c.game.castleManager.setAleConsumption(c.player, c.value); },
+    },
+    hostRoyalFeast: {
+        actor: 'none',
+        run: c => { c.game.castleManager.hostRoyalFeast(c.player); },
+    },
+    strongholdLockdown: {
+        actor: 'none', values: [0, 1],
+        run: c => { c.game.castleManager.toggleStrongholdLockdown(c.player, c.value === 1); },
+    },
+    igniteStrongholdPitch: {
+        actor: 'none',
+        run: c => { c.game.castleManager.igniteAllPitchTraps(c.player); },
+    },
 
     // ── Heroes ─────────────────────────────────────────────────────────────
     dropItem: { actor: 'owned', values: INVENTORY_SLOTS, run: c => { c.game.heroManager.dropItem(c.actor, c.value); } },
     toggleAutoCast: { actor: 'owned', values: AUTO_CAST_FLAGS, run: c => c.game.combatManager.toggleAutoCast(c.actor, c.value) },
+    learnHeroSkill: {
+        actor: 'owned', values: [1, 2, 3, 4],
+        check: c => c.game.heroManager.isHero(c.actor),
+        run: c => { c.game.heroManager.learnSkill(c.actor, c.value as 1 | 2 | 3 | 4); },
+    },
+    allocateHeroTalent: {
+        actor: 'owned', values: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+        check: c => c.game.heroManager.isHero(c.actor),
+        run: c => {
+            const branch = (Math.floor(c.value / 4) + 1) as 1 | 2 | 3;
+            const nodeIdx = c.value % 4;
+            c.game.heroManager.allocateTalentPoint(c.actor, branch, nodeIdx);
+        },
+    },
+    socketHeroGem: {
+        actor: 'owned', params: ['weapon', 'armor', 'accessory'], values: [0, 1, 2, 3, 4, 5],
+        check: c => c.game.heroManager.isHero(c.actor),
+        run: c => { c.game.heroManager.socketGem(c.actor, c.param as 'weapon' | 'armor' | 'accessory', c.value); },
+    },
+    completeHeroAscension: {
+        actor: 'owned',
+        check: c => c.game.heroManager.isHero(c.actor),
+        run: c => { c.game.heroManager.completeAscensionTrial(c.actor); },
+    },
     chooseAscendancy: {
         actor: 'owned', values: [1, 2],
         run: c => { c.game.heroManager.chooseAscendancy(c.actor, c.value as 1 | 2); },
@@ -289,9 +338,29 @@ export const UI_ACTIONS = {
         actor: 'none', point: true,
         run: c => { c.game.combatManager.invokeCelestialWrath(c.player, c.x, c.y); },
     },
+    invokeFactionBlessing: {
+        actor: 'none',
+        run: c => { c.game.combatManager.invokeDivineBlessing(c.player); },
+    },
+    invokeAstralOmen: {
+        actor: 'none',
+        run: c => { c.game.celestialManager.invokeAstralOmen(c.player); },
+    },
+    invokeBoonOffering: {
+        actor: 'none',
+        run: c => { c.game.celestialManager.invokeRelicBoonOffering(c.player); },
+    },
     superweaponStrike: {
         actor: 'none', point: true,
         run: c => { c.game.superweaponManager.executeStrike(c.player, c.x, c.y); },
+    },
+    activatePowerOverdrive: {
+        actor: 'none',
+        run: c => { c.game.powerManager.activateOverdrive(c.player); },
+    },
+    triggerSatelliteScan: {
+        actor: 'none', point: true,
+        run: c => { c.game.radarManager.triggerFactionSatelliteScan(c.player, c.x, c.y); },
     },
     reCrewWeaponKit: {
         actor: 'owned', actorTypes: [0, 1, 2, 6], target: 'exists', targetTypes: [233],
@@ -395,7 +464,18 @@ export const UI_ACTIONS = {
         run: c => { c.game.combatManager.rejectExtortionTribute(c.player); },
     },
 
-    // ── Naval ──────────────────────────────────────────────────────────────
+    // ── Dynastic Ages & Wonders ────────────────────────────────────────────
+    advanceDynasticAge: {
+        actor: 'none',
+        check: c => Object.prototype.hasOwnProperty.call(LANDMARK_DATABASE, c.value),
+        run: c => { c.game.dynasticManager.advanceAgeWithLandmark(c.player, c.value); },
+    },
+    constructWonder: {
+        actor: 'none',
+        run: c => { c.game.dynasticManager.constructWonder(c.player); },
+    },
+
+    // ── Naval & Multi-Domain Admiralty ─────────────────────────────────────
     fireBroadside: {
         actor: 'owned', params: ['auto', 'port', 'starboard'],
         run: c => { c.game.navalManager.fireBroadside(c.actor, c.param as 'auto' | 'port' | 'starboard'); },
@@ -407,6 +487,45 @@ export const UI_ACTIONS = {
     deploySeaMine: own(c => { c.game.combatManager.deploySeaMine(c.actor); }),
     triggerSonarPing: own(c => { c.game.combatManager.triggerSonarPing(c.actor); }),
     amphibiousLanding: ownPoint(c => { c.game.combatManager.executeAmphibiousLanding(c.actor, c.x, c.y); }),
+    fleetBroadsideSalvo: {
+        actor: 'none',
+        run: c => { c.game.navalManager.executeFleetBroadside(c.player); },
+    },
+    fleetSonarSweep: {
+        actor: 'none',
+        run: c => { c.game.navalManager.executeFleetSonarSweep(c.player); },
+    },
+    aerialBroadsideBarrage: {
+        actor: 'none',
+        run: c => { c.game.combatManager.fireAllReadyAerialBroadsides(c.player); },
+    },
+    aerialParatrooperDrop: {
+        actor: 'none',
+        run: c => {
+            const hasPoint = Number.isFinite(c.x) && Number.isFinite(c.y) && (c.x !== 0 || c.y !== 0);
+            c.game.combatManager.launchReadyParatrooperDrops(c.player, hasPoint ? c.x : undefined, hasPoint ? c.y : undefined);
+        },
+    },
+    setAllBorersBurrowed: {
+        actor: 'none', values: [0, 1],
+        run: c => { c.game.combatManager.setAllBorersBurrowed(c.player, c.value === 1); },
+    },
+    triggerAllSeismicFissures: {
+        actor: 'none',
+        run: c => { c.game.combatManager.triggerReadyFissures(c.player); },
+    },
+    emergeAllTransitTubes: {
+        actor: 'none',
+        run: c => { c.game.combatManager.emergeAllTubes(c.player); },
+    },
+    setAllInfiltratorsDisguise: {
+        actor: 'none', values: [0, 1],
+        run: c => { c.game.combatManager.setAllInfiltratorsDisguised(c.player, c.value === 1); },
+    },
+    executeOpportunisticSpyOps: {
+        actor: 'none',
+        run: c => { c.game.combatManager.executeOpportunisticSpyOps(c.player); },
+    },
 } satisfies Record<string, UiActionSpec>;
 
 export type UiActionName = keyof typeof UI_ACTIONS;

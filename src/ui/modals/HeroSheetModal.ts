@@ -6,6 +6,7 @@ import {
 import { UNIT_PORTRAITS } from '../UIConstants';
 import { refreshIcons } from '../IconHelper';
 import { h, lucideIcon } from '../dom';
+import { getHeroSkillStates } from '../../heroes/HeroSkillCatalog';
 
 export class HeroSheetModal {
     private game: Game;
@@ -21,7 +22,9 @@ export class HeroSheetModal {
 
         this.modal = document.getElementById('hero-character-modal');
         this.contentBody = document.getElementById('hero-character-content-body');
-        this.closeBtn = document.getElementById('hero-character-modal-close');
+        this.closeBtn =
+            document.getElementById('hero-character-modal-close-btn') ??
+            document.getElementById('hero-character-modal-close');
 
         if (this.closeBtn) {
             this.closeBtn.addEventListener('click', () => {
@@ -212,7 +215,12 @@ export class HeroSheetModal {
                                     style: `padding: 3px 8px; font-size: 0.75rem; background: ${theme.btnBg}; width: 100%;`,
                                     onClick: () => {
                                         this.game.audio.playUIClick();
-                                        this.game.heroManager.allocateTalentPoint(heroId, branchNum, idx);
+                                        const encoded = (branchNum - 1) * 4 + idx;
+                                        if (typeof this.game.requestUiAction === 'function') {
+                                            this.game.requestUiAction('allocateHeroTalent', { actor: heroId, value: encoded });
+                                        } else {
+                                            this.game.heroManager.allocateTalentPoint(heroId, branchNum, idx);
+                                        }
                                         this.render();
                                         if (this.onStateChange) this.onStateChange();
                                     },
@@ -256,7 +264,11 @@ export class HeroSheetModal {
                         style: `padding: 2px 6px; font-size: 0.7rem; background: ${g.bg};`,
                         onClick: () => {
                             this.game.audio.playUIClick();
-                            this.game.heroManager.socketGem(heroId, slot, g.id);
+                            if (typeof this.game.requestUiAction === 'function') {
+                                this.game.requestUiAction('socketHeroGem', { actor: heroId, param: slot, value: g.id });
+                            } else {
+                                this.game.heroManager.socketGem(heroId, slot, g.id);
+                            }
                             this.render();
                             if (this.onStateChange) this.onStateChange();
                         },
@@ -299,7 +311,11 @@ export class HeroSheetModal {
                     style: 'background: #ffd700; color: #000; font-weight: bold; padding: 8px 16px; font-size: 0.85rem;',
                     onClick: () => {
                         this.game.audio.playUIClick();
-                        this.game.heroManager.completeAscensionTrial(heroId);
+                        if (typeof this.game.requestUiAction === 'function') {
+                            this.game.requestUiAction('completeHeroAscension', { actor: heroId });
+                        } else {
+                            this.game.heroManager.completeAscensionTrial(heroId);
+                        }
                         this.render();
                         if (this.onStateChange) this.onStateChange();
                     },
@@ -307,7 +323,63 @@ export class HeroSheetModal {
                 : h('span', { style: 'color: #ffd700; font-weight: bold; font-size: 1.1rem;' }, '★ ASCENDED'),
         );
 
-        this.contentBody.replaceChildren(headerCard, talentTitle, talentGrid, forgeBox, ascensionBox);
+        // 1b. Active Abilities & Skill Ranks (synced with Hero Command Bar)
+        const skillStates = getHeroSkillStates(heroId);
+        const abilitiesSection = skillStates.length > 0
+            ? h('div', {
+                style: 'background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; border-radius: 8px; padding: 12px 14px; margin-bottom: 18px;',
+            },
+                h('h3', { style: 'margin: 0 0 10px 0; font-size: 1.02rem; color: #fbbf24; display: flex; align-items: center; gap: 6px;' },
+                    lucideIcon('sparkles'),
+                    ' Active Abilities & Skill Ranks',
+                ),
+                h('div', { style: 'display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;' },
+                    ...skillStates.map((sk) =>
+                        h('div', {
+                            style: `background: rgba(30, 41, 59, 0.82); border: 1px solid ${sk.canUpgrade ? '#22c55e' : '#475569'}; border-radius: 6px; padding: 8px; display: flex; flex-direction: column; gap: 4px;`,
+                        },
+                            h('div', { style: 'display: flex; align-items: center; justify-content: space-between; gap: 4px;' },
+                                h('strong', { style: 'font-size: 0.82rem; color: #f8fafc; display: inline-flex; align-items: center; gap: 5px;' },
+                                    lucideIcon(sk.def.icon, 'width: 14px; height: 14px; color: #fbbf24;'),
+                                    sk.def.label,
+                                ),
+                                h('span', { style: 'font-size: 0.72rem; color: #fbbf24; font-weight: 700; font-variant-numeric: tabular-nums;' },
+                                    `${sk.def.hotkey || 'P'} · ${sk.rank}/${sk.maxRank}`,
+                                ),
+                            ),
+                            h('div', { style: 'font-size: 0.72rem; color: #94a3b8; line-height: 1.3;' }, sk.def.rankScalingText),
+                            sk.canUpgrade
+                                ? h('button', {
+                                    className: 'primary-btn',
+                                    style: 'margin-top: auto; padding: 3px 8px; font-size: 0.72rem; background: #16a34a; width: 100%;',
+                                    onClick: () => {
+                                        this.game.audio.playUIClick();
+                                        if (typeof this.game.requestUiAction === 'function') {
+                                            this.game.requestUiAction('learnHeroSkill', { actor: heroId, value: sk.def.skillIdx });
+                                        } else {
+                                            this.game.heroManager.learnSkill(heroId, sk.def.skillIdx);
+                                        }
+                                        this.render();
+                                        if (this.onStateChange) this.onStateChange();
+                                    },
+                                }, `+ Upgrade (Rank ${sk.rank + 1})`)
+                                : h('span', { style: 'margin-top: auto; font-size: 0.7rem; color: #64748b;' },
+                                    sk.rank >= sk.maxRank ? 'Max Rank' : (sk.upgradeRequirement ?? 'Locked'),
+                                ),
+                        ),
+                    ),
+                ),
+            )
+            : null;
+
+        this.contentBody.replaceChildren(
+            headerCard,
+            ...(abilitiesSection ? [abilitiesSection] : []),
+            talentTitle,
+            talentGrid,
+            forgeBox,
+            ascensionBox,
+        );
         refreshIcons(this.contentBody);
     }
 }

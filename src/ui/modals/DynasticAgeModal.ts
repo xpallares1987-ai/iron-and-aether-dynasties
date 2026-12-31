@@ -1,5 +1,5 @@
 import type { Game } from '../../Game';
-import { ComponentMask, Transform, Render, Faction, UnitType, Combat, DynasticAgeState } from '../../ecs/Components';
+import { DynasticAgeState } from '../../ecs/Components';
 import { refreshIcons } from '../IconHelper';
 import { h, lucideIcon } from '../dom';
 
@@ -75,25 +75,11 @@ export class DynasticAgeModal {
                 style: `padding: 8px 24px; font-size: 1rem; background: ${canAffordWonder ? '#d97706' : '#334155'}; border-color: ${canAffordWonder ? '#f59e0b' : '#64748b'}; color: #fff; cursor: ${canAffordWonder ? 'pointer' : 'not-allowed'};`,
                 onClick: () => {
                     if (!canAffordWonder) return;
-                    if (!this.game.spendFor(me, { gold: wonderCost.gold, wood: wonderCost.wood, stone: wonderCost.stone })) return;
-                    this.game.audio.playSpatial('build', this.game.camera.x, this.game.camera.y, 0, 0);
-
-                    const basePos = me === 0 ? this.game.mapManager.playerBase : this.game.mapManager.enemyBase;
-                    const wid = this.game.ecs.createEntity(
-                        ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
-                    );
-                    if (wid !== -1) {
-                        Transform.x[wid] = basePos.x + (me === 0 ? 120 : -120);
-                        Transform.y[wid] = basePos.y;
-                        Faction[wid] = me;
-                        Render.radius[wid] = 45;
-                        Render.color[wid] = 0xf59e0b;
-                        UnitType[wid] = 194;
-                        Combat.hp[wid] = 6000;
-                        Combat.maxHp[wid] = 6000;
-                        DynasticAgeState.wonderEntityId[me] = wid;
+                    if (typeof this.game.requestUiAction === 'function') {
+                        this.game.requestUiAction('constructWonder');
+                    } else {
+                        dm.constructWonder(me);
                     }
-
                     this.close();
                 },
             }, canAffordWonder ? '🏛️ Construct Wonder of the World' : '⚠️ Insufficient Resources for Wonder');
@@ -156,25 +142,12 @@ export class DynasticAgeModal {
                     style: `width: 100%; padding: 8px 12px; font-size: 0.9rem; background: ${canAfford ? '#0284c7' : '#334155'}; border-color: ${canAfford ? '#38bdf8' : '#64748b'}; color: #fff; cursor: ${canAfford ? 'pointer' : 'not-allowed'};`,
                     onClick: () => {
                         if (!canAfford) return;
-                        if (!this.game.spendFor(me, { food: cost.food, gold: cost.gold })) return;
                         this.game.audio.playUIClick();
-
-                        const basePos = me === 0 ? this.game.mapManager.playerBase : this.game.mapManager.enemyBase;
-                        const lid = this.game.ecs.createEntity(
-                            ComponentMask.Transform | ComponentMask.Render | ComponentMask.Combat | ComponentMask.Faction | ComponentMask.UnitType
-                        );
-                        if (lid !== -1) {
-                            Transform.x[lid] = basePos.x + (targetAge === 2 ? -90 : (targetAge === 3 ? 90 : 0));
-                            Transform.y[lid] = basePos.y + (targetAge === 4 ? 90 : -70);
-                            Faction[lid] = me;
-                            Render.radius[lid] = 30;
-                            Render.color[lid] = 0xfbbf24;
-                            UnitType[lid] = c.unitType;
-                            Combat.hp[lid] = 2500;
-                            Combat.maxHp[lid] = 2500;
+                        if (typeof this.game.requestUiAction === 'function') {
+                            this.game.requestUiAction('advanceDynasticAge', { value: c.unitType });
+                        } else {
+                            dm.advanceAgeWithLandmark(me, c.unitType);
                         }
-
-                        dm.completeAgeUp(me, targetAge, c.unitType);
                         this.close();
                     },
                 }, canAfford ? '🏗️ Construct & Advance Age' : `⚠️ Need ${cost.food} Food / ${cost.gold} Gold`);
