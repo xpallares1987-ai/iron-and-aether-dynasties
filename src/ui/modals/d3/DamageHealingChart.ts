@@ -524,20 +524,20 @@ export function buildD3DamageChart(
                     : `Time ${formatClock(pt.timeSec)} · Interval Damage Burst`;
             }
             if (mode === 'cumulative') {
-                pRead.textContent = `${playerName}: ${pt.playerDamage.toLocaleString()} dmg`;
-                oRead.textContent = `${oppName}: ${pt.opponentDamage.toLocaleString()} dmg`;
+                pRead.textContent = `${playerName}: ${pt.playerDamage.toLocaleString('en-US')} dmg`;
+                oRead.textContent = `${oppName}: ${pt.opponentDamage.toLocaleString('en-US')} dmg`;
                 if (showHealing && hasHealing) {
-                    extraRead.textContent = `Healing ${pt.playerHealing.toLocaleString()} vs ${pt.opponentHealing.toLocaleString()} HP`;
+                    extraRead.textContent = `Healing ${pt.playerHealing.toLocaleString('en-US')} vs ${pt.opponentHealing.toLocaleString('en-US')} HP`;
                 } else {
                     const diff = pt.playerDamage - pt.opponentDamage;
-                    extraRead.textContent = diff === 0 ? 'Even' : `${diff > 0 ? '+' : ''}${diff.toLocaleString()} dmg`;
+                    extraRead.textContent = diff === 0 ? 'Even' : `${diff > 0 ? '+' : ''}${diff.toLocaleString('en-US')} dmg`;
                     extraRead.style.color = diff >= 0 ? '#7dd3fc' : '#fca5a5';
                 }
             } else {
-                pRead.textContent = `${playerName}: +${pt.playerIntervalDamage.toLocaleString()} (${pt.playerDps}/s)`;
-                oRead.textContent = `${oppName}: +${pt.opponentIntervalDamage.toLocaleString()} (${pt.opponentDps}/s)`;
+                pRead.textContent = `${playerName}: +${pt.playerIntervalDamage.toLocaleString('en-US')} (${pt.playerDps}/s)`;
+                oRead.textContent = `${oppName}: +${pt.opponentIntervalDamage.toLocaleString('en-US')} (${pt.opponentDps}/s)`;
                 const diff = pt.playerIntervalDamage - pt.opponentIntervalDamage;
-                extraRead.textContent = diff === 0 ? 'Even exchange' : `${diff > 0 ? '+' : ''}${diff.toLocaleString()} burst`;
+                extraRead.textContent = diff === 0 ? 'Even exchange' : `${diff > 0 ? '+' : ''}${diff.toLocaleString('en-US')} burst`;
                 extraRead.style.color = diff >= 0 ? '#7dd3fc' : '#fca5a5';
             }
 
