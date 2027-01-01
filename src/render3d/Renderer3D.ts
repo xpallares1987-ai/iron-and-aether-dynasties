@@ -601,7 +601,9 @@ export class Renderer3D {
             }
         }
 
+        const usedGeos = new Set<THREE.BufferGeometry>();
         const makeInst = (geo: THREE.BufferGeometry, color: number, count: number, perInstanceColor: boolean) => {
+            usedGeos.add(geo);
             const mesh = new THREE.InstancedMesh(geo, new THREE.MeshLambertMaterial({ color: perInstanceColor ? 0xffffff : color }), Math.max(1, count));
             mesh.castShadow = true;
             mesh.receiveShadow = true;
@@ -684,6 +686,11 @@ export class Renderer3D {
                     mesh.setMatrixAt(k++, m);
                 }
             }
+        }
+
+        // Dispose any prop geometry that had zero instances to avoid GPU memory leaks on map rebuilds.
+        for (const geo of Object.values(g)) {
+            if (!usedGeos.has(geo)) geo.dispose();
         }
     }
 

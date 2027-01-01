@@ -34,6 +34,10 @@ export class PeerConnection {
         this.callbacks = callbacks;
     }
 
+    public setCallbacks(callbacks: PeerConnectionCallbacks): void {
+        this.callbacks = { ...this.callbacks, ...callbacks };
+    }
+
     private static readonly MAX_HOST_RETRIES = 5;
 
     /**
