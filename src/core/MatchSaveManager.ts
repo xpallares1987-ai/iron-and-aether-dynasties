@@ -162,16 +162,41 @@ function writeSaveMap(map: Record<string, MatchSaveSnapshot>): boolean {
 export function isValidMatchSaveSnapshot(val: unknown): val is MatchSaveSnapshot {
     if (!val || typeof val !== 'object') return false;
     const snap = val as Partial<MatchSaveSnapshot>;
-    return (
-        snap.version === MATCH_SAVE_VERSION &&
-        typeof snap.meta?.slotId === 'string' &&
-        typeof snap.meta?.label === 'string' &&
-        typeof snap.meta?.savedAt === 'number' &&
-        typeof snap.seed === 'number' &&
-        typeof snap.gameTime === 'number' &&
-        Array.isArray(snap.entities) &&
-        Boolean(snap.scenario && typeof snap.scenario.id === 'string') &&
-        Boolean(snap.economy && typeof snap.economy.resources === 'number')
+    const isRecord = (v: unknown): v is Record<string, unknown> =>
+        Boolean(v) && typeof v === 'object' && !Array.isArray(v);
+    if (
+        snap.version !== MATCH_SAVE_VERSION ||
+        typeof snap.meta?.slotId !== 'string' ||
+        typeof snap.meta?.label !== 'string' ||
+        typeof snap.meta?.savedAt !== 'number' ||
+        typeof snap.seed !== 'number' ||
+        !Number.isFinite(snap.seed) ||
+        typeof snap.gameTime !== 'number' ||
+        !Number.isFinite(snap.gameTime) ||
+        !Array.isArray(snap.entities) ||
+        !snap.scenario || typeof snap.scenario.id !== 'string' ||
+        !snap.economy || typeof snap.economy.resources !== 'number' ||
+        !Array.isArray(snap.tech) || snap.tech.length < 2 ||
+        !Array.isArray(snap.dynasticAges) || snap.dynasticAges.length < 2 ||
+        !isRecord(snap.sacredSites) ||
+        !Array.isArray(snap.sacredSites.controllingFaction) ||
+        !Array.isArray(snap.sacredSites.capturingFaction) ||
+        !Array.isArray(snap.sacredSites.captureProgress) ||
+        !isRecord(snap.nodeReserves) ||
+        !Array.isArray(snap.nodeReserves.gold) ||
+        !Array.isArray(snap.nodeReserves.wood) ||
+        !Array.isArray(snap.nodeReserves.stone) ||
+        !isRecord(snap.camera) ||
+        !isRecord(snap.score)
+    ) {
+        return false;
+    }
+    return snap.entities.every(
+        (e) =>
+            isRecord(e) &&
+            typeof e.id === 'number' &&
+            typeof e.x === 'number' &&
+            typeof e.y === 'number'
     );
 }
 

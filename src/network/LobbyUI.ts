@@ -51,9 +51,15 @@ export class LobbyUI {
         this.peerConn = peerConn;
         this.callbacks = callbacks;
 
+        let storedName: string | null = null;
+        try {
+            storedName = localStorage.getItem('rts_player_name');
+        } catch {
+            storedName = null;
+        }
         this.localSlot = {
             id: 'p_' + cryptoRandomInt(36 ** 4).toString(36).padStart(4, '0'),
-            name: localStorage.getItem('rts_player_name') || 'Commander_' + (cryptoRandomInt(900) + 100),
+            name: storedName || 'Commander_' + (cryptoRandomInt(900) + 100),
             faction: 'Humans',
             heroType: 21,
             heroName: 'Paladin',
@@ -840,7 +846,9 @@ export class LobbyUI {
         } else if (packet.type === 'SLOT_UPDATE') {
             this.remoteSlot = {
                 ...(this.remoteSlot || this.localSlot),
-                ...packet.payload
+                ...packet.payload,
+                // Never allow a remote peer to spoof host status
+                isHost: !this.isHost,
             };
             if (this.isHost) {
                 this.broadcastLobbyState();

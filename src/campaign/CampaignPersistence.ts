@@ -29,7 +29,11 @@ export function savedNumber(value: unknown, fallback: number): number {
 }
 
 export function hasSavedCampaignState(): boolean {
-    return !!localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    try {
+        return !!localStorage.getItem(CAMPAIGN_STORAGE_KEY);
+    } catch {
+        return false;
+    }
 }
 
 /** Creates the 14-province world conquest strategic map topology. */
@@ -322,7 +326,11 @@ export function saveCampaignState(state: CampaignStateContext): void {
         finalChoice: state.finalChoice,
         councilUpgrades: Array.from(state.councilUpgrades),
     };
-    localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(data));
+    try {
+        localStorage.setItem(CAMPAIGN_STORAGE_KEY, JSON.stringify(data));
+    } catch {
+        // Storage quota exceeded or blocked in restricted browser context
+    }
 }
 
 export function loadCampaignState(state: CampaignStateContext): boolean {
@@ -339,14 +347,17 @@ export function loadCampaignState(state: CampaignStateContext): boolean {
         state.treasuryGold = savedNumber(data.treasuryGold, 500);
         state.treasuryWood = savedNumber(data.treasuryWood, 400);
         state.treasuryStone = savedNumber(data.treasuryStone, 150);
+        if (!Array.isArray(data.provinces)) return false;
         state.provinces.clear();
         for (const p of data.provinces) {
-            if (!p.buildings) p.buildings = [];
+            if (!p || typeof p !== 'object' || typeof p.id !== 'string') continue;
+            if (!Array.isArray(p.buildings)) p.buildings = [];
             if (p.councilCharter && !(p.councilCharter in TERRITORY_CHARTERS)) {
                 p.councilCharter = null;
             }
             state.provinces.set(p.id, p);
         }
+        if (state.provinces.size === 0) return false;
         state.unlockedDoctrines = new Set(data.unlockedDoctrines || []);
         state.councilUpgrades = new Set(
             Array.isArray(data.councilUpgrades)
@@ -365,7 +376,9 @@ export function loadCampaignState(state: CampaignStateContext): boolean {
             }
         }
         state.syncNextVeteranId();
-        state.heroState = data.heroState;
+        if (data.heroState && typeof data.heroState === 'object' && !Array.isArray(data.heroState)) {
+            state.heroState = data.heroState;
+        }
         state.activeInvasionProvinceId = data.activeInvasionProvinceId;
         state.pendingCounterAttackProvinceId = data.pendingCounterAttackProvinceId;
         state.activeOmen = data.activeOmen || null;
