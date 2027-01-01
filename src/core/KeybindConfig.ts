@@ -1,4 +1,4 @@
-import { readStoredJson, isPlainObject } from './storage';
+import { readStoredJson, safeParseJson, isPlainObject } from './storage';
 
 export type KeybindAction =
     | 'pause'
@@ -105,7 +105,7 @@ export class KeybindManager {
             try {
                 const raw = storage.getItem(STORAGE_KEY);
                 if (raw !== null) {
-                    const parsed: unknown = JSON.parse(raw);
+                    const parsed: unknown = safeParseJson(raw);
                     if (isPlainObject(parsed)) saved = parsed;
                 }
             } catch {

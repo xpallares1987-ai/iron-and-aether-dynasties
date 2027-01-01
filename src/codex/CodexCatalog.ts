@@ -145,7 +145,7 @@ export const CODEX_ARTIFACT_CATEGORIES: readonly CodexArtifactCategory[] = [
     'Relic Boon',
 ];
 
-function portraitFor(unitTypeId: number, fallback = '/assets/fighter.jpg'): string {
+function portraitFor(unitTypeId: number, fallback = '/assets/fighter.webp'): string {
     return UNIT_PORTRAITS[unitTypeId] || fallback;
 }
 
@@ -164,7 +164,7 @@ export const CODEX_FACTIONS: readonly CodexFactionEntry[] = [
         epithet: 'The Four Crowns of Valemont',
         accentColor: '#60a5fa',
         emblemIcon: 'shield',
-        bannerPortrait: '/assets/castle.jpg',
+        bannerPortrait: '/assets/castle.webp',
         capital: 'Valemont Citadel',
         foundingEra: 'First Age of the Concord (412 Years Ago)',
         resourceDoctrine: 'Fortified Strongholds, Masonry Walls & Call-to-Arms Levy',
@@ -244,7 +244,7 @@ export const CODEX_FACTIONS: readonly CodexFactionEntry[] = [
         epithet: 'The Undying Signatories',
         accentColor: '#c084fc',
         emblemIcon: 'skull',
-        bannerPortrait: '/assets/necromancer.jpg',
+        bannerPortrait: '/assets/necromancer.webp',
         capital: 'The Ebon Sepulchre',
         foundingEra: 'The Betrayal of the Fourth Seal',
         resourceDoctrine: 'Spreading Blighted Soil, Soul Summoning & Corpse Harvest',
@@ -309,7 +309,7 @@ export const CODEX_FACTIONS: readonly CodexFactionEntry[] = [
         epithet: 'Warbands of the Redcrag Ash',
         accentColor: '#f97316',
         emblemIcon: 'flame',
-        bannerPortrait: '/portraits/farseer.jpg',
+        bannerPortrait: '/portraits/farseer.webp',
         capital: 'Redcrag Great Hall',
         foundingEra: 'The Exile Beyond the Bloodgorge',
         resourceDoctrine: 'Spiked Fortifications, Raid Pillage & Bloodlust Fury',
@@ -374,7 +374,7 @@ export const CODEX_FACTIONS: readonly CodexFactionEntry[] = [
         epithet: 'Keepers of the Living Canopy',
         accentColor: '#34d399',
         emblemIcon: 'trees',
-        bannerPortrait: '/assets/tree.jpg',
+        bannerPortrait: '/assets/tree.webp',
         capital: 'Evergrove Crown',
         foundingEra: 'Before the First Crown',
         resourceDoctrine: 'Living Root Network, Moonwell Grace & Nocturnal Ambush',

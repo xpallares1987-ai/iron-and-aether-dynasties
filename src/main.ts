@@ -1325,7 +1325,7 @@ function updateUI() {
                 const trayNodes: HTMLElement[] = [];
                 for (const [tStr, count] of Object.entries(typeCount)) {
                     const t = parseInt(tStr);
-                    const portrait = UNIT_PORTRAITS[t] || '/assets/fighter.jpg';
+                    const portrait = UNIT_PORTRAITS[t] || '/assets/fighter.webp';
                     trayNodes.push(
                         h('div', {
                             className: 'tray-item',
@@ -1429,7 +1429,7 @@ function updateUI() {
                 pqSlots.setAttribute('data-qsig', queueSig);
                 const bldId = selectedPlayerBuildingId;
                 const slotNodes = queue.map((item, qIdx) => {
-                    const icon = UNIT_NAME_PORTRAITS[item.unitName] || '/assets/fighter.jpg';
+                    const icon = UNIT_NAME_PORTRAITS[item.unitName] || '/assets/fighter.webp';
                     return h('div', {
                         className: 'pq-slot',
                         attrs: { 'data-qidx': String(qIdx) },

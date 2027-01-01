@@ -1,4 +1,5 @@
 import type { Game } from '../Game';
+import { safeParseJson } from './storage';
 import type { ScenarioConfig } from '../config/Scenarios';
 import type { AIPersonalityId } from '../ai/AIPersonality';
 import type { TechState } from '../combat/TechState';
@@ -135,7 +136,7 @@ function readSaveMap(): Record<string, MatchSaveSnapshot> {
     try {
         const raw = localStorage.getItem(MATCH_SAVE_STORAGE_KEY);
         if (!raw) return {};
-        const parsed = JSON.parse(raw);
+        const parsed = safeParseJson(raw);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
         const result: Record<string, MatchSaveSnapshot> = {};
         for (const [key, val] of Object.entries(parsed)) {

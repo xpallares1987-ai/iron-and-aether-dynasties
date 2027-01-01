@@ -1,3 +1,4 @@
+import { safeParseJson } from '../core/storage';
 import { ACTS } from './story/Lore';
 import { isFinalChoiceId } from './story/Chronicle';
 import {
@@ -328,7 +329,9 @@ export function loadCampaignState(state: CampaignStateContext): boolean {
     const raw = localStorage.getItem(CAMPAIGN_STORAGE_KEY);
     if (!raw) return false;
     try {
-        const data: CampaignSaveData = JSON.parse(raw);
+        const parsed = safeParseJson(raw);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+        const data = parsed as CampaignSaveData;
         state.turnNumber = savedNumber(data.turnNumber, 1);
         state.playerFaction = isCampaignFaction(data.playerFaction) ? data.playerFaction : 'Humans';
         state.aiFaction = isCampaignFaction(data.aiFaction) ? data.aiFaction : 'Undead';

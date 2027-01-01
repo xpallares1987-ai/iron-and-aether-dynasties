@@ -37,7 +37,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'Grand Marshal Steelheart',
         archetype: 'Bio Infantry & Orbital Drops',
         description: 'Command massive battlefield drops, orbital artillery bombardments, and tactical nuclear strikes.',
-        portrait: '/assets/fighter.jpg',
+        portrait: '/assets/fighter.webp',
         passiveName: 'Emergency Logistics',
         passiveDesc: 'Barracks train +20% faster; Infantry units gain +20 Max HP and +10% movement speed.',
         powers: [
@@ -96,7 +96,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'High Hierarch Valerius',
         archetype: 'Psionic Shields & Solar Lances',
         description: 'Wield psionic matrix shields, temporal stasis fields, and devastating orbital solar lances.',
-        portrait: '/assets/mage.jpg',
+        portrait: '/assets/mage.webp',
         passiveName: 'Psionic Matrix',
         passiveDesc: 'All friendly units gain a regenerating 150 HP energy shield while out of combat.',
         powers: [
@@ -155,7 +155,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'Broodmother Zul\'gara',
         archetype: 'Swarm Frenzy & Bio-Toxins',
         description: 'Overwhelm enemies with volatile baneling broods, corrosive acid rain, and summoned leviathans.',
-        portrait: '/portraits/lich.jpg',
+        portrait: '/portraits/lich.webp',
         passiveName: 'Creep Regeneration',
         passiveDesc: 'Units on friendly territory heal +5 HP/s and gain +25% attack speed.',
         powers: [
@@ -214,7 +214,7 @@ export const COMMANDER_PROFILES: CommanderProfile[] = [
         name: 'Chief Engineer Nixbolt',
         archetype: 'Mechanized Warfare & Turrets',
         description: 'Deploy automated heavy gatling turrets, EMP shockwaves, and colossal steam scrap golems.',
-        portrait: '/assets/siege_workshop.jpg',
+        portrait: '/assets/siege_workshop.webp',
         passiveName: 'Automated Repair Drones',
         passiveDesc: 'Mechanical units and structures automatically repair themselves continuously for 0 resource cost.',
         powers: [

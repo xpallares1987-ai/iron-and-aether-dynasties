@@ -34,10 +34,12 @@ export class PeerConnection {
         this.callbacks = callbacks;
     }
 
+    private static readonly MAX_HOST_RETRIES = 5;
+
     /**
      * Host a new multiplayer room with a clean, short room ID prefix.
      */
-    public hostRoom(customRoomCode?: string): Promise<string> {
+    public hostRoom(customRoomCode?: string, attempt: number = 0): Promise<string> {
         return new Promise((resolve, reject) => {
             this.disconnect();
             this.isHost = true;
@@ -65,8 +67,14 @@ export class PeerConnection {
                 this.peer.on('error', (err: any) => {
                     console.error('[PeerConnection] Host error:', err);
                     if (err.type === 'unavailable-id') {
+                        if (attempt >= PeerConnection.MAX_HOST_RETRIES) {
+                            const retryErr = new Error('Unable to allocate an available room code after multiple attempts.');
+                            if (this.callbacks.onError) this.callbacks.onError(retryErr.message);
+                            reject(retryErr);
+                            return;
+                        }
                         // Retry with unique code
-                        this.hostRoom().then(resolve).catch(reject);
+                        this.hostRoom(undefined, attempt + 1).then(resolve).catch(reject);
                         return;
                     }
                     if (this.callbacks.onError) this.callbacks.onError(err.message || 'Host connection error');
