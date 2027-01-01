@@ -82,8 +82,8 @@ export class LobbyUI {
         if (!banner) {
             banner = document.createElement('div');
             banner.id = 'lobby-notice-banner';
+            banner.className = 'lobby-notice-banner';
             banner.setAttribute('role', isError ? 'alert' : 'status');
-            banner.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2000;padding:10px 18px;border-radius:8px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,0.45);pointer-events:none;';
             this.container.appendChild(banner);
         }
         banner.style.background = isError ? '#991b1b' : '#065f46';
