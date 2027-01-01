@@ -134,7 +134,7 @@ export class HeroSheetModal {
             h('div', { style: 'display: flex; align-items: center; gap: 14px;' },
                 h('div', { style: 'position: relative;' },
                     h('img', {
-                        src: UNIT_PORTRAITS[uType] || '/assets/fighter.jpg',
+                        src: UNIT_PORTRAITS[uType] || '/assets/fighter.webp',
                         alt: heroName,
                         style: `width: 64px; height: 64px; border-radius: 8px; border: 2px solid ${isAscended ? '#ffd700' : '#fbbf24'}; object-fit: cover;`,
                     }),

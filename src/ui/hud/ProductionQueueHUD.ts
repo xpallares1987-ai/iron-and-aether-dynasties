@@ -74,7 +74,7 @@ export function collectLocalProductionEntries(source: ProductionQueueSource): Ac
             buildingName: bName,
             unitName: front.unitName,
             displayUnitName: formatTrainableUnitLabel(front.unitName),
-            portraitSrc: UNIT_NAME_PORTRAITS[front.unitName] || '/assets/fighter.jpg',
+            portraitSrc: UNIT_NAME_PORTRAITS[front.unitName] || '/assets/fighter.webp',
             progressPct: pct,
             remainingSec: rem,
             queuedCount: queue.length,

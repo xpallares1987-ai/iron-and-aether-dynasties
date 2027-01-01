@@ -177,16 +177,16 @@ export class RenderManager {
         }
 
         const textureList = [
-            '/assets/fighter.jpg', '/assets/archer.jpg', '/assets/healer.jpg', '/assets/worker.jpg',
-            '/assets/base.jpg', '/assets/tower.jpg', '/assets/mine.jpg', '/assets/gold.jpg',
-            '/assets/barracks.jpg', '/assets/cavalry.jpg', '/assets/tree.jpg', '/assets/stone.jpg',
-            '/assets/castle.jpg', '/assets/wall.jpg', '/assets/skeleton.jpg', '/assets/skeleton_archer.jpg',
-            '/assets/zombie.jpg', '/assets/giant_zombie.jpg', '/assets/necromancer.jpg',
-            '/assets/gryphon.jpg', '/assets/bone_dragon.jpg', '/assets/pikeman.jpg',
-            '/assets/catapult.jpg', '/assets/battering_ram.jpg', '/assets/blacksmith.jpg',
-            '/assets/cannon_tower.jpg', '/assets/magic_tower.jpg', '/assets/food.jpg',
-            '/assets/mage.jpg', '/assets/siege_workshop.jpg', '/assets/lumber_mill.jpg',
-            '/assets/gold_mine.jpg', '/assets/moon.png'
+            '/assets/fighter.webp', '/assets/archer.webp', '/assets/healer.webp', '/assets/worker.webp',
+            '/assets/base.webp', '/assets/tower.webp', '/assets/mine.webp', '/assets/gold.webp',
+            '/assets/barracks.webp', '/assets/cavalry.webp', '/assets/tree.webp', '/assets/stone.webp',
+            '/assets/castle.webp', '/assets/wall.webp', '/assets/skeleton.webp', '/assets/skeleton_archer.webp',
+            '/assets/zombie.webp', '/assets/giant_zombie.webp', '/assets/necromancer.webp',
+            '/assets/gryphon.webp', '/assets/bone_dragon.webp', '/assets/pikeman.webp',
+            '/assets/catapult.webp', '/assets/battering_ram.webp', '/assets/blacksmith.webp',
+            '/assets/cannon_tower.webp', '/assets/magic_tower.webp', '/assets/food.webp',
+            '/assets/mage.webp', '/assets/siege_workshop.webp', '/assets/lumber_mill.webp',
+            '/assets/gold_mine.webp', '/assets/moon.png'
         ];
 
         const assets: Record<string, PIXI.Texture> = {};
@@ -206,24 +206,24 @@ export class RenderManager {
             console.warn(`Failed to load texture ${url}, using fallback`, lastErr);
             return PIXI.Texture.WHITE;
         };
-        for (const url of textureList) {
+        await Promise.all(textureList.map(async (url) => {
             assets[url] = await loadTextureWithRetry(url);
-        }
+        }));
         
         this.loadedTextures = {
-            fighter: assets['/assets/fighter.jpg'], archer: assets['/assets/archer.jpg'], healer: assets['/assets/healer.jpg'],
-            worker: assets['/assets/worker.jpg'], base: assets['/assets/base.jpg'], tower: assets['/assets/tower.jpg'],
-            barracks: assets['/assets/barracks.jpg'], mine: assets['/assets/mine.jpg'], gold: assets['/assets/gold.jpg'],
-            cavalry: assets['/assets/cavalry.jpg'], tree: assets['/assets/tree.jpg'], stone: assets['/assets/stone.jpg'],
-            castle: assets['/assets/castle.jpg'], wall: assets['/assets/wall.jpg'], skeleton: assets['/assets/skeleton.jpg'],
-            skeleton_archer: assets['/assets/skeleton_archer.jpg'], zombie: assets['/assets/zombie.jpg'],
-            giant_zombie: assets['/assets/giant_zombie.jpg'], necromancer: assets['/assets/necromancer.jpg'],
-            gryphon: assets['/assets/gryphon.jpg'], bone_dragon: assets['/assets/bone_dragon.jpg'],
-            pikeman: assets['/assets/pikeman.jpg'], catapult: assets['/assets/catapult.jpg'],
-            battering_ram: assets['/assets/battering_ram.jpg'], blacksmith: assets['/assets/blacksmith.jpg'],
-            cannon_tower: assets['/assets/cannon_tower.jpg'], magic_tower: assets['/assets/magic_tower.jpg'],
-            mage: assets['/assets/mage.jpg'], siege_workshop: assets['/assets/siege_workshop.jpg'],
-            lumber_mill: assets['/assets/lumber_mill.jpg'], gold_mine: assets['/assets/gold_mine.jpg']
+            fighter: assets['/assets/fighter.webp'], archer: assets['/assets/archer.webp'], healer: assets['/assets/healer.webp'],
+            worker: assets['/assets/worker.webp'], base: assets['/assets/base.webp'], tower: assets['/assets/tower.webp'],
+            barracks: assets['/assets/barracks.webp'], mine: assets['/assets/mine.webp'], gold: assets['/assets/gold.webp'],
+            cavalry: assets['/assets/cavalry.webp'], tree: assets['/assets/tree.webp'], stone: assets['/assets/stone.webp'],
+            castle: assets['/assets/castle.webp'], wall: assets['/assets/wall.webp'], skeleton: assets['/assets/skeleton.webp'],
+            skeleton_archer: assets['/assets/skeleton_archer.webp'], zombie: assets['/assets/zombie.webp'],
+            giant_zombie: assets['/assets/giant_zombie.webp'], necromancer: assets['/assets/necromancer.webp'],
+            gryphon: assets['/assets/gryphon.webp'], bone_dragon: assets['/assets/bone_dragon.webp'],
+            pikeman: assets['/assets/pikeman.webp'], catapult: assets['/assets/catapult.webp'],
+            battering_ram: assets['/assets/battering_ram.webp'], blacksmith: assets['/assets/blacksmith.webp'],
+            cannon_tower: assets['/assets/cannon_tower.webp'], magic_tower: assets['/assets/magic_tower.webp'],
+            mage: assets['/assets/mage.webp'], siege_workshop: assets['/assets/siege_workshop.webp'],
+            lumber_mill: assets['/assets/lumber_mill.webp'], gold_mine: assets['/assets/gold_mine.webp']
         };
 
         this.pixiApp.stage.addChild(this.worldContainer);
