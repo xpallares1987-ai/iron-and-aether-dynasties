@@ -116,9 +116,19 @@ export class InGameComms {
         document.body.appendChild(this.lagModalElem);
     }
 
+    private hideTimer: number | null = null;
+
+    private isTypingInExternalInput(target: EventTarget | null): boolean {
+        if (!(target instanceof HTMLElement)) return false;
+        if (target === this.chatInputElem) return false;
+        const tag = target.tagName;
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    }
+
     private setupKeyListeners() {
         window.addEventListener('keydown', (e) => {
-            if (!this.game.isPlaying) return;
+            if (!this.game.isPlaying || this.game.isPaused) return;
+            if (!this.isChatOpen && this.isTypingInExternalInput(e.target)) return;
 
             if (e.key === 'Enter') {
                 if (this.isChatOpen) {
@@ -136,6 +146,10 @@ export class InGameComms {
     }
 
     public openChat() {
+        if (this.hideTimer !== null) {
+            window.clearTimeout(this.hideTimer);
+            this.hideTimer = null;
+        }
         this.isChatOpen = true;
         this.chatOverlayElem.classList.remove('hidden');
         this.chatInputElem.focus();
@@ -145,8 +159,12 @@ export class InGameComms {
         this.isChatOpen = false;
         this.chatInputElem.value = '';
         this.chatInputElem.blur();
+        if (this.hideTimer !== null) {
+            window.clearTimeout(this.hideTimer);
+        }
         // Hide after short delay if no new messages
-        setTimeout(() => {
+        this.hideTimer = window.setTimeout(() => {
+            this.hideTimer = null;
             if (!this.isChatOpen) {
                 this.chatOverlayElem.classList.add('hidden');
             }

@@ -36,7 +36,7 @@ concurrency:
 
 env:
   LABEL: automerge
-  REQUIRED_WORKFLOWS: CI
+  REQUIRED_WORKFLOWS: "CI|CodeQL|Secret scan"
   # Workflows que se relanzan en main tras fusionar (los push hechos con
   # GITHUB_TOKEN no disparan workflows por sí solos).
   POST_MERGE_WORKFLOWS: ci.yml codeql.yml secret-scan.yml
@@ -66,12 +66,17 @@ jobs:
             # GitHub calcula `mergeable` bajo demanda: la primera lectura
             # suele devolver UNKNOWN.
             for attempt in 1 2 3 4 5; do
-              data=$(gh pr view "$n" --json mergeable,headRefOid,statusCheckRollup)
+              data=$(gh pr view "$n" --json mergeable,headRefOid,headRepository,isCrossRepository,statusCheckRollup)
               mergeable=$(jq -r '.mergeable' <<<"$data")
               [ "$mergeable" != "UNKNOWN" ] && break
               sleep 3
             done
             sha=$(jq -r '.headRefOid' <<<"$data")
+            is_cross_repo=$(jq -r '.isCrossRepository // false' <<<"$data")
+            if [ "$is_cross_repo" = "true" ]; then
+              echo "#$n: PR de fork externo; se omite auto-merge por seguridad."
+              continue
+            fi
 
             if [ "$mergeable" != "MERGEABLE" ]; then
               echo "#$n: mergeable=$mergeable; se omite."
@@ -87,9 +92,10 @@ jobs:
                           else "PENDING" end) }]' <<<"$data")
 
             missing=""
-            for wf in $REQUIRED_WORKFLOWS; do
+            IFS='|' read -ra req_wfs <<< "$REQUIRED_WORKFLOWS"
+            for wf in "${req_wfs[@]}"; do
               if [ "$(jq --arg wf "$wf" '[.[] | select(.wf == $wf)] | length' <<<"$checks")" -eq 0 ]; then
-                missing="$missing $wf"
+                missing="$missing '$wf'"
               fi
             done
             if [ -n "$missing" ]; then
