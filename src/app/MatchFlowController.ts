@@ -130,10 +130,10 @@ export function createMatchFlowController(deps: MatchFlowControllerDeps): MatchF
             }
             if (subtitle) {
                 const detailEl = doc.createElement('div');
-                detailEl.style.cssText = 'font-weight: bold; color: #e9d5ff;';
+                detailEl.className = 'go-tournament-detail';
                 detailEl.textContent = tournamentOutcome.detail || '';
                 const statsEl = doc.createElement('div');
-                statsEl.style.cssText = 'font-size: 0.9rem; color: #cbd5e1; margin-top: 4px;';
+                statsEl.className = 'go-tournament-stats';
                 statsEl.textContent = `Duration: ${formatMatchTime(result.gameTime)} · Blue Kills: ${game.killsBlue} · Red Kills: ${game.killsRed}`;
                 subtitle.replaceChildren(detailEl, statsEl);
             }
@@ -144,10 +144,10 @@ export function createMatchFlowController(deps: MatchFlowControllerDeps): MatchF
             }
             if (subtitle) {
                 const reasonEl = doc.createElement('div');
-                reasonEl.style.cssText = 'font-weight: bold; color: #fca5a5;';
+                reasonEl.className = 'go-defeat-reason';
                 reasonEl.textContent = result.endReason || 'Your forces were overwhelmed.';
                 const detailEl = doc.createElement('div');
-                detailEl.style.cssText = 'font-size: 0.86rem; color: #cbd5e1; margin-top: 4px;';
+                detailEl.className = 'go-defeat-detail';
                 detailEl.textContent = result.scenarioSubtitle || '';
                 subtitle.replaceChildren(reasonEl, ...(result.scenarioSubtitle ? [detailEl] : []));
             }
@@ -158,13 +158,13 @@ export function createMatchFlowController(deps: MatchFlowControllerDeps): MatchF
             }
             if (subtitle) {
                 const starsEl = doc.createElement('div');
-                starsEl.style.cssText = 'font-size: 1.5rem; color: #fbbf24; margin-bottom: 6px;';
+                starsEl.className = 'go-victory-stars';
                 starsEl.textContent = '⭐'.repeat(result.stars);
                 const nameEl = doc.createElement('div');
-                nameEl.style.cssText = 'font-weight: bold; color: #93c5fd;';
+                nameEl.className = 'go-victory-name';
                 nameEl.textContent = result.endReason || result.scenarioSubtitle || 'Objective Completed';
                 const statsEl = doc.createElement('div');
-                statsEl.style.cssText = 'font-size: 0.9rem; color: #d1d5db; margin-top: 4px;';
+                statsEl.className = 'go-victory-stats';
                 statsEl.textContent = `Time: ${Math.floor(result.gameTime / 60)}m ${Math.floor(result.gameTime % 60)}s | Kills: ${result.kills} | Losses: ${result.losses}`;
                 subtitle.replaceChildren(starsEl, nameEl, statsEl);
             }

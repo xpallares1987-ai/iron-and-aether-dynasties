@@ -21,6 +21,30 @@ export interface DomProps {
     onClick?: (ev: MouseEvent) => void;
 }
 
+/**
+ * Applies a CSS declaration list via CSSStyleDeclaration.setProperty (CSP style-src 'self' safe).
+ */
+export function applyStyleDeclarations(el: HTMLElement, declarations: string): void {
+    for (const part of declarations.split(';')) {
+        const colonIdx = part.indexOf(':');
+        if (colonIdx <= 0) continue;
+        const prop = part.slice(0, colonIdx).trim();
+        let value = part.slice(colonIdx + 1).trim();
+        if (!prop || !value) continue;
+        let priority = '';
+        if (value.endsWith('!important')) {
+            value = value.slice(0, -'!important'.length).trim();
+            priority = 'important';
+        }
+        if (typeof el.style.setProperty === 'function') {
+            el.style.setProperty(prop, value, priority);
+        } else {
+            const camel = prop.replace(/-([a-z])/g, (_, ch: string) => ch.toUpperCase());
+            (el.style as unknown as Record<string, string>)[camel] = value;
+        }
+    }
+}
+
 export function h<K extends keyof HTMLElementTagNameMap>(
     tag: K,
     props?: DomProps | null,
@@ -30,7 +54,7 @@ export function h<K extends keyof HTMLElementTagNameMap>(
     if (props) {
         if (props.id) el.id = props.id;
         if (props.className) el.className = props.className;
-        if (props.style) el.style.cssText = props.style;
+        if (props.style) applyStyleDeclarations(el, props.style);
         if (props.title) el.title = props.title;
         if (props.role) el.setAttribute('role', props.role);
         if (props.type && 'type' in el) (el as HTMLButtonElement | HTMLInputElement).type = props.type;

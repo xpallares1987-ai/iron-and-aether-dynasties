@@ -18,6 +18,7 @@ import {
     type MatchAward,
     type MatchHighlight,
 } from '../../core/BattleHighlights';
+import { applyStyleDeclarations } from '../dom';
 import type { ReplayData } from '../../replay/ReplayTypes';
 import { getVeterancyProfile } from '../../combat/Veterancy';
 import { unitTypeNames } from '../UIConstants';
@@ -75,7 +76,7 @@ function el<K extends keyof HTMLElementTagNameMap>(
     text?: string,
 ): HTMLElementTagNameMap[K] {
     const node = document.createElement(tag);
-    if (style) node.style.cssText = style;
+    if (style) applyStyleDeclarations(node, style);
     if (text !== undefined) node.textContent = text;
     return node;
 }

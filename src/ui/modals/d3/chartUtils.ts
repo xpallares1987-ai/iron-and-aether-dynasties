@@ -4,6 +4,7 @@
  * All DOM/SVG construction uses namespace APIs (zero innerHTML sinks).
  */
 import type { HighlightCategory } from '../../../core/BattleHighlights';
+import { applyStyleDeclarations } from '../../dom';
 
 export const SVG_NS = 'http://www.w3.org/2000/svg';
 export const COLOR_PLAYER = '#38bdf8';
@@ -59,7 +60,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
     text?: string,
 ): HTMLElementTagNameMap[K] {
     const node = document.createElement(tag);
-    if (style) node.style.cssText = style;
+    if (style) applyStyleDeclarations(node, style);
     if (text !== undefined) node.textContent = text;
     return node;
 }
