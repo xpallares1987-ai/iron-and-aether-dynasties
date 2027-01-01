@@ -144,7 +144,6 @@ export class PeerConnection {
                 try { conn.close(); } catch (_) {}
                 return;
             }
-            console.log('[PeerConnection] Guest connected to host room:', conn.peer);
             this.setupConnection(conn, () => {
                 this.remotePeerId = conn.peer;
             });
@@ -155,7 +154,6 @@ export class PeerConnection {
         this.connection = conn;
 
         conn.on('open', () => {
-            console.log('[PeerConnection] DataChannel opened with peer:', conn.peer);
             this.isConnected = true;
             this.startPingLoop();
             if (onOpenCallback) onOpenCallback();

@@ -74,7 +74,6 @@ export class LobbyUI {
     private setupPeerCallbacks() {
         this.peerConn = new PeerConnection({
             onConnected: (_peerId, isHost) => {
-                console.log('[LobbyUI] Connected as:', isHost ? 'HOST' : 'GUEST');
                 if (isHost) {
                     // Host sends full lobby state to guest
                     this.broadcastLobbyState();
