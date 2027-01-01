@@ -77,8 +77,28 @@ export class LobbyUI {
         this.setupPeerCallbacks();
     }
 
+    private showNotice(message: string, isError = false): void {
+        let banner = this.container.querySelector<HTMLDivElement>('#lobby-notice-banner');
+        if (!banner) {
+            banner = document.createElement('div');
+            banner.id = 'lobby-notice-banner';
+            banner.setAttribute('role', isError ? 'alert' : 'status');
+            banner.style.cssText = 'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2000;padding:10px 18px;border-radius:8px;font-weight:600;box-shadow:0 6px 20px rgba(0,0,0,0.45);pointer-events:none;';
+            this.container.appendChild(banner);
+        }
+        banner.style.background = isError ? '#991b1b' : '#065f46';
+        banner.style.color = '#f8fafc';
+        banner.style.border = isError ? '1px solid #f87171' : '1px solid #34d399';
+        banner.textContent = message;
+        banner.style.display = 'block';
+        window.setTimeout(() => {
+            if (banner && banner.textContent === message) banner.style.display = 'none';
+        }, 4000);
+    }
+
     private setupPeerCallbacks() {
-        this.peerConn = new PeerConnection({
+        if (typeof this.peerConn?.setCallbacks !== 'function') return;
+        this.peerConn.setCallbacks({
             onConnected: (_peerId, isHost) => {
                 if (isHost) {
                     // Host sends full lobby state to guest
@@ -99,7 +119,7 @@ export class LobbyUI {
                     this.callbacks.onGameDisconnected?.(reason || 'Connection lost');
                     return;
                 }
-                alert(`Multiplayer Disconnected: ${reason || 'Connection lost'}`);
+                this.showNotice(`Multiplayer Disconnected: ${reason || 'Connection lost'}`, true);
                 this.remoteSlot = null;
                 this.renderLobbyRoom();
             },
@@ -107,7 +127,7 @@ export class LobbyUI {
                 this.handlePacket(packet);
             },
             onError: (err) => {
-                alert(`Network Error: ${err}`);
+                this.showNotice(`Network Error: ${err}`, true);
             },
             onPingUpdated: (ping) => {
                 this.localSlot.pingMs = ping;
@@ -314,7 +334,7 @@ export class LobbyUI {
                 this.currentLobbyState.roomCode = this.roomCode;
                 this.renderLobbyRoom();
             } catch (err: any) {
-                alert(`Failed to host room: ${err.message}`);
+                this.showNotice(`Failed to host room: ${err.message}`, true);
                 this.renderLobbySelect();
             }
         });
@@ -326,7 +346,7 @@ export class LobbyUI {
         confirmJoinBtn.addEventListener('click', async () => {
             const code = codeInput.value.trim();
             if (!code) {
-                alert('Please enter a room code.');
+                this.showNotice('Please enter a room code.', true);
                 return;
             }
             this.isHost = false;
@@ -339,7 +359,7 @@ export class LobbyUI {
                 this.renderConnecting(`Connecting to room ${this.roomCode}...`);
                 await this.peerConn.joinRoom(this.roomCode);
             } catch (err: any) {
-                alert(`Failed to join room: ${err.message}`);
+                this.showNotice(`Failed to join room: ${err.message}`, true);
                 this.renderLobbySelect();
             }
         });
@@ -713,7 +733,7 @@ export class LobbyUI {
         // Room Code Copy
         this.container.querySelector('#lobby-room-code-val')?.addEventListener('click', () => {
             navigator.clipboard.writeText(this.roomCode);
-            alert(`Copied room code "${this.roomCode}" to clipboard! Share this with your friend.`);
+            this.showNotice(`Copied room code "${this.roomCode}" to clipboard! Share this with your friend.`, false);
         });
 
         // Leave button

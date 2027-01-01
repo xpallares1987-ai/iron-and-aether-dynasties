@@ -1165,6 +1165,11 @@ export class EditorUI {
         input.onchange = (e) => {
             const file = (e.target as HTMLInputElement).files?.[0];
             if (!file) return;
+            const MAX_MAP_IMPORT_BYTES = 5 * 1024 * 1024;
+            if (file.size > MAX_MAP_IMPORT_BYTES) {
+                this.showToast(`Map file too large (${Math.round(file.size / 1024)} KB). Max allowed is 5 MB.`);
+                return;
+            }
             const reader = new FileReader();
             reader.onload = (evt) => {
                 try {

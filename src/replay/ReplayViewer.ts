@@ -1094,6 +1094,11 @@ export class ReplayViewer {
         input.onchange = (e) => {
             const file = (e.target as HTMLInputElement).files?.[0];
             if (!file) return;
+            const MAX_REPLAY_IMPORT_BYTES = 10 * 1024 * 1024;
+            if (file.size > MAX_REPLAY_IMPORT_BYTES) {
+                this.setLibraryStatus(`Replay file too large (${Math.round(file.size / 1024)} KB). Max allowed is 10 MB.`, true);
+                return;
+            }
             const reader = new FileReader();
             reader.onload = (evt) => {
                 try {
